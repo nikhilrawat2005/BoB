@@ -1,0 +1,37 @@
+{
+  "expo": {
+    "name": "Bob",
+    "slug": "bob-mobile",
+    "scheme": "bobmobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "assetBundlePatterns": [
+      "**/*"
+    ],
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.nikhilrawat.bobmobile"
+    },
+    "android": {
+      "package": "com.nikhilrawat.bobmobile",
+      "edgeToEdgeEnabled": true
+    },
+    "updates": {
+      "fallbackToCacheTimeout": 0
+    },
+    "plugins": [
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#0b0b0f"
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "01f60ab6-cf13-44a4-b1bd-f188bf86254a"
+      }
+    }
+  }
+}
