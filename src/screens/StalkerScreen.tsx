@@ -90,25 +90,25 @@ export default function StalkerScreen() {
       {/* 1. Header Actions */}
       <View style={styles.actionHeader}>
         <View>
-          <Text style={styles.sectionTitle}>🕵️ Radar Dossiers</Text>
-          <Text style={styles.sectionSub}>{profiles.length} targets under surveillance</Text>
+          <Text style={styles.sectionTitle}>🕵️ Developer Dossiers</Text>
+          <Text style={styles.sectionSub}>{profiles.length} profiles in intelligence radar</Text>
         </View>
         <TouchableOpacity
           style={styles.addToggleBtn}
           onPress={() => setShowAdd(!showAdd)}
           activeOpacity={0.8}
         >
-          <Text style={styles.addToggleBtnText}>{showAdd ? '✕ Close' : '＋ Add Target'}</Text>
+          <Text style={styles.addToggleBtnText}>{showAdd ? '✕ Close' : '＋ New Dossier'}</Text>
         </TouchableOpacity>
       </View>
 
-      {/* 2. Add Target Form */}
+      {/* 2. Add Dossier Form */}
       {showAdd && (
         <View style={styles.addCard}>
-          <Text style={styles.addCardTitle}>New Intelligence Target</Text>
+          <Text style={styles.addCardTitle}>Create Developer Dossier</Text>
           <TextInput
             style={styles.input}
-            placeholder="Target Name or Developer Handle"
+            placeholder="Developer Name or Handle"
             placeholderTextColor="#475569"
             value={name}
             onChangeText={setName}

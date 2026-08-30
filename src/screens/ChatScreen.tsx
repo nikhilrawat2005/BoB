@@ -10,6 +10,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   Modal,
+  Image,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -151,9 +152,11 @@ export default function ChatScreen({ route, navigation }: any) {
           onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: false })}
           ListEmptyComponent={
             <View style={styles.emptyContainer}>
-              <View style={styles.emptyOrb}>
-                <Text style={styles.emptyOrbEmoji}>{persona === 'builder' ? '🛠️' : '⚡'}</Text>
-              </View>
+              <Image
+                source={require('../../assets/icon.png')}
+                style={styles.emptyOrb}
+                resizeMode="cover"
+              />
               <Text style={styles.emptyTitle}>
                 {persona === 'builder' ? 'Bob the Builder Active' : 'Bob Core Initialized'}
               </Text>
@@ -183,9 +186,11 @@ export default function ChatScreen({ route, navigation }: any) {
             return (
               <View style={[styles.msgRow, isUser ? styles.userRow : styles.assistantRow]}>
                 {!isUser && (
-                  <View style={styles.avatar}>
-                    <Text style={styles.avatarText}>{persona === 'builder' ? '🛠️' : '⚡'}</Text>
-                  </View>
+                  <Image
+                    source={require('../../assets/icon.png')}
+                    style={styles.avatar}
+                    resizeMode="cover"
+                  />
                 )}
                 <View style={[styles.bubble, isUser ? styles.userBubble : styles.assistantBubble]}>
                   <Text style={[styles.msgText, isUser ? styles.userMsgText : styles.assistantMsgText]}>
@@ -331,17 +336,14 @@ const styles = StyleSheet.create({
   userRow: { justifyContent: 'flex-end' },
   assistantRow: { justifyContent: 'flex-start' },
   avatar: {
-    width: 28,
-    height: 28,
-    borderRadius: 8,
-    backgroundColor: '#131826',
-    alignItems: 'center',
-    justifyContent: 'center',
+    width: 30,
+    height: 30,
+    borderRadius: 10,
     borderWidth: 1,
-    borderColor: 'rgba(0, 242, 254, 0.3)',
+    borderColor: 'rgba(0, 242, 254, 0.35)',
     marginTop: 2,
+    overflow: 'hidden',
   },
-  avatarText: { fontSize: 12 },
   bubble: {
     maxWidth: '82%',
     borderRadius: 16,
@@ -413,18 +415,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   emptyOrb: {
-    width: 64,
-    height: 64,
-    borderRadius: 22,
-    backgroundColor: '#0d111b',
+    width: 80,
+    height: 80,
+    borderRadius: 24,
     borderWidth: 1.5,
     borderColor: '#00f2fe',
-    alignItems: 'center',
-    justifyContent: 'center',
     marginBottom: 14,
+    overflow: 'hidden',
     shadowColor: '#00f2fe',
-    shadowOpacity: 0.35,
-    shadowRadius: 16,
+    shadowOpacity: 0.4,
+    shadowRadius: 20,
+    elevation: 10,
   },
   emptyOrbEmoji: { fontSize: 28 },
   emptyTitle: { fontSize: 18, fontWeight: '900', color: '#f8fafc', marginBottom: 4 },

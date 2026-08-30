@@ -9,6 +9,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
+  Image,
 } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import * as Google from 'expo-auth-session/providers/google';
@@ -166,9 +167,11 @@ export default function LoginScreen() {
       >
         {/* Brand Header with Cyber Blue Flame */}
         <View style={styles.brand}>
-          <View style={styles.logoCircle}>
-            <Text style={styles.logoLetter}>⚡</Text>
-          </View>
+          <Image
+            source={require('../../assets/icon.png')}
+            style={styles.logoImage}
+            resizeMode="cover"
+          />
           <View style={styles.brandTitleRow}>
             <Text style={styles.title}>BOB</Text>
             <View style={styles.flameBadge}>
@@ -289,23 +292,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 26,
   },
-  logoCircle: {
-    width: 68,
-    height: 68,
-    borderRadius: 22,
-    backgroundColor: '#0d111b',
-    alignItems: 'center',
-    justifyContent: 'center',
+  logoImage: {
+    width: 80,
+    height: 80,
+    borderRadius: 24,
     marginBottom: 12,
     borderWidth: 1.5,
     borderColor: '#00f2fe',
     shadowColor: '#00f2fe',
-    shadowOpacity: 0.4,
-    shadowRadius: 16,
-    elevation: 8,
-  },
-  logoLetter: {
-    fontSize: 32,
+    shadowOpacity: 0.45,
+    shadowRadius: 20,
+    elevation: 10,
   },
   brandTitleRow: {
     flexDirection: 'row',

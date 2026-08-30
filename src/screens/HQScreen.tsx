@@ -7,6 +7,7 @@ import {
   StyleSheet,
   ActivityIndicator,
   RefreshControl,
+  Image,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -76,16 +77,22 @@ export default function HQScreen({ navigation }: any) {
       {/* 1. Tactical Command Banner */}
       <View style={styles.banner}>
         <View style={styles.bannerHeaderRow}>
-          <View style={styles.bannerBadge}>
-            <View style={styles.bannerPulse} />
-            <Text style={styles.bannerBadgeText}>HQ CORE v2.5 • ONLINE</Text>
+          <Image
+            source={require('../../assets/icon.png')}
+            style={styles.bannerLogo}
+            resizeMode="cover"
+          />
+          <View style={{ flex: 1 }}>
+            <View style={styles.bannerBadge}>
+              <View style={styles.bannerPulse} />
+              <Text style={styles.bannerBadgeText}>HQ CORE v2.5 • ONLINE</Text>
+            </View>
+            <Text style={styles.bannerTitle}>Autonomous Command HQ</Text>
+            <Text style={styles.bannerSubtitle}>
+              Centralized mission control — memories, SEO diagnostics, research radars & encrypted vaults.
+            </Text>
           </View>
-          <Text style={styles.liveClock}>10 DOMAINS SYNCED</Text>
         </View>
-        <Text style={styles.bannerTitle}>Autonomous Command HQ</Text>
-        <Text style={styles.bannerSubtitle}>
-          Centralized mission control — memories, SEO diagnostics, research radars & encrypted vaults.
-        </Text>
       </View>
 
       {/* 2. Grid of 10 Cyber Command Cards */}
@@ -355,9 +362,22 @@ const styles = StyleSheet.create({
   },
   bannerHeaderRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 10,
+    alignItems: 'flex-start',
+    gap: 14,
+    marginBottom: 4,
+  },
+  bannerLogo: {
+    width: 54,
+    height: 54,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: '#00f2fe',
+    overflow: 'hidden',
+    shadowColor: '#00f2fe',
+    shadowOpacity: 0.4,
+    shadowRadius: 12,
+    elevation: 8,
+    flexShrink: 0,
   },
   bannerBadge: {
     flexDirection: 'row',
@@ -367,6 +387,8 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
     borderRadius: 6,
     gap: 6,
+    alignSelf: 'flex-start',
+    marginBottom: 6,
   },
   bannerPulse: {
     width: 6,
@@ -376,7 +398,7 @@ const styles = StyleSheet.create({
   },
   bannerBadgeText: { color: '#00f2fe', fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
   liveClock: { color: '#475569', fontSize: 10, fontWeight: '700', letterSpacing: 0.5 },
-  bannerTitle: { fontSize: 22, fontWeight: '900', color: '#f8fafc', marginBottom: 4 },
+  bannerTitle: { fontSize: 20, fontWeight: '900', color: '#f8fafc', marginBottom: 3 },
   bannerSubtitle: { fontSize: 12, color: '#64748b', lineHeight: 16 },
   grid: { gap: 12 },
   card: {
