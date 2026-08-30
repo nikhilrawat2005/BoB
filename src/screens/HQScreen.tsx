@@ -200,12 +200,12 @@ export default function HQScreen({ navigation }: any) {
               </Text>
             </View>
           </View>
-          <Text style={styles.cardTitle}>Stalker Radar</Text>
+          <Text style={styles.cardTitle}>Developer Dossier & Radar</Text>
           <Text style={styles.cardDescription}>
-            Developer dossiers, GitHub commits history & LinkedIn intelligence.
+            Technical developer dossiers, GitHub commit velocity & professional intelligence.
           </Text>
           <View style={styles.cardFooter}>
-            <Text style={styles.cardActionText}>Inspect Profiles →</Text>
+            <Text style={styles.cardActionText}>Inspect Dossiers →</Text>
           </View>
         </TouchableOpacity>
 
