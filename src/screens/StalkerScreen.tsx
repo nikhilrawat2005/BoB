@@ -91,24 +91,24 @@ export default function StalkerScreen() {
       <View style={styles.actionHeader}>
         <View>
           <Text style={styles.sectionTitle}>🕵️ Developer Dossiers</Text>
-          <Text style={styles.sectionSub}>{profiles.length} profiles in intelligence radar</Text>
+          <Text style={styles.sectionSub}>{profiles.length} {profiles.length === 1 ? 'profile' : 'profiles'} tracked</Text>
         </View>
         <TouchableOpacity
           style={styles.addToggleBtn}
           onPress={() => setShowAdd(!showAdd)}
           activeOpacity={0.8}
         >
-          <Text style={styles.addToggleBtnText}>{showAdd ? '✕ Close' : '＋ New Dossier'}</Text>
+          <Text style={styles.addToggleBtnText}>{showAdd ? '✕ Close' : '＋ Add Person'}</Text>
         </TouchableOpacity>
       </View>
 
       {/* 2. Add Dossier Form */}
       {showAdd && (
         <View style={styles.addCard}>
-          <Text style={styles.addCardTitle}>Create Developer Dossier</Text>
+          <Text style={styles.addCardTitle}>Add Person</Text>
           <TextInput
             style={styles.input}
-            placeholder="Developer Name or Handle"
+            placeholder="Name or Handle"
             placeholderTextColor="#475569"
             value={name}
             onChangeText={setName}
@@ -144,8 +144,8 @@ export default function StalkerScreen() {
         ListEmptyComponent={
           <View style={styles.emptyWrap}>
             <Text style={styles.emptyEmoji}>🕵️</Text>
-            <Text style={styles.emptyTitle}>No Targets on Radar</Text>
-            <Text style={styles.emptySub}>Tap "+ Add Target" to track developer profiles.</Text>
+            <Text style={styles.emptyTitle}>No Dossiers Yet</Text>
+            <Text style={styles.emptySub}>Tap "+ Add Person" with a name and their GitHub/LinkedIn/X link.</Text>
           </View>
         }
         renderItem={({ item }) => (
@@ -170,22 +170,64 @@ export default function StalkerScreen() {
               </TouchableOpacity>
             </View>
 
-            {item.headline || (item.profileData?.summary?.length ? item.profileData.summary[0] : null) ? (
+            {item.headline || item.profileData?.headline ? (
               <View style={styles.summaryBox}>
                 <Text style={styles.summaryText}>
-                  {item.headline || item.profileData?.summary?.[0]}
+                  {item.headline || item.profileData?.headline}
                 </Text>
               </View>
             ) : null}
 
-            {item.link ? (
-              <TouchableOpacity
-                style={styles.linkBtn}
-                onPress={() => Linking.openURL(item.link!)}
-              >
-                <Text style={styles.linkBtnText}>Open Intelligence Source ↗</Text>
-              </TouchableOpacity>
+            {item.profileData?.summary?.length ? (
+              <View style={{ marginTop: 8, gap: 4 }}>
+                {item.profileData.summary.map((line, i) => (
+                  <Text key={i} style={styles.bulletText}>• {line}</Text>
+                ))}
+              </View>
             ) : null}
+
+            {item.profileData?.tech?.length ? (
+              <View style={styles.chipRow}>
+                {item.profileData.tech.map((t, i) => (
+                  <View key={i} style={styles.chip}>
+                    <Text style={styles.chipText}>{t}</Text>
+                  </View>
+                ))}
+              </View>
+            ) : null}
+
+            {item.profileData?.experience?.length ? (
+              <View style={styles.expBox}>
+                <Text style={styles.expLabel}>EXPERIENCE</Text>
+                {item.profileData.experience.map((exp: any, i: number) => (
+                  <Text key={i} style={styles.expText} numberOfLines={2}>
+                    ▸ {typeof exp === 'string' ? exp : exp.title || exp.role || JSON.stringify(exp)}
+                  </Text>
+                ))}
+              </View>
+            ) : null}
+
+            <View style={styles.linksRow}>
+              {item.link ? (
+                <TouchableOpacity
+                  style={styles.linkBtn}
+                  onPress={() => Linking.openURL(item.link!)}
+                >
+                  <Text style={styles.linkBtnText}>Open Profile ↗</Text>
+                </TouchableOpacity>
+              ) : null}
+              {item.profileData?.links?.filter((l) => l !== item.link).map((l, i) => (
+                <TouchableOpacity
+                  key={i}
+                  style={styles.linkBtn}
+                  onPress={() => Linking.openURL(l)}
+                >
+                  <Text style={styles.linkBtnText} numberOfLines={1}>
+                    {l.replace(/^https?:\/\//, '').split('/')[0]} ↗
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
           </View>
         )}
       />
@@ -279,13 +321,36 @@ const styles = StyleSheet.create({
     borderColor: '#131826',
   },
   summaryText: { color: '#94a3b8', fontSize: 12, lineHeight: 17 },
+  bulletText: { color: '#94a3b8', fontSize: 12, lineHeight: 17 },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 },
+  chip: {
+    backgroundColor: 'rgba(0, 242, 254, 0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(0, 242, 254, 0.2)',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+  },
+  chipText: { color: '#00f2fe', fontSize: 10, fontWeight: '700' },
+  expBox: {
+    backgroundColor: '#080a10',
+    borderRadius: 10,
+    padding: 10,
+    marginTop: 10,
+    borderWidth: 1,
+    borderColor: '#131826',
+    gap: 4,
+  },
+  expLabel: { color: '#64748b', fontSize: 9, fontWeight: '800', letterSpacing: 0.5, marginBottom: 2 },
+  expText: { color: '#cbd5e1', fontSize: 12, lineHeight: 17 },
+  linksRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
   linkBtn: {
     backgroundColor: 'rgba(0, 242, 254, 0.08)',
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 6,
     alignSelf: 'flex-start',
-    marginTop: 10,
+    maxWidth: 220,
   },
   linkBtnText: { color: '#00f2fe', fontSize: 11, fontWeight: '700' },
   emptyWrap: { alignItems: 'center', paddingVertical: 60 },

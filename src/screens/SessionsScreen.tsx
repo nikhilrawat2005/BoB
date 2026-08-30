@@ -131,7 +131,7 @@ export default function SessionsScreen({ navigation }: any) {
         <View style={styles.headerLeft}>
           <TouchableOpacity
             style={styles.avatarPill}
-            onPress={() => navigation.navigate('HQ')}
+            onPress={() => navigation.navigate('HQ', { initialPersona: persona })}
             activeOpacity={0.8}
           >
             <Text style={styles.avatarLetter}>
@@ -154,10 +154,10 @@ export default function SessionsScreen({ navigation }: any) {
         <View style={styles.headerActions}>
           <TouchableOpacity
             style={styles.hqBtn}
-            onPress={() => navigation.navigate('HQ')}
+            onPress={() => navigation.navigate('HQ', { initialPersona: persona })}
             activeOpacity={0.8}
           >
-            <Text style={styles.hqBtnText}>⚡ HQ</Text>
+            <Text style={styles.hqBtnText}>{persona === 'builder' ? '🛠️ HQ' : '⚡ HQ'}</Text>
           </TouchableOpacity>
           <TouchableOpacity
             onPress={() => signOut()}

@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useState, useRef, useEffect } from 'react';
 import {
   View,
   Text,
@@ -9,39 +9,94 @@ import {
   ActivityIndicator,
   RefreshControl,
   Alert,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   listSeoSites,
+  getSeoSite,
   createSeoAudit,
   reAuditSeoSite,
   deleteSeoSite,
   generateSeoActionPlan,
+  getSeoChat,
+  sendSeoChatMessage,
+  addSeoKeyword,
+  deleteSeoKeyword,
+  updateSeoSiteSettings,
   SeoSite,
   SeoIssue,
+  Message,
 } from '../lib/api';
+
+type TabType = 'overview' | 'issues' | 'actionPlan' | 'chat' | 'pages';
 
 export default function SeoScreen() {
   const insets = useSafeAreaInsets();
   const [sites, setSites] = useState<SeoSite[]>([]);
-  const [selectedSite, setSelectedSite] = useState<SeoSite | null>(null);
+  const [selectedSiteId, setSelectedSiteId] = useState<string | null>(null);
+  const [siteDetails, setSiteDetails] = useState<SeoSite | null>(null);
+  const [activeTab, setActiveTab] = useState<TabType>('overview');
+
+  // Input & Audit states
   const [urlInput, setUrlInput] = useState('');
   const [auditing, setAuditing] = useState(false);
   const [generatingPlan, setGeneratingPlan] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loadingDetails, setLoadingDetails] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [filterSeverity, setFilterSeverity] = useState<'ALL' | 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW'>('ALL');
 
+  // Issues Filter
+  const [filterSeverity, setFilterSeverity] = useState<'ALL' | 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW'>('ALL');
+  const [filterCategory, setFilterCategory] = useState<'ALL' | 'technical' | 'onpage' | 'content' | 'links' | 'keyword'>('ALL');
+
+  // SEO Assistant Chat
+  const [chatMessages, setChatMessages] = useState<Message[]>([]);
+  const [chatInput, setChatInput] = useState('');
+  const [sendingChat, setSendingChat] = useState(false);
+  const chatScrollRef = useRef<ScrollView>(null);
+
+  // Keywords
+  const [newKeyword, setNewKeyword] = useState('');
+  const [savingKeyword, setSavingKeyword] = useState(false);
+
+  // ── Fetch Full Site Details (Audit, Signals, Issues, Pages, ActionPlan) ──
+  const fetchFullSite = useCallback(async (siteId: string) => {
+    setLoadingDetails(true);
+    try {
+      const fullSite = await getSeoSite(siteId);
+      setSiteDetails(fullSite);
+      // Also load chat messages for this site
+      try {
+        const msgs = await getSeoChat(siteId);
+        setChatMessages(msgs);
+      } catch (e) {
+        console.warn('[SeoScreen] Chat load failed:', e);
+      }
+    } catch (e: any) {
+      console.error('[SeoScreen] Failed to fetch full site details:', e);
+      Alert.alert('Error', 'Could not load full SEO audit details for this site.');
+    } finally {
+      setLoadingDetails(false);
+    }
+  }, []);
+
+  // ── Initial Load Sites List ──
   const loadData = useCallback(async () => {
     try {
-      const data = await listSeoSites();
-      setSites(data);
-      if (data.length > 0 && !selectedSite) {
-        setSelectedSite(data[0]);
-      } else if (selectedSite) {
-        const updated = data.find((s) => s.id === selectedSite.id);
-        if (updated) setSelectedSite(updated);
+      const list = await listSeoSites();
+      setSites(list);
+      if (list.length > 0) {
+        const targetId = selectedSiteId && list.some((s) => s.id === selectedSiteId)
+          ? selectedSiteId
+          : list[0].id;
+        setSelectedSiteId(targetId);
+        await fetchFullSite(targetId);
+      } else {
+        setSelectedSiteId(null);
+        setSiteDetails(null);
       }
     } catch (e: any) {
       console.error('[SeoScreen] Load error:', e);
@@ -49,7 +104,7 @@ export default function SeoScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [selectedSite]);
+  }, [selectedSiteId, fetchFullSite]);
 
   useFocusEffect(
     useCallback(() => {
@@ -57,10 +112,18 @@ export default function SeoScreen() {
     }, [loadData])
   );
 
+  // When switching selected site tab
+  function handleSelectSite(site: SeoSite) {
+    if (site.id === selectedSiteId) return;
+    setSelectedSiteId(site.id);
+    fetchFullSite(site.id);
+  }
+
+  // ── Run New Audit ──
   async function handleAudit() {
     let url = urlInput.trim();
     if (!url) {
-      Alert.alert('Error', 'Please enter a valid website URL');
+      Alert.alert('Error', 'Please enter a valid website URL to audit');
       return;
     }
     if (!url.startsWith('http://') && !url.startsWith('https://')) {
@@ -69,43 +132,54 @@ export default function SeoScreen() {
 
     setAuditing(true);
     try {
-      const site = await createSeoAudit(url);
+      const created = await createSeoAudit(url);
       setUrlInput('');
-      setSites((prev) => [site, ...prev.filter((s) => s.id !== site.id)]);
-      setSelectedSite(site);
+      setSites((prev) => [created, ...prev.filter((s) => s.id !== created.id)]);
+      setSelectedSiteId(created.id);
+      await fetchFullSite(created.id);
+      setActiveTab('overview');
     } catch (e: any) {
-      Alert.alert('Audit Failed', e.message || 'Could not audit website');
+      Alert.alert('Audit Failed', e.message || 'Could not audit website. Please check the URL.');
     } finally {
       setAuditing(false);
     }
   }
 
-  async function handleReAudit(siteId: string) {
+  // ── Re-Audit Site ──
+  async function handleReAudit() {
+    if (!selectedSiteId) return;
     setAuditing(true);
     try {
-      const updated = await reAuditSeoSite(siteId);
-      setSites((prev) => prev.map((s) => (s.id === siteId ? updated : s)));
-      setSelectedSite(updated);
+      const updated = await reAuditSeoSite(selectedSiteId);
+      setSites((prev) => prev.map((s) => (s.id === selectedSiteId ? updated : s)));
+      setSiteDetails(updated);
+      Alert.alert('Success', 'Website re-audited successfully with fresh metrics!');
     } catch (e: any) {
-      Alert.alert('Re-Audit Failed', e.message || 'Could not re-audit');
+      Alert.alert('Re-Audit Failed', e.message || 'Could not re-audit site');
     } finally {
       setAuditing(false);
     }
   }
 
-  async function handleDelete(siteId: string) {
-    Alert.alert('Delete Site', 'Remove this site from your SEO studio?', [
+  // ── Delete Audited Site ──
+  async function handleDeleteSite() {
+    if (!selectedSiteId || !siteDetails) return;
+    Alert.alert('Purge Site', `Remove ${siteDetails.domain || siteDetails.url} from SEO Studio?`, [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',
         style: 'destructive',
         onPress: async () => {
           try {
-            await deleteSeoSite(siteId);
-            setSites((prev) => prev.filter((s) => s.id !== siteId));
-            if (selectedSite?.id === siteId) {
-              const remaining = sites.filter((s) => s.id !== siteId);
-              setSelectedSite(remaining.length > 0 ? remaining[0] : null);
+            await deleteSeoSite(selectedSiteId);
+            const remaining = sites.filter((s) => s.id !== selectedSiteId);
+            setSites(remaining);
+            if (remaining.length > 0) {
+              setSelectedSiteId(remaining[0].id);
+              fetchFullSite(remaining[0].id);
+            } else {
+              setSelectedSiteId(null);
+              setSiteDetails(null);
             }
           } catch (e: any) {
             Alert.alert('Error', e.message || 'Could not delete site');
@@ -115,512 +189,1369 @@ export default function SeoScreen() {
     ]);
   }
 
-  async function handleActionPlan() {
-    if (!selectedSite) return;
+  // ── Generate Gemini AI Action Plan ──
+  async function handleGeneratePlan() {
+    if (!selectedSiteId) return;
     setGeneratingPlan(true);
     try {
-      const { plan } = await generateSeoActionPlan(selectedSite.id, true);
-      const updated = { ...selectedSite, actionPlan: plan };
-      setSelectedSite(updated);
-      setSites((prev) => prev.map((s) => (s.id === selectedSite.id ? updated : s)));
+      const { plan } = await generateSeoActionPlan(selectedSiteId, true);
+      if (siteDetails) {
+        const updated = {
+          ...siteDetails,
+          actionPlan: plan,
+          audit: {
+            ...siteDetails.audit!,
+            aiActionPlan: { text: plan, generatedAt: Date.now() },
+          },
+        };
+        setSiteDetails(updated);
+      }
+      // Refresh chat as well
+      const msgs = await getSeoChat(selectedSiteId);
+      setChatMessages(msgs);
     } catch (e: any) {
-      Alert.alert('Error', e.message || 'Could not generate action plan');
+      Alert.alert('Error', e.message || 'Could not formulate AI action plan');
     } finally {
       setGeneratingPlan(false);
+    }
+  }
+
+  // ── Send SEO Chat Message ──
+  async function handleSendChat(textToSend?: string) {
+    const text = (textToSend || chatInput).trim();
+    if (!text || !selectedSiteId || sendingChat) return;
+
+    setChatInput('');
+    const userMsg: Message = { role: 'user', content: text, createdAt: Date.now() };
+    setChatMessages((prev) => [...prev, userMsg]);
+    setSendingChat(true);
+
+    try {
+      const res = await sendSeoChatMessage(selectedSiteId, text);
+      const assistantMsg: Message = { role: 'assistant', content: res.reply, createdAt: Date.now() };
+      setChatMessages((prev) => [...prev, assistantMsg]);
+      setTimeout(() => chatScrollRef.current?.scrollToEnd({ animated: true }), 100);
+    } catch (e: any) {
+      Alert.alert('Chat Error', e.message || 'Failed to send message to SEO Assistant.');
+    } finally {
+      setSendingChat(false);
+    }
+  }
+
+  // ── Add Tracked Keyword ──
+  async function handleAddKeyword() {
+    const kw = newKeyword.trim();
+    if (!kw || !selectedSiteId || savingKeyword) return;
+    setSavingKeyword(true);
+    try {
+      const updatedKeywords = await addSeoKeyword(selectedSiteId, kw);
+      if (siteDetails) {
+        setSiteDetails({ ...siteDetails, keywords: updatedKeywords });
+      }
+      setNewKeyword('');
+    } catch (e: any) {
+      Alert.alert('Error', e.message || 'Could not add keyword');
+    } finally {
+      setSavingKeyword(false);
+    }
+  }
+
+  // ── Delete Tracked Keyword ──
+  async function handleDeleteKeyword(keyword: string) {
+    if (!selectedSiteId) return;
+    try {
+      const updatedKeywords = await deleteSeoKeyword(selectedSiteId, keyword);
+      if (siteDetails) {
+        setSiteDetails({ ...siteDetails, keywords: updatedKeywords });
+      }
+    } catch (e: any) {
+      Alert.alert('Error', e.message || 'Could not delete keyword');
+    }
+  }
+
+  // ── Auto Re-Audit Interval Selection ──
+  async function handleSetReAuditFreq(hours: number) {
+    if (!selectedSiteId) return;
+    try {
+      const enabled = hours > 0;
+      const updated = await updateSeoSiteSettings(selectedSiteId, {
+        reAuditEnabled: enabled,
+        reAuditIntervalHours: hours,
+      });
+      setSiteDetails(updated);
+      Alert.alert(
+        'Schedule Updated',
+        enabled
+          ? `Auto re-audit enabled every ${hours === 24 ? 'day' : `${hours / 24} days`} in background.`
+          : 'Auto re-audit disabled (manual audits only).'
+      );
+    } catch (e: any) {
+      Alert.alert('Error', e.message || 'Could not update re-audit schedule');
     }
   }
 
   if (loading && !sites.length) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color="#fff" />
-        <Text style={styles.loadingText}>Loading SEO Studio...</Text>
+        <ActivityIndicator size="large" color="#00f2fe" />
+        <Text style={styles.loadingText}>Initializing SEO Studio...</Text>
       </View>
     );
   }
 
-  const audit = selectedSite?.audit;
-  const score = audit?.score ?? 0;
-  const scoreColor = score >= 80 ? '#4ade80' : score >= 60 ? '#facc15' : '#f87171';
+  const audit = siteDetails?.audit;
+  const score = audit?.score ?? siteDetails?.lastScore ?? 0;
+  const scoreColor = score >= 80 ? '#10b981' : score >= 60 ? '#f59e0b' : '#ef4444';
   const signals = audit?.signals;
+  const pageSpeed = audit?.pageSpeed;
   const allIssues: SeoIssue[] = audit?.issues || [];
+  const crawledPages = siteDetails?.crawledPages || [];
+  const trackedKeywords = siteDetails?.keywords || [];
+  const actionPlanText = audit?.aiActionPlan?.text || siteDetails?.actionPlan || '';
 
+  // Filtered issues
   const filteredIssues = allIssues.filter((i) => {
-    if (filterSeverity === 'ALL') return true;
-    return i.severity?.toUpperCase() === filterSeverity;
+    const matchSev = filterSeverity === 'ALL' || i.severity?.toUpperCase() === filterSeverity;
+    const matchCat = filterCategory === 'ALL' || (i.category || '').toLowerCase() === filterCategory.toLowerCase();
+    return matchSev && matchCat;
   });
 
+  // SERP variables
+  const serpDomain = siteDetails?.domain || (siteDetails?.url || '').replace(/^https?:\/\//, '').split('/')[0];
+  const serpTitle = signals?.title || siteDetails?.domain || 'Website Home';
+  const serpSnippet = signals?.metaDescription || audit?.summary || 'No meta description found. Google may index arbitrary page body text.';
+
   return (
-    <ScrollView
-      style={styles.container}
-      contentContainerStyle={{
-        paddingTop: 16,
-        paddingBottom: insets.bottom + 40,
-        paddingLeft: insets.left + 16,
-        paddingRight: insets.right + 16,
-      }}
-      refreshControl={
-        <RefreshControl
-          refreshing={refreshing}
-          onRefresh={() => {
-            setRefreshing(true);
-            loadData();
-          }}
-          tintColor="#fff"
-        />
-      }
+    <KeyboardAvoidingView
+      style={{ flex: 1, backgroundColor: '#040508' }}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      {/* 1. URL Audit Input Card */}
-      <View style={styles.inputCard}>
-        <Text style={styles.inputCardTitle}>🔍 Website SEO Audit & Diagnostics</Text>
-        <Text style={styles.inputCardSub}>
-          Crawls 50 internal pages, checks live TTFB, Next-Gen WebP images, H1 NLP & Schema Rich Snippets.
-        </Text>
-        <View style={styles.inputRow}>
-          <TextInput
-            style={styles.urlInput}
-            placeholder="e.g. thefalcontour.com"
-            placeholderTextColor="#666"
-            value={urlInput}
-            onChangeText={setUrlInput}
-            autoCapitalize="none"
-            autoCorrect={false}
-            keyboardType="url"
-          />
-          <TouchableOpacity
-            style={[styles.auditBtn, auditing && { opacity: 0.7 }]}
-            onPress={handleAudit}
-            disabled={auditing}
-            activeOpacity={0.8}
-          >
-            {auditing ? (
-              <ActivityIndicator color="#000" size="small" />
-            ) : (
-              <Text style={styles.auditBtnText}>Audit 🚀</Text>
-            )}
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      {/* 2. Audited Sites Horizontal Switcher */}
-      {sites.length > 0 && (
-        <View style={styles.sitesSwitcherWrap}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sitesScroll}>
-            {sites.map((s) => {
-              const isSelected = selectedSite?.id === s.id;
-              const sScore = s.audit?.score ?? 0;
-              const sColor = sScore >= 80 ? '#4ade80' : sScore >= 60 ? '#facc15' : '#f87171';
-              return (
-                <TouchableOpacity
-                  key={s.id}
-                  style={[styles.siteTab, isSelected && styles.siteTabSelected]}
-                  onPress={() => setSelectedSite(s)}
-                  activeOpacity={0.75}
-                >
-                  <Text style={[styles.siteDomain, isSelected && { color: '#fff' }]} numberOfLines={1}>
-                    {s.domain || s.url}
-                  </Text>
-                  <View style={[styles.miniScoreBadge, { backgroundColor: `${sColor}20` }]}>
-                    <Text style={[styles.miniScoreText, { color: sColor }]}>{sScore}</Text>
-                  </View>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-        </View>
-      )}
-
-      {/* 3. Selected Site SEO Report */}
-      {selectedSite ? (
-        <View style={styles.reportContainer}>
-          {/* Site Title & Actions */}
-          <View style={styles.siteHeader}>
+      <View
+        style={{
+          flex: 1,
+          paddingTop: 14,
+          paddingLeft: insets.left + 16,
+          paddingRight: insets.right + 16,
+        }}
+      >
+        {/* 1. URL Audit Input Card */}
+        <View style={styles.inputCard}>
+          <View style={styles.inputCardHeader}>
+            <View style={styles.cardIconWrap}>
+              <Text style={{ fontSize: 18 }}>🔍</Text>
+            </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.siteHeading} numberOfLines={1}>
-                {selectedSite.domain || selectedSite.url}
+              <Text style={styles.inputCardTitle}>Website SEO Audit & Diagnostics</Text>
+              <Text style={styles.inputCardSub}>
+                Crawl 50 pages, analyze TTFB latency, Next-Gen WebP, H1 NLP, SERP & Core Web Vitals.
               </Text>
-              <Text style={styles.siteSubUrl} numberOfLines={1}>
-                {selectedSite.url}
-              </Text>
-            </View>
-            <View style={styles.siteActionButtons}>
-              <TouchableOpacity
-                style={styles.reAuditBtn}
-                onPress={() => handleReAudit(selectedSite.id)}
-                disabled={auditing}
-              >
-                <Text style={styles.reAuditBtnText}>🔄 Re-Audit</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.deleteSiteBtn}
-                onPress={() => handleDelete(selectedSite.id)}
-              >
-                <Text style={styles.deleteSiteBtnText}>✕</Text>
-              </TouchableOpacity>
             </View>
           </View>
-
-          {/* Overall Health Score Card */}
-          <View style={styles.scoreHeroCard}>
-            <View style={styles.scoreHeroLeft}>
-              <Text style={styles.scoreHeroLabel}>HEALTH SCORE</Text>
-              <View style={styles.scoreNumberRow}>
-                <Text style={[styles.scoreHeroNumber, { color: scoreColor }]}>{score}</Text>
-                <Text style={styles.scoreHeroMax}>/ 100</Text>
-              </View>
-              <Text style={styles.scoreHeroNote}>
-                {score >= 80 ? '🟢 Production Grade' : score >= 60 ? '🟡 Needs Optimization' : '🔴 Action Required'}
-              </Text>
-            </View>
-
-            {/* 4 Pillars Breakdown */}
-            <View style={styles.pillarsGrid}>
-              <View style={styles.pillarItem}>
-                <Text style={styles.pillarVal}>{audit?.breakdown?.technical ?? 0}%</Text>
-                <Text style={styles.pillarLbl}>Technical</Text>
-              </View>
-              <View style={styles.pillarItem}>
-                <Text style={styles.pillarVal}>{audit?.breakdown?.onpage ?? 0}%</Text>
-                <Text style={styles.pillarLbl}>On-Page</Text>
-              </View>
-              <View style={styles.pillarItem}>
-                <Text style={styles.pillarVal}>{audit?.breakdown?.content ?? 0}%</Text>
-                <Text style={styles.pillarLbl}>Content</Text>
-              </View>
-              <View style={styles.pillarItem}>
-                <Text style={styles.pillarVal}>{audit?.breakdown?.links ?? 0}%</Text>
-                <Text style={styles.pillarLbl}>Links</Text>
-              </View>
-            </View>
+          <View style={styles.inputRow}>
+            <TextInput
+              style={styles.urlInput}
+              placeholder="e.g. thefalcontour.com or https://example.com"
+              placeholderTextColor="#475569"
+              value={urlInput}
+              onChangeText={setUrlInput}
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="url"
+            />
+            <TouchableOpacity
+              style={[styles.auditBtn, auditing && { opacity: 0.7 }]}
+              onPress={handleAudit}
+              disabled={auditing}
+              activeOpacity={0.8}
+            >
+              {auditing ? (
+                <ActivityIndicator color="#040508" size="small" />
+              ) : (
+                <Text style={styles.auditBtnText}>Audit 🚀</Text>
+              )}
+            </TouchableOpacity>
           </View>
+        </View>
 
-          {/* 4. Technical Signals Bar */}
-          {signals && (
-            <View style={styles.signalsCard}>
-              <Text style={styles.sectionHeading}>🌐 Live Technical Signals</Text>
-              <View style={styles.signalsGrid}>
-                <View style={styles.signalPill}>
-                  <Text style={styles.signalVal}>{signals.ttfbMs ? `${signals.ttfbMs} ms` : '—'}</Text>
-                  <Text style={styles.signalLbl}>Server TTFB</Text>
-                </View>
-                <View style={styles.signalPill}>
-                  <Text style={styles.signalVal}>
-                    {signals.htmlBytes ? `${(signals.htmlBytes / 1024).toFixed(0)} KB` : '—'}
-                  </Text>
-                  <Text style={styles.signalLbl}>Page Size</Text>
-                </View>
-                <View style={styles.signalPill}>
-                  <Text style={[styles.signalVal, { color: (signals.nextGenCoverage ?? 0) < 30 ? '#f87171' : '#4ade80' }]}>
-                    {signals.nextGenCoverage ?? 0}%
-                  </Text>
-                  <Text style={styles.signalLbl}>WebP/AVIF</Text>
-                </View>
-                <View style={styles.signalPill}>
-                  <Text style={[styles.signalVal, { color: signals.h1TypoFound ? '#f87171' : '#4ade80' }]}>
-                    {signals.h1TypoFound ? 'Defect ❌' : 'Clean ✅'}
-                  </Text>
-                  <Text style={styles.signalLbl}>H1 NLP</Text>
-                </View>
-                <View style={styles.signalPill}>
-                  <Text style={[styles.signalVal, { color: signals.faqOpportunity ? '#facc15' : '#4ade80' }]}>
-                    {signals.faqOpportunity ? 'Missing' : 'Set'}
-                  </Text>
-                  <Text style={styles.signalLbl}>FAQ Schema</Text>
-                </View>
-                <View style={styles.signalPill}>
-                  <Text style={[styles.signalVal, { color: signals.hsts ? '#4ade80' : '#f87171' }]}>
-                    {signals.hsts ? 'Active ✅' : 'Missing'}
-                  </Text>
-                  <Text style={styles.signalLbl}>HSTS SSL</Text>
-                </View>
-              </View>
-            </View>
-          )}
-
-          {/* 5. AI Action Plan Section */}
-          <View style={styles.actionPlanCard}>
-            <View style={styles.actionPlanHeader}>
-              <Text style={styles.sectionHeading}>🤖 Level-4 AI Action Plan</Text>
-              <TouchableOpacity
-                style={styles.planGenBtn}
-                onPress={handleActionPlan}
-                disabled={generatingPlan}
-              >
-                {generatingPlan ? (
-                  <ActivityIndicator color="#fff" size="small" />
-                ) : (
-                  <Text style={styles.planGenBtnText}>
-                    {selectedSite.actionPlan ? 'Regenerate ⚡' : 'Generate Plan ⚡'}
-                  </Text>
-                )}
-              </TouchableOpacity>
-            </View>
-            {selectedSite.actionPlan ? (
-              <View style={styles.planContentBox}>
-                <Text style={styles.planText}>{selectedSite.actionPlan}</Text>
-              </View>
-            ) : (
-              <Text style={styles.planEmptyText}>
-                Tap "Generate Plan" to get an enterprise-grade fix roadmap powered by Gemini.
-              </Text>
-            )}
-          </View>
-
-          {/* 6. Actionable Issues List */}
-          <View style={styles.issuesCard}>
-            <View style={styles.issuesHeaderRow}>
-              <Text style={styles.sectionHeading}>❌ Actionable Issues ({allIssues.length})</Text>
-            </View>
-
-            {/* Severity Filter Tabs */}
-            <View style={styles.filterRow}>
-              {(['ALL', 'CRITICAL', 'HIGH', 'MEDIUM', 'LOW'] as const).map((sev) => (
-                <TouchableOpacity
-                  key={sev}
-                  style={[styles.filterChip, filterSeverity === sev && styles.filterChipActive]}
-                  onPress={() => setFilterSeverity(sev)}
-                >
-                  <Text style={[styles.filterChipText, filterSeverity === sev && styles.filterChipTextActive]}>
-                    {sev}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-
-            <View style={{ marginTop: 10 }}>
-              {filteredIssues.map((issue, idx) => {
-                const s = issue.severity?.toUpperCase();
-                const bColor =
-                  s === 'CRITICAL' || s === 'HIGH'
-                    ? '#f87171'
-                    : s === 'MEDIUM'
-                    ? '#facc15'
-                    : '#60a5fa';
+        {/* 2. Audited Sites Horizontal Switcher */}
+        {sites.length > 0 && (
+          <View style={styles.sitesSwitcherWrap}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sitesScroll}>
+              {sites.map((s) => {
+                const isSelected = selectedSiteId === s.id;
+                const sScore = s.audit?.score ?? s.lastScore ?? 0;
+                const sColor = sScore >= 80 ? '#10b981' : sScore >= 60 ? '#f59e0b' : '#ef4444';
                 return (
-                  <View key={idx} style={styles.issueItem}>
-                    <View style={styles.issueTop}>
-                      <View style={[styles.severityBadge, { backgroundColor: `${bColor}20` }]}>
-                        <Text style={[styles.severityText, { color: bColor }]}>{s}</Text>
-                      </View>
-                      <Text style={styles.issueCategory}>{issue.category?.toUpperCase()}</Text>
+                  <TouchableOpacity
+                    key={s.id}
+                    style={[styles.siteTab, isSelected && styles.siteTabSelected]}
+                    onPress={() => handleSelectSite(s)}
+                    activeOpacity={0.75}
+                  >
+                    <Text style={[styles.siteDomain, isSelected && { color: '#f8fafc', fontWeight: '800' }]} numberOfLines={1}>
+                      {s.domain || s.url}
+                    </Text>
+                    <View style={[styles.miniScoreBadge, { backgroundColor: `${sColor}25` }]}>
+                      <Text style={[styles.miniScoreText, { color: sColor }]}>{sScore}</Text>
                     </View>
-                    <Text style={styles.issueText}>{issue.text}</Text>
-                  </View>
+                  </TouchableOpacity>
                 );
               })}
-              {filteredIssues.length === 0 && (
-                <Text style={styles.noIssuesText}>No {filterSeverity} issues found! 🎉</Text>
-              )}
-            </View>
+            </ScrollView>
           </View>
-        </View>
-      ) : (
-        <View style={styles.emptyState}>
-          <Text style={styles.emptyEmoji}>🌐</Text>
-          <Text style={styles.emptyTitle}>No Websites Audited Yet</Text>
-          <Text style={styles.emptySub}>
-            Enter any domain above (e.g. thefalcontour.com) to run a deep enterprise SEO audit.
-          </Text>
-        </View>
-      )}
-    </ScrollView>
+        )}
+
+        {/* 3. Selected Site SEO Studio & Workspace Tabs */}
+        {selectedSiteId && siteDetails ? (
+          <View style={[styles.workspaceContainer, { flex: 1 }]}>
+            {/* Site Header Bar */}
+            <View style={styles.siteHeader}>
+              <View style={{ flex: 1 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Text style={styles.siteHeading} numberOfLines={1}>
+                    {siteDetails.domain || siteDetails.url}
+                  </Text>
+                  <View style={[styles.liveDot, { backgroundColor: scoreColor }]} />
+                </View>
+                <Text style={styles.siteSubUrl} numberOfLines={1}>
+                  {siteDetails.url}
+                </Text>
+              </View>
+              <View style={styles.siteActionButtons}>
+                <TouchableOpacity
+                  style={styles.reAuditBtn}
+                  onPress={handleReAudit}
+                  disabled={auditing}
+                  activeOpacity={0.8}
+                >
+                  {auditing ? (
+                    <ActivityIndicator size="small" color="#38bdf8" />
+                  ) : (
+                    <Text style={styles.reAuditBtnText}>🔄 Re-Audit</Text>
+                  )}
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.deleteSiteBtn}
+                  onPress={handleDeleteSite}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <Text style={styles.deleteSiteBtnText}>✕</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            {/* Workspace Tab Switcher (scrollable pills) */}
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={styles.tabBar}
+              contentContainerStyle={styles.tabBarContent}
+            >
+              <TouchableOpacity
+                style={[styles.tabBtn, activeTab === 'overview' && styles.tabBtnActive]}
+                onPress={() => setActiveTab('overview')}
+                activeOpacity={0.8}
+              >
+                <Text style={[styles.tabBtnText, activeTab === 'overview' && styles.tabBtnTextActive]}>
+                  📊 Overview
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.tabBtn, activeTab === 'issues' && styles.tabBtnActive]}
+                onPress={() => setActiveTab('issues')}
+                activeOpacity={0.8}
+              >
+                <Text style={[styles.tabBtnText, activeTab === 'issues' && styles.tabBtnTextActive]}>
+                  ⚠️ Issues
+                </Text>
+                {allIssues.length > 0 && (
+                  <View style={styles.tabCountBadge}>
+                    <Text style={styles.tabCountBadgeText}>{allIssues.length}</Text>
+                  </View>
+                )}
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.tabBtn, activeTab === 'actionPlan' && styles.tabBtnActive]}
+                onPress={() => setActiveTab('actionPlan')}
+                activeOpacity={0.8}
+              >
+                <Text style={[styles.tabBtnText, activeTab === 'actionPlan' && styles.tabBtnTextActive]}>
+                  ✨ AI Plan
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.tabBtn, activeTab === 'chat' && styles.tabBtnActive]}
+                onPress={() => setActiveTab('chat')}
+                activeOpacity={0.8}
+              >
+                <Text style={[styles.tabBtnText, activeTab === 'chat' && styles.tabBtnTextActive]}>
+                  💬 Chat
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.tabBtn, activeTab === 'pages' && styles.tabBtnActive]}
+                onPress={() => setActiveTab('pages')}
+                activeOpacity={0.8}
+              >
+                <Text style={[styles.tabBtnText, activeTab === 'pages' && styles.tabBtnTextActive]}>
+                  🗂️ Pages & KW
+                </Text>
+              </TouchableOpacity>
+            </ScrollView>
+
+            {loadingDetails ? (
+              <View style={styles.detailsLoading}>
+                <ActivityIndicator size="small" color="#00f2fe" />
+                <Text style={styles.detailsLoadingText}>Hydrating SEO Diagnostics & Signals...</Text>
+              </View>
+            ) : activeTab === 'chat' ? (
+              <View style={{ flex: 1, marginTop: 12 }}>
+                <View style={[styles.chatHeader, { borderTopLeftRadius: 16, borderTopRightRadius: 16 }]}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <Text style={styles.chatHeaderTitle}>💬 SEO Assistant</Text>
+                    <View style={styles.liveIndicator} />
+                  </View>
+                  <Text style={styles.chatHeaderSub}>
+                    Discuss technical fixes & questions for {siteDetails.domain || siteDetails.url}
+                  </Text>
+                </View>
+
+                {/* Messages Container */}
+                <ScrollView
+                  ref={chatScrollRef}
+                  style={{ flex: 1 }}
+                  contentContainerStyle={{ padding: 12, gap: 10 }}
+                >
+                  {chatMessages.length === 0 ? (
+                    <View style={styles.chatEmpty}>
+                      <Text style={{ fontSize: 28, marginBottom: 6 }}>🤖</Text>
+                      <Text style={styles.chatEmptyText}>
+                        Ask Bob anything about fixing this site's SEO, images, or metadata.
+                      </Text>
+                    </View>
+                  ) : (
+                    chatMessages.map((msg, i) => (
+                      <View
+                        key={i}
+                        style={[
+                          styles.chatBubble,
+                          msg.role === 'user' ? styles.userBubble : styles.assistantBubble,
+                        ]}
+                      >
+                        <Text style={[styles.bubbleRole, msg.role === 'user' && { color: '#00f2fe' }]}>
+                          {msg.role === 'user' ? 'You' : 'Bob SEO Agent'}
+                        </Text>
+                        <Text style={styles.bubbleText}>{msg.content}</Text>
+                      </View>
+                    ))
+                  )}
+                  {sendingChat && (
+                    <View style={[styles.chatBubble, styles.assistantBubble, { flexDirection: 'row', gap: 6, alignItems: 'center' }]}>
+                      <ActivityIndicator size="small" color="#00f2fe" />
+                      <Text style={{ color: '#64748b', fontSize: 12 }}>Bob is formulating analysis...</Text>
+                    </View>
+                  )}
+                </ScrollView>
+
+                {/* Quick Prompt Suggestions */}
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quickPromptsRow}>
+                  <TouchableOpacity
+                    style={styles.quickPromptPill}
+                    onPress={() => handleSendChat('How do I fix the Next-Gen WebP image format issue on my site?')}
+                  >
+                    <Text style={styles.quickPromptText}>🖼️ Fix WebP Images</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.quickPromptPill}
+                    onPress={() => handleSendChat('What schema should I add to get Google Rich Snippets?')}
+                  >
+                    <Text style={styles.quickPromptText}>🧩 Schema Snippets</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.quickPromptPill}
+                    onPress={() => handleSendChat('Give me the exact code to optimize my H1 tag & headings.')}
+                  >
+                    <Text style={styles.quickPromptText}>📝 Fix H1 Tag</Text>
+                  </TouchableOpacity>
+                </ScrollView>
+
+                {/* Chat Input Bar */}
+                <View
+                  style={[
+                    styles.chatInputRow,
+                    { paddingBottom: Math.max(insets.bottom, 10) },
+                  ]}
+                >
+                  <TextInput
+                    style={styles.chatInput}
+                    placeholder="Ask Bob about this site's SEO..."
+                    placeholderTextColor="#475569"
+                    value={chatInput}
+                    onChangeText={setChatInput}
+                    multiline
+                  />
+                  <TouchableOpacity
+                    style={[styles.chatSendBtn, (!chatInput.trim() || sendingChat) && { opacity: 0.5 }]}
+                    onPress={() => handleSendChat()}
+                    disabled={!chatInput.trim() || sendingChat}
+                  >
+                    <Text style={styles.chatSendBtnText}>Send</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ) : (
+              <ScrollView
+                style={{ flex: 1 }}
+                contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}
+                refreshControl={
+                  <RefreshControl
+                    refreshing={refreshing}
+                    onRefresh={() => {
+                      setRefreshing(true);
+                      loadData();
+                    }}
+                    tintColor="#00f2fe"
+                  />
+                }
+              >
+                {/* ═════════════════ TAB 1: OVERVIEW & SIGNALS ═════════════════ */}
+                {activeTab === 'overview' && (
+                  <View style={styles.tabContent}>
+                    {/* Overall Health Score Card */}
+                    <View style={styles.scoreHeroCard}>
+                      <View style={styles.scoreHeroLeft}>
+                        <Text style={styles.scoreHeroLabel}>HEALTH AUDIT SCORE</Text>
+
+                        <View style={styles.scoreNumberRow}>
+                          <Text style={[styles.scoreHeroNumber, { color: scoreColor }]}>{score}</Text>
+                          <Text style={styles.scoreHeroMax}>/ 100</Text>
+                        </View>
+                        <View style={[styles.statusBadgePill, { backgroundColor: `${scoreColor}15` }]}>
+                          <Text style={[styles.statusBadgeText, { color: scoreColor }]}>
+                            {score >= 80 ? '🟢 Production Grade' : score >= 60 ? '🟡 Needs Optimization' : '🔴 Action Required'}
+                          </Text>
+                        </View>
+                        {audit?.auditedAt ? (
+                          <Text style={styles.auditedAtText}>
+                            Audited: {new Date(audit.auditedAt).toLocaleDateString()} • {audit.pagesFound || crawledPages.length} pages
+                          </Text>
+                        ) : null}
+                      </View>
+
+                      {/* 4 Pillars Breakdown */}
+                      <View style={styles.pillarsGrid}>
+                        <View style={styles.pillarItem}>
+                          <Text style={styles.pillarVal}>{audit?.breakdown?.technical ?? 0}%</Text>
+                          <Text style={styles.pillarLbl}>Technical</Text>
+                          <View style={styles.pillarBar}>
+                            <View style={[styles.pillarBarFill, { width: `${audit?.breakdown?.technical ?? 0}%`, backgroundColor: '#00f2fe' }]} />
+                          </View>
+                        </View>
+                        <View style={styles.pillarItem}>
+                          <Text style={styles.pillarVal}>{audit?.breakdown?.onpage ?? 0}%</Text>
+                          <Text style={styles.pillarLbl}>On-Page</Text>
+                          <View style={styles.pillarBar}>
+                            <View style={[styles.pillarBarFill, { width: `${audit?.breakdown?.onpage ?? 0}%`, backgroundColor: '#38bdf8' }]} />
+                          </View>
+                        </View>
+                        <View style={styles.pillarItem}>
+                          <Text style={styles.pillarVal}>{audit?.breakdown?.content ?? 0}%</Text>
+                          <Text style={styles.pillarLbl}>Content</Text>
+                          <View style={styles.pillarBar}>
+                            <View style={[styles.pillarBarFill, { width: `${audit?.breakdown?.content ?? 0}%`, backgroundColor: '#a855f7' }]} />
+                          </View>
+                        </View>
+                        <View style={styles.pillarItem}>
+                          <Text style={styles.pillarVal}>{audit?.breakdown?.links ?? 0}%</Text>
+                          <Text style={styles.pillarLbl}>Links</Text>
+                          <View style={styles.pillarBar}>
+                            <View style={[styles.pillarBarFill, { width: `${audit?.breakdown?.links ?? 0}%`, backgroundColor: '#10b981' }]} />
+                          </View>
+                        </View>
+                      </View>
+                    </View>
+
+                    {/* Google Search SERP Simulator */}
+                    <View style={styles.serpCard}>
+                      <View style={styles.sectionHeaderRow}>
+                        <Text style={styles.sectionHeading}>🔍 Google Search SERP Preview</Text>
+                        <Text style={styles.sectionSubBadge}>Mobile Snippet</Text>
+                      </View>
+                      <View style={styles.serpBox}>
+                        <View style={styles.serpHeader}>
+                          <View style={styles.serpFaviconWrap}>
+                            <Text style={{ fontSize: 12 }}>🌐</Text>
+                          </View>
+                          <View style={{ flex: 1 }}>
+                            <Text style={styles.serpDomainText}>{serpDomain}</Text>
+                            <Text style={styles.serpCrumbText} numberOfLines={1}>
+                              https://{serpDomain}
+                            </Text>
+                          </View>
+                        </View>
+                        <Text style={styles.serpTitleText} numberOfLines={2}>
+                          {serpTitle}
+                        </Text>
+                        <Text style={styles.serpSnippetText} numberOfLines={3}>
+                          {serpSnippet}
+                        </Text>
+                      </View>
+                    </View>
+
+                    {/* Core Web Vitals & Google PSI */}
+                    <View style={styles.signalsCard}>
+                      <View style={styles.sectionHeaderRow}>
+                        <Text style={styles.sectionHeading}>⚡ Core Web Vitals (Performance)</Text>
+                        <View style={[styles.badgePill, { backgroundColor: pageSpeed?.fetched ? 'rgba(16, 185, 129, 0.15)' : 'rgba(234, 179, 8, 0.15)' }]}>
+                          <Text style={[styles.badgeText, { color: pageSpeed?.fetched ? '#10b981' : '#facc15' }]}>
+                            {pageSpeed?.fetched ? 'Google PSI Realtime' : 'Calculated Model'}
+                          </Text>
+                        </View>
+                      </View>
+
+                      <View style={styles.cwvGrid}>
+                        <View style={styles.cwvPill}>
+                          <Text style={[styles.cwvVal, { color: (pageSpeed?.perfScore ?? signals?.perfScore ?? 0) >= 80 ? '#10b981' : '#facc15' }]}>
+                            {pageSpeed?.perfScore ?? signals?.perfScore ?? '—'}/100
+                          </Text>
+                          <Text style={styles.cwvLbl}>Performance</Text>
+                        </View>
+                        <View style={styles.cwvPill}>
+                          <Text style={styles.cwvVal}>
+                            {pageSpeed?.lcp != null ? `${pageSpeed.lcp}s` : signals?.lcp != null ? `${signals.lcp}s` : '—'}
+                          </Text>
+                          <Text style={styles.cwvLbl}>LCP (≤2.5s)</Text>
+                        </View>
+                        <View style={styles.cwvPill}>
+                          <Text style={styles.cwvVal}>
+                            {pageSpeed?.fcp != null ? `${pageSpeed.fcp}s` : signals?.fcp != null ? `${signals.fcp}s` : '—'}
+                          </Text>
+                          <Text style={styles.cwvLbl}>FCP (≤1.8s)</Text>
+                        </View>
+                        <View style={styles.cwvPill}>
+                          <Text style={styles.cwvVal}>
+                            {pageSpeed?.cls != null ? String(pageSpeed.cls) : signals?.cls != null ? String(signals.cls) : '—'}
+                          </Text>
+                          <Text style={styles.cwvLbl}>CLS (≤0.1)</Text>
+                        </View>
+                        <View style={styles.cwvPill}>
+                          <Text style={styles.cwvVal}>
+                            {pageSpeed?.tbt != null ? `${pageSpeed.tbt}ms` : signals?.tbt != null ? `${signals.tbt}ms` : '—'}
+                          </Text>
+                          <Text style={styles.cwvLbl}>TBT (≤200ms)</Text>
+                        </View>
+                      </View>
+                    </View>
+
+                    {/* Live Technical Signals Grid */}
+                    <View style={styles.signalsCard}>
+                      <Text style={styles.sectionHeading}>🌐 Live Technical Signals & Checks</Text>
+                      <View style={styles.signalsGrid}>
+                        <View style={styles.signalPill}>
+                          <Text style={styles.signalVal}>{signals?.ttfbMs ? `${signals.ttfbMs} ms` : '—'}</Text>
+                          <Text style={styles.signalLbl}>Server TTFB</Text>
+                        </View>
+                        <View style={styles.signalPill}>
+                          <Text style={styles.signalVal}>
+                            {signals?.htmlBytes ? `${(signals.htmlBytes / 1024).toFixed(0)} KB` : '—'}
+                          </Text>
+                          <Text style={styles.signalLbl}>HTML Size</Text>
+                        </View>
+                        <View style={styles.signalPill}>
+                          <Text style={[styles.signalVal, { color: (signals?.nextGenCoverage ?? 0) < 30 ? '#ef4444' : '#10b981' }]}>
+                            {signals?.nextGenCoverage ?? 0}%
+                          </Text>
+                          <Text style={styles.signalLbl}>Next-Gen WebP</Text>
+                        </View>
+                        <View style={styles.signalPill}>
+                          <Text style={[styles.signalVal, { color: signals?.h1TypoFound ? '#ef4444' : '#10b981' }]}>
+                            {signals?.h1TypoFound ? 'Defect ❌' : 'Clean ✅'}
+                          </Text>
+                          <Text style={styles.signalLbl}>H1 Spacing NLP</Text>
+                        </View>
+                        <View style={styles.signalPill}>
+                          <Text style={[styles.signalVal, { color: signals?.faqOpportunity ? '#facc15' : '#10b981' }]}>
+                            {signals?.faqOpportunity ? 'Opportunity' : 'Verified'}
+                          </Text>
+                          <Text style={styles.signalLbl}>FAQ Schema</Text>
+                        </View>
+                        <View style={styles.signalPill}>
+                          <Text style={[styles.signalVal, { color: signals?.hsts ? '#10b981' : '#ef4444' }]}>
+                            {signals?.hsts ? 'Active ✅' : 'Missing'}
+                          </Text>
+                          <Text style={styles.signalLbl}>HSTS SSL</Text>
+                        </View>
+                        <View style={styles.signalPill}>
+                          <Text style={styles.signalVal}>
+                            {signals?.robotsExists ? 'Found ✅' : 'Missing ❌'}
+                          </Text>
+                          <Text style={styles.signalLbl}>robots.txt</Text>
+                        </View>
+                        <View style={styles.signalPill}>
+                          <Text style={styles.signalVal}>
+                            {signals?.sitemapUrls ? `${signals.sitemapUrls} URLs` : 'Found ✅'}
+                          </Text>
+                          <Text style={styles.signalLbl}>Sitemap Index</Text>
+                        </View>
+                        <View style={styles.signalPill}>
+                          <Text style={styles.signalVal}>
+                            {Array.isArray(signals?.schemaTypes) && signals.schemaTypes.length > 0
+                              ? signals.schemaTypes.slice(0, 2).join(', ')
+                              : 'Standard'}
+                          </Text>
+                          <Text style={styles.signalLbl}>JSON-LD Schema</Text>
+                        </View>
+                      </View>
+                    </View>
+
+                    {/* Auto Re-Audit Configuration */}
+                    <View style={styles.settingsCard}>
+                      <Text style={styles.sectionHeading}>⚙️ Background Auto Re-Audit Schedule</Text>
+                      <Text style={styles.settingsSub}>
+                        Configure recurring background re-audits to track score progress over time.
+                      </Text>
+                      <View style={styles.freqRow}>
+                        <TouchableOpacity
+                          style={[styles.freqChip, !siteDetails.reAuditEnabled && styles.freqChipActive]}
+                          onPress={() => handleSetReAuditFreq(0)}
+                        >
+                          <Text style={[styles.freqChipText, !siteDetails.reAuditEnabled && styles.freqChipTextActive]}>
+                            Off (Manual)
+                          </Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={[styles.freqChip, siteDetails.reAuditEnabled && siteDetails.reAuditIntervalHours === 24 && styles.freqChipActive]}
+                          onPress={() => handleSetReAuditFreq(24)}
+                        >
+                          <Text style={[styles.freqChipText, siteDetails.reAuditEnabled && siteDetails.reAuditIntervalHours === 24 && styles.freqChipTextActive]}>
+                            Daily (24h)
+                          </Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={[styles.freqChip, siteDetails.reAuditEnabled && siteDetails.reAuditIntervalHours === 168 && styles.freqChipActive]}
+                          onPress={() => handleSetReAuditFreq(168)}
+                        >
+                          <Text style={[styles.freqChipText, siteDetails.reAuditEnabled && siteDetails.reAuditIntervalHours === 168 && styles.freqChipTextActive]}>
+                            Weekly (7d)
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  </View>
+                )}
+
+                {/* ═════════════════ TAB 2: ISSUES & STRENGTHS ═════════════════ */}
+                {activeTab === 'issues' && (
+                  <View style={styles.tabContent}>
+                    {/* Severity Filters */}
+                    <View style={styles.filterSection}>
+                      <Text style={styles.filterTitle}>Filter by Severity:</Text>
+                      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterChipsRow}>
+                        {(['ALL', 'CRITICAL', 'HIGH', 'MEDIUM', 'LOW'] as const).map((sev) => (
+                          <TouchableOpacity
+                            key={sev}
+                            style={[styles.filterChip, filterSeverity === sev && styles.filterChipActive]}
+                            onPress={() => setFilterSeverity(sev)}
+                          >
+                            <Text style={[styles.filterChipText, filterSeverity === sev && styles.filterChipTextActive]}>
+                              {sev}
+                            </Text>
+                          </TouchableOpacity>
+                        ))}
+                      </ScrollView>
+                    </View>
+
+                    {/* Category Filters */}
+                    <View style={styles.filterSection}>
+                      <Text style={styles.filterTitle}>Filter by Category:</Text>
+                      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterChipsRow}>
+                        {(['ALL', 'technical', 'onpage', 'content', 'links', 'keyword'] as const).map((cat) => (
+                          <TouchableOpacity
+                            key={cat}
+                            style={[styles.filterChip, filterCategory === cat && styles.filterChipActive]}
+                            onPress={() => setFilterCategory(cat)}
+                          >
+                            <Text style={[styles.filterChipText, filterCategory === cat && styles.filterChipTextActive]}>
+                              {cat.toUpperCase()}
+                            </Text>
+                          </TouchableOpacity>
+                        ))}
+                      </ScrollView>
+                    </View>
+
+                    {/* Issues List */}
+                    <View style={styles.issuesList}>
+                      {filteredIssues.map((issue, idx) => {
+                        const s = (issue.severity || 'low').toUpperCase();
+                        const bColor =
+                          s === 'CRITICAL' || s === 'HIGH'
+                            ? '#ef4444'
+                            : s === 'MEDIUM'
+                            ? '#f59e0b'
+                            : '#38bdf8';
+                        return (
+                          <View key={idx} style={[styles.issueItem, { borderLeftColor: bColor }]}>
+                            <View style={styles.issueTop}>
+                              <View style={[styles.severityBadge, { backgroundColor: `${bColor}20` }]}>
+                                <Text style={[styles.severityText, { color: bColor }]}>{s}</Text>
+                              </View>
+                              <Text style={styles.issueCategory}>{(issue.category || 'general').toUpperCase()}</Text>
+                            </View>
+                            <Text style={styles.issueText}>{issue.text}</Text>
+                            {issue.fix ? (
+                              <View style={styles.fixBox}>
+                                <Text style={styles.fixLabel}>💡 Actionable Fix:</Text>
+                                <Text style={styles.fixText}>{issue.fix}</Text>
+                              </View>
+                            ) : null}
+                          </View>
+                        );
+                      })}
+                      {filteredIssues.length === 0 && (
+                        <View style={styles.noIssuesBox}>
+                          <Text style={{ fontSize: 24, marginBottom: 6 }}>🎉</Text>
+                          <Text style={styles.noIssuesText}>No matching issues found in this category!</Text>
+                        </View>
+                      )}
+                    </View>
+                  </View>
+                )}
+
+                {/* ═════════════════ TAB 3: AI MASTER ACTION PLAN ═════════════════ */}
+                {activeTab === 'actionPlan' && (
+                  <View style={styles.tabContent}>
+                    <View style={styles.actionPlanCard}>
+                      <View style={styles.actionPlanHeader}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.actionPlanTitle}>✨ Level-4 AI Action Plan</Text>
+                          <Text style={styles.actionPlanSub}>
+                            Gemini neural roadmap — prioritizes highest impact SEO, CWV & schema fixes.
+                          </Text>
+                        </View>
+                        <TouchableOpacity
+                          style={styles.planGenBtn}
+                          onPress={handleGeneratePlan}
+                          disabled={generatingPlan}
+                          activeOpacity={0.8}
+                        >
+                          {generatingPlan ? (
+                            <ActivityIndicator color="#040508" size="small" />
+                          ) : (
+                            <Text style={styles.planGenBtnText}>
+                              {actionPlanText ? 'Regenerate ⚡' : 'Generate ⚡'}
+                            </Text>
+                          )}
+                        </TouchableOpacity>
+                      </View>
+
+                      {actionPlanText ? (
+                        <View style={styles.planContentBox}>
+                          <Text style={styles.planText}>{actionPlanText}</Text>
+                        </View>
+                      ) : (
+                        <View style={styles.planEmptyState}>
+                          <Text style={{ fontSize: 32, marginBottom: 8 }}>🧠</Text>
+                          <Text style={styles.planEmptyTitle}>No Action Plan Generated Yet</Text>
+                          <Text style={styles.planEmptySub}>
+                            Tap "Generate ⚡" to formulate an enterprise-grade fix roadmap tailored for {siteDetails.domain || 'this site'}.
+                          </Text>
+                        </View>
+                      )}
+                    </View>
+                  </View>
+                )}
+
+                {/* ═════════════════ TAB 5: PAGES & KEYWORDS ═════════════════ */}
+                {activeTab === 'pages' && (
+                  <View style={styles.tabContent}>
+                    {/* Target Keywords Tracker */}
+                    <View style={styles.keywordsCard}>
+                      <Text style={styles.sectionHeading}>🎯 Target Keywords Tracking</Text>
+                      <Text style={styles.settingsSub}>
+                        Track targeted search keywords and verify presence in your titles, meta & body text.
+                      </Text>
+
+                      <View style={styles.addKeywordRow}>
+                        <TextInput
+                          style={styles.keywordInput}
+                          placeholder="e.g. dubai desert safari"
+                          placeholderTextColor="#475569"
+                          value={newKeyword}
+                          onChangeText={setNewKeyword}
+                        />
+                        <TouchableOpacity
+                          style={styles.addKwBtn}
+                          onPress={handleAddKeyword}
+                          disabled={savingKeyword || !newKeyword.trim()}
+                        >
+                          {savingKeyword ? (
+                            <ActivityIndicator size="small" color="#040508" />
+                          ) : (
+                            <Text style={styles.addKwBtnText}>＋ Add</Text>
+                          )}
+                        </TouchableOpacity>
+                      </View>
+
+                      <View style={styles.keywordsList}>
+                        {trackedKeywords.map((kw, i) => {
+                          const check = audit?.keywordChecks?.find((c) => c.keyword.toLowerCase() === kw.toLowerCase());
+                          const isFound = check ? check.found : true;
+                          return (
+                            <View key={i} style={styles.keywordItem}>
+                              <View style={{ flex: 1 }}>
+                                <Text style={styles.keywordText}>{kw}</Text>
+                                <Text style={[styles.keywordStatus, { color: isFound ? '#10b981' : '#f59e0b' }]}>
+                                  {isFound ? '✅ Found on Homepage' : '⚠️ Missing in Title/Meta'}
+                                </Text>
+                              </View>
+                              <TouchableOpacity
+                                style={styles.kwDeleteBtn}
+                                onPress={() => handleDeleteKeyword(kw)}
+                              >
+                                <Text style={{ color: '#ef4444', fontSize: 13, fontWeight: '700' }}>✕</Text>
+                              </TouchableOpacity>
+                            </View>
+                          );
+                        })}
+                        {trackedKeywords.length === 0 && (
+                          <Text style={styles.noKeywordsText}>No keywords tracked yet. Add your target keywords above!</Text>
+                        )}
+                      </View>
+                    </View>
+
+                    {/* Internal Crawled Pages */}
+                    <View style={styles.pagesCard}>
+                      <Text style={styles.sectionHeading}>🗂️ Crawled Internal Pages ({crawledPages.length})</Text>
+                      <View style={styles.pagesList}>
+                        {crawledPages.map((page, i) => (
+                          <View key={i} style={styles.pageItem}>
+                            <View style={styles.pageItemHeader}>
+                              <View style={[styles.statusPill, { backgroundColor: (page.status || 200) < 400 ? 'rgba(16, 185, 129, 0.15)' : 'rgba(239, 68, 68, 0.15)' }]}>
+                                <Text style={[styles.statusPillText, { color: (page.status || 200) < 400 ? '#10b981' : '#ef4444' }]}>
+                                  {page.status || 200}
+                                </Text>
+                              </View>
+                              <Text style={styles.pagePath} numberOfLines={1}>
+                                {page.path || page.url}
+                              </Text>
+                            </View>
+                            {page.title ? (
+                              <Text style={styles.pageTitle} numberOfLines={1}>
+                                {page.title}
+                              </Text>
+                            ) : null}
+                            <View style={styles.pageMetaRow}>
+                              <Text style={styles.pageMetaText}>{page.wordCount || 0} words</Text>
+                              {page.isOrphan ? (
+                                <Text style={[styles.pageMetaText, { color: '#ef4444' }]}>• Orphan Page</Text>
+                              ) : null}
+                            </View>
+                          </View>
+                        ))}
+                        {crawledPages.length === 0 && (
+                          <Text style={styles.noPagesText}>No crawled internal pages recorded.</Text>
+                        )}
+                      </View>
+                    </View>
+                  </View>
+                )}
+              </ScrollView>
+            )}
+          </View>
+        ) : (
+          <View style={styles.emptyState}>
+            <Text style={styles.emptyEmoji}>🔍</Text>
+            <Text style={styles.emptyTitle}>No Websites Audited Yet</Text>
+            <Text style={styles.emptySub}>
+              Enter any domain above (e.g. thefalcontour.com) to run a comprehensive autonomous SEO diagnostics audit.
+            </Text>
+          </View>
+        )}
+      </View>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0b0b0f' },
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#0b0b0f' },
-  loadingText: { color: '#888', marginTop: 14, fontSize: 13 },
+  container: { flex: 1, backgroundColor: '#040508' },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#040508' },
+  loadingText: { color: '#38bdf8', marginTop: 14, fontSize: 13, fontWeight: '600' },
   inputCard: {
-    backgroundColor: '#14141c',
+    backgroundColor: '#0d111b',
     borderRadius: 16,
     padding: 16,
     borderWidth: 1,
-    borderColor: '#222230',
+    borderColor: 'rgba(56, 189, 248, 0.15)',
     marginBottom: 14,
   },
-  inputCardTitle: { fontSize: 16, fontWeight: '700', color: '#fff', marginBottom: 4 },
-  inputCardSub: { fontSize: 12, color: '#888', lineHeight: 16, marginBottom: 12 },
-  inputRow: { flexDirection: 'row', gap: 10 },
+  inputCardHeader: { flexDirection: 'row', gap: 12, alignItems: 'center', marginBottom: 12 },
+  cardIconWrap: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: '#131826',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(56, 189, 248, 0.2)',
+  },
+  inputCardTitle: { fontSize: 15, fontWeight: '800', color: '#f8fafc', marginBottom: 2 },
+  inputCardSub: { fontSize: 11, color: '#64748b', lineHeight: 15 },
+  inputRow: { flexDirection: 'row', gap: 8 },
   urlInput: {
     flex: 1,
-    backgroundColor: '#1c1c28',
+    backgroundColor: '#131826',
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    color: '#fff',
-    fontSize: 14,
+    color: '#f8fafc',
+    fontSize: 13,
     borderWidth: 1,
-    borderColor: '#2b2b3c',
+    borderColor: '#1e293b',
   },
   auditBtn: {
-    backgroundColor: '#fff',
+    backgroundColor: '#00f2fe',
     borderRadius: 12,
-    paddingHorizontal: 18,
+    paddingHorizontal: 16,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  auditBtnText: { color: '#000', fontWeight: '700', fontSize: 14 },
+  auditBtnText: { color: '#040508', fontWeight: '900', fontSize: 13 },
   sitesSwitcherWrap: { marginBottom: 14 },
   sitesScroll: { gap: 8 },
   siteTab: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#14141c',
+    backgroundColor: '#0d111b',
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#20202c',
+    borderColor: '#1a2236',
     gap: 8,
   },
   siteTabSelected: {
-    borderColor: '#3b82f6',
-    backgroundColor: '#1e2438',
+    borderColor: 'rgba(0, 242, 254, 0.4)',
+    backgroundColor: '#131826',
   },
-  siteDomain: { color: '#888', fontSize: 13, fontWeight: '600', maxWidth: 120 },
-  miniScoreBadge: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 },
-  miniScoreText: { fontSize: 11, fontWeight: '700' },
-  reportContainer: { gap: 14 },
+  siteDomain: { color: '#64748b', fontSize: 13, fontWeight: '600', maxWidth: 140 },
+  miniScoreBadge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 },
+  miniScoreText: { fontSize: 11, fontWeight: '800' },
+  workspaceContainer: { gap: 12 },
   siteHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: '#14141c',
+    backgroundColor: '#0d111b',
     borderRadius: 14,
     padding: 14,
     borderWidth: 1,
-    borderColor: '#20202c',
+    borderColor: 'rgba(56, 189, 248, 0.12)',
   },
-  siteHeading: { fontSize: 18, fontWeight: '700', color: '#fff' },
-  siteSubUrl: { fontSize: 12, color: '#666', marginTop: 2 },
+  siteHeading: { fontSize: 17, fontWeight: '900', color: '#f8fafc' },
+  liveDot: { width: 6, height: 6, borderRadius: 3 },
+  siteSubUrl: { fontSize: 11, color: '#64748b', marginTop: 2 },
   siteActionButtons: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   reAuditBtn: {
-    backgroundColor: '#1f1f2e',
+    backgroundColor: '#131826',
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#2e2e42',
+    borderColor: 'rgba(56, 189, 248, 0.25)',
   },
-  reAuditBtnText: { color: '#fff', fontSize: 11, fontWeight: '700' },
+  reAuditBtnText: { color: '#38bdf8', fontSize: 11, fontWeight: '800' },
   deleteSiteBtn: {
     backgroundColor: 'rgba(239, 68, 68, 0.15)',
     paddingHorizontal: 8,
     paddingVertical: 6,
     borderRadius: 8,
   },
-  deleteSiteBtnText: { color: '#f87171', fontSize: 12, fontWeight: '700' },
-  scoreHeroCard: {
-    backgroundColor: '#151522',
-    borderRadius: 16,
-    padding: 16,
+  deleteSiteBtnText: { color: '#ef4444', fontSize: 12, fontWeight: '800' },
+  tabBar: {
+    height: 50,
+    backgroundColor: '#0d111b',
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#262638',
+    borderColor: '#1a2236',
+    flexGrow: 0,
+  },
+  tabBarContent: {
+    padding: 4,
+    gap: 6,
+    alignItems: 'center',
+  },
+  tabBtn: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 9,
+    paddingHorizontal: 14,
+    borderRadius: 9,
+    gap: 6,
+  },
+  tabBtnActive: {
+    backgroundColor: '#131826',
+    borderWidth: 1,
+    borderColor: 'rgba(0, 242, 254, 0.3)',
+  },
+  tabBtnText: { color: '#64748b', fontSize: 12.5, fontWeight: '700' },
+  tabBtnTextActive: { color: '#00f2fe', fontWeight: '900' },
+  tabCountBadge: {
+    backgroundColor: 'rgba(239, 68, 68, 0.18)',
+    borderRadius: 8,
+    minWidth: 16,
+    height: 16,
+    paddingHorizontal: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabCountBadgeText: { color: '#f87171', fontSize: 9.5, fontWeight: '800' },
+  detailsLoading: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 30,
+    gap: 8,
+  },
+  detailsLoadingText: { color: '#38bdf8', fontSize: 12, fontWeight: '600' },
+  tabContent: { gap: 12 },
+  scoreHeroCard: {
+    backgroundColor: '#0d111b',
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(56, 189, 248, 0.15)',
     gap: 16,
   },
-  scoreHeroLeft: { flex: 1 },
-  scoreHeroLabel: { fontSize: 10, fontWeight: '800', color: '#888', letterSpacing: 0.5 },
+  scoreHeroLeft: {},
+  scoreHeroLabel: { fontSize: 9, fontWeight: '800', color: '#64748b', letterSpacing: 0.5 },
   scoreNumberRow: { flexDirection: 'row', alignItems: 'baseline', marginTop: 2 },
-  scoreHeroNumber: { fontSize: 40, fontWeight: '900' },
-  scoreHeroMax: { fontSize: 14, color: '#666', marginLeft: 4, fontWeight: '600' },
-  scoreHeroNote: { fontSize: 11, color: '#aaa', marginTop: 4, fontWeight: '500' },
-  pillarsGrid: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  pillarItem: {
-    width: '46%',
-    backgroundColor: '#1c1c2a',
-    borderRadius: 10,
-    padding: 8,
-    alignItems: 'center',
+  scoreHeroNumber: { fontSize: 44, fontWeight: '900' },
+  scoreHeroMax: { fontSize: 14, color: '#475569', marginLeft: 4, fontWeight: '700' },
+  statusBadgePill: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    alignSelf: 'flex-start',
+    marginTop: 4,
   },
-  pillarVal: { fontSize: 14, fontWeight: '700', color: '#fff' },
-  pillarLbl: { fontSize: 10, color: '#888', marginTop: 2 },
-  signalsCard: {
-    backgroundColor: '#14141c',
+  statusBadgeText: { fontSize: 10, fontWeight: '800' },
+  auditedAtText: { fontSize: 10, color: '#475569', marginTop: 6 },
+  pillarsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  pillarItem: {
+    width: '48%',
+    backgroundColor: '#131826',
+    borderRadius: 10,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: '#1e293b',
+  },
+  pillarVal: { fontSize: 16, fontWeight: '800', color: '#f8fafc' },
+  pillarLbl: { fontSize: 11, color: '#64748b', marginTop: 1 },
+  pillarBar: {
+    height: 4,
+    backgroundColor: '#040508',
+    borderRadius: 2,
+    marginTop: 6,
+    overflow: 'hidden',
+  },
+  pillarBarFill: { height: '100%', borderRadius: 2 },
+  serpCard: {
+    backgroundColor: '#0d111b',
     borderRadius: 16,
     padding: 16,
     borderWidth: 1,
-    borderColor: '#20202c',
+    borderColor: 'rgba(56, 189, 248, 0.12)',
   },
-  sectionHeading: { fontSize: 14, fontWeight: '700', color: '#fff', marginBottom: 10 },
-  signalsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  sectionHeading: { fontSize: 13, fontWeight: '800', color: '#f8fafc' },
+  sectionSubBadge: { fontSize: 10, color: '#64748b', fontWeight: '700' },
+  serpBox: {
+    backgroundColor: '#ffffff',
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  serpHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 },
+  serpFaviconWrap: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: '#f1f5f9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  serpDomainText: { fontSize: 12, color: '#202124', fontWeight: '600' },
+  serpCrumbText: { fontSize: 10, color: '#5f6368' },
+  serpTitleText: { fontSize: 15, color: '#1a0dab', fontWeight: '700', lineHeight: 18, marginBottom: 3 },
+  serpSnippetText: { fontSize: 12, color: '#4d5156', lineHeight: 16 },
+  signalsCard: {
+    backgroundColor: '#0d111b',
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(56, 189, 248, 0.12)',
+  },
+  cwvGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
+  cwvPill: {
+    width: '31%',
+    backgroundColor: '#131826',
+    borderRadius: 10,
+    padding: 8,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#1e293b',
+  },
+  cwvVal: { fontSize: 13, fontWeight: '800', color: '#f8fafc' },
+  cwvLbl: { fontSize: 9.5, color: '#64748b', marginTop: 2 },
+  signalsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
   signalPill: {
     width: '31%',
-    backgroundColor: '#181824',
+    backgroundColor: '#131826',
     borderRadius: 10,
     padding: 8,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#242436',
+    borderColor: '#1e293b',
   },
-  signalVal: { fontSize: 13, fontWeight: '700', color: '#fff' },
-  signalLbl: { fontSize: 10, color: '#777', marginTop: 2 },
-  actionPlanCard: {
-    backgroundColor: '#171424',
+  signalVal: { fontSize: 12, fontWeight: '800', color: '#f8fafc' },
+  signalLbl: { fontSize: 9.5, color: '#64748b', marginTop: 2, textAlign: 'center' },
+  settingsCard: {
+    backgroundColor: '#0d111b',
     borderRadius: 16,
     padding: 16,
     borderWidth: 1,
-    borderColor: '#30244c',
+    borderColor: 'rgba(56, 189, 248, 0.12)',
+  },
+  settingsSub: { fontSize: 11, color: '#64748b', lineHeight: 15, marginTop: 2, marginBottom: 10 },
+  freqRow: { flexDirection: 'row', gap: 8 },
+  freqChip: {
+    flex: 1,
+    backgroundColor: '#131826',
+    paddingVertical: 8,
+    borderRadius: 8,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#1e293b',
+  },
+  freqChipActive: { backgroundColor: 'rgba(0, 242, 254, 0.12)', borderColor: '#00f2fe' },
+  freqChipText: { fontSize: 11, color: '#64748b', fontWeight: '700' },
+  freqChipTextActive: { color: '#00f2fe', fontWeight: '800' },
+  filterSection: { marginBottom: 6 },
+  filterTitle: { fontSize: 11, fontWeight: '800', color: '#64748b', marginBottom: 4 },
+  filterChipsRow: { gap: 6 },
+  filterChip: {
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 7,
+    backgroundColor: '#0d111b',
+    borderWidth: 1,
+    borderColor: '#1a2236',
+  },
+  filterChipActive: { backgroundColor: 'rgba(0, 242, 254, 0.15)', borderColor: '#00f2fe' },
+  filterChipText: { color: '#64748b', fontSize: 10.5, fontWeight: '700' },
+  filterChipTextActive: { color: '#00f2fe', fontWeight: '800' },
+  issuesList: { gap: 8, marginTop: 6 },
+  issueItem: {
+    backgroundColor: '#0d111b',
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(56, 189, 248, 0.1)',
+    borderLeftWidth: 3.5,
+  },
+  issueTop: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 },
+  severityBadge: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
+  severityText: { fontSize: 9, fontWeight: '800' },
+  issueCategory: { fontSize: 10, color: '#64748b', fontWeight: '700' },
+  issueText: { color: '#e2e8f0', fontSize: 12, lineHeight: 16 },
+  fixBox: {
+    backgroundColor: '#131826',
+    borderRadius: 8,
+    padding: 8,
+    marginTop: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(0, 242, 254, 0.15)',
+  },
+  fixLabel: { fontSize: 10, fontWeight: '800', color: '#00f2fe', marginBottom: 2 },
+  fixText: { fontSize: 11, color: '#94a3b8', lineHeight: 15 },
+  noIssuesBox: { alignItems: 'center', paddingVertical: 30 },
+  noIssuesText: { color: '#10b981', fontSize: 13, fontWeight: '700' },
+  actionPlanCard: {
+    backgroundColor: '#0d111b',
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(168, 85, 247, 0.25)',
   },
   actionPlanHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 10,
+    marginBottom: 12,
   },
+  actionPlanTitle: { fontSize: 15, fontWeight: '800', color: '#f8fafc' },
+  actionPlanSub: { fontSize: 11, color: '#64748b', marginTop: 2, lineHeight: 15 },
   planGenBtn: {
-    backgroundColor: '#7c3aed',
+    backgroundColor: '#00f2fe',
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical: 7,
     borderRadius: 8,
   },
-  planGenBtnText: { color: '#fff', fontSize: 11, fontWeight: '700' },
+  planGenBtnText: { color: '#040508', fontSize: 11, fontWeight: '900' },
   planContentBox: {
-    marginTop: 10,
-    backgroundColor: '#120f1c',
-    borderRadius: 10,
-    padding: 12,
+    backgroundColor: '#131826',
+    borderRadius: 12,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(168, 85, 247, 0.2)',
   },
-  planText: { color: '#d8b4fe', fontSize: 12, lineHeight: 18 },
-  planEmptyText: { color: '#888', fontSize: 12, marginTop: 8, lineHeight: 16 },
-  issuesCard: {
-    backgroundColor: '#14141c',
+  planText: { color: '#f1f5f9', fontSize: 12.5, lineHeight: 19 },
+  planEmptyState: { alignItems: 'center', paddingVertical: 36 },
+  planEmptyTitle: { fontSize: 15, fontWeight: '800', color: '#f8fafc', marginBottom: 4 },
+  planEmptySub: { fontSize: 12, color: '#64748b', textAlign: 'center', maxWidth: 260, lineHeight: 16 },
+  chatHeader: {
+    padding: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: '#131826',
+    backgroundColor: '#090d16',
+  },
+  chatHeaderTitle: { fontSize: 14, fontWeight: '800', color: '#f8fafc' },
+  liveIndicator: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#10b981' },
+  chatHeaderSub: { fontSize: 11, color: '#64748b', marginTop: 2 },
+  chatEmpty: { alignItems: 'center', justifyContent: 'center', paddingVertical: 40 },
+  chatEmptyText: { color: '#64748b', fontSize: 12, textAlign: 'center', maxWidth: 220 },
+  chatBubble: {
+    maxWidth: '85%',
+    borderRadius: 12,
+    padding: 10,
+  },
+  userBubble: {
+    alignSelf: 'flex-end',
+    backgroundColor: '#131826',
+    borderWidth: 1,
+    borderColor: 'rgba(0, 242, 254, 0.3)',
+  },
+  assistantBubble: {
+    alignSelf: 'flex-start',
+    backgroundColor: '#090d16',
+    borderWidth: 1,
+    borderColor: '#1e293b',
+  },
+  bubbleRole: { fontSize: 10, fontWeight: '800', color: '#64748b', marginBottom: 2 },
+  bubbleText: { fontSize: 12, color: '#f8fafc', lineHeight: 17 },
+  quickPromptsRow: { paddingHorizontal: 12, paddingVertical: 8, gap: 6, backgroundColor: '#090d16' },
+  quickPromptPill: {
+    backgroundColor: '#131826',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#1e293b',
+  },
+  quickPromptText: { color: '#38bdf8', fontSize: 11, fontWeight: '700' },
+  chatInputRow: {
+    flexDirection: 'row',
+    padding: 10,
+    borderTopWidth: 1,
+    borderTopColor: '#131826',
+    gap: 8,
+    alignItems: 'center',
+    backgroundColor: '#090d16',
+  },
+  chatInput: {
+    flex: 1,
+    backgroundColor: '#131826',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    color: '#f8fafc',
+    fontSize: 12,
+    maxHeight: 70,
+  },
+  chatSendBtn: {
+    backgroundColor: '#00f2fe',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 8,
+  },
+  chatSendBtnText: { color: '#040508', fontWeight: '800', fontSize: 12 },
+  keywordsCard: {
+    backgroundColor: '#0d111b',
     borderRadius: 16,
     padding: 16,
     borderWidth: 1,
-    borderColor: '#20202c',
+    borderColor: 'rgba(56, 189, 248, 0.12)',
   },
-  issuesHeaderRow: { marginBottom: 8 },
-  filterRow: { flexDirection: 'row', gap: 6, marginBottom: 8 },
-  filterChip: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
-    backgroundColor: '#1b1b26',
+  addKeywordRow: { flexDirection: 'row', gap: 8, marginVertical: 10 },
+  keywordInput: {
+    flex: 1,
+    backgroundColor: '#131826',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    color: '#f8fafc',
+    fontSize: 12,
+    borderWidth: 1,
+    borderColor: '#1e293b',
   },
-  filterChipActive: { backgroundColor: '#3b82f6' },
-  filterChipText: { color: '#888', fontSize: 10, fontWeight: '700' },
-  filterChipTextActive: { color: '#fff' },
-  issueItem: {
-    backgroundColor: '#181822',
+  addKwBtn: {
+    backgroundColor: '#00f2fe',
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  addKwBtnText: { color: '#040508', fontWeight: '800', fontSize: 12 },
+  keywordsList: { gap: 6 },
+  keywordItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#131826',
     borderRadius: 10,
     padding: 10,
-    marginBottom: 8,
     borderWidth: 1,
-    borderColor: '#222230',
+    borderColor: '#1e293b',
   },
-  issueTop: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 },
-  severityBadge: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
-  severityText: { fontSize: 9, fontWeight: '800' },
-  issueCategory: { fontSize: 10, color: '#777', fontWeight: '600' },
-  issueText: { color: '#ccc', fontSize: 12, lineHeight: 16 },
-  noIssuesText: { color: '#4ade80', fontSize: 12, textAlign: 'center', paddingVertical: 12 },
-  emptyState: {
-    alignItems: 'center',
-    paddingVertical: 50,
+  keywordText: { color: '#f8fafc', fontSize: 13, fontWeight: '700' },
+  keywordStatus: { fontSize: 10, fontWeight: '700', marginTop: 1 },
+  kwDeleteBtn: { padding: 6 },
+  noKeywordsText: { color: '#64748b', fontSize: 11, textAlign: 'center', paddingVertical: 10 },
+  pagesCard: {
+    backgroundColor: '#0d111b',
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(56, 189, 248, 0.12)',
   },
-  emptyEmoji: { fontSize: 48, marginBottom: 12 },
-  emptyTitle: { fontSize: 18, fontWeight: '700', color: '#fff' },
-  emptySub: { fontSize: 12, color: '#777', textAlign: 'center', marginTop: 6, maxWidth: 260 },
+  pagesList: { gap: 8, marginTop: 10 },
+  pageItem: {
+    backgroundColor: '#131826',
+    borderRadius: 10,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: '#1e293b',
+  },
+  pageItemHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 2 },
+  statusPill: { paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4 },
+  statusPillText: { fontSize: 9.5, fontWeight: '800' },
+  pagePath: { color: '#00f2fe', fontSize: 12, fontWeight: '700', flex: 1 },
+  pageTitle: { color: '#94a3b8', fontSize: 11, marginBottom: 4 },
+  pageMetaRow: { flexDirection: 'row', gap: 8 },
+  pageMetaText: { color: '#475569', fontSize: 10 },
+  noPagesText: { color: '#64748b', fontSize: 11, textAlign: 'center', paddingVertical: 10 },
+  badgePill: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 5 },
+  badgeText: { fontSize: 9.5, fontWeight: '800' },
+  emptyState: { alignItems: 'center', paddingVertical: 60 },
+  emptyEmoji: { fontSize: 44, marginBottom: 10 },
+  emptyTitle: { fontSize: 17, fontWeight: '800', color: '#f8fafc' },
+  emptySub: { fontSize: 12, color: '#64748b', textAlign: 'center', marginTop: 6, maxWidth: 260, lineHeight: 16 },
 });
+

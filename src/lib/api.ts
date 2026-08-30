@@ -155,27 +155,89 @@ export type SeoIssue = {
   severity: 'critical' | 'high' | 'medium' | 'low';
   text: string;
   fix?: string;
+  keyword?: string;
 };
 
 export type SeoSignals = {
   ttfbMs?: number;
   loadMs?: number;
   htmlBytes?: number;
+  title?: string;
+  metaDescription?: string;
+  canonical?: string;
+  ogTitle?: string;
+  ogImage?: string;
+  noindex?: boolean;
+  viewport?: string;
+  lang?: string;
+  hasFavicon?: boolean;
+  h1Count?: number;
+  h1Texts?: string[];
+  h2Count?: number;
+  h3Count?: number;
+  headingSkipped?: boolean;
+  scriptSrcCount?: number;
+  blockingScripts?: number;
+  cssLinkCount?: number;
   imgCount?: number;
+  lazyImages?: number;
+  altCoverage?: number;
+  imageFormats?: { webp?: number; avif?: number; svg?: number; png?: number; jpg?: number; other?: number };
   nextGenCoverage?: number;
-  imageFormats?: { webp: number; avif: number; svg: number; png: number; jpg: number; other: number };
+  missingDimensionsCount?: number;
   h1TypoFound?: boolean;
   h1TypoText?: string;
   isOgImageSmallOrLogo?: boolean;
   faqOpportunity?: boolean;
   reviewOpportunity?: boolean;
-  hsts?: boolean;
-  csp?: boolean;
+  hsts?: string | boolean;
+  csp?: string | boolean;
   xFrame?: string;
   permissionsPolicy?: boolean;
   http3Supported?: boolean;
-  domNodes?: number;
-  renderBlockingScripts?: number;
+  semanticCount?: number;
+  semanticTags?: string[];
+  hreflangCount?: number;
+  hasSchema?: boolean;
+  schemaTypes?: string[];
+  twitterCard?: string;
+  totalDomNodes?: number;
+  maxDomDepth?: number;
+  domBloated?: boolean;
+  readability?: string;
+  avgWordsPerSentence?: number;
+  wordCount?: number;
+  sitemapUrls?: number;
+  sitemapLastmod?: number;
+  robotsExists?: boolean;
+  sitemapFound?: boolean;
+  perfScore?: number;
+  lcp?: number | string;
+  fcp?: number | string;
+  cls?: number | string;
+  tbt?: number | string;
+  pageSpeedFetched?: boolean;
+};
+
+export type SeoCrawledPage = {
+  url: string;
+  path?: string;
+  title?: string;
+  h1?: string;
+  metaDesc?: string;
+  wordCount?: number;
+  status?: number;
+  incomingLinks?: number;
+  isOrphan?: boolean;
+  hasCanonical?: boolean;
+  blockingScripts?: number;
+  semanticCount?: number;
+};
+
+export type SeoRecommendation = {
+  priority: string;
+  issue: string;
+  fix: string;
 };
 
 export type SeoSite = {
@@ -183,14 +245,38 @@ export type SeoSite = {
   url: string;
   domain: string;
   createdAt: number;
-  lastAuditedAt?: number;
+  updatedAt?: number;
+  lastScore?: number | null;
+  auditedAt?: number;
+  chatSessionId?: string | null;
   audit?: {
     score: number;
     breakdown: { technical: number; onpage: number; content: number; links: number };
     issues: SeoIssue[];
     signals: SeoSignals;
     summary?: string;
+    recommendations?: SeoRecommendation[];
+    pageSpeed?: {
+      perfScore?: number;
+      lcp?: number;
+      fcp?: number;
+      cls?: number;
+      tbt?: number;
+      fetched?: boolean;
+      strategy?: string;
+    };
+    aiActionPlan?: {
+      text: string;
+      generatedAt?: number;
+      model?: string;
+    };
+    auditedAt?: number;
+    pagesFound?: number;
+    keywordChecks?: { keyword: string; found: boolean }[];
   };
+  crawledPages?: SeoCrawledPage[];
+  broken?: { url: string; status: number; from: string }[];
+  history?: { score: number; date: number }[];
   actionPlan?: string;
   keywords?: string[];
   reAuditEnabled?: boolean;
@@ -509,14 +595,59 @@ export async function deleteSeoSite(siteId: string): Promise<{ success: boolean 
 }
 
 export async function generateSeoActionPlan(siteId: string, force = false): Promise<{ plan: string }> {
-  return authedFetch(`/api/seo/${siteId}/actionplan`, {
+  const data = await authedFetch(`/api/seo/${siteId}/actionplan`, {
     method: 'POST',
     body: JSON.stringify({ force }),
   });
+  return data;
 }
 
 export async function getSeoFixPlan(siteId: string): Promise<{ plan: any }> {
   return authedFetch(`/api/seo/${siteId}/fixplan`);
+}
+
+export async function getSeoReport(siteId: string): Promise<{ html: string }> {
+  return authedFetch(`/api/seo/${siteId}/report`);
+}
+
+export async function getSeoKeywords(siteId: string): Promise<string[]> {
+  const data = await authedFetch(`/api/seo/${siteId}/keywords`);
+  return data.keywords || [];
+}
+
+export async function addSeoKeyword(siteId: string, keyword: string): Promise<string[]> {
+  const data = await authedFetch(`/api/seo/${siteId}/keywords`, {
+    method: 'POST',
+    body: JSON.stringify({ keyword }),
+  });
+  return data.keywords || [];
+}
+
+export async function deleteSeoKeyword(siteId: string, keyword: string): Promise<string[]> {
+  const data = await authedFetch(`/api/seo/${siteId}/keywords/${encodeURIComponent(keyword)}`, {
+    method: 'DELETE',
+  });
+  return data.keywords || [];
+}
+
+export async function getSeoChat(siteId: string): Promise<Message[]> {
+  const data = await authedFetch(`/api/seo/${siteId}/chat`);
+  return data.messages || [];
+}
+
+export async function sendSeoChatMessage(siteId: string, message: string): Promise<{ reply: string; sessionId?: string }> {
+  return authedFetch(`/api/seo/${siteId}/chat`, {
+    method: 'POST',
+    body: JSON.stringify({ message }),
+  });
+}
+
+export async function updateSeoSiteSettings(siteId: string, settings: { reAuditEnabled?: boolean; reAuditIntervalHours?: number }): Promise<SeoSite> {
+  const data = await authedFetch(`/api/seo/${siteId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(settings),
+  });
+  return data.site;
 }
 
 // ─────────────────────────────────────────────────────────
