@@ -9,6 +9,7 @@ import {
   ActivityIndicator,
   RefreshControl,
   Alert,
+  Platform,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -42,9 +43,6 @@ export default function SessionsScreen({ navigation }: any) {
 
   const load = useCallback(async () => {
     try {
-      // listSessions() already strips hackathon / stalker / vault sessions and
-      // sorts newest-first, so the main list only ever holds pure Bob chats
-      // and Builder projects.
       const data = await listSessions(persona);
       setSessions(data);
     } catch (e: any) {
@@ -66,12 +64,12 @@ export default function SessionsScreen({ navigation }: any) {
     setCreating(true);
     try {
       const session = await createSession(
-        persona === 'builder' ? 'New Builder Project' : 'New Chat',
+        persona === 'builder' ? 'New Architecture Spec' : 'New Intelligence Thread',
         persona
       );
       navigation.navigate('Chat', {
         sessionId: session.id,
-        title: session.title || (persona === 'builder' ? 'Builder Project' : 'New Chat'),
+        title: session.title || (persona === 'builder' ? 'Builder Spec' : 'Chat Thread'),
         initialPersona: persona,
       });
     } catch (e: any) {
@@ -83,8 +81,8 @@ export default function SessionsScreen({ navigation }: any) {
 
   function confirmDelete(session: Session) {
     Alert.alert(
-      'Delete Chat',
-      `Are you sure you want to delete "${session.title || 'this chat'}"?`,
+      'Purge Session',
+      `Permanently delete "${session.title || 'this thread'}"?`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -112,7 +110,7 @@ export default function SessionsScreen({ navigation }: any) {
   if (loading && !sessions.length) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color="#fff" />
+        <ActivityIndicator size="large" color="#00f2fe" />
       </View>
     );
   }
@@ -122,13 +120,13 @@ export default function SessionsScreen({ navigation }: any) {
       style={[
         styles.container,
         {
-          paddingTop: insets.top,
+          paddingTop: insets.top + 8,
           paddingLeft: insets.left,
           paddingRight: insets.right,
         },
       ]}
     >
-      {/* Header with HQ Access & Logout */}
+      {/* 1. Tactical Command Header */}
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <TouchableOpacity
@@ -141,7 +139,10 @@ export default function SessionsScreen({ navigation }: any) {
             </Text>
           </TouchableOpacity>
           <View>
-            <Text style={styles.headerTitle}>Bob HQ</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Text style={styles.headerTitle}>BOB TERMINAL</Text>
+              <View style={styles.liveIndicator} />
+            </View>
             {user?.email ? (
               <Text style={styles.headerSubtitle} numberOfLines={1}>
                 {user.email}
@@ -156,52 +157,54 @@ export default function SessionsScreen({ navigation }: any) {
             onPress={() => navigation.navigate('HQ')}
             activeOpacity={0.8}
           >
-            <Text style={styles.hqBtnText}>🏠 HQ</Text>
+            <Text style={styles.hqBtnText}>⚡ HQ</Text>
           </TouchableOpacity>
           <TouchableOpacity
             onPress={() => signOut()}
             style={styles.logoutBtn}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           >
-            <Text style={styles.logoutText}>Sign Out</Text>
+            <Text style={styles.logoutText}>Exit</Text>
           </TouchableOpacity>
         </View>
       </View>
 
-      {/* Persona Switch Tabs */}
+      {/* 2. Persona Dual-Track Switcher */}
       <View style={styles.personaSwitchRow}>
         <TouchableOpacity
           style={[styles.switchTab, persona === 'bob' && styles.switchTabActive]}
           onPress={() => setPersona('bob')}
+          activeOpacity={0.8}
         >
-          <Text style={styles.switchIcon}>🧑</Text>
+          <Text style={styles.switchIcon}>⚡</Text>
           <Text style={[styles.switchLabel, persona === 'bob' && styles.switchLabelActive]}>
-            Bob Personal AI
+            Bob Autonomous
           </Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={[styles.switchTab, persona === 'builder' && styles.switchTabActive]}
           onPress={() => setPersona('builder')}
+          activeOpacity={0.8}
         >
-          <Text style={styles.switchIcon}>🏗️</Text>
+          <Text style={styles.switchIcon}>🛠️</Text>
           <Text style={[styles.switchLabel, persona === 'builder' && styles.switchLabelActive]}>
-            Bob the Builder
+            Bob Builder
           </Text>
         </TouchableOpacity>
       </View>
 
-      {/* Search Bar */}
+      {/* 3. Search Bar */}
       <View style={styles.searchContainer}>
         <TextInput
           style={styles.searchInput}
-          placeholder={persona === 'builder' ? '🔍 Search builder projects...' : '🔍 Search chats...'}
-          placeholderTextColor="#666"
+          placeholder={persona === 'builder' ? '🔍 Filter architecture specs...' : '🔍 Search intelligence threads...'}
+          placeholderTextColor="#475569"
           value={search}
           onChangeText={setSearch}
         />
       </View>
 
-      {/* Sessions List */}
+      {/* 4. Sessions List */}
       <FlatList
         data={filteredSessions}
         keyExtractor={(item) => item.id}
@@ -212,28 +215,28 @@ export default function SessionsScreen({ navigation }: any) {
               setRefreshing(true);
               load();
             }}
-            tintColor="#fff"
+            tintColor="#00f2fe"
           />
         }
         contentContainerStyle={[
           filteredSessions.length === 0
-            ? { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 20 }
-            : { paddingHorizontal: 20, paddingBottom: insets.bottom + 90 },
+            ? { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 16 }
+            : { paddingHorizontal: 16, paddingBottom: insets.bottom + 90 },
         ]}
         ListEmptyComponent={
           <View style={styles.emptyWrap}>
-            <Text style={styles.emptyEmoji}>{persona === 'builder' ? '🏗️' : '💬'}</Text>
+            <Text style={styles.emptyEmoji}>{persona === 'builder' ? '🛠️' : '⚡'}</Text>
             <Text style={styles.empty}>
               {search
-                ? 'No matching chats found'
+                ? 'No matching threads found'
                 : persona === 'builder'
-                ? 'No builder projects yet'
-                : 'No chats yet'}
+                ? 'No active builder projects'
+                : 'No active chat threads'}
             </Text>
             <Text style={styles.emptySub}>
               {persona === 'builder'
-                ? 'Tap + New Project to plan architecture and generate prompt packs'
-                : 'Tap + New Chat below to start chatting with Bob'}
+                ? 'Tap + New Spec to plan software architecture'
+                : 'Tap + New Thread below to interact with Bob'}
             </Text>
           </View>
         }
@@ -251,12 +254,12 @@ export default function SessionsScreen({ navigation }: any) {
           >
             <View style={styles.sessionAvatar}>
               <Text style={styles.sessionAvatarText}>
-                {persona === 'builder' ? '🏗️' : (item.title || 'C').charAt(0).toUpperCase()}
+                {persona === 'builder' ? '🛠️' : '⚡'}
               </Text>
             </View>
             <View style={styles.sessionInfo}>
               <Text style={styles.sessionTitle} numberOfLines={1}>
-                {item.title || 'Untitled Chat'}
+                {item.title || 'Untitled Thread'}
               </Text>
               {item.updatedAt ? (
                 <Text style={styles.sessionTime}>{timeAgo(item.updatedAt)}</Text>
@@ -273,7 +276,7 @@ export default function SessionsScreen({ navigation }: any) {
         )}
       />
 
-      {/* Floating Action Button (Comfortably above Android navigation buttons) */}
+      {/* 5. Floating Action Button (Comfortably above system navigation bar) */}
       <TouchableOpacity
         style={[
           styles.fab,
@@ -285,10 +288,10 @@ export default function SessionsScreen({ navigation }: any) {
         activeOpacity={0.85}
       >
         {creating ? (
-          <ActivityIndicator color="#000" size="small" />
+          <ActivityIndicator color="#040508" size="small" />
         ) : (
           <Text style={styles.fabText}>
-            {persona === 'builder' ? '＋  New Project' : '＋  New Chat'}
+            {persona === 'builder' ? '＋  New Spec Project' : '＋  New Thread 🔥'}
           </Text>
         )}
       </TouchableOpacity>
@@ -297,10 +300,10 @@ export default function SessionsScreen({ navigation }: any) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0b0b0f' },
+  container: { flex: 1, backgroundColor: '#040508' },
   center: {
     flex: 1,
-    backgroundColor: '#0b0b0f',
+    backgroundColor: '#040508',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -308,11 +311,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingTop: 12,
+    paddingHorizontal: 16,
+    paddingTop: 8,
     paddingBottom: 14,
     borderBottomWidth: 1,
-    borderBottomColor: '#1a1a22',
+    borderBottomColor: '#131826',
   },
   headerLeft: {
     flexDirection: 'row',
@@ -321,42 +324,58 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   avatarPill: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
-    backgroundColor: '#262632',
+    width: 40,
+    height: 40,
+    borderRadius: 14,
+    backgroundColor: '#0d111b',
+    borderWidth: 1.5,
+    borderColor: '#00f2fe',
     alignItems: 'center',
     justifyContent: 'center',
+    shadowColor: '#00f2fe',
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
   },
-  avatarLetter: { color: '#fff', fontSize: 16, fontWeight: '700' },
-  headerTitle: { fontSize: 20, fontWeight: '700', color: '#fff' },
-  headerSubtitle: { fontSize: 12, color: '#888', marginTop: 1, maxWidth: 160 },
+  avatarLetter: { color: '#00f2fe', fontSize: 16, fontWeight: '800' },
+  headerTitle: { fontSize: 16, fontWeight: '900', color: '#f8fafc', letterSpacing: 0.5 },
+  liveIndicator: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#10b981',
+    shadowColor: '#10b981',
+    shadowOpacity: 0.8,
+    shadowRadius: 4,
+  },
+  headerSubtitle: { fontSize: 11, color: '#64748b', marginTop: 1, maxWidth: 160 },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   hqBtn: {
-    backgroundColor: '#1f1f2e',
+    backgroundColor: 'rgba(0, 242, 254, 0.1)',
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#2e2e42',
+    borderColor: 'rgba(0, 242, 254, 0.3)',
   },
-  hqBtnText: { color: '#fff', fontSize: 12, fontWeight: '700' },
+  hqBtnText: { color: '#00f2fe', fontSize: 12, fontWeight: '800' },
   logoutBtn: {
     paddingHorizontal: 10,
     paddingVertical: 7,
     borderRadius: 8,
-    backgroundColor: '#181822',
+    backgroundColor: '#0d111b',
+    borderWidth: 1,
+    borderColor: '#1e293b',
   },
-  logoutText: { color: '#aaa', fontSize: 12, fontWeight: '500' },
+  logoutText: { color: '#64748b', fontSize: 11, fontWeight: '600' },
   personaSwitchRow: {
     flexDirection: 'row',
     marginHorizontal: 16,
-    marginTop: 14,
-    backgroundColor: '#14141c',
+    marginTop: 12,
+    backgroundColor: '#0d111b',
     borderRadius: 12,
-    padding: 4,
+    padding: 3,
     borderWidth: 1,
-    borderColor: '#222230',
+    borderColor: '#1a2236',
   },
   switchTab: {
     flex: 1,
@@ -367,67 +386,73 @@ const styles = StyleSheet.create({
     borderRadius: 9,
     gap: 6,
   },
-  switchTabActive: { backgroundColor: '#262638' },
-  switchIcon: { fontSize: 14 },
-  switchLabel: { color: '#888', fontSize: 12, fontWeight: '600' },
-  switchLabelActive: { color: '#fff' },
+  switchTabActive: {
+    backgroundColor: '#131826',
+    borderWidth: 1,
+    borderColor: 'rgba(56, 189, 248, 0.3)',
+  },
+  switchIcon: { fontSize: 13 },
+  switchLabel: { color: '#64748b', fontSize: 12, fontWeight: '600' },
+  switchLabelActive: { color: '#00f2fe', fontWeight: '800' },
   searchContainer: {
     paddingHorizontal: 16,
     paddingVertical: 10,
   },
   searchInput: {
-    backgroundColor: '#14141c',
-    color: '#fff',
+    backgroundColor: '#0d111b',
+    color: '#f8fafc',
     borderRadius: 12,
     paddingHorizontal: 14,
-    paddingVertical: 10,
-    fontSize: 14,
+    paddingVertical: 9,
+    fontSize: 13,
     borderWidth: 1,
-    borderColor: '#222230',
+    borderColor: '#1a2236',
   },
   sessionItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#15151c',
+    backgroundColor: '#0d111b',
     borderRadius: 14,
-    padding: 14,
-    marginBottom: 10,
+    padding: 13,
+    marginBottom: 8,
     gap: 12,
     borderWidth: 1,
-    borderColor: '#20202a',
+    borderColor: 'rgba(56, 189, 248, 0.1)',
   },
   sessionAvatar: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
-    backgroundColor: '#242432',
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    backgroundColor: '#131826',
     alignItems: 'center',
     justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#1e293b',
   },
-  sessionAvatarText: { color: '#fff', fontWeight: '700', fontSize: 16 },
+  sessionAvatarText: { color: '#00f2fe', fontWeight: '800', fontSize: 14 },
   sessionInfo: { flex: 1 },
-  sessionTitle: { color: '#fff', fontSize: 15, fontWeight: '600', marginBottom: 3 },
-  sessionTime: { color: '#666', fontSize: 12 },
+  sessionTitle: { color: '#f8fafc', fontSize: 14, fontWeight: '700', marginBottom: 2 },
+  sessionTime: { color: '#475569', fontSize: 11, fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace' },
   deleteAction: {
-    padding: 8,
-    borderRadius: 8,
+    padding: 6,
+    borderRadius: 6,
   },
-  deleteText: { color: '#666', fontSize: 16, fontWeight: '700' },
+  deleteText: { color: '#475569', fontSize: 14, fontWeight: '700' },
   emptyWrap: { alignItems: 'center', marginTop: -40 },
-  emptyEmoji: { fontSize: 44, marginBottom: 12 },
-  empty: { color: '#eee', fontSize: 17, fontWeight: '600' },
-  emptySub: { color: '#777', fontSize: 13, marginTop: 6, textAlign: 'center', paddingHorizontal: 20 },
+  emptyEmoji: { fontSize: 40, marginBottom: 10 },
+  empty: { color: '#f8fafc', fontSize: 16, fontWeight: '800' },
+  emptySub: { color: '#64748b', fontSize: 12, marginTop: 4, textAlign: 'center', paddingHorizontal: 20 },
   fab: {
     position: 'absolute',
     alignSelf: 'center',
-    backgroundColor: '#fff',
-    paddingHorizontal: 28,
-    paddingVertical: 14,
+    backgroundColor: '#00f2fe',
+    paddingHorizontal: 26,
+    paddingVertical: 13,
     borderRadius: 30,
-    shadowColor: '#000',
+    shadowColor: '#00f2fe',
     shadowOpacity: 0.4,
-    shadowRadius: 10,
+    shadowRadius: 12,
     elevation: 8,
   },
-  fabText: { color: '#000', fontWeight: '700', fontSize: 15 },
+  fabText: { color: '#040508', fontWeight: '900', fontSize: 14, letterSpacing: 0.3 },
 });

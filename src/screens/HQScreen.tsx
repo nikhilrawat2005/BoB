@@ -10,7 +10,6 @@ import {
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { getAuth } from 'firebase/auth';
 import { getHQSummary } from '../lib/api';
 
 export default function HQScreen({ navigation }: any) {
@@ -18,8 +17,6 @@ export default function HQScreen({ navigation }: any) {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-
-  const user = getAuth().currentUser;
 
   const loadData = useCallback(async () => {
     try {
@@ -42,8 +39,8 @@ export default function HQScreen({ navigation }: any) {
   if (loading && !data) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color="#fff" />
-        <Text style={styles.loadingText}>Loading Bob HQ...</Text>
+        <ActivityIndicator size="large" color="#00f2fe" />
+        <Text style={styles.loadingText}>Initializing Command Center...</Text>
       </View>
     );
   }
@@ -61,8 +58,8 @@ export default function HQScreen({ navigation }: any) {
         styles.content,
         {
           paddingBottom: insets.bottom + 40,
-          paddingLeft: insets.left + 20,
-          paddingRight: insets.right + 20,
+          paddingLeft: insets.left + 16,
+          paddingRight: insets.right + 16,
         },
       ]}
       refreshControl={
@@ -72,238 +69,262 @@ export default function HQScreen({ navigation }: any) {
             setRefreshing(true);
             loadData();
           }}
-          tintColor="#fff"
+          tintColor="#00f2fe"
         />
       }
     >
-      {/* Top Banner */}
+      {/* 1. Tactical Command Banner */}
       <View style={styles.banner}>
-        <View style={styles.bannerBadge}>
-          <Text style={styles.bannerBadgeText}>⚡ HQ CORE ONLINE</Text>
+        <View style={styles.bannerHeaderRow}>
+          <View style={styles.bannerBadge}>
+            <View style={styles.bannerPulse} />
+            <Text style={styles.bannerBadgeText}>HQ CORE v2.5 • ONLINE</Text>
+          </View>
+          <Text style={styles.liveClock}>10 DOMAINS SYNCED</Text>
         </View>
-        <Text style={styles.bannerTitle}>🏠 Bob HQ Dashboard</Text>
+        <Text style={styles.bannerTitle}>Autonomous Command HQ</Text>
         <Text style={styles.bannerSubtitle}>
-          Interconnected headquarters — all your domains, memories, and workspaces in one unified view.
+          Centralized mission control — memories, SEO diagnostics, research radars & encrypted vaults.
         </Text>
       </View>
 
-      {/* Grid of HQ Cards */}
+      {/* 2. Grid of 10 Cyber Command Cards */}
       <View style={styles.grid}>
-        {/* 1. Memory Hub */}
+        {/* 1. SEO Studio */}
+        <TouchableOpacity
+          style={[styles.card, { borderColor: 'rgba(0, 242, 254, 0.25)' }]}
+          activeOpacity={0.8}
+          onPress={() => navigation.navigate('Seo')}
+        >
+          <View style={styles.cardHeader}>
+            <View style={styles.cardIconWrap}>
+              <Text style={styles.cardIcon}>🔍</Text>
+            </View>
+            <View style={[styles.badgePill, { backgroundColor: 'rgba(0, 242, 254, 0.12)' }]}>
+              <Text style={[styles.badgeText, { color: '#00f2fe' }]}>Diagnostics</Text>
+            </View>
+          </View>
+          <Text style={styles.cardTitle}>SEO Studio & Audit</Text>
+          <Text style={styles.cardDescription}>
+            Live TTFB latency, Next-Gen WebP, H1 NLP analysis & Gemini Action Plans.
+          </Text>
+          <View style={styles.cardFooter}>
+            <Text style={[styles.cardActionText, { color: '#00f2fe' }]}>Audit Sites →</Text>
+          </View>
+        </TouchableOpacity>
+
+        {/* 2. Deep Web Research */}
+        <TouchableOpacity
+          style={[styles.card, { borderColor: 'rgba(168, 85, 247, 0.25)' }]}
+          activeOpacity={0.8}
+          onPress={() => navigation.navigate('Research')}
+        >
+          <View style={styles.cardHeader}>
+            <View style={styles.cardIconWrap}>
+              <Text style={styles.cardIcon}>🔬</Text>
+            </View>
+            <View style={[styles.badgePill, { backgroundColor: 'rgba(168, 85, 247, 0.12)' }]}>
+              <Text style={[styles.badgeText, { color: '#c084fc' }]}>Gemini AI</Text>
+            </View>
+          </View>
+          <Text style={styles.cardTitle}>Deep Research & Study</Text>
+          <Text style={styles.cardDescription}>
+            Web page deep crawling, tech stack extraction & high-yield study cheat-sheets.
+          </Text>
+          <View style={styles.cardFooter}>
+            <Text style={[styles.cardActionText, { color: '#c084fc' }]}>Run Research →</Text>
+          </View>
+        </TouchableOpacity>
+
+        {/* 3. Memory Hub */}
         <TouchableOpacity
           style={styles.card}
           activeOpacity={0.8}
           onPress={() => navigation.navigate('Memory')}
         >
           <View style={styles.cardHeader}>
-            <Text style={styles.cardIcon}>🧠</Text>
-            <View style={styles.badgePill}>
-              <Text style={styles.badgeText}>{factsCount} Saved</Text>
+            <View style={styles.cardIconWrap}>
+              <Text style={styles.cardIcon}>🧠</Text>
+            </View>
+            <View style={[styles.badgePill, { backgroundColor: 'rgba(56, 189, 248, 0.12)' }]}>
+              <Text style={[styles.badgeText, { color: '#38bdf8' }]}>{factsCount} Saved</Text>
             </View>
           </View>
           <Text style={styles.cardTitle}>Memory Hub</Text>
           <Text style={styles.cardDescription}>
-            Domain-isolated memory points, habits & personal preferences.
+            Domain-isolated memory points, developer habits & personal preferences.
           </Text>
           <View style={styles.cardFooter}>
             <Text style={styles.cardActionText}>Manage Memory →</Text>
           </View>
         </TouchableOpacity>
 
-        {/* 2. Hackathons Workspace */}
+        {/* 4. Hackathons Workspace */}
         <TouchableOpacity
           style={styles.card}
           activeOpacity={0.8}
           onPress={() => navigation.navigate('Hackathons')}
         >
           <View style={styles.cardHeader}>
-            <Text style={styles.cardIcon}>🏆</Text>
-            <View style={[styles.badgePill, { backgroundColor: 'rgba(234, 179, 8, 0.15)' }]}>
-              <Text style={[styles.badgeText, { color: '#eab308' }]}>
+            <View style={styles.cardIconWrap}>
+              <Text style={styles.cardIcon}>🏆</Text>
+            </View>
+            <View style={[styles.badgePill, { backgroundColor: 'rgba(234, 179, 8, 0.12)' }]}>
+              <Text style={[styles.badgeText, { color: '#facc15' }]}>
                 {hackathons.active} Active
               </Text>
             </View>
           </View>
-          <Text style={styles.cardTitle}>Hackathons</Text>
+          <Text style={styles.cardTitle}>Hackathons Workspace</Text>
           <Text style={styles.cardDescription}>
-            Problem statements, knowledge panels & dedicated hackathon chats.
+            Problem statements, prize tracking & dedicated workspace chat threads.
           </Text>
           <View style={styles.cardFooter}>
             <Text style={styles.cardActionText}>Open Workspace →</Text>
           </View>
         </TouchableOpacity>
 
-        {/* 3. Stalking Intelligence */}
+        {/* 5. Stalker Intelligence */}
         <TouchableOpacity
           style={styles.card}
           activeOpacity={0.8}
           onPress={() => navigation.navigate('Stalker')}
         >
           <View style={styles.cardHeader}>
-            <Text style={styles.cardIcon}>🕵️</Text>
-            <View style={[styles.badgePill, { backgroundColor: 'rgba(168, 85, 247, 0.15)' }]}>
+            <View style={styles.cardIconWrap}>
+              <Text style={styles.cardIcon}>🕵️</Text>
+            </View>
+            <View style={[styles.badgePill, { backgroundColor: 'rgba(168, 85, 247, 0.12)' }]}>
               <Text style={[styles.badgeText, { color: '#c084fc' }]}>
                 {stalking.ready} Profiles
               </Text>
             </View>
           </View>
-          <Text style={styles.cardTitle}>Stalker Intelligence</Text>
+          <Text style={styles.cardTitle}>Stalker Radar</Text>
           <Text style={styles.cardDescription}>
-            Deep-dive profile cards, LinkedIn & GitHub intelligence analysis.
+            Developer dossiers, GitHub commits history & LinkedIn intelligence.
           </Text>
           <View style={styles.cardFooter}>
             <Text style={styles.cardActionText}>Inspect Profiles →</Text>
           </View>
         </TouchableOpacity>
 
-        {/* 4. File Vault & Storage */}
+        {/* 6. Keys Limit Health */}
+        <TouchableOpacity
+          style={[styles.card, { borderColor: 'rgba(0, 242, 254, 0.2)' }]}
+          activeOpacity={0.8}
+          onPress={() => navigation.navigate('Keys')}
+        >
+          <View style={styles.cardHeader}>
+            <View style={styles.cardIconWrap}>
+              <Text style={styles.cardIcon}>🔑</Text>
+            </View>
+            <View style={[styles.badgePill, { backgroundColor: 'rgba(0, 242, 254, 0.12)' }]}>
+              <Text style={[styles.badgeText, { color: '#00f2fe' }]}>Dual-Pool</Text>
+            </View>
+          </View>
+          <Text style={styles.cardTitle}>Keys Limit & Quotas</Text>
+          <Text style={styles.cardDescription}>
+            OpenRouter burst pool + Google Gemini 11-key free quota meters.
+          </Text>
+          <View style={styles.cardFooter}>
+            <Text style={[styles.cardActionText, { color: '#00f2fe' }]}>Check Health →</Text>
+          </View>
+        </TouchableOpacity>
+
+        {/* 7. File Vault & Storage */}
         <TouchableOpacity
           style={styles.card}
           activeOpacity={0.8}
           onPress={() => navigation.navigate('FileVault')}
         >
           <View style={styles.cardHeader}>
-            <Text style={styles.cardIcon}>📁</Text>
-            <View style={[styles.badgePill, { backgroundColor: 'rgba(59, 130, 246, 0.15)' }]}>
-              <Text style={[styles.badgeText, { color: '#60a5fa' }]}>
+            <View style={styles.cardIconWrap}>
+              <Text style={styles.cardIcon}>📁</Text>
+            </View>
+            <View style={[styles.badgePill, { backgroundColor: 'rgba(56, 189, 248, 0.12)' }]}>
+              <Text style={[styles.badgeText, { color: '#38bdf8' }]}>
                 {filesCount} Files
               </Text>
             </View>
           </View>
           <Text style={styles.cardTitle}>File Vault</Text>
           <Text style={styles.cardDescription}>
-            Uploaded documents, OCR text, AI-readable storage & downloads.
+            Uploaded documents, OCR text, AI-readable storage & attachments.
           </Text>
           <View style={styles.cardFooter}>
             <Text style={styles.cardActionText}>Open Storage →</Text>
           </View>
         </TouchableOpacity>
 
-        {/* 5. Routines Engine */}
+        {/* 8. Routines Engine */}
         <TouchableOpacity
           style={styles.card}
           activeOpacity={0.8}
           onPress={() => navigation.navigate('Routines')}
         >
           <View style={styles.cardHeader}>
-            <Text style={styles.cardIcon}>⏰</Text>
-            <View style={[styles.badgePill, { backgroundColor: 'rgba(34, 197, 94, 0.15)' }]}>
-              <Text style={[styles.badgeText, { color: '#4ade80' }]}>
+            <View style={styles.cardIconWrap}>
+              <Text style={styles.cardIcon}>⏰</Text>
+            </View>
+            <View style={[styles.badgePill, { backgroundColor: 'rgba(16, 185, 129, 0.12)' }]}>
+              <Text style={[styles.badgeText, { color: '#10b981' }]}>
                 {routines.active} Active
               </Text>
             </View>
           </View>
           <Text style={styles.cardTitle}>Routines Engine</Text>
           <Text style={styles.cardDescription}>
-            Self-prompting recurring engine for scheduled updates & tasks.
+            Self-prompting recurring cron engine for scheduled background tasks.
           </Text>
           <View style={styles.cardFooter}>
             <Text style={styles.cardActionText}>Configure Routines →</Text>
           </View>
         </TouchableOpacity>
 
-        {/* 6. Live Pulse */}
+        {/* 9. Live Pulse */}
         <TouchableOpacity
           style={styles.card}
           activeOpacity={0.8}
           onPress={() => navigation.navigate('LivePulse')}
         >
           <View style={styles.cardHeader}>
-            <Text style={styles.cardIcon}>📈</Text>
-            <View style={[styles.badgePill, { backgroundColor: 'rgba(239, 68, 68, 0.15)' }]}>
-              <Text style={[styles.badgeText, { color: '#f87171' }]}>Realtime</Text>
+            <View style={styles.cardIconWrap}>
+              <Text style={styles.cardIcon}>📈</Text>
+            </View>
+            <View style={[styles.badgePill, { backgroundColor: 'rgba(244, 63, 94, 0.12)' }]}>
+              <Text style={[styles.badgeText, { color: '#f43f5e' }]}>Realtime</Text>
             </View>
           </View>
           <Text style={styles.cardTitle}>Live Pulse</Text>
           <Text style={styles.cardDescription}>
-            Weather forecasts, breaking news headlines & stock quotes.
+            Weather radar, breaking tech news feeds & financial stock quotes.
           </Text>
           <View style={styles.cardFooter}>
-            <Text style={styles.cardActionText}>View Live Data →</Text>
+            <Text style={styles.cardActionText}>View Live Pulse →</Text>
           </View>
         </TouchableOpacity>
 
-        {/* 7. Keys Limit */}
+        {/* 10. Secret Vault */}
         <TouchableOpacity
-          style={styles.card}
-          activeOpacity={0.8}
-          onPress={() => navigation.navigate('Keys')}
-        >
-          <View style={styles.cardHeader}>
-            <Text style={styles.cardIcon}>🔑</Text>
-            <View style={styles.badgePill}>
-              <Text style={styles.badgeText}>API Health</Text>
-            </View>
-          </View>
-          <Text style={styles.cardTitle}>Keys Limit</Text>
-          <Text style={styles.cardDescription}>
-            OpenRouter key health, auto-rotations & exhausted meters.
-          </Text>
-          <View style={styles.cardFooter}>
-            <Text style={styles.cardActionText}>Check Keys →</Text>
-          </View>
-        </TouchableOpacity>
-
-        {/* 8. Secret Vault */}
-        <TouchableOpacity
-          style={[styles.card, { borderColor: 'rgba(239, 68, 68, 0.3)' }]}
+          style={[styles.card, { borderColor: 'rgba(244, 63, 94, 0.25)' }]}
           activeOpacity={0.8}
           onPress={() => navigation.navigate('SecretVault')}
         >
           <View style={styles.cardHeader}>
-            <Text style={styles.cardIcon}>🔒</Text>
-            <View style={[styles.badgePill, { backgroundColor: 'rgba(239, 68, 68, 0.2)' }]}>
-              <Text style={[styles.badgeText, { color: '#ff6b6b' }]}>PIN Locked</Text>
+            <View style={styles.cardIconWrap}>
+              <Text style={styles.cardIcon}>🔒</Text>
+            </View>
+            <View style={[styles.badgePill, { backgroundColor: 'rgba(244, 63, 94, 0.15)' }]}>
+              <Text style={[styles.badgeText, { color: '#f43f5e' }]}>PIN Encrypted</Text>
             </View>
           </View>
           <Text style={styles.cardTitle}>Secret Vault</Text>
           <Text style={styles.cardDescription}>
-            Encrypted confidential notes & hidden private conversations.
+            Confidential encrypted notes & hidden private conversations.
           </Text>
           <View style={styles.cardFooter}>
-            <Text style={[styles.cardActionText, { color: '#ff6b6b' }]}>Enter Vault →</Text>
-          </View>
-        </TouchableOpacity>
-
-        {/* 9. SEO Studio */}
-        <TouchableOpacity
-          style={[styles.card, { borderColor: 'rgba(59, 130, 246, 0.3)' }]}
-          activeOpacity={0.8}
-          onPress={() => navigation.navigate('Seo')}
-        >
-          <View style={styles.cardHeader}>
-            <Text style={styles.cardIcon}>🔍</Text>
-            <View style={[styles.badgePill, { backgroundColor: 'rgba(59, 130, 246, 0.2)' }]}>
-              <Text style={[styles.badgeText, { color: '#60a5fa' }]}>Diagnostics</Text>
-            </View>
-          </View>
-          <Text style={styles.cardTitle}>SEO Studio</Text>
-          <Text style={styles.cardDescription}>
-            Full technical SEO audits, TTFB latency, Next-Gen WebP, H1 NLP & Schema Rich Snippets.
-          </Text>
-          <View style={styles.cardFooter}>
-            <Text style={[styles.cardActionText, { color: '#60a5fa' }]}>Audit Sites →</Text>
-          </View>
-        </TouchableOpacity>
-
-        {/* 10. Deep Web Research */}
-        <TouchableOpacity
-          style={[styles.card, { borderColor: 'rgba(168, 85, 247, 0.3)' }]}
-          activeOpacity={0.8}
-          onPress={() => navigation.navigate('Research')}
-        >
-          <View style={styles.cardHeader}>
-            <Text style={styles.cardIcon}>🔬</Text>
-            <View style={[styles.badgePill, { backgroundColor: 'rgba(168, 85, 247, 0.2)' }]}>
-              <Text style={[styles.badgeText, { color: '#c084fc' }]}>Gemini AI</Text>
-            </View>
-          </View>
-          <Text style={styles.cardTitle}>Deep Research</Text>
-          <Text style={styles.cardDescription}>
-            Multi-source web crawling, tech architecture extraction & high-yield exam study notes.
-          </Text>
-          <View style={styles.cardFooter}>
-            <Text style={[styles.cardActionText, { color: '#c084fc' }]}>Start Research →</Text>
+            <Text style={[styles.cardActionText, { color: '#f43f5e' }]}>Enter Vault →</Text>
           </View>
         </TouchableOpacity>
       </View>
@@ -312,64 +333,88 @@ export default function HQScreen({ navigation }: any) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0b0b0f' },
-  content: { paddingTop: 20 },
+  container: { flex: 1, backgroundColor: '#040508' },
+  content: { paddingTop: 16 },
   center: {
     flex: 1,
-    backgroundColor: '#0b0b0f',
+    backgroundColor: '#040508',
     justifyContent: 'center',
     alignItems: 'center',
   },
-  loadingText: { color: '#888', marginTop: 14, fontSize: 13 },
+  loadingText: { color: '#38bdf8', marginTop: 14, fontSize: 13, fontWeight: '600' },
   banner: {
-    backgroundColor: '#16161f',
+    backgroundColor: '#0d111b',
     borderRadius: 18,
-    padding: 20,
-    marginBottom: 20,
+    padding: 18,
+    marginBottom: 16,
     borderWidth: 1,
-    borderColor: '#242432',
+    borderColor: 'rgba(0, 242, 254, 0.2)',
+    shadowColor: '#00f2fe',
+    shadowOpacity: 0.15,
+    shadowRadius: 12,
   },
-  bannerBadge: {
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-    alignSelf: 'flex-start',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 8,
-    marginBottom: 10,
-  },
-  bannerBadgeText: { color: '#aaa', fontSize: 10, fontWeight: '700', letterSpacing: 0.5 },
-  bannerTitle: { fontSize: 24, fontWeight: '700', color: '#fff', marginBottom: 6 },
-  bannerSubtitle: { fontSize: 13, color: '#888', lineHeight: 18 },
-  grid: { gap: 14 },
-  card: {
-    backgroundColor: '#14141c',
-    borderRadius: 16,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: '#20202c',
-  },
-  cardHeader: {
+  bannerHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 10,
   },
-  cardIcon: { fontSize: 26 },
-  badgePill: {
-    backgroundColor: 'rgba(255, 255, 255, 0.1)',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 10,
+  bannerBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0, 242, 254, 0.1)',
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 6,
+    gap: 6,
   },
-  badgeText: { color: '#fff', fontSize: 11, fontWeight: '600' },
-  cardTitle: { fontSize: 17, fontWeight: '700', color: '#fff', marginBottom: 4 },
-  cardDescription: { fontSize: 12, color: '#777', lineHeight: 17, marginBottom: 12 },
+  bannerPulse: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#00f2fe',
+  },
+  bannerBadgeText: { color: '#00f2fe', fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
+  liveClock: { color: '#475569', fontSize: 10, fontWeight: '700', letterSpacing: 0.5 },
+  bannerTitle: { fontSize: 22, fontWeight: '900', color: '#f8fafc', marginBottom: 4 },
+  bannerSubtitle: { fontSize: 12, color: '#64748b', lineHeight: 16 },
+  grid: { gap: 12 },
+  card: {
+    backgroundColor: '#0d111b',
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(56, 189, 248, 0.12)',
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  cardIconWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: '#131826',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cardIcon: { fontSize: 20 },
+  badgePill: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  badgeText: { fontSize: 10, fontWeight: '800' },
+  cardTitle: { fontSize: 16, fontWeight: '800', color: '#f8fafc', marginBottom: 3 },
+  cardDescription: { fontSize: 12, color: '#64748b', lineHeight: 16, marginBottom: 12 },
   cardFooter: {
     borderTopWidth: 1,
-    borderTopColor: '#1c1c28',
+    borderTopColor: '#131826',
     paddingTop: 10,
     flexDirection: 'row',
     justifyContent: 'flex-end',
   },
-  cardActionText: { color: '#3b82f6', fontSize: 12, fontWeight: '600' },
+  cardActionText: { color: '#38bdf8', fontSize: 12, fontWeight: '700' },
 });

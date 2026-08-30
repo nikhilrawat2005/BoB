@@ -60,7 +60,7 @@ export default function StalkerScreen() {
   }
 
   function confirmDelete(id: string, personName: string) {
-    Alert.alert('Delete Profile', `Remove intelligence report for "${personName}"?`, [
+    Alert.alert('Purge Profile', `Remove intelligence report for "${personName}"?`, [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',
@@ -80,119 +80,112 @@ export default function StalkerScreen() {
   if (loading) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color="#fff" />
+        <ActivityIndicator size="large" color="#00f2fe" />
       </View>
     );
   }
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { paddingLeft: insets.left, paddingRight: insets.right }]}>
+      {/* 1. Header Actions */}
       <View style={styles.actionHeader}>
-        <Text style={styles.sectionTitle}>🕵️ Target Intelligence</Text>
+        <View>
+          <Text style={styles.sectionTitle}>🕵️ Radar Dossiers</Text>
+          <Text style={styles.sectionSub}>{profiles.length} targets under surveillance</Text>
+        </View>
         <TouchableOpacity
           style={styles.addToggleBtn}
           onPress={() => setShowAdd(!showAdd)}
+          activeOpacity={0.8}
         >
-          <Text style={styles.addToggleBtnText}>{showAdd ? '✕ Close' : '＋ Add Person'}</Text>
+          <Text style={styles.addToggleBtnText}>{showAdd ? '✕ Close' : '＋ Add Target'}</Text>
         </TouchableOpacity>
       </View>
 
+      {/* 2. Add Target Form */}
       {showAdd && (
-        <View style={styles.addForm}>
+        <View style={styles.addCard}>
+          <Text style={styles.addCardTitle}>New Intelligence Target</Text>
           <TextInput
-            style={styles.formInput}
-            placeholder="Person Name (e.g. Sam Altman, Tech Lead)"
-            placeholderTextColor="#666"
+            style={styles.input}
+            placeholder="Target Name or Developer Handle"
+            placeholderTextColor="#475569"
             value={name}
             onChangeText={setName}
           />
           <TextInput
-            style={styles.formInput}
-            placeholder="LinkedIn / GitHub / Website URL"
-            placeholderTextColor="#666"
+            style={styles.input}
+            placeholder="GitHub / LinkedIn / X Profile URL"
+            placeholderTextColor="#475569"
             value={link}
             onChangeText={setLink}
             autoCapitalize="none"
+            keyboardType="url"
           />
           <TouchableOpacity
-            style={[styles.submitBtn, adding && { opacity: 0.6 }]}
+            style={[styles.submitBtn, adding && { opacity: 0.7 }]}
             onPress={handleAdd}
             disabled={adding}
           >
             {adding ? (
-              <ActivityIndicator size="small" color="#000" />
+              <ActivityIndicator color="#040508" size="small" />
             ) : (
-              <Text style={styles.submitBtnText}>Start Intelligence Deep-Dive</Text>
+              <Text style={styles.submitBtnText}>Initialize Dossier 🚀</Text>
             )}
           </TouchableOpacity>
         </View>
       )}
 
+      {/* 3. Profiles List */}
       <FlatList
         data={profiles}
         keyExtractor={(item) => item.id}
-        contentContainerStyle={{
-          paddingTop: 16,
-          paddingBottom: insets.bottom + 40,
-          paddingLeft: insets.left + 16,
-          paddingRight: insets.right + 16,
-        }}
+        contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + 40 }]}
         ListEmptyComponent={
           <View style={styles.emptyWrap}>
             <Text style={styles.emptyEmoji}>🕵️</Text>
-            <Text style={styles.emptyTitle}>No profiles researched yet</Text>
-            <Text style={styles.emptySub}>
-              Add any person or LinkedIn profile URL above for Bob to deep-dive and analyze.
-            </Text>
+            <Text style={styles.emptyTitle}>No Targets on Radar</Text>
+            <Text style={styles.emptySub}>Tap "+ Add Target" to track developer profiles.</Text>
           </View>
         }
         renderItem={({ item }) => (
-          <View style={styles.card}>
-            <View style={styles.cardHeader}>
-              <View style={styles.avatarCircle}>
-                <Text style={styles.avatarLetter}>
-                  {item.name.charAt(0).toUpperCase()}
+          <View style={styles.profileCard}>
+            <View style={styles.profileHeader}>
+              <View style={styles.avatar}>
+                <Text style={styles.avatarText}>
+                  {(item.name || 'T').charAt(0).toUpperCase()}
                 </Text>
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.cardName}>{item.name}</Text>
-                {item.headline ? (
-                  <Text style={styles.cardHeadline} numberOfLines={2}>
-                    {item.headline}
-                  </Text>
-                ) : null}
+                <Text style={styles.profileName} numberOfLines={1}>{item.name}</Text>
+                <Text style={styles.profileStatus}>
+                  {item.status === 'ready' ? '🟢 DOSSIER READY' : '🟡 SCANNING TARGET'}
+                </Text>
               </View>
               <TouchableOpacity
-                style={styles.deleteBtn}
                 onPress={() => confirmDelete(item.id, item.name)}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               >
-                <Text style={styles.deleteBtnText}>✕</Text>
+                <Text style={styles.deleteText}>✕</Text>
               </TouchableOpacity>
             </View>
 
-            {item.profileData?.summary && item.profileData.summary.length > 0 ? (
+            {item.headline || (item.profileData?.summary?.length ? item.profileData.summary[0] : null) ? (
               <View style={styles.summaryBox}>
-                {item.profileData.summary.slice(0, 3).map((pt, i) => (
-                  <Text key={i} style={styles.summaryItem}>
-                    • {pt}
-                  </Text>
-                ))}
+                <Text style={styles.summaryText}>
+                  {item.headline || item.profileData?.summary?.[0]}
+                </Text>
               </View>
             ) : null}
 
-            <View style={styles.cardFooter}>
-              <View style={styles.statusPill}>
-                <Text style={styles.statusText}>{item.status.toUpperCase()}</Text>
-              </View>
-              {item.link ? (
-                <TouchableOpacity
-                  style={styles.linkBtn}
-                  onPress={() => Linking.openURL(item.link || '')}
-                >
-                  <Text style={styles.linkBtnText}>Profile Link ↗</Text>
-                </TouchableOpacity>
-              ) : null}
-            </View>
+            {item.link ? (
+              <TouchableOpacity
+                style={styles.linkBtn}
+                onPress={() => Linking.openURL(item.link!)}
+              >
+                <Text style={styles.linkBtnText}>Open Intelligence Source ↗</Text>
+              </TouchableOpacity>
+            ) : null}
           </View>
         )}
       />
@@ -201,95 +194,102 @@ export default function StalkerScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0b0b0f' },
+  container: { flex: 1, backgroundColor: '#040508' },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   actionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 16,
-    paddingTop: 16,
-    paddingBottom: 8,
+    paddingVertical: 12,
+    backgroundColor: '#080a10',
+    borderBottomWidth: 1,
+    borderBottomColor: '#131826',
   },
-  sectionTitle: { fontSize: 16, fontWeight: '700', color: '#fff' },
+  sectionTitle: { fontSize: 16, fontWeight: '900', color: '#f8fafc' },
+  sectionSub: { fontSize: 11, color: '#64748b', marginTop: 1 },
   addToggleBtn: {
-    backgroundColor: '#20202c',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
+    backgroundColor: '#00f2fe',
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
   },
-  addToggleBtnText: { color: '#eee', fontSize: 12, fontWeight: '600' },
-  addForm: {
-    marginHorizontal: 16,
-    backgroundColor: '#161622',
-    borderRadius: 14,
-    padding: 14,
-    marginBottom: 10,
-    gap: 8,
+  addToggleBtnText: { color: '#040508', fontSize: 12, fontWeight: '800' },
+  addCard: {
+    backgroundColor: '#0d111b',
+    margin: 16,
+    borderRadius: 16,
+    padding: 16,
     borderWidth: 1,
-    borderColor: '#262638',
+    borderColor: 'rgba(0, 242, 254, 0.25)',
+    gap: 10,
   },
-  formInput: {
-    backgroundColor: '#0e0e14',
-    color: '#fff',
+  addCardTitle: { fontSize: 15, fontWeight: '800', color: '#f8fafc', marginBottom: 2 },
+  input: {
+    backgroundColor: '#080a10',
     borderRadius: 10,
     paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingVertical: 9,
+    color: '#f8fafc',
     fontSize: 13,
     borderWidth: 1,
-    borderColor: '#222230',
+    borderColor: '#1e293b',
   },
   submitBtn: {
-    backgroundColor: '#fff',
+    backgroundColor: '#00f2fe',
     borderRadius: 10,
-    paddingVertical: 12,
+    paddingVertical: 11,
     alignItems: 'center',
-    justifyContent: 'center',
     marginTop: 4,
   },
-  submitBtnText: { color: '#000', fontWeight: '700', fontSize: 13 },
-  card: {
-    backgroundColor: '#14141c',
+  submitBtnText: { color: '#040508', fontWeight: '800', fontSize: 13 },
+  listContent: { padding: 16, gap: 10 },
+  profileCard: {
+    backgroundColor: '#0d111b',
     borderRadius: 14,
-    padding: 16,
-    marginBottom: 12,
+    padding: 14,
     borderWidth: 1,
-    borderColor: '#20202c',
+    borderColor: 'rgba(168, 85, 247, 0.15)',
   },
-  cardHeader: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 10 },
-  avatarCircle: {
-    width: 42,
-    height: 42,
+  profileHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  avatar: {
+    width: 40,
+    height: 40,
     borderRadius: 12,
-    backgroundColor: '#242434',
+    backgroundColor: '#131826',
+    borderWidth: 1.5,
+    borderColor: '#c084fc',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarLetter: { color: '#fff', fontSize: 18, fontWeight: '700' },
-  cardName: { color: '#fff', fontSize: 16, fontWeight: '700' },
-  cardHeadline: { color: '#888', fontSize: 12, marginTop: 2 },
+  avatarText: { color: '#c084fc', fontWeight: '800', fontSize: 16 },
+  profileName: { fontSize: 15, fontWeight: '800', color: '#f8fafc' },
+  profileStatus: { fontSize: 9, color: '#00f2fe', fontWeight: '800', marginTop: 2, letterSpacing: 0.5 },
+  deleteText: { color: '#475569', fontSize: 14, fontWeight: '700', padding: 4 },
   summaryBox: {
-    backgroundColor: '#0e0e14',
+    backgroundColor: '#080a10',
     borderRadius: 10,
     padding: 10,
-    marginBottom: 12,
-    gap: 4,
+    marginTop: 10,
+    borderWidth: 1,
+    borderColor: '#131826',
   },
-  summaryItem: { color: '#bbb', fontSize: 12, lineHeight: 16 },
-  cardFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  statusPill: {
-    backgroundColor: 'rgba(168, 85, 247, 0.15)',
+  summaryText: { color: '#94a3b8', fontSize: 12, lineHeight: 17 },
+  linkBtn: {
+    backgroundColor: 'rgba(0, 242, 254, 0.08)',
     paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 8,
+    paddingVertical: 6,
+    borderRadius: 6,
+    alignSelf: 'flex-start',
+    marginTop: 10,
   },
-  statusText: { color: '#c084fc', fontSize: 10, fontWeight: '700' },
-  linkBtn: { padding: 4 },
-  linkBtnText: { color: '#3b82f6', fontSize: 12, fontWeight: '600' },
-  deleteBtn: { padding: 6 },
-  deleteBtnText: { color: '#666', fontSize: 16, fontWeight: '700' },
-  emptyWrap: { alignItems: 'center', marginTop: 40 },
+  linkBtnText: { color: '#00f2fe', fontSize: 11, fontWeight: '700' },
+  emptyWrap: { alignItems: 'center', paddingVertical: 60 },
   emptyEmoji: { fontSize: 40, marginBottom: 10 },
-  emptyTitle: { color: '#fff', fontSize: 16, fontWeight: '700' },
-  emptySub: { color: '#777', fontSize: 13, textAlign: 'center', marginTop: 4, paddingHorizontal: 20 },
+  emptyTitle: { fontSize: 16, fontWeight: '800', color: '#f8fafc' },
+  emptySub: { fontSize: 12, color: '#64748b', marginTop: 4 },
 });

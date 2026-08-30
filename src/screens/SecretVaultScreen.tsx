@@ -63,7 +63,7 @@ export default function SecretVaultScreen() {
         setUnlocked(true);
         loadVaultData();
       } else {
-        setError('Incorrect PIN. Try again.');
+        setError('Incorrect security PIN. Access denied.');
         setPin('');
       }
     } catch (e: any) {
@@ -98,241 +98,271 @@ export default function SecretVaultScreen() {
     }
   }
 
-  async function handleSendVaultMsg() {
+  async function handleSendVaultChat() {
     if (!chatInput.trim() || sendingMsg) return;
     const text = chatInput.trim();
     setChatInput('');
     setSendingMsg(true);
-    setMessages((prev) => [...prev, { role: 'user', content: text }]);
+
+    const userMsg: Message = { role: 'user', content: text };
+    setMessages((prev) => [...prev, userMsg]);
+
     try {
       const res = await sendVaultMessage(text);
       setMessages((prev) => [...prev, { role: 'assistant', content: res.reply }]);
     } catch (e: any) {
       setMessages((prev) => [
         ...prev,
-        { role: 'assistant', content: `⚠️ Error: ${e.message}` },
+        { role: 'assistant', content: `⚠️ Error: ${e.message || 'Vault chat failure.'}` },
       ]);
     } finally {
       setSendingMsg(false);
     }
   }
 
-  function handleWipeChat() {
-    Alert.alert('Wipe Private Chat', 'Clear all secret vault chat history?', [
+  function confirmClearChat() {
+    Alert.alert('Purge Stealth Chat', 'Erase all confidential conversation history from vault?', [
       { text: 'Cancel', style: 'cancel' },
       {
-        text: 'Wipe',
+        text: 'Purge',
         style: 'destructive',
         onPress: async () => {
           try {
             await clearVaultMessages();
             setMessages([]);
           } catch (e: any) {
-            Alert.alert('Error', e.message);
+            Alert.alert('Error', e.message || 'Failed to clear chat');
           }
         },
       },
     ]);
   }
 
-  // 1. PIN Keypad Lock Screen
+  // ── PIN KEYPAD SCREEN ──────────────────────────────────
   if (!unlocked) {
     return (
       <View
         style={[
-          styles.lockContainer,
+          styles.container,
+          styles.center,
           {
             paddingTop: insets.top,
             paddingBottom: insets.bottom + 20,
-            paddingLeft: insets.left + 30,
-            paddingRight: insets.right + 30,
+            paddingLeft: insets.left + 24,
+            paddingRight: insets.right + 24,
           },
         ]}
       >
-        <View style={styles.lockIconCircle}>
-          <Text style={{ fontSize: 36 }}>🔒</Text>
-        </View>
-        <Text style={styles.lockTitle}>Secret Vault</Text>
-        <Text style={styles.lockSubtitle}>Enter 4-digit passcode to unlock</Text>
-
-        {/* PIN Dots */}
-        <View style={styles.dotsRow}>
-          {[0, 1, 2, 3].map((i) => (
-            <View
-              key={i}
-              style={[styles.dot, pin.length > i && styles.dotFilled]}
-            />
-          ))}
+        <View style={styles.lockIconWrap}>
+          <Text style={styles.lockIcon}>🔒</Text>
         </View>
 
-        {error ? <Text style={styles.errorText}>{error}</Text> : null}
-        {verifying ? <ActivityIndicator color="#fff" style={{ marginVertical: 10 }} /> : null}
+        <Text style={styles.pinTitle}>Encrypted Secret Vault</Text>
+        <Text style={styles.pinSubtitle}>
+          Enter your 4-digit master security PIN to decrypt vault notes.
+        </Text>
+
+        {/* PIN Indicators */}
+        <View style={styles.pinDotsRow}>
+          {[0, 1, 2, 3].map((idx) => {
+            const isFilled = pin.length > idx;
+            return (
+              <View
+                key={idx}
+                style={[
+                  styles.pinDot,
+                  isFilled && styles.pinDotFilled,
+                  error ? styles.pinDotError : null,
+                ]}
+              />
+            );
+          })}
+        </View>
+
+        {error ? <Text style={styles.errorText}>⚠️ {error}</Text> : null}
+        {verifying ? (
+          <ActivityIndicator color="#00f2fe" style={{ marginVertical: 10 }} />
+        ) : null}
 
         {/* Numpad */}
         <View style={styles.numpad}>
-          {['1', '2', '3', '4', '5', '6', '7', '8', '9', 'C', '0', '⌫'].map((d) => (
-            <TouchableOpacity
-              key={d}
-              style={styles.numBtn}
-              onPress={() => {
-                if (d === 'C') setPin('');
-                else if (d === '⌫') handleBackspace();
-                else handleDigit(d);
-              }}
-              activeOpacity={0.7}
-            >
-              <Text style={styles.numText}>{d}</Text>
-            </TouchableOpacity>
+          {[
+            ['1', '2', '3'],
+            ['4', '5', '6'],
+            ['7', '8', '9'],
+            ['', '0', '⌫'],
+          ].map((row, rIdx) => (
+            <View key={rIdx} style={styles.numpadRow}>
+              {row.map((val, cIdx) => {
+                if (!val) {
+                  return <View key={cIdx} style={styles.numKeyEmpty} />;
+                }
+                const isBack = val === '⌫';
+                return (
+                  <TouchableOpacity
+                    key={cIdx}
+                    style={styles.numKey}
+                    onPress={() => (isBack ? handleBackspace() : handleDigit(val))}
+                    activeOpacity={0.7}
+                    disabled={verifying}
+                  >
+                    <Text style={styles.numKeyText}>{val}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
           ))}
         </View>
       </View>
     );
   }
 
-  // 2. Unlocked Vault View
+  // ── UNLOCKED VAULT CONTENT ─────────────────────────────
   return (
     <KeyboardAvoidingView
-      style={[
-        styles.vaultContainer,
-        { paddingLeft: insets.left, paddingRight: insets.right },
-      ]}
+      style={styles.container}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
     >
-      {/* Header Bar */}
-      <View style={styles.vaultHeader}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <Text style={{ fontSize: 20 }}>🕵️</Text>
-          <Text style={styles.vaultHeaderTitle}>Private Vault</Text>
-          <View style={styles.encryptedPill}>
-            <Text style={styles.encryptedPillText}>Encrypted</Text>
-          </View>
-        </View>
+      {/* Vault Switch Tabs */}
+      <View
+        style={[
+          styles.vaultTabsRow,
+          {
+            paddingLeft: insets.left + 16,
+            paddingRight: insets.right + 16,
+          },
+        ]}
+      >
         <TouchableOpacity
-          style={styles.relockBtn}
-          onPress={() => {
-            setUnlocked(false);
-            setPin('');
-          }}
-        >
-          <Text style={styles.relockBtnText}>🔒 Lock</Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* Tabs */}
-      <View style={styles.tabRow}>
-        <TouchableOpacity
-          style={[styles.tabBtn, tab === 'notes' && styles.tabBtnActive]}
+          style={[styles.vaultTab, tab === 'notes' && styles.vaultTabActive]}
           onPress={() => setTab('notes')}
         >
-          <Text style={[styles.tabBtnText, tab === 'notes' && styles.tabBtnTextActive]}>
-            📝 Secret Notes ({notes.length})
+          <Text style={[styles.vaultTabText, tab === 'notes' && styles.vaultTabTextActive]}>
+            🔒 Confidential Notes ({notes.length})
           </Text>
         </TouchableOpacity>
         <TouchableOpacity
-          style={[styles.tabBtn, tab === 'chat' && styles.tabBtnActive]}
+          style={[styles.vaultTab, tab === 'chat' && styles.vaultTabActive]}
           onPress={() => setTab('chat')}
         >
-          <Text style={[styles.tabBtnText, tab === 'chat' && styles.tabBtnTextActive]}>
-            💬 Hidden Chat
+          <Text style={[styles.vaultTabText, tab === 'chat' && styles.vaultTabTextActive]}>
+            💬 Stealth Chat
           </Text>
         </TouchableOpacity>
       </View>
 
       {loadingContent ? (
         <View style={styles.center}>
-          <ActivityIndicator size="large" color="#fff" />
+          <ActivityIndicator size="large" color="#00f2fe" />
+          <Text style={styles.loadingText}>Decrypting vault data...</Text>
         </View>
       ) : tab === 'notes' ? (
-        // Notes Tab
-        <View style={{ flex: 1 }}>
-          <View style={styles.noteInputRow}>
+        <View style={styles.tabContentWrap}>
+          {/* Add Note Input */}
+          <View style={styles.addNoteRow}>
             <TextInput
               style={styles.noteInput}
-              placeholder="Add confidential note or secret..."
-              placeholderTextColor="#666"
+              placeholder="Store confidential password, secret key or note..."
+              placeholderTextColor="#475569"
               value={newNote}
               onChangeText={setNewNote}
             />
-            <TouchableOpacity style={styles.addNoteBtn} onPress={handleAddNote}>
+            <TouchableOpacity
+              style={[styles.addNoteBtn, !newNote.trim() && { opacity: 0.6 }]}
+              onPress={handleAddNote}
+              disabled={!newNote.trim()}
+            >
               <Text style={styles.addNoteBtnText}>＋ Save</Text>
             </TouchableOpacity>
           </View>
 
+          {/* Notes List */}
           <FlatList
             data={notes}
-            keyExtractor={(item, i) => item.id || String(i)}
-            contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 24 }}
+            keyExtractor={(_, i) => i.toString()}
+            contentContainerStyle={[styles.notesList, { paddingBottom: insets.bottom + 40 }]}
             ListEmptyComponent={
               <View style={styles.emptyWrap}>
-                <Text style={{ fontSize: 32, marginBottom: 8 }}>🔒</Text>
-                <Text style={{ color: '#888', fontSize: 13 }}>No secret notes stored yet.</Text>
+                <Text style={styles.emptyEmoji}>🔒</Text>
+                <Text style={styles.emptyTitle}>Vault Empty</Text>
+                <Text style={styles.emptySub}>Add encrypted confidential notes above.</Text>
               </View>
             }
             renderItem={({ item }) => (
               <View style={styles.noteCard}>
-                <Text style={styles.noteText}>{item.noteText}</Text>
-                <Text style={styles.noteDate}>
-                  {item.createdAt ? new Date(item.createdAt).toLocaleString() : ''}
-                </Text>
+                <Text style={styles.noteText}>{item.text || item.content || item}</Text>
+                {item.createdAt ? (
+                  <Text style={styles.noteTime}>
+                    {new Date(item.createdAt).toLocaleDateString()}
+                  </Text>
+                ) : null}
               </View>
             )}
           />
         </View>
       ) : (
-        // Hidden Chat Tab
-        <View style={{ flex: 1 }}>
-          <View style={styles.wipeRow}>
-            <Text style={styles.wipeHint}>Confidential chat isolated from normal history</Text>
-            <TouchableOpacity onPress={handleWipeChat}>
-              <Text style={styles.wipeText}>🗑️ Wipe Chat</Text>
+        <View style={styles.tabContentWrap}>
+          <View style={styles.chatHeaderBar}>
+            <Text style={styles.chatHeaderSub}>End-to-End Encrypted Stealth Channel</Text>
+            <TouchableOpacity onPress={confirmClearChat}>
+              <Text style={styles.clearChatText}>Purge Chat</Text>
             </TouchableOpacity>
           </View>
 
           <FlatList
             data={messages}
-            keyExtractor={(_, i) => String(i)}
-            contentContainerStyle={{ padding: 16 }}
-            renderItem={({ item }) => (
-              <View
-                style={[
-                  styles.msgRow,
-                  item.role === 'user' ? styles.msgRight : styles.msgLeft,
-                ]}
-              >
-                <View
-                  style={[
-                    styles.msgBubble,
-                    item.role === 'user' ? styles.userBubble : styles.botBubble,
-                  ]}
-                >
-                  <Text style={item.role === 'user' ? styles.userMsgText : styles.botMsgText}>
-                    {item.content}
-                  </Text>
-                </View>
+            keyExtractor={(_, i) => i.toString()}
+            contentContainerStyle={[styles.chatList, { paddingBottom: insets.bottom + 80 }]}
+            ListEmptyComponent={
+              <View style={styles.emptyWrap}>
+                <Text style={styles.emptyEmoji}>💬</Text>
+                <Text style={styles.emptyTitle}>Stealth Session Initialized</Text>
+                <Text style={styles.emptySub}>All messages are isolated and encrypted in the vault.</Text>
               </View>
-            )}
+            }
+            renderItem={({ item }) => {
+              const isUser = item.role === 'user';
+              return (
+                <View style={[styles.msgRow, isUser ? styles.userRow : styles.assistantRow]}>
+                  <View style={[styles.bubble, isUser ? styles.userBubble : styles.assistantBubble]}>
+                    <Text style={[styles.msgText, isUser ? styles.userMsgText : styles.assistantMsgText]}>
+                      {item.content}
+                    </Text>
+                  </View>
+                </View>
+              );
+            }}
           />
 
+          {/* Chat Input */}
           <View
             style={[
               styles.chatInputRow,
-              { paddingBottom: Math.max(insets.bottom, 12) },
+              {
+                paddingBottom: Math.max(insets.bottom, 12),
+                paddingLeft: insets.left + 12,
+                paddingRight: insets.right + 12,
+              },
             ]}
           >
             <TextInput
-              style={styles.chatInput}
-              placeholder="Send encrypted message..."
-              placeholderTextColor="#666"
+              style={styles.chatTextInput}
+              placeholder="Send confidential query..."
+              placeholderTextColor="#475569"
               value={chatInput}
               onChangeText={setChatInput}
             />
             <TouchableOpacity
-              style={[styles.sendBtn, (!chatInput.trim() || sendingMsg) && { opacity: 0.5 }]}
-              onPress={handleSendVaultMsg}
+              style={[styles.chatSendBtn, (!chatInput.trim() || sendingMsg) && { opacity: 0.5 }]}
+              onPress={handleSendVaultChat}
               disabled={!chatInput.trim() || sendingMsg}
             >
-              <Text style={styles.sendBtnText}>Send</Text>
+              {sendingMsg ? (
+                <ActivityIndicator color="#040508" size="small" />
+              ) : (
+                <Text style={styles.chatSendText}>🚀</Text>
+              )}
             </TouchableOpacity>
           </View>
         </View>
@@ -342,171 +372,185 @@ export default function SecretVaultScreen() {
 }
 
 const styles = StyleSheet.create({
-  lockContainer: {
-    flex: 1,
-    backgroundColor: '#0b0b0f',
-    justifyContent: 'center',
+  container: { flex: 1, backgroundColor: '#040508' },
+  center: { justifyContent: 'center', alignItems: 'center' },
+  loadingText: { color: '#00f2fe', marginTop: 14, fontSize: 13, fontWeight: '600' },
+  lockIconWrap: {
+    width: 68,
+    height: 68,
+    borderRadius: 22,
+    backgroundColor: '#0d111b',
+    borderWidth: 1.5,
+    borderColor: '#f43f5e',
     alignItems: 'center',
-    paddingHorizontal: 30,
-  },
-  lockIconCircle: {
-    width: 70,
-    height: 70,
-    borderRadius: 24,
-    backgroundColor: '#181822',
     justifyContent: 'center',
-    alignItems: 'center',
     marginBottom: 16,
-    borderWidth: 1,
-    borderColor: '#242432',
+    shadowColor: '#f43f5e',
+    shadowOpacity: 0.35,
+    shadowRadius: 16,
   },
-  lockTitle: { fontSize: 24, fontWeight: '700', color: '#fff', marginBottom: 4 },
-  lockSubtitle: { fontSize: 13, color: '#888', marginBottom: 24 },
-  dotsRow: { flexDirection: 'row', gap: 14, marginBottom: 28 },
-  dot: {
+  lockIcon: { fontSize: 32 },
+  pinTitle: { fontSize: 22, fontWeight: '900', color: '#f8fafc', marginBottom: 4 },
+  pinSubtitle: { fontSize: 12, color: '#64748b', textAlign: 'center', marginBottom: 24, maxWidth: 280 },
+  pinDotsRow: { flexDirection: 'row', gap: 16, marginBottom: 24 },
+  pinDot: {
     width: 14,
     height: 14,
     borderRadius: 7,
-    backgroundColor: '#20202c',
-    borderWidth: 1,
-    borderColor: '#333',
+    backgroundColor: '#0d111b',
+    borderWidth: 1.5,
+    borderColor: '#1e293b',
   },
-  dotFilled: { backgroundColor: '#ef4444', borderColor: '#ef4444' },
-  errorText: { color: '#ff6b6b', fontSize: 13, marginBottom: 16 },
-  numpad: {
-    width: '100%',
-    maxWidth: 280,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    gap: 12,
+  pinDotFilled: {
+    backgroundColor: '#00f2fe',
+    borderColor: '#00f2fe',
+    shadowColor: '#00f2fe',
+    shadowOpacity: 0.6,
+    shadowRadius: 8,
   },
-  numBtn: {
-    width: '28%',
-    aspectRatio: 1,
-    backgroundColor: '#161620',
-    borderRadius: 18,
+  pinDotError: {
+    backgroundColor: '#f43f5e',
+    borderColor: '#f43f5e',
+  },
+  errorText: { color: '#f43f5e', fontSize: 12, fontWeight: '700', marginBottom: 12 },
+  numpad: { width: 280, gap: 12 },
+  numpadRow: { flexDirection: 'row', justifyContent: 'space-between' },
+  numKey: {
+    width: 72,
+    height: 72,
+    borderRadius: 20,
+    backgroundColor: '#0d111b',
+    alignItems: 'center',
     justifyContent: 'center',
-    alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#262634',
+    borderColor: '#1e293b',
   },
-  numText: { color: '#fff', fontSize: 22, fontWeight: '700' },
-  vaultContainer: { flex: 1, backgroundColor: '#0b0b0f' },
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  vaultHeader: {
+  numKeyEmpty: { width: 72, height: 72 },
+  numKeyText: { fontSize: 24, fontWeight: '700', color: '#f8fafc' },
+  vaultTabsRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: '#1a1a24',
-  },
-  vaultHeaderTitle: { color: '#fff', fontSize: 17, fontWeight: '700' },
-  encryptedPill: {
-    backgroundColor: 'rgba(239, 68, 68, 0.15)',
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  encryptedPillText: { color: '#ff6b6b', fontSize: 10, fontWeight: '700' },
-  relockBtn: {
-    backgroundColor: '#1c1c26',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
-  },
-  relockBtnText: { color: '#bbb', fontSize: 12, fontWeight: '600' },
-  tabRow: {
-    flexDirection: 'row',
-    padding: 12,
-    gap: 8,
-    backgroundColor: '#101016',
-  },
-  tabBtn: {
-    flex: 1,
+    backgroundColor: '#080a10',
     paddingVertical: 10,
-    alignItems: 'center',
-    borderRadius: 10,
-    backgroundColor: '#181822',
+    borderBottomWidth: 1,
+    borderBottomColor: '#131826',
+    gap: 8,
   },
-  tabBtnActive: { backgroundColor: '#262638' },
-  tabBtnText: { color: '#888', fontSize: 12, fontWeight: '600' },
-  tabBtnTextActive: { color: '#fff' },
-  noteInputRow: { flexDirection: 'row', padding: 16, gap: 8 },
+  vaultTab: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 10,
+    alignItems: 'center',
+    backgroundColor: '#0d111b',
+    borderWidth: 1,
+    borderColor: '#1e293b',
+  },
+  vaultTabActive: {
+    backgroundColor: 'rgba(0, 242, 254, 0.1)',
+    borderColor: '#00f2fe',
+  },
+  vaultTabText: { color: '#64748b', fontSize: 12, fontWeight: '700' },
+  vaultTabTextActive: { color: '#00f2fe' },
+  tabContentWrap: { flex: 1 },
+  addNoteRow: {
+    flexDirection: 'row',
+    padding: 16,
+    gap: 8,
+  },
   noteInput: {
     flex: 1,
-    backgroundColor: '#14141c',
-    color: '#fff',
+    backgroundColor: '#0d111b',
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 10,
+    color: '#f8fafc',
     fontSize: 13,
     borderWidth: 1,
-    borderColor: '#222230',
+    borderColor: '#1a2236',
   },
   addNoteBtn: {
-    backgroundColor: '#fff',
+    backgroundColor: '#00f2fe',
     borderRadius: 12,
     paddingHorizontal: 16,
-    justifyContent: 'center',
     alignItems: 'center',
+    justifyContent: 'center',
   },
-  addNoteBtnText: { color: '#000', fontWeight: '700', fontSize: 13 },
+  addNoteBtnText: { color: '#040508', fontWeight: '800', fontSize: 12 },
+  notesList: { paddingHorizontal: 16, gap: 10 },
   noteCard: {
-    backgroundColor: '#14141c',
-    borderRadius: 12,
+    backgroundColor: '#0d111b',
+    borderRadius: 14,
     padding: 14,
-    marginBottom: 10,
     borderWidth: 1,
-    borderColor: '#20202c',
+    borderColor: 'rgba(56, 189, 248, 0.12)',
   },
-  noteText: { color: '#eee', fontSize: 14, lineHeight: 20 },
-  noteDate: { color: '#666', fontSize: 10, marginTop: 8 },
-  wipeRow: {
+  noteText: { color: '#f8fafc', fontSize: 13, lineHeight: 18 },
+  noteTime: { color: '#64748b', fontSize: 10, marginTop: 6 },
+  chatHeaderBar: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderBottomWidth: 1,
-    borderBottomColor: '#161620',
+    borderBottomColor: '#131826',
   },
-  wipeHint: { color: '#666', fontSize: 11 },
-  wipeText: { color: '#ff6b6b', fontSize: 11, fontWeight: '600' },
+  chatHeaderSub: { fontSize: 10, color: '#64748b', fontWeight: '700' },
+  clearChatText: { color: '#f43f5e', fontSize: 11, fontWeight: '700' },
+  chatList: { padding: 14 },
   msgRow: { flexDirection: 'row', marginBottom: 10 },
-  msgLeft: { justifyContent: 'flex-start' },
-  msgRight: { justifyContent: 'flex-end' },
-  msgBubble: { maxWidth: '80%', padding: 12, borderRadius: 14 },
-  userBubble: { backgroundColor: '#fff', borderBottomRightRadius: 2 },
-  botBubble: { backgroundColor: '#181824', borderBottomLeftRadius: 2 },
-  userMsgText: { color: '#000', fontSize: 14 },
-  botMsgText: { color: '#eee', fontSize: 14 },
-  chatInputRow: {
-    flexDirection: 'row',
-    padding: 12,
-    backgroundColor: '#101016',
-    borderTopWidth: 1,
-    borderTopColor: '#1c1c26',
-    gap: 8,
-  },
-  chatInput: {
-    flex: 1,
-    backgroundColor: '#181824',
-    color: '#fff',
+  userRow: { justifyContent: 'flex-end' },
+  assistantRow: { justifyContent: 'flex-start' },
+  bubble: {
+    maxWidth: '82%',
     borderRadius: 14,
     paddingHorizontal: 14,
     paddingVertical: 10,
+  },
+  userBubble: {
+    backgroundColor: '#131826',
+    borderWidth: 1,
+    borderColor: 'rgba(0, 242, 254, 0.35)',
+  },
+  assistantBubble: {
+    backgroundColor: '#0d111b',
+    borderWidth: 1,
+    borderColor: 'rgba(56, 189, 248, 0.12)',
+  },
+  msgText: { fontSize: 13, lineHeight: 18 },
+  userMsgText: { color: '#f8fafc' },
+  assistantMsgText: { color: '#cbd5e1' },
+  chatInputRow: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    flexDirection: 'row',
+    backgroundColor: '#040508',
+    paddingTop: 6,
+    gap: 8,
+  },
+  chatTextInput: {
+    flex: 1,
+    backgroundColor: '#0d111b',
+    borderRadius: 20,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    color: '#f8fafc',
     fontSize: 13,
+    borderWidth: 1,
+    borderColor: '#1a2236',
   },
-  sendBtn: {
-    backgroundColor: '#fff',
-    borderRadius: 14,
-    paddingHorizontal: 16,
-    justifyContent: 'center',
+  chatSendBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#00f2fe',
     alignItems: 'center',
+    justifyContent: 'center',
   },
-  sendBtnText: { color: '#000', fontWeight: '700', fontSize: 13 },
-  emptyWrap: { alignItems: 'center', marginTop: 40 },
+  chatSendText: { fontSize: 15 },
+  emptyWrap: { alignItems: 'center', paddingVertical: 60 },
+  emptyEmoji: { fontSize: 40, marginBottom: 10 },
+  emptyTitle: { fontSize: 16, fontWeight: '800', color: '#f8fafc' },
+  emptySub: { fontSize: 12, color: '#64748b', marginTop: 4 },
 });

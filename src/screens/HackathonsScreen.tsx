@@ -14,7 +14,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { listHackathons, addHackathon, deleteHackathon, HackathonItem } from '../lib/api';
 
-export default function HackathonsScreen({ navigation }: any) {
+export default function HackathonsScreen() {
   const insets = useSafeAreaInsets();
   const [hackathons, setHackathons] = useState<HackathonItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -88,235 +88,228 @@ export default function HackathonsScreen({ navigation }: any) {
   if (loading) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color="#fff" />
+        <ActivityIndicator size="large" color="#00f2fe" />
       </View>
     );
   }
 
   const activeCount = hackathons.filter((h) => h.status !== 'ended').length;
-  const partCount = hackathons.filter((h) => h.participating).length;
 
   return (
-    <View style={styles.container}>
-      {/* Top Stats Banner */}
-      <View style={styles.statsRow}>
-        <View style={styles.statBox}>
-          <Text style={styles.statNumber}>{hackathons.length}</Text>
-          <Text style={styles.statLabel}>Total Tracked</Text>
+    <View style={[styles.container, { paddingLeft: insets.left, paddingRight: insets.right }]}>
+      {/* 1. Header Summary */}
+      <View style={styles.statsBar}>
+        <View style={styles.statPill}>
+          <Text style={styles.statLbl}>ACTIVE TRACKING</Text>
+          <Text style={[styles.statVal, { color: '#00f2fe' }]}>{activeCount}</Text>
         </View>
-        <View style={styles.statBox}>
-          <Text style={[styles.statNumber, { color: '#eab308' }]}>{activeCount}</Text>
-          <Text style={styles.statLabel}>Active</Text>
+        <View style={styles.statPill}>
+          <Text style={styles.statLbl}>TOTAL EVENTS</Text>
+          <Text style={[styles.statVal, { color: '#facc15' }]}>{hackathons.length}</Text>
         </View>
-        <View style={styles.statBox}>
-          <Text style={[styles.statNumber, { color: '#4ade80' }]}>{partCount}</Text>
-          <Text style={styles.statLabel}>Participating</Text>
-        </View>
-      </View>
-
-      {/* Add Button & Form */}
-      <View style={styles.actionHeader}>
-        <Text style={styles.sectionTitle}>🏆 Active Hackathons</Text>
         <TouchableOpacity
-          style={styles.addToggleBtn}
+          style={styles.addTriggerBtn}
           onPress={() => setShowAdd(!showAdd)}
+          activeOpacity={0.8}
         >
-          <Text style={styles.addToggleBtnText}>{showAdd ? '✕ Close' : '＋ Add Hackathon'}</Text>
+          <Text style={styles.addTriggerText}>{showAdd ? '✕ Close' : '＋ Track Event'}</Text>
         </TouchableOpacity>
       </View>
 
+      {/* 2. Add Drawer Form */}
       {showAdd && (
-        <View style={styles.addForm}>
+        <View style={styles.addFormCard}>
+          <Text style={styles.addFormTitle}>Track New Hackathon</Text>
           <TextInput
-            style={styles.formInput}
-            placeholder="Hackathon Name (e.g. Smart India Hackathon)"
-            placeholderTextColor="#666"
+            style={styles.input}
+            placeholder="Hackathon Name (e.g. ETHGlobal Bangkok)"
+            placeholderTextColor="#475569"
             value={title}
             onChangeText={setTitle}
           />
           <TextInput
-            style={styles.formInput}
-            placeholder="Link / URL (e.g. https://devpost.com/...)"
-            placeholderTextColor="#666"
+            style={styles.input}
+            placeholder="Portal Link (https://...)"
+            placeholderTextColor="#475569"
             value={link}
             onChangeText={setLink}
             autoCapitalize="none"
+            keyboardType="url"
           />
           <TextInput
-            style={styles.formInput}
-            placeholder="Prize Pool (optional, e.g. $10,000 / ₹1 Lakh)"
-            placeholderTextColor="#666"
+            style={styles.input}
+            placeholder="Prize Pool (e.g. $100,000 USD)"
+            placeholderTextColor="#475569"
             value={prize}
             onChangeText={setPrize}
           />
           <TouchableOpacity
-            style={[styles.submitBtn, adding && { opacity: 0.6 }]}
+            style={[styles.submitBtn, adding && { opacity: 0.7 }]}
             onPress={handleAdd}
             disabled={adding}
           >
             {adding ? (
-              <ActivityIndicator size="small" color="#000" />
+              <ActivityIndicator color="#040508" size="small" />
             ) : (
-              <Text style={styles.submitBtnText}>Save Hackathon</Text>
+              <Text style={styles.submitBtnText}>Initialize Tracker 🚀</Text>
             )}
           </TouchableOpacity>
         </View>
       )}
 
-      {/* Hackathons List */}
+      {/* 3. Hackathons List */}
       <FlatList
         data={hackathons}
         keyExtractor={(item) => item.id}
-        contentContainerStyle={{
-          paddingTop: 16,
-          paddingBottom: insets.bottom + 40,
-          paddingLeft: insets.left + 16,
-          paddingRight: insets.right + 16,
-        }}
+        contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + 40 }]}
         ListEmptyComponent={
           <View style={styles.emptyWrap}>
             <Text style={styles.emptyEmoji}>🏆</Text>
-            <Text style={styles.emptyTitle}>No hackathons added yet</Text>
-            <Text style={styles.emptySub}>
-              Track SIH, Devpost or Unstop hackathons to get dedicated planning and AI problem breakdowns.
-            </Text>
+            <Text style={styles.emptyTitle}>No Hackathons Tracked</Text>
+            <Text style={styles.emptySub}>Tap "+ Track Event" to track hackathons & prizes.</Text>
           </View>
         }
-        renderItem={({ item }) => (
-          <View style={styles.card}>
-            <View style={styles.cardTop}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.cardTitle}>{item.title}</Text>
-                {item.prize ? (
-                  <Text style={styles.cardPrize}>💰 Prize: {item.prize}</Text>
-                ) : null}
+        renderItem={({ item }) => {
+          const isActive = item.status !== 'ended';
+          return (
+            <View style={styles.hackCard}>
+              <View style={styles.hackHeader}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.hackTitle} numberOfLines={1}>{item.title}</Text>
+                  {item.prize ? (
+                    <Text style={styles.hackPrize}>💰 {item.prize}</Text>
+                  ) : null}
+                </View>
+                <View style={[styles.statusBadge, { backgroundColor: isActive ? 'rgba(0, 242, 254, 0.1)' : 'rgba(100, 116, 139, 0.1)' }]}>
+                  <Text style={[styles.statusBadgeText, { color: isActive ? '#00f2fe' : '#64748b' }]}>
+                    {isActive ? 'ACTIVE' : 'ENDED'}
+                  </Text>
+                </View>
               </View>
-              <TouchableOpacity
-                style={styles.deleteBtn}
-                onPress={() => confirmDelete(item.id, item.title)}
-              >
-                <Text style={styles.deleteBtnText}>✕</Text>
-              </TouchableOpacity>
-            </View>
 
-            {item.description ? (
-              <Text style={styles.cardDesc} numberOfLines={3}>
-                {item.description}
-              </Text>
-            ) : null}
-
-            <View style={styles.cardBottom}>
-              <View style={styles.statusPill}>
-                <Text style={styles.statusText}>{item.status.toUpperCase()}</Text>
-              </View>
-              {item.link ? (
+              <View style={styles.hackFooter}>
+                {item.link ? (
+                  <TouchableOpacity
+                    style={styles.linkBtn}
+                    onPress={() => Linking.openURL(item.link!)}
+                  >
+                    <Text style={styles.linkBtnText}>Open Portal ↗</Text>
+                  </TouchableOpacity>
+                ) : <View />}
                 <TouchableOpacity
-                  style={styles.linkBtn}
-                  onPress={() => Linking.openURL(item.link || '')}
+                  onPress={() => confirmDelete(item.id, item.title)}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 >
-                  <Text style={styles.linkBtnText}>Open Link ↗</Text>
+                  <Text style={styles.deleteText}>Remove</Text>
                 </TouchableOpacity>
-              ) : null}
+              </View>
             </View>
-          </View>
-        )}
+          );
+        }}
       />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0b0b0f' },
+  container: { flex: 1, backgroundColor: '#040508' },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  statsRow: {
+  statsBar: {
     flexDirection: 'row',
-    padding: 16,
-    gap: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: '#181822',
-  },
-  statBox: {
-    flex: 1,
-    backgroundColor: '#15151e',
-    borderRadius: 14,
-    padding: 12,
     alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#242432',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    backgroundColor: '#080a10',
+    borderBottomWidth: 1,
+    borderBottomColor: '#131826',
+    gap: 10,
   },
-  statNumber: { fontSize: 20, fontWeight: '700', color: '#fff', marginBottom: 2 },
-  statLabel: { fontSize: 11, color: '#888', fontWeight: '500' },
-  actionHeader: {
+  statPill: {
+    flex: 1,
+    backgroundColor: '#0d111b',
+    borderRadius: 10,
+    padding: 8,
+    borderWidth: 1,
+    borderColor: '#1e293b',
+  },
+  statLbl: { fontSize: 9, color: '#64748b', fontWeight: '800', letterSpacing: 0.5 },
+  statVal: { fontSize: 16, fontWeight: '900', marginTop: 2 },
+  addTriggerBtn: {
+    backgroundColor: '#00f2fe',
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  addTriggerText: { color: '#040508', fontSize: 12, fontWeight: '800' },
+  addFormCard: {
+    backgroundColor: '#0d111b',
+    margin: 16,
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(0, 242, 254, 0.25)',
+    gap: 10,
+  },
+  addFormTitle: { fontSize: 15, fontWeight: '800', color: '#f8fafc', marginBottom: 2 },
+  input: {
+    backgroundColor: '#080a10',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    color: '#f8fafc',
+    fontSize: 13,
+    borderWidth: 1,
+    borderColor: '#1e293b',
+  },
+  submitBtn: {
+    backgroundColor: '#00f2fe',
+    borderRadius: 10,
+    paddingVertical: 11,
+    alignItems: 'center',
+    marginTop: 4,
+  },
+  submitBtnText: { color: '#040508', fontWeight: '800', fontSize: 13 },
+  listContent: { padding: 16, gap: 10 },
+  hackCard: {
+    backgroundColor: '#0d111b',
+    borderRadius: 14,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(56, 189, 248, 0.12)',
+  },
+  hackHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  hackTitle: { fontSize: 15, fontWeight: '800', color: '#f8fafc' },
+  hackPrize: { fontSize: 12, color: '#facc15', fontWeight: '700', marginTop: 3 },
+  statusBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  statusBadgeText: { fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
+  hackFooter: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingTop: 16,
-    paddingBottom: 8,
+    marginTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: '#131826',
+    paddingTop: 10,
   },
-  sectionTitle: { fontSize: 16, fontWeight: '700', color: '#fff' },
-  addToggleBtn: {
-    backgroundColor: '#20202c',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
-  },
-  addToggleBtnText: { color: '#eee', fontSize: 12, fontWeight: '600' },
-  addForm: {
-    marginHorizontal: 16,
-    backgroundColor: '#161622',
-    borderRadius: 14,
-    padding: 14,
-    marginBottom: 10,
-    gap: 8,
-    borderWidth: 1,
-    borderColor: '#262638',
-  },
-  formInput: {
-    backgroundColor: '#0e0e14',
-    color: '#fff',
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 13,
-    borderWidth: 1,
-    borderColor: '#222230',
-  },
-  submitBtn: {
-    backgroundColor: '#fff',
-    borderRadius: 10,
-    paddingVertical: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 4,
-  },
-  submitBtnText: { color: '#000', fontWeight: '700', fontSize: 13 },
-  card: {
-    backgroundColor: '#14141c',
-    borderRadius: 14,
-    padding: 16,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: '#20202c',
-  },
-  cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
-  cardTitle: { color: '#fff', fontSize: 16, fontWeight: '700', marginBottom: 4 },
-  cardPrize: { color: '#eab308', fontSize: 13, fontWeight: '600', marginBottom: 8 },
-  cardDesc: { color: '#888', fontSize: 12, lineHeight: 17, marginBottom: 12 },
-  cardBottom: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  statusPill: {
-    backgroundColor: 'rgba(234, 179, 8, 0.15)',
+  linkBtn: {
+    backgroundColor: 'rgba(0, 242, 254, 0.08)',
     paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 8,
+    paddingVertical: 5,
+    borderRadius: 6,
   },
-  statusText: { color: '#eab308', fontSize: 10, fontWeight: '700' },
-  linkBtn: { padding: 4 },
-  linkBtnText: { color: '#3b82f6', fontSize: 12, fontWeight: '600' },
-  deleteBtn: { padding: 6 },
-  deleteBtnText: { color: '#666', fontSize: 16, fontWeight: '700' },
-  emptyWrap: { alignItems: 'center', marginTop: 40 },
+  linkBtnText: { color: '#00f2fe', fontSize: 11, fontWeight: '700' },
+  deleteText: { color: '#f43f5e', fontSize: 11, fontWeight: '600' },
+  emptyWrap: { alignItems: 'center', paddingVertical: 60 },
   emptyEmoji: { fontSize: 40, marginBottom: 10 },
-  emptyTitle: { color: '#fff', fontSize: 16, fontWeight: '700' },
-  emptySub: { color: '#777', fontSize: 13, textAlign: 'center', marginTop: 4, paddingHorizontal: 20 },
+  emptyTitle: { fontSize: 16, fontWeight: '800', color: '#f8fafc' },
+  emptySub: { fontSize: 12, color: '#64748b', marginTop: 4 },
 });

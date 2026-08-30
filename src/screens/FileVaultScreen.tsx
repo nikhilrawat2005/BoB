@@ -48,7 +48,7 @@ export default function FileVaultScreen() {
   );
 
   function confirmDelete(id: string, name: string) {
-    Alert.alert('Delete File', `Are you sure you want to delete "${name}"?`, [
+    Alert.alert('Purge File', `Permanently delete "${name}" from storage?`, [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',
@@ -75,157 +75,175 @@ export default function FileVaultScreen() {
   if (loading) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color="#fff" />
+        <ActivityIndicator size="large" color="#00f2fe" />
       </View>
     );
   }
 
   return (
-    <View style={styles.container}>
-      {/* Stats Summary Bar */}
+    <View style={[styles.container, { paddingLeft: insets.left, paddingRight: insets.right }]}>
+      {/* 1. Stats Summary Bar */}
       <View style={styles.statsBar}>
         <View style={styles.statPill}>
+          <Text style={styles.statLabel}>TOTAL ASSETS</Text>
           <Text style={styles.statValue}>{files.length}</Text>
-          <Text style={styles.statLabel}>Total Files</Text>
         </View>
         <View style={styles.statPill}>
-          <Text style={[styles.statValue, { color: '#60a5fa' }]}>{formatSize(totalBytes)}</Text>
-          <Text style={styles.statLabel}>Storage</Text>
+          <Text style={styles.statLabel}>STORAGE USED</Text>
+          <Text style={[styles.statValue, { color: '#00f2fe' }]}>{formatSize(totalBytes)}</Text>
         </View>
         <View style={styles.statPill}>
-          <Text style={[styles.statValue, { color: '#4ade80' }]}>{readableCount}</Text>
-          <Text style={styles.statLabel}>AI-Readable</Text>
+          <Text style={styles.statLabel}>AI READABLE</Text>
+          <Text style={[styles.statValue, { color: '#10b981' }]}>{readableCount}</Text>
         </View>
       </View>
 
-      {/* Search Box */}
-      <View style={styles.searchWrap}>
+      {/* 2. Search Box */}
+      <View style={styles.searchContainer}>
         <TextInput
           style={styles.searchInput}
-          placeholder="🔍 Search files by name..."
-          placeholderTextColor="#666"
+          placeholder="🔍 Filter documents and assets..."
+          placeholderTextColor="#475569"
           value={search}
           onChangeText={setSearch}
         />
       </View>
 
-      {/* Files List */}
+      {/* 3. Files List */}
       <FlatList
         data={filteredFiles}
         keyExtractor={(item) => item.id}
-        contentContainerStyle={{
-          paddingTop: 16,
-          paddingBottom: insets.bottom + 40,
-          paddingLeft: insets.left + 16,
-          paddingRight: insets.right + 16,
-        }}
+        contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + 40 }]}
         ListEmptyComponent={
           <View style={styles.emptyWrap}>
             <Text style={styles.emptyEmoji}>📁</Text>
-            <Text style={styles.emptyTitle}>No files in storage</Text>
-            <Text style={styles.emptySub}>
-              Documents and files uploaded from laptop or chat appear here for Bob to read.
-            </Text>
+            <Text style={styles.emptyTitle}>Vault Storage Empty</Text>
+            <Text style={styles.emptySub}>Uploaded assets & documents will appear here.</Text>
           </View>
         }
-        renderItem={({ item }) => {
-          const name = item.originalName || item.filename || 'Document';
-          return (
-            <View style={styles.card}>
-              <View style={styles.cardHeader}>
+        renderItem={({ item }) => (
+          <View style={styles.fileCard}>
+            <View style={styles.fileHeader}>
+              <View style={styles.fileIconWrap}>
                 <Text style={styles.fileIcon}>📄</Text>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.fileName} numberOfLines={1}>
-                    {name}
-                  </Text>
-                  <Text style={styles.fileMeta}>
-                    {formatSize(item.sizeBytes)} • {item.textExtracted ? '🤖 AI Parsed' : '📦 Asset'}
-                  </Text>
-                </View>
-                <TouchableOpacity
-                  style={styles.deleteBtn}
-                  onPress={() => confirmDelete(item.id, name)}
-                >
-                  <Text style={styles.deleteBtnText}>✕</Text>
-                </TouchableOpacity>
               </View>
-
-              {item.url ? (
-                <View style={styles.cardFooter}>
-                  <TouchableOpacity
-                    style={styles.openBtn}
-                    onPress={() => Linking.openURL(item.url || '')}
-                  >
-                    <Text style={styles.openBtnText}>Open Document ↗</Text>
-                  </TouchableOpacity>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.fileName} numberOfLines={1}>
+                  {item.originalName || item.filename}
+                </Text>
+                <View style={styles.metaRow}>
+                  <Text style={styles.fileSize}>{formatSize(item.sizeBytes)}</Text>
+                  {item.textExtracted ? (
+                    <View style={styles.aiBadge}>
+                      <Text style={styles.aiBadgeText}>AI READABLE</Text>
+                    </View>
+                  ) : null}
                 </View>
-              ) : null}
+              </View>
+              <TouchableOpacity
+                onPress={() => confirmDelete(item.id, item.originalName || item.filename)}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <Text style={styles.deleteText}>✕</Text>
+              </TouchableOpacity>
             </View>
-          );
-        }}
+
+            {item.url ? (
+              <TouchableOpacity
+                style={styles.downloadBtn}
+                onPress={() => Linking.openURL(item.url!)}
+              >
+                <Text style={styles.downloadBtnText}>Inspect File ↗</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        )}
       />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0b0b0f' },
+  container: { flex: 1, backgroundColor: '#040508' },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   statsBar: {
     flexDirection: 'row',
-    padding: 16,
-    gap: 10,
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    backgroundColor: '#080a10',
     borderBottomWidth: 1,
-    borderBottomColor: '#181822',
+    borderBottomColor: '#131826',
+    gap: 10,
   },
   statPill: {
     flex: 1,
-    backgroundColor: '#15151e',
-    borderRadius: 14,
-    padding: 12,
-    alignItems: 'center',
+    backgroundColor: '#0d111b',
+    borderRadius: 10,
+    padding: 8,
     borderWidth: 1,
-    borderColor: '#242432',
+    borderColor: '#1e293b',
+    alignItems: 'center',
   },
-  statValue: { fontSize: 18, fontWeight: '700', color: '#fff', marginBottom: 2 },
-  statLabel: { fontSize: 11, color: '#888', fontWeight: '500' },
-  searchWrap: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6 },
+  statLabel: { fontSize: 9, color: '#64748b', fontWeight: '800', letterSpacing: 0.5 },
+  statValue: { fontSize: 15, fontWeight: '900', color: '#f8fafc', marginTop: 2 },
+  searchContainer: { paddingHorizontal: 16, paddingVertical: 10 },
   searchInput: {
-    backgroundColor: '#14141c',
-    color: '#fff',
+    backgroundColor: '#0d111b',
     borderRadius: 12,
     paddingHorizontal: 14,
-    paddingVertical: 10,
+    paddingVertical: 9,
+    color: '#f8fafc',
     fontSize: 13,
     borderWidth: 1,
-    borderColor: '#222230',
+    borderColor: '#1a2236',
   },
-  card: {
-    backgroundColor: '#14141c',
+  listContent: { padding: 16, gap: 10 },
+  fileCard: {
+    backgroundColor: '#0d111b',
     borderRadius: 14,
-    padding: 16,
-    marginBottom: 12,
+    padding: 14,
     borderWidth: 1,
-    borderColor: '#20202c',
+    borderColor: 'rgba(56, 189, 248, 0.12)',
   },
-  cardHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  fileIcon: { fontSize: 24 },
-  fileName: { color: '#fff', fontSize: 15, fontWeight: '600', marginBottom: 2 },
-  fileMeta: { color: '#888', fontSize: 12 },
-  deleteBtn: { padding: 6 },
-  deleteBtnText: { color: '#666', fontSize: 16, fontWeight: '700' },
-  cardFooter: {
-    borderTopWidth: 1,
-    borderTopColor: '#1c1c28',
-    marginTop: 12,
-    paddingTop: 10,
+  fileHeader: {
     flexDirection: 'row',
-    justifyContent: 'flex-end',
+    alignItems: 'center',
+    gap: 12,
   },
-  openBtn: { padding: 4 },
-  openBtnText: { color: '#3b82f6', fontSize: 12, fontWeight: '600' },
-  emptyWrap: { alignItems: 'center', marginTop: 40 },
+  fileIconWrap: {
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    backgroundColor: '#131826',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#1e293b',
+  },
+  fileIcon: { fontSize: 18 },
+  fileName: { fontSize: 14, fontWeight: '800', color: '#f8fafc' },
+  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
+  fileSize: { fontSize: 11, color: '#64748b' },
+  aiBadge: {
+    backgroundColor: 'rgba(16, 185, 129, 0.1)',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+  },
+  aiBadgeText: { color: '#10b981', fontSize: 9, fontWeight: '800' },
+  deleteText: { color: '#475569', fontSize: 14, fontWeight: '700', padding: 4 },
+  downloadBtn: {
+    backgroundColor: 'rgba(0, 242, 254, 0.08)',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 6,
+    alignSelf: 'flex-start',
+    marginTop: 10,
+  },
+  downloadBtnText: { color: '#00f2fe', fontSize: 11, fontWeight: '700' },
+  emptyWrap: { alignItems: 'center', paddingVertical: 60 },
   emptyEmoji: { fontSize: 40, marginBottom: 10 },
-  emptyTitle: { color: '#fff', fontSize: 16, fontWeight: '700' },
-  emptySub: { color: '#777', fontSize: 13, textAlign: 'center', marginTop: 4, paddingHorizontal: 20 },
+  emptyTitle: { fontSize: 16, fontWeight: '800', color: '#f8fafc' },
+  emptySub: { fontSize: 12, color: '#64748b', marginTop: 4 },
 });

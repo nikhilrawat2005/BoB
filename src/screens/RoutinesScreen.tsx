@@ -76,7 +76,7 @@ export default function RoutinesScreen() {
   }
 
   function confirmDelete(id: string, name: string) {
-    Alert.alert('Delete Routine', `Delete routine "${name}"?`, [
+    Alert.alert('Purge Routine', `Delete recurring routine "${name}"?`, [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',
@@ -96,108 +96,108 @@ export default function RoutinesScreen() {
   if (loading) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color="#fff" />
+        <ActivityIndicator size="large" color="#00f2fe" />
       </View>
     );
   }
 
+  const activeCount = routines.filter((r) => r.active).length;
+
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { paddingLeft: insets.left, paddingRight: insets.right }]}>
+      {/* 1. Header Actions */}
       <View style={styles.actionHeader}>
-        <Text style={styles.sectionTitle}>⏰ Self-Prompting Routines</Text>
+        <View>
+          <Text style={styles.sectionTitle}>⏰ Autonomous Automation</Text>
+          <Text style={styles.sectionSub}>{activeCount} cron routines active</Text>
+        </View>
         <TouchableOpacity
           style={styles.addToggleBtn}
           onPress={() => setShowAdd(!showAdd)}
+          activeOpacity={0.8}
         >
-          <Text style={styles.addToggleBtnText}>{showAdd ? '✕ Close' : '＋ Add Routine'}</Text>
+          <Text style={styles.addToggleBtnText}>{showAdd ? '✕ Close' : '＋ New Cron'}</Text>
         </TouchableOpacity>
       </View>
 
+      {/* 2. Add Routine Form */}
       {showAdd && (
-        <View style={styles.addForm}>
+        <View style={styles.addCard}>
+          <Text style={styles.addCardTitle}>Configure Autonomous Routine</Text>
           <TextInput
-            style={styles.formInput}
-            placeholder="Routine Title (e.g. Daily Tech News Summary)"
-            placeholderTextColor="#666"
+            style={styles.input}
+            placeholder="Routine Title (e.g. Daily SEO Summary)"
+            placeholderTextColor="#475569"
             value={title}
             onChangeText={setTitle}
           />
           <TextInput
-            style={[styles.formInput, { height: 70 }]}
-            placeholder="Bob prompt (e.g. Check top AI news and summarize in 3 bullets)"
-            placeholderTextColor="#666"
+            style={[styles.input, { height: 70, textAlignVertical: 'top' }]}
+            placeholder="AI Prompt to execute automatically on schedule..."
+            placeholderTextColor="#475569"
             value={prompt}
             onChangeText={setPrompt}
             multiline
           />
-          <TextInput
-            style={styles.formInput}
-            placeholder="Interval Hours (default 24)"
-            placeholderTextColor="#666"
-            value={intervalHours}
-            onChangeText={setIntervalHours}
-            keyboardType="number-pad"
-          />
+          <View style={styles.intervalRow}>
+            <Text style={styles.intervalLabel}>INTERVAL (HOURS):</Text>
+            <TextInput
+              style={styles.intervalInput}
+              value={intervalHours}
+              onChangeText={setIntervalHours}
+              keyboardType="number-pad"
+            />
+          </View>
           <TouchableOpacity
-            style={[styles.submitBtn, adding && { opacity: 0.6 }]}
+            style={[styles.submitBtn, adding && { opacity: 0.7 }]}
             onPress={handleAdd}
             disabled={adding}
           >
             {adding ? (
-              <ActivityIndicator size="small" color="#000" />
+              <ActivityIndicator color="#040508" size="small" />
             ) : (
-              <Text style={styles.submitBtnText}>Create Routine</Text>
+              <Text style={styles.submitBtnText}>Schedule Routine ⚡</Text>
             )}
           </TouchableOpacity>
         </View>
       )}
 
+      {/* 3. Routines List */}
       <FlatList
         data={routines}
         keyExtractor={(item) => item.id}
-        contentContainerStyle={{
-          paddingTop: 16,
-          paddingBottom: insets.bottom + 40,
-          paddingLeft: insets.left + 16,
-          paddingRight: insets.right + 16,
-        }}
+        contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + 40 }]}
         ListEmptyComponent={
           <View style={styles.emptyWrap}>
             <Text style={styles.emptyEmoji}>⏰</Text>
-            <Text style={styles.emptyTitle}>No active routines</Text>
-            <Text style={styles.emptySub}>
-              Create recurring self-prompts so Bob automatically analyzes tasks and reminds you.
-            </Text>
+            <Text style={styles.emptyTitle}>No Routines Configured</Text>
+            <Text style={styles.emptySub}>Tap "+ New Cron" to automate recurring tasks.</Text>
           </View>
         }
         renderItem={({ item }) => (
-          <View style={styles.card}>
-            <View style={styles.cardTop}>
+          <View style={styles.routineCard}>
+            <View style={styles.routineHeader}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.cardTitle}>{item.title}</Text>
-                <Text style={styles.cardInterval}>
-                  Every {item.intervalHours || 24} hours • {item.workspace || 'Chat'}
-                </Text>
+                <Text style={styles.routineTitle}>{item.title}</Text>
+                <Text style={styles.intervalText}>🔄 Runs every {item.intervalHours || 24} hours</Text>
               </View>
               <Switch
                 value={item.active}
-                onValueChange={() => handleToggle(item.id, item.active)}
-                trackColor={{ false: '#333', true: '#22c55e' }}
-                thumbColor="#fff"
+                onValueChange={() => handleToggle(item.id, !!item.active)}
+                trackColor={{ false: '#1e293b', true: 'rgba(0, 242, 254, 0.4)' }}
+                thumbColor={item.active ? '#00f2fe' : '#64748b'}
               />
             </View>
 
-            {item.prompt ? (
-              <Text style={styles.cardPrompt} numberOfLines={2}>
+            <View style={styles.promptBox}>
+              <Text style={styles.promptText} numberOfLines={2}>
                 "{item.prompt}"
               </Text>
-            ) : null}
+            </View>
 
-            <View style={styles.cardBottom}>
-              <Text style={styles.cardTime}>
-                {item.nextRunAt
-                  ? `Next: ${new Date(item.nextRunAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
-                  : 'Pending next run'}
+            <View style={styles.routineFooter}>
+              <Text style={[styles.statusText, { color: item.active ? '#10b981' : '#64748b' }]}>
+                {item.active ? '🟢 ACTIVE AUTOMATION' : '⚪ PAUSED'}
               </Text>
               <TouchableOpacity
                 onPress={() => confirmDelete(item.id, item.title)}
@@ -214,77 +214,107 @@ export default function RoutinesScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0b0b0f' },
+  container: { flex: 1, backgroundColor: '#040508' },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   actionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 16,
-    paddingTop: 16,
-    paddingBottom: 8,
+    paddingVertical: 12,
+    backgroundColor: '#080a10',
+    borderBottomWidth: 1,
+    borderBottomColor: '#131826',
   },
-  sectionTitle: { fontSize: 16, fontWeight: '700', color: '#fff' },
+  sectionTitle: { fontSize: 16, fontWeight: '900', color: '#f8fafc' },
+  sectionSub: { fontSize: 11, color: '#64748b', marginTop: 1 },
   addToggleBtn: {
-    backgroundColor: '#20202c',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
+    backgroundColor: '#00f2fe',
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
   },
-  addToggleBtnText: { color: '#eee', fontSize: 12, fontWeight: '600' },
-  addForm: {
-    marginHorizontal: 16,
-    backgroundColor: '#161622',
-    borderRadius: 14,
-    padding: 14,
-    marginBottom: 10,
-    gap: 8,
+  addToggleBtnText: { color: '#040508', fontSize: 12, fontWeight: '800' },
+  addCard: {
+    backgroundColor: '#0d111b',
+    margin: 16,
+    borderRadius: 16,
+    padding: 16,
     borderWidth: 1,
-    borderColor: '#262638',
+    borderColor: 'rgba(0, 242, 254, 0.25)',
+    gap: 10,
   },
-  formInput: {
-    backgroundColor: '#0e0e14',
-    color: '#fff',
+  addCardTitle: { fontSize: 15, fontWeight: '800', color: '#f8fafc', marginBottom: 2 },
+  input: {
+    backgroundColor: '#080a10',
     borderRadius: 10,
     paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingVertical: 9,
+    color: '#f8fafc',
     fontSize: 13,
     borderWidth: 1,
-    borderColor: '#222230',
+    borderColor: '#1e293b',
+  },
+  intervalRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  intervalLabel: { fontSize: 10, color: '#94a3b8', fontWeight: '800' },
+  intervalInput: {
+    backgroundColor: '#080a10',
+    borderRadius: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    color: '#00f2fe',
+    fontWeight: '800',
+    fontSize: 13,
+    borderWidth: 1,
+    borderColor: '#1e293b',
+    width: 60,
+    textAlign: 'center',
   },
   submitBtn: {
-    backgroundColor: '#fff',
+    backgroundColor: '#00f2fe',
     borderRadius: 10,
-    paddingVertical: 12,
+    paddingVertical: 11,
     alignItems: 'center',
-    justifyContent: 'center',
     marginTop: 4,
   },
-  submitBtnText: { color: '#000', fontWeight: '700', fontSize: 13 },
-  card: {
-    backgroundColor: '#14141c',
+  submitBtnText: { color: '#040508', fontWeight: '800', fontSize: 13 },
+  listContent: { padding: 16, gap: 10 },
+  routineCard: {
+    backgroundColor: '#0d111b',
     borderRadius: 14,
-    padding: 16,
-    marginBottom: 12,
+    padding: 14,
     borderWidth: 1,
-    borderColor: '#20202c',
+    borderColor: 'rgba(56, 189, 248, 0.12)',
   },
-  cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  cardTitle: { color: '#fff', fontSize: 15, fontWeight: '700' },
-  cardInterval: { color: '#888', fontSize: 12, marginTop: 2 },
-  cardPrompt: { color: '#aaa', fontSize: 12, fontStyle: 'italic', marginVertical: 10 },
-  cardBottom: {
-    borderTopWidth: 1,
-    borderTopColor: '#1c1c28',
-    paddingTop: 10,
+  routineHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
   },
-  cardTime: { color: '#666', fontSize: 11 },
-  deleteText: { color: '#ff6b6b', fontSize: 12, fontWeight: '600' },
-  emptyWrap: { alignItems: 'center', marginTop: 40 },
+  routineTitle: { fontSize: 15, fontWeight: '800', color: '#f8fafc' },
+  intervalText: { fontSize: 11, color: '#38bdf8', marginTop: 2, fontWeight: '600' },
+  promptBox: {
+    backgroundColor: '#080a10',
+    borderRadius: 10,
+    padding: 10,
+    marginVertical: 10,
+    borderWidth: 1,
+    borderColor: '#131826',
+  },
+  promptText: { color: '#94a3b8', fontSize: 12, lineHeight: 17 },
+  routineFooter: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  statusText: { fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
+  deleteText: { color: '#f43f5e', fontSize: 11, fontWeight: '700' },
+  emptyWrap: { alignItems: 'center', paddingVertical: 60 },
   emptyEmoji: { fontSize: 40, marginBottom: 10 },
-  emptyTitle: { color: '#fff', fontSize: 16, fontWeight: '700' },
-  emptySub: { color: '#777', fontSize: 13, textAlign: 'center', marginTop: 4, paddingHorizontal: 20 },
+  emptyTitle: { fontSize: 16, fontWeight: '800', color: '#f8fafc' },
+  emptySub: { fontSize: 12, color: '#64748b', marginTop: 4 },
 });

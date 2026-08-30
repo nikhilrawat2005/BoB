@@ -8,18 +8,19 @@ import {
   StyleSheet,
   ActivityIndicator,
   Alert,
+  ScrollView,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { listFacts, addFact, deleteFact, MemoryFact } from '../lib/api';
 
 const CATEGORIES = [
-  { key: 'all', label: 'All Points', icon: '📦' },
-  { key: 'habits', label: 'Habits & Preferences', icon: '🎯' },
-  { key: 'main', label: 'Main Memory', icon: '🧠' },
-  { key: 'builder', label: 'Builder', icon: '🛠️' },
+  { key: 'all', label: 'All Memory', icon: '⚡' },
+  { key: 'habits', label: 'Habits & Bio', icon: '🎯' },
+  { key: 'main', label: 'Core Facts', icon: '🧠' },
+  { key: 'builder', label: 'Architecture', icon: '🛠️' },
   { key: 'hackathons', label: 'Hackathons', icon: '🏆' },
-  { key: 'stalker', label: 'Stalker', icon: '🕵️' },
+  { key: 'stalker', label: 'Radar Targets', icon: '🕵️' },
 ];
 
 export default function MemoryScreen() {
@@ -65,7 +66,7 @@ export default function MemoryScreen() {
   }
 
   function confirmDelete(id: string) {
-    Alert.alert('Delete Point', 'Are you sure you want to delete this memory point?', [
+    Alert.alert('Purge Point', 'Permanently remove this memory fact?', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',
@@ -97,98 +98,98 @@ export default function MemoryScreen() {
         { paddingLeft: insets.left, paddingRight: insets.right },
       ]}
     >
-      {/* Category Pills Slider */}
-      <View style={styles.catScrollWrap}>
-        <FlatList
-          horizontal
-          data={CATEGORIES}
-          keyExtractor={(item) => item.key}
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}
-          renderItem={({ item }) => {
-            const active = activeCategory === item.key;
+      {/* 1. Category Tabs Scroll */}
+      <View style={styles.catTabsWrap}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.catScroll}>
+          {CATEGORIES.map((c) => {
+            const isSelected = activeCategory === c.key;
             return (
               <TouchableOpacity
-                style={[styles.catPill, active && styles.catPillActive]}
-                onPress={() => setActiveCategory(item.key)}
+                key={c.key}
+                style={[styles.catTab, isSelected && styles.catTabActive]}
+                onPress={() => setActiveCategory(c.key)}
+                activeOpacity={0.75}
               >
-                <Text style={styles.catPillIcon}>{item.icon}</Text>
-                <Text style={[styles.catPillText, active && styles.catPillTextActive]}>
-                  {item.label}
+                <Text style={styles.catIcon}>{c.icon}</Text>
+                <Text style={[styles.catText, isSelected && styles.catTextActive]}>
+                  {c.label}
                 </Text>
               </TouchableOpacity>
             );
-          }}
-        />
+          })}
+        </ScrollView>
       </View>
 
-      {/* Add New Point Bar */}
-      <View style={styles.addRow}>
+      {/* 2. Add New Fact Box */}
+      <View style={styles.addCard}>
         <TextInput
           style={styles.addInput}
-          placeholder="Add a new point to this card..."
-          placeholderTextColor="#666"
+          placeholder="Add a new developer fact, habit or note..."
+          placeholderTextColor="#475569"
           value={newText}
           onChangeText={setNewText}
         />
         <TouchableOpacity
-          style={[styles.addBtn, (!newText.trim() || adding) && { opacity: 0.5 }]}
+          style={[styles.addBtn, adding && { opacity: 0.7 }]}
           onPress={handleAddPoint}
-          disabled={!newText.trim() || adding}
+          disabled={adding || !newText.trim()}
+          activeOpacity={0.8}
         >
           {adding ? (
-            <ActivityIndicator size="small" color="#000" />
+            <ActivityIndicator color="#040508" size="small" />
           ) : (
-            <Text style={styles.addBtnText}>＋ Add</Text>
+            <Text style={styles.addBtnText}>＋ Add Fact</Text>
           )}
         </TouchableOpacity>
       </View>
 
-      {/* Search Input */}
+      {/* 3. Search Bar */}
       <View style={styles.searchWrap}>
         <TextInput
           style={styles.searchInput}
           placeholder="🔍 Search memory points..."
-          placeholderTextColor="#666"
+          placeholderTextColor="#475569"
           value={search}
           onChangeText={setSearch}
         />
       </View>
 
-      {/* Facts List */}
+      {/* 4. Facts List */}
       {loading ? (
         <View style={styles.center}>
-          <ActivityIndicator size="large" color="#fff" />
+          <ActivityIndicator size="large" color="#00f2fe" />
         </View>
       ) : (
         <FlatList
           data={filteredFacts}
           keyExtractor={(item) => item.id}
-          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 30 }}
+          contentContainerStyle={[
+            styles.listContent,
+            { paddingBottom: insets.bottom + 40 },
+          ]}
           ListEmptyComponent={
             <View style={styles.emptyWrap}>
               <Text style={styles.emptyEmoji}>🧠</Text>
-              <Text style={styles.emptyTitle}>No points found</Text>
-              <Text style={styles.emptySub}>
-                Add key facts, habits or preferences above to teach Bob.
-              </Text>
+              <Text style={styles.emptyTitle}>No Memory Points in Category</Text>
+              <Text style={styles.emptySub}>Add high-yield developer habits or memories above.</Text>
             </View>
           }
           renderItem={({ item }) => (
             <View style={styles.factCard}>
-              <View style={styles.factBody}>
-                <Text style={styles.factText}>{item.text}</Text>
-                {item.sourceTitle ? (
-                  <Text style={styles.factMeta}>🏷️ {item.sourceTitle}</Text>
-                ) : null}
+              <View style={styles.factTop}>
+                <View style={styles.catBadge}>
+                  <Text style={styles.catBadgeText}>
+                    {(item.category || 'CORE').toUpperCase()}
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  onPress={() => confirmDelete(item.id)}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <Text style={styles.deleteBtnText}>✕</Text>
+                </TouchableOpacity>
               </View>
-              <TouchableOpacity
-                style={styles.deleteBtn}
-                onPress={() => confirmDelete(item.id)}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              >
-                <Text style={styles.deleteBtnText}>✕</Text>
-              </TouchableOpacity>
+              <Text style={styles.factText}>{item.text}</Text>
             </View>
           )}
         />
@@ -198,25 +199,34 @@ export default function MemoryScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0b0b0f' },
+  container: { flex: 1, backgroundColor: '#040508' },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  catScrollWrap: { paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#181822' },
-  catPill: {
+  catTabsWrap: {
+    paddingVertical: 10,
+    backgroundColor: '#080a10',
+    borderBottomWidth: 1,
+    borderBottomColor: '#131826',
+  },
+  catScroll: { paddingHorizontal: 16, gap: 8 },
+  catTab: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#15151e',
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 20,
-    gap: 6,
+    backgroundColor: '#0d111b',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#242432',
+    borderColor: '#1e293b',
+    gap: 6,
   },
-  catPillActive: { backgroundColor: '#2a2a3c', borderColor: '#4a4a62' },
-  catPillIcon: { fontSize: 14 },
-  catPillText: { color: '#888', fontSize: 13, fontWeight: '500' },
-  catPillTextActive: { color: '#fff', fontWeight: '700' },
-  addRow: {
+  catTabActive: {
+    backgroundColor: 'rgba(0, 242, 254, 0.1)',
+    borderColor: '#00f2fe',
+  },
+  catIcon: { fontSize: 13 },
+  catText: { color: '#64748b', fontSize: 12, fontWeight: '700' },
+  catTextActive: { color: '#00f2fe' },
+  addCard: {
     flexDirection: 'row',
     paddingHorizontal: 16,
     paddingTop: 12,
@@ -224,52 +234,59 @@ const styles = StyleSheet.create({
   },
   addInput: {
     flex: 1,
-    backgroundColor: '#14141c',
-    color: '#fff',
+    backgroundColor: '#0d111b',
     borderRadius: 12,
     paddingHorizontal: 14,
-    paddingVertical: 10,
-    fontSize: 14,
-    borderWidth: 1,
-    borderColor: '#222230',
-  },
-  addBtn: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  addBtnText: { color: '#000', fontWeight: '700', fontSize: 13 },
-  searchWrap: { paddingHorizontal: 16, paddingVertical: 10 },
-  searchInput: {
-    backgroundColor: '#101016',
-    color: '#fff',
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingVertical: 9,
+    color: '#f8fafc',
     fontSize: 13,
     borderWidth: 1,
-    borderColor: '#1e1e28',
+    borderColor: '#1a2236',
   },
+  addBtn: {
+    backgroundColor: '#00f2fe',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  addBtnText: { color: '#040508', fontWeight: '800', fontSize: 12 },
+  searchWrap: { paddingHorizontal: 16, paddingVertical: 10 },
+  searchInput: {
+    backgroundColor: '#0d111b',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    color: '#f8fafc',
+    fontSize: 13,
+    borderWidth: 1,
+    borderColor: '#1a2236',
+  },
+  listContent: { paddingHorizontal: 16, gap: 10 },
   factCard: {
-    flexDirection: 'row',
-    backgroundColor: '#15151e',
+    backgroundColor: '#0d111b',
     borderRadius: 14,
     padding: 14,
-    marginBottom: 10,
-    alignItems: 'center',
-    gap: 12,
     borderWidth: 1,
-    borderColor: '#20202c',
+    borderColor: 'rgba(56, 189, 248, 0.12)',
   },
-  factBody: { flex: 1 },
-  factText: { color: '#eee', fontSize: 14, lineHeight: 20 },
-  factMeta: { color: '#777', fontSize: 11, marginTop: 4 },
-  deleteBtn: { padding: 6 },
-  deleteBtnText: { color: '#666', fontSize: 15, fontWeight: '700' },
-  emptyWrap: { alignItems: 'center', marginTop: 40 },
+  factTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  catBadge: {
+    backgroundColor: 'rgba(0, 242, 254, 0.08)',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 4,
+  },
+  catBadgeText: { color: '#38bdf8', fontSize: 9, fontWeight: '800', letterSpacing: 0.5 },
+  deleteBtnText: { color: '#475569', fontSize: 14, fontWeight: '700' },
+  factText: { color: '#e2e8f0', fontSize: 13, lineHeight: 18 },
+  emptyWrap: { alignItems: 'center', paddingVertical: 60 },
   emptyEmoji: { fontSize: 40, marginBottom: 10 },
-  emptyTitle: { color: '#fff', fontSize: 16, fontWeight: '700' },
-  emptySub: { color: '#777', fontSize: 13, textAlign: 'center', marginTop: 4 },
+  emptyTitle: { fontSize: 16, fontWeight: '800', color: '#f8fafc' },
+  emptySub: { fontSize: 12, color: '#64748b', marginTop: 4 },
 });

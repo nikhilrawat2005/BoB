@@ -29,10 +29,10 @@ const DarkTheme = {
   ...DefaultTheme,
   colors: {
     ...DefaultTheme.colors,
-    background: '#0b0b0f',
-    card: '#0b0b0f',
-    text: '#fff',
-    border: '#222',
+    background: '#040508',
+    card: '#080a10',
+    text: '#f8fafc',
+    border: '#151b2a',
   },
 };
 
@@ -65,8 +65,10 @@ export default function App() {
     return (
       <View style={styles.center}>
         <StatusBar style="light" />
-        <ActivityIndicator size="large" color="#fff" />
-        <Text style={{ color: '#888', marginTop: 16, fontSize: 13 }}>Starting Bob...</Text>
+        <ActivityIndicator size="large" color="#00f2fe" />
+        <Text style={{ color: '#38bdf8', marginTop: 16, fontSize: 13, fontWeight: '600', letterSpacing: 0.5 }}>
+          Igniting Bob Core...
+        </Text>
       </View>
     );
   }
@@ -75,10 +77,10 @@ export default function App() {
     return (
       <View style={[styles.center, { padding: 24 }]}>
         <StatusBar style="light" />
-        <Text style={{ color: '#ff6b6b', fontSize: 18, fontWeight: '700', textAlign: 'center', marginBottom: 10 }}>
+        <Text style={{ color: '#f43f5e', fontSize: 18, fontWeight: '700', textAlign: 'center', marginBottom: 10 }}>
           Connection Error
         </Text>
-        <Text style={{ color: '#8a8a92', fontSize: 13, textAlign: 'center', marginBottom: 20, lineHeight: 18 }}>
+        <Text style={{ color: '#94a3b8', fontSize: 13, textAlign: 'center', marginBottom: 20, lineHeight: 18 }}>
           {initError}
         </Text>
         <TouchableOpacity
@@ -98,10 +100,11 @@ export default function App() {
         <StatusBar style="light" />
         <Stack.Navigator
           screenOptions={{
-            headerStyle: { backgroundColor: '#0e0e14' },
-            headerTintColor: '#fff',
-            headerTitleStyle: { fontWeight: '700', fontSize: 17 },
+            headerStyle: { backgroundColor: '#080a10' },
+            headerTintColor: '#38bdf8',
+            headerTitleStyle: { fontWeight: '800', fontSize: 16, color: '#f8fafc' },
             headerBackTitle: 'Back',
+            headerShadowVisible: false,
           }}
         >
           {user ? (

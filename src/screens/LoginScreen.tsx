@@ -9,7 +9,6 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
-  Alert,
 } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import * as Google from 'expo-auth-session/providers/google';
@@ -73,25 +72,21 @@ export default function LoginScreen() {
     setLoading(true);
 
     try {
-      // 1. Try standard email login first
       try {
         await signInWithEmail(cleanEmail, password);
         return;
       } catch (authErr: any) {
-        // If password was never set for this Google account, automatically set it via backend admin API & login!
         if (
           authErr.code === 'auth/invalid-credential' ||
           authErr.code === 'auth/wrong-password' ||
           authErr.code === 'auth/user-not-found'
         ) {
-          console.log('[Login] Standard login failed, linking password via setPasswordAndLogin...');
           await setPasswordAndLogin(cleanEmail, password);
           return;
         }
         throw authErr;
       }
     } catch (e: any) {
-      console.error('[Login] Error:', e);
       let msg = e.message || 'Login failed';
       if (e.message?.includes('Access Denied')) {
         msg = `Access Denied: ${cleanEmail} is not in the authorized admin list.`;
@@ -116,7 +111,6 @@ export default function LoginScreen() {
         }
       }
 
-      // In-app web authentication sheet fallback
       const redirectUrl = 'bobmobile://auth';
       const authUrl = `${BACKEND_URL}/?mobile=1&redirect=${encodeURIComponent(redirectUrl)}`;
       const result = await WebBrowser.openAuthSessionAsync(authUrl, redirectUrl);
@@ -162,48 +156,53 @@ export default function LoginScreen() {
         contentContainerStyle={[
           styles.scrollContent,
           {
-            paddingTop: insets.top + 24,
+            paddingTop: insets.top + 20,
             paddingBottom: insets.bottom + 24,
-            paddingLeft: insets.left + 24,
-            paddingRight: insets.right + 24,
+            paddingLeft: insets.left + 20,
+            paddingRight: insets.right + 20,
           },
         ]}
         keyboardShouldPersistTaps="handled"
       >
-        {/* Brand Header */}
+        {/* Brand Header with Cyber Blue Flame */}
         <View style={styles.brand}>
           <View style={styles.logoCircle}>
-            <Text style={styles.logoLetter}>B</Text>
+            <Text style={styles.logoLetter}>⚡</Text>
           </View>
-          <Text style={styles.title}>Bob HQ</Text>
-          <Text style={styles.subtitle}>Your AI assistant, everywhere you are</Text>
+          <View style={styles.brandTitleRow}>
+            <Text style={styles.title}>BOB</Text>
+            <View style={styles.flameBadge}>
+              <Text style={styles.flameBadgeText}>CORE v2.5</Text>
+            </View>
+          </View>
+          <Text style={styles.subtitle}>Autonomous Agentic HQ & Intelligence Engine</Text>
         </View>
 
-        {/* Auth Card */}
+        {/* Auth Glass Card */}
         <View style={styles.card}>
-          <Text style={styles.cardHeaderTitle}>Sign In to Bob</Text>
+          <Text style={styles.cardHeaderTitle}>Terminal Access</Text>
           <Text style={styles.cardHeaderSub}>
-            Enter your Google email and choose any password to access your workspace.
+            Enter your admin credentials to initialize workstation session.
           </Text>
 
           {error ? (
             <View style={styles.errorBox}>
-              <Text style={styles.errorText}>{error}</Text>
+              <Text style={styles.errorText}>⚠️ {error}</Text>
             </View>
           ) : null}
 
           {successMsg ? (
             <View style={styles.successBox}>
-              <Text style={styles.successText}>{successMsg}</Text>
+              <Text style={styles.successText}>✅ {successMsg}</Text>
             </View>
           ) : null}
 
           {/* Email input */}
-          <Text style={styles.inputLabel}>Email Address</Text>
+          <Text style={styles.inputLabel}>ADMIN EMAIL</Text>
           <TextInput
             style={styles.input}
             placeholder="nikhil2005114@gmail.com"
-            placeholderTextColor="#666"
+            placeholderTextColor="#475569"
             value={email}
             onChangeText={(t) => {
               setEmail(t);
@@ -217,15 +216,15 @@ export default function LoginScreen() {
 
           {/* Password input */}
           <View style={styles.labelRow}>
-            <Text style={styles.inputLabel}>Password</Text>
+            <Text style={styles.inputLabel}>SECURITY KEY / PASSWORD</Text>
             <TouchableOpacity onPress={handleSendResetEmail}>
-              <Text style={styles.forgotText}>Send reset link to Gmail</Text>
+              <Text style={styles.forgotText}>Reset Key?</Text>
             </TouchableOpacity>
           </View>
           <TextInput
             style={styles.input}
-            placeholder="Enter or choose a password (min 6 chars)"
-            placeholderTextColor="#666"
+            placeholder="Enter passphrase (min 6 chars)"
+            placeholderTextColor="#475569"
             value={password}
             onChangeText={(t) => {
               setPassword(t);
@@ -235,7 +234,7 @@ export default function LoginScreen() {
             autoCapitalize="none"
           />
 
-          {/* Submit Button */}
+          {/* Submit Flame Button */}
           <TouchableOpacity
             style={[styles.primaryButton, loading && styles.buttonDisabled]}
             onPress={handleLogin}
@@ -243,16 +242,16 @@ export default function LoginScreen() {
             activeOpacity={0.85}
           >
             {loading ? (
-              <ActivityIndicator color="#000" />
+              <ActivityIndicator color="#040508" />
             ) : (
-              <Text style={styles.primaryButtonText}>Sign In / Set Password</Text>
+              <Text style={styles.primaryButtonText}>Authenticate & Ignite 🔥</Text>
             )}
           </TouchableOpacity>
 
           {/* Divider */}
           <View style={styles.dividerRow}>
             <View style={styles.dividerLine} />
-            <Text style={styles.dividerText}>OR</Text>
+            <Text style={styles.dividerText}>OR SINGLE SIGN-ON</Text>
             <View style={styles.dividerLine} />
           </View>
 
@@ -264,13 +263,13 @@ export default function LoginScreen() {
             activeOpacity={0.85}
           >
             <Text style={styles.googleIconText}>G</Text>
-            <Text style={styles.googleButtonText}>Continue with Google</Text>
+            <Text style={styles.googleButtonText}>Continue with Google Admin</Text>
           </TouchableOpacity>
         </View>
 
         {/* Sync hint */}
         <Text style={styles.hint}>
-          🔒 Authorized only for Master Nikhil. All sessions, memory & hackathons stay 100% in sync with your laptop.
+          🔒 End-to-End Synced with Vercel Production & Firebase Engine.
         </Text>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -280,98 +279,126 @@ export default function LoginScreen() {
 const styles = StyleSheet.create({
   keyboardContainer: {
     flex: 1,
-    backgroundColor: '#0b0b0f',
+    backgroundColor: '#040508',
   },
   scrollContent: {
     flexGrow: 1,
     justifyContent: 'center',
-    paddingHorizontal: 24,
-    paddingVertical: 40,
   },
   brand: {
     alignItems: 'center',
-    marginBottom: 24,
+    marginBottom: 26,
   },
   logoCircle: {
-    width: 64,
-    height: 64,
-    borderRadius: 20,
-    backgroundColor: '#fff',
+    width: 68,
+    height: 68,
+    borderRadius: 22,
+    backgroundColor: '#0d111b',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 12,
-    shadowColor: '#fff',
-    shadowOpacity: 0.15,
-    shadowRadius: 10,
+    borderWidth: 1.5,
+    borderColor: '#00f2fe',
+    shadowColor: '#00f2fe',
+    shadowOpacity: 0.4,
+    shadowRadius: 16,
+    elevation: 8,
   },
   logoLetter: {
-    fontSize: 30,
-    fontWeight: '800',
-    color: '#0b0b0f',
+    fontSize: 32,
+  },
+  brandTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 4,
   },
   title: {
     fontSize: 28,
-    fontWeight: '700',
-    color: '#fff',
-    marginBottom: 4,
+    fontWeight: '900',
+    color: '#f8fafc',
+    letterSpacing: 1,
+  },
+  flameBadge: {
+    backgroundColor: 'rgba(0, 242, 254, 0.12)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: 'rgba(0, 242, 254, 0.3)',
+  },
+  flameBadgeText: {
+    color: '#00f2fe',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.5,
   },
   subtitle: {
-    fontSize: 13,
-    color: '#8a8a92',
+    fontSize: 12,
+    color: '#64748b',
     textAlign: 'center',
+    letterSpacing: 0.2,
   },
   card: {
-    backgroundColor: '#16161c',
+    backgroundColor: '#0d111b',
     borderRadius: 20,
     padding: 20,
     borderWidth: 1,
-    borderColor: '#24242c',
+    borderColor: 'rgba(56, 189, 248, 0.18)',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.6,
+    shadowRadius: 12,
+    elevation: 6,
   },
   cardHeaderTitle: {
     fontSize: 18,
-    fontWeight: '700',
-    color: '#fff',
+    fontWeight: '800',
+    color: '#f8fafc',
     marginBottom: 4,
   },
   cardHeaderSub: {
     fontSize: 12,
-    color: '#888',
-    marginBottom: 16,
+    color: '#64748b',
+    marginBottom: 18,
     lineHeight: 16,
   },
   errorBox: {
-    backgroundColor: 'rgba(255, 107, 107, 0.12)',
+    backgroundColor: 'rgba(244, 63, 94, 0.12)',
     borderRadius: 10,
     padding: 12,
     marginBottom: 14,
     borderWidth: 1,
-    borderColor: 'rgba(255, 107, 107, 0.3)',
+    borderColor: 'rgba(244, 63, 94, 0.3)',
   },
   errorText: {
-    color: '#ff6b6b',
+    color: '#f43f5e',
     fontSize: 12,
     textAlign: 'center',
     lineHeight: 17,
+    fontWeight: '600',
   },
   successBox: {
-    backgroundColor: 'rgba(34, 197, 94, 0.12)',
+    backgroundColor: 'rgba(16, 185, 129, 0.12)',
     borderRadius: 10,
     padding: 12,
     marginBottom: 14,
     borderWidth: 1,
-    borderColor: 'rgba(34, 197, 94, 0.3)',
+    borderColor: 'rgba(16, 185, 129, 0.3)',
   },
   successText: {
-    color: '#4ade80',
+    color: '#10b981',
     fontSize: 12,
     textAlign: 'center',
     lineHeight: 17,
+    fontWeight: '600',
   },
   inputLabel: {
-    color: '#aaa',
-    fontSize: 12,
+    color: '#94a3b8',
+    fontSize: 10,
     marginBottom: 6,
-    fontWeight: '500',
+    fontWeight: '800',
+    letterSpacing: 0.5,
   },
   labelRow: {
     flexDirection: 'row',
@@ -380,33 +407,38 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   forgotText: {
-    color: '#3b82f6',
+    color: '#38bdf8',
     fontSize: 11,
-    fontWeight: '500',
+    fontWeight: '600',
   },
   input: {
-    backgroundColor: '#0d0d12',
-    color: '#fff',
+    backgroundColor: '#06080e',
+    color: '#f8fafc',
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 14,
     marginBottom: 14,
     borderWidth: 1,
-    borderColor: '#2a2a34',
+    borderColor: '#1e293b',
   },
   primaryButton: {
-    backgroundColor: '#fff',
+    backgroundColor: '#00f2fe',
     borderRadius: 12,
     paddingVertical: 14,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 4,
+    shadowColor: '#00f2fe',
+    shadowOpacity: 0.35,
+    shadowRadius: 10,
+    elevation: 6,
   },
   primaryButtonText: {
-    color: '#000',
-    fontWeight: '700',
-    fontSize: 15,
+    color: '#040508',
+    fontWeight: '800',
+    fontSize: 14,
+    letterSpacing: 0.5,
   },
   dividerRow: {
     flexDirection: 'row',
@@ -417,43 +449,44 @@ const styles = StyleSheet.create({
   dividerLine: {
     flex: 1,
     height: 1,
-    backgroundColor: '#252530',
+    backgroundColor: '#1e293b',
   },
   dividerText: {
-    color: '#666',
-    fontSize: 11,
-    fontWeight: '600',
+    color: '#475569',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.5,
   },
   googleButton: {
     flexDirection: 'row',
-    backgroundColor: '#202028',
+    backgroundColor: '#131826',
     borderRadius: 12,
     paddingVertical: 13,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 10,
     borderWidth: 1,
-    borderColor: '#30303c',
+    borderColor: '#1e293b',
   },
   buttonDisabled: {
     opacity: 0.6,
   },
   googleIconText: {
-    color: '#4285F4',
+    color: '#38bdf8',
     fontSize: 16,
     fontWeight: '900',
   },
   googleButtonText: {
-    color: '#eee',
-    fontWeight: '600',
-    fontSize: 14,
+    color: '#f8fafc',
+    fontWeight: '700',
+    fontSize: 13,
   },
   hint: {
-    color: '#777',
-    fontSize: 12,
+    color: '#475569',
+    fontSize: 11,
     textAlign: 'center',
-    marginTop: 18,
-    lineHeight: 18,
+    marginTop: 20,
+    lineHeight: 16,
     paddingHorizontal: 12,
   },
 });
