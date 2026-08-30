@@ -22,6 +22,7 @@ import KeysScreen from './src/screens/KeysScreen';
 import SecretVaultScreen from './src/screens/SecretVaultScreen';
 import SeoScreen from './src/screens/SeoScreen';
 import ResearchScreen from './src/screens/ResearchScreen';
+import BuilderScreen from './src/screens/BuilderScreen';
 
 const Stack = createNativeStackNavigator();
 
@@ -197,6 +198,13 @@ export default function App() {
                 name="Research"
                 component={ResearchScreen}
                 options={{ title: '🔬 Deep Research' }}
+              />
+
+              {/* 14. Bob the Builder */}
+              <Stack.Screen
+                name="Builder"
+                component={BuilderScreen}
+                options={{ title: '🏗️ Bob the Builder', headerShown: false }}
               />
             </>
           ) : (

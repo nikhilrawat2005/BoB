@@ -216,7 +216,30 @@ export default function HQScreen({ navigation }: any) {
           </View>
         </TouchableOpacity>
 
-        {/* 6. Keys Limit Health */}
+        {/* 6. Bob the Builder */}
+        <TouchableOpacity
+          style={[styles.card, { borderColor: 'rgba(0, 242, 254, 0.3)' }]}
+          activeOpacity={0.8}
+          onPress={() => navigation.navigate('Builder')}
+        >
+          <View style={styles.cardHeader}>
+            <View style={styles.cardIconWrap}>
+              <Text style={styles.cardIcon}>🏗️</Text>
+            </View>
+            <View style={[styles.badgePill, { backgroundColor: 'rgba(0, 242, 254, 0.12)' }]}>
+              <Text style={[styles.badgeText, { color: '#00f2fe' }]}>CTO Mode</Text>
+            </View>
+          </View>
+          <Text style={styles.cardTitle}>Bob the Builder</Text>
+          <Text style={styles.cardDescription}>
+            Principal Software Architect. Discuss tech stacks, design systems & schemas. Code generation on demand.
+          </Text>
+          <View style={styles.cardFooter}>
+            <Text style={[styles.cardActionText, { color: '#00f2fe' }]}>Open Builder →</Text>
+          </View>
+        </TouchableOpacity>
+
+        {/* 7. Keys Limit Health */}
         <TouchableOpacity
           style={[styles.card, { borderColor: 'rgba(0, 242, 254, 0.2)' }]}
           activeOpacity={0.8}

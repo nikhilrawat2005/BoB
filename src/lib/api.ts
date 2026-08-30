@@ -535,3 +535,64 @@ export async function generateStudyNotes(topic: string): Promise<{ topic: string
     body: JSON.stringify({ topic }),
   });
 }
+
+// ─────────────────────────────────────────────────────────
+// BOB THE BUILDER — FULL API
+// ─────────────────────────────────────────────────────────
+export type BuilderSession = {
+  id: string;
+  title?: string;
+  projectType?: string;
+  createdAt?: number;
+  updatedAt?: number;
+};
+
+export type BuilderMessage = {
+  role: 'user' | 'assistant';
+  content: string;
+  sender?: string;
+  createdAt?: number;
+};
+
+export type BuilderProject = {
+  id: string;
+  name?: string;
+  type?: string;
+  files?: { name: string; lang: string; content: string; mime: string }[];
+  createdAt?: number;
+  updatedAt?: number;
+};
+
+export async function listBuilderSessions(): Promise<BuilderSession[]> {
+  const data = await authedFetch('/api/builder/sessions');
+  return data.sessions || [];
+}
+
+export async function deleteBuilderSession(sessionId: string): Promise<void> {
+  return authedFetch(`/api/builder/sessions/${sessionId}`, { method: 'DELETE' });
+}
+
+export async function getBuilderMessages(sessionId: string): Promise<{ messages: BuilderMessage[]; notes: string[]; project: BuilderProject | null }> {
+  return authedFetch(`/api/builder/sessions/${sessionId}/messages`);
+}
+
+export async function sendBuilderMessage(message: string, sessionId?: string): Promise<{
+  reply: string;
+  sessionId: string;
+  title: string;
+  projectType?: string;
+  notesSaved?: number;
+  projectSaved?: boolean;
+  taskStarted?: boolean;
+  model?: string;
+}> {
+  return authedFetch('/api/builder/chat', {
+    method: 'POST',
+    body: JSON.stringify({ message, sessionId }),
+  });
+}
+
+export async function listBuilderProjects(): Promise<BuilderProject[]> {
+  const data = await authedFetch('/api/builder/projects');
+  return data.projects || [];
+}
