@@ -10,5 +10,5 @@ export const BACKEND_URL = 'https://bob-jade-tau.vercel.app';
 // ye teeno client IDs le lo (setup steps SETUP.md mein hain).
 // ============================================================================
 export const GOOGLE_WEB_CLIENT_ID = '180416673423-f35cc393042mge39dpekvjrhhf0atkbj.apps.googleusercontent.com';
-export const GOOGLE_IOS_CLIENT_ID = '...apps.googleusercontent.com';
-export const GOOGLE_ANDROID_CLIENT_ID = '180416673423-r3qlg84o9ue54p6vv41lhtcj0piu3.apps.googleusercontent.com';
+export const GOOGLE_IOS_CLIENT_ID = '';
+export const GOOGLE_ANDROID_CLIENT_ID = '180416673423-r3qlqg84o9uoe54p6vv41lhtcj0poiu3.apps.googleusercontent.com';

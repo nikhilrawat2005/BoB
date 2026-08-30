@@ -1,14 +1,27 @@
 import 'react-native-gesture-handler';
 import React, { useEffect, useState } from 'react';
-import { View, ActivityIndicator, StyleSheet } from 'react-native';
+import { View, ActivityIndicator, StyleSheet, Text, TouchableOpacity } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { NavigationContainer, DefaultTheme } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { getAuth, onAuthStateChanged, User } from 'firebase/auth';
+import { onAuthStateChanged, User } from 'firebase/auth';
 import { initFirebase } from './src/lib/firebase';
+
 import LoginScreen from './src/screens/LoginScreen';
 import SessionsScreen from './src/screens/SessionsScreen';
 import ChatScreen from './src/screens/ChatScreen';
+import HQScreen from './src/screens/HQScreen';
+import MemoryScreen from './src/screens/MemoryScreen';
+import HackathonsScreen from './src/screens/HackathonsScreen';
+import StalkerScreen from './src/screens/StalkerScreen';
+import FileVaultScreen from './src/screens/FileVaultScreen';
+import LivePulseScreen from './src/screens/LivePulseScreen';
+import RoutinesScreen from './src/screens/RoutinesScreen';
+import KeysScreen from './src/screens/KeysScreen';
+import SecretVaultScreen from './src/screens/SecretVaultScreen';
+import SeoScreen from './src/screens/SeoScreen';
+import ResearchScreen from './src/screens/ResearchScreen';
 
 const Stack = createNativeStackNavigator();
 
@@ -28,7 +41,9 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [initError, setInitError] = useState('');
 
-  useEffect(() => {
+  function initialize() {
+    setReady(false);
+    setInitError('');
     initFirebase()
       .then((auth) => {
         onAuthStateChanged(auth, (u) => {
@@ -37,50 +52,160 @@ export default function App() {
         });
       })
       .catch((e) => {
-        setInitError(e.message);
+        setInitError(e.message || 'Failed to initialize Firebase');
         setReady(true);
       });
+  }
+
+  useEffect(() => {
+    initialize();
   }, []);
 
   if (!ready) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator color="#fff" />
+        <StatusBar style="light" />
+        <ActivityIndicator size="large" color="#fff" />
+        <Text style={{ color: '#888', marginTop: 16, fontSize: 13 }}>Starting Bob...</Text>
       </View>
     );
   }
 
   if (initError) {
     return (
-      <View style={styles.center}>
+      <View style={[styles.center, { padding: 24 }]}>
         <StatusBar style="light" />
-        {/* Most likely cause: BACKEND_URL in src/lib/constants.ts is wrong */}
+        <Text style={{ color: '#ff6b6b', fontSize: 18, fontWeight: '700', textAlign: 'center', marginBottom: 10 }}>
+          Connection Error
+        </Text>
+        <Text style={{ color: '#8a8a92', fontSize: 13, textAlign: 'center', marginBottom: 20, lineHeight: 18 }}>
+          {initError}
+        </Text>
+        <TouchableOpacity
+          style={styles.retryButton}
+          onPress={initialize}
+          activeOpacity={0.8}
+        >
+          <Text style={styles.retryText}>Retry Connection</Text>
+        </TouchableOpacity>
       </View>
     );
   }
 
   return (
-    <NavigationContainer theme={DarkTheme}>
-      <StatusBar style="light" />
-      <Stack.Navigator screenOptions={{ headerStyle: { backgroundColor: '#0b0b0f' } }}>
-        {user ? (
-          <>
+    <SafeAreaProvider>
+      <NavigationContainer theme={DarkTheme}>
+        <StatusBar style="light" />
+        <Stack.Navigator
+          screenOptions={{
+            headerStyle: { backgroundColor: '#0e0e14' },
+            headerTintColor: '#fff',
+            headerTitleStyle: { fontWeight: '700', fontSize: 17 },
+            headerBackTitle: 'Back',
+          }}
+        >
+          {user ? (
+            <>
+              {/* 1. Main Chat Sessions */}
+              <Stack.Screen
+                name="Sessions"
+                component={SessionsScreen}
+                options={{ headerShown: false }}
+              />
+
+              {/* 2. Active Chat Screen */}
+              <Stack.Screen
+                name="Chat"
+                component={ChatScreen}
+              />
+
+              {/* 3. Bob HQ Dashboard */}
+              <Stack.Screen
+                name="HQ"
+                component={HQScreen}
+                options={{ title: '🏠 Bob HQ Dashboard' }}
+              />
+
+              {/* 4. Memory Hub */}
+              <Stack.Screen
+                name="Memory"
+                component={MemoryScreen}
+                options={{ title: '🧠 Bob Memory Hub' }}
+              />
+
+              {/* 5. Hackathons Workspace */}
+              <Stack.Screen
+                name="Hackathons"
+                component={HackathonsScreen}
+                options={{ title: '🏆 Hackathon Workspace' }}
+              />
+
+              {/* 6. Stalker Intelligence */}
+              <Stack.Screen
+                name="Stalker"
+                component={StalkerScreen}
+                options={{ title: '🕵️ Stalker Intelligence' }}
+              />
+
+              {/* 7. File Vault & Storage */}
+              <Stack.Screen
+                name="FileVault"
+                component={FileVaultScreen}
+                options={{ title: '📁 File Vault & Storage' }}
+              />
+
+              {/* 8. Live Pulse */}
+              <Stack.Screen
+                name="LivePulse"
+                component={LivePulseScreen}
+                options={{ title: '📈 Live Pulse (Weather & Markets)' }}
+              />
+
+              {/* 9. Routines Engine */}
+              <Stack.Screen
+                name="Routines"
+                component={RoutinesScreen}
+                options={{ title: '⏰ Routines Engine' }}
+              />
+
+              {/* 10. Keys Limit */}
+              <Stack.Screen
+                name="Keys"
+                component={KeysScreen}
+                options={{ title: '🔑 Keys Limit Health' }}
+              />
+
+              {/* 11. Secret Vault */}
+              <Stack.Screen
+                name="SecretVault"
+                component={SecretVaultScreen}
+                options={{ title: '🔒 Secret Vault (Encrypted)' }}
+              />
+
+              {/* 12. SEO Studio */}
+              <Stack.Screen
+                name="Seo"
+                component={SeoScreen}
+                options={{ title: '🔍 SEO Studio' }}
+              />
+
+              {/* 13. Deep Research */}
+              <Stack.Screen
+                name="Research"
+                component={ResearchScreen}
+                options={{ title: '🔬 Deep Research' }}
+              />
+            </>
+          ) : (
             <Stack.Screen
-              name="Sessions"
-              component={SessionsScreen}
+              name="Login"
+              component={LoginScreen}
               options={{ headerShown: false }}
             />
-            <Stack.Screen name="Chat" component={ChatScreen} />
-          </>
-        ) : (
-          <Stack.Screen
-            name="Login"
-            component={LoginScreen}
-            options={{ headerShown: false }}
-          />
-        )}
-      </Stack.Navigator>
-    </NavigationContainer>
+          )}
+        </Stack.Navigator>
+      </NavigationContainer>
+    </SafeAreaProvider>
   );
 }
 
@@ -90,5 +215,16 @@ const styles = StyleSheet.create({
     backgroundColor: '#0b0b0f',
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  retryButton: {
+    backgroundColor: '#fff',
+    paddingHorizontal: 24,
+    paddingVertical: 12,
+    borderRadius: 12,
+  },
+  retryText: {
+    color: '#000',
+    fontWeight: '700',
+    fontSize: 14,
   },
 });

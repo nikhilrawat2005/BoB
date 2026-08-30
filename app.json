@@ -15,19 +15,32 @@
     },
     "android": {
       "package": "com.nikhilrawat.bobmobile",
-      "edgeToEdgeEnabled": true
-    },
-    "updates": {
-      "fallbackToCacheTimeout": 0
-    },
-    "plugins": [
-      [
-        "expo-splash-screen",
+      "edgeToEdgeEnabled": true,
+      "googleServicesFile": "./google-services.json",
+      "intentFilters": [
         {
-          "backgroundColor": "#0b0b0f"
+          "action": "VIEW",
+          "autoVerify": false,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "bob-jade-tau.vercel.app"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
         }
       ]
-    ],
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/01f60ab6-cf13-44a4-b1bd-f188bf86254a",
+      "fallbackToCacheTimeout": 0
+    },
     "extra": {
       "eas": {
         "projectId": "01f60ab6-cf13-44a4-b1bd-f188bf86254a"
