@@ -24,11 +24,18 @@ const MODELS = [
   { id: 'openai/gpt-4o', label: 'GPT-4o Flagship', desc: 'Multimodal flagship' },
 ];
 
-const QUICK_PROMPTS = [
+const BOB_QUICK_PROMPTS = [
   '🔍 Run deep SEO audit on a website',
   '🧠 Show my habits & memory profile',
   '🏆 Inspect active hackathons and prizes',
-  '⚡ Generate architecture spec for a new feature',
+  '🔬 Deep research on a tech topic',
+];
+
+const BUILDER_QUICK_PROMPTS = [
+  '🎨 E-commerce app ke liye best color palette & stack suggest karo',
+  '⚡ Next.js vs Vite/React architecture & DB design discuss karo',
+  '🏗️ Full-stack SaaS dashboard ka schema & auth flow plan karo',
+  '🚀 Code generate karo — production ready files likho',
 ];
 
 export default function ChatScreen({ route, navigation }: any) {
@@ -152,13 +159,13 @@ export default function ChatScreen({ route, navigation }: any) {
               </Text>
               <Text style={styles.emptySubtitle}>
                 {persona === 'builder'
-                  ? 'Plan full-stack architecture, API schema & generate prompt packs.'
+                  ? 'Principal Software Architect & Tech Co-Founder. Discuss tech stacks, design systems & schemas. Code generation triggers on explicit command.'
                   : 'Your autonomous agent with rotating Gemini & OpenRouter dual engines.'}
               </Text>
 
               {/* Quick Prompts */}
               <View style={styles.quickPromptsWrap}>
-                {QUICK_PROMPTS.map((p, idx) => (
+                {(persona === 'builder' ? BUILDER_QUICK_PROMPTS : BOB_QUICK_PROMPTS).map((p, idx) => (
                   <TouchableOpacity
                     key={idx}
                     style={styles.quickChip}
