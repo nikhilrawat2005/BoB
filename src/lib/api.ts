@@ -128,10 +128,44 @@ export type GeminiKeyItem = {
   lastError?: string | null;
 };
 
+export type QueueKeyItem = {
+  keyId: string;
+  last4: string;
+  status: 'active' | 'cooldown' | 'exhausted';
+  tokensUsed?: number;
+  lastBalance?: number;
+  cooldownUntil?: number;
+};
+
+export type KeyBagData = {
+  name: string;
+  totalKeys: number;
+  activeCount: number;
+  queueACount: number;
+  queueBCount: number;
+  queueA: QueueKeyItem[];
+  queueB: QueueKeyItem[];
+  keys?: any[];
+};
+
 export type KeysHealthResponse = {
   keys: KeyItem[];
   activeCount: number;
   exhaustedCount: number;
+  bobBag?: KeyBagData;
+  builderBag?: KeyBagData;
+  geminiBag?: {
+    name?: string;
+    keys: GeminiKeyItem[];
+    totalKeys: number;
+    activeCount: number;
+    rateLimitedCount: number;
+    exhaustedCount: number;
+    totalRequestsToday: number;
+    dailyCapacity: number;
+    queueACount?: number;
+    queueBCount?: number;
+  };
   openRouter?: {
     keys: KeyItem[];
     activeCount: number;
