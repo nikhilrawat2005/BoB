@@ -148,7 +148,7 @@ export default function App() {
               <Stack.Screen
                 name="Stalker"
                 component={StalkerScreen}
-                options={{ title: '🕵️ Developer Dossier & Radar' }}
+                options={{ title: '🕵️ Developer Radar' }}
               />
 
               {/* 7. File Vault & Storage */}

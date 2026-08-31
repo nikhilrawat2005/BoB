@@ -176,12 +176,12 @@ export default function HQScreen({ route, navigation }: any) {
                 </Text>
               </View>
             </View>
-            <Text style={styles.cardTitle}>Developer Dossier & Radar</Text>
+            <Text style={styles.cardTitle}>Developer Radar</Text>
             <Text style={styles.cardDescription}>
-              Technical developer dossiers, GitHub commit velocity & professional intelligence.
+              Technical developer radar, GitHub commit velocity & professional intelligence.
             </Text>
             <View style={styles.cardFooter}>
-              <Text style={[styles.cardActionText, { color: '#c084fc' }]}>Inspect Dossiers →</Text>
+              <Text style={[styles.cardActionText, { color: '#c084fc' }]}>Inspect Profiles →</Text>
             </View>
           </TouchableOpacity>
 

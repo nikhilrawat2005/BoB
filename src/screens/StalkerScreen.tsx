@@ -90,7 +90,7 @@ export default function StalkerScreen() {
       {/* 1. Header Actions */}
       <View style={styles.actionHeader}>
         <View>
-          <Text style={styles.sectionTitle}>🕵️ Developer Dossiers</Text>
+          <Text style={styles.sectionTitle}>🕵️ Developer Profiles</Text>
           <Text style={styles.sectionSub}>{profiles.length} {profiles.length === 1 ? 'profile' : 'profiles'} tracked</Text>
         </View>
         <TouchableOpacity
@@ -102,7 +102,7 @@ export default function StalkerScreen() {
         </TouchableOpacity>
       </View>
 
-      {/* 2. Add Dossier Form */}
+      {/* 2. Add Profile Form */}
       {showAdd && (
         <View style={styles.addCard}>
           <Text style={styles.addCardTitle}>Add Person</Text>
@@ -130,7 +130,7 @@ export default function StalkerScreen() {
             {adding ? (
               <ActivityIndicator color="#040508" size="small" />
             ) : (
-              <Text style={styles.submitBtnText}>Initialize Dossier 🚀</Text>
+              <Text style={styles.submitBtnText}>Start Research 🚀</Text>
             )}
           </TouchableOpacity>
         </View>
