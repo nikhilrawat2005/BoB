@@ -95,9 +95,10 @@ export default function LivePulseScreen() {
   const loadData = useCallback(async (targetCity?: string) => {
     try {
       const pulse = await getLivePulse(targetCity || city);
-      setData(pulse);
+      setData(pulse || {});
     } catch (e) {
       console.error('[LivePulseScreen] Load error:', e);
+      setData((prev: any) => prev || {});
     } finally {
       setLoading(false);
       setRefreshing(false);
