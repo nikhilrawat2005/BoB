@@ -9,6 +9,7 @@ import {
   ActivityIndicator,
   Alert,
   ScrollView,
+  RefreshControl,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -30,6 +31,7 @@ export default function MemoryScreen() {
   const [search, setSearch] = useState('');
   const [newText, setNewText] = useState('');
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [adding, setAdding] = useState(false);
 
   const loadFacts = useCallback(async () => {
@@ -40,6 +42,7 @@ export default function MemoryScreen() {
       console.error('[MemoryScreen] Load error:', e);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
@@ -163,6 +166,17 @@ export default function MemoryScreen() {
         <FlatList
           data={filteredFacts}
           keyExtractor={(item) => item.id}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => {
+                setRefreshing(true);
+                loadFacts();
+              }}
+              tintColor="#00f2fe"
+              colors={['#00f2fe']}
+            />
+          }
           contentContainerStyle={[
             styles.listContent,
             { paddingBottom: insets.bottom + 40 },
@@ -171,16 +185,25 @@ export default function MemoryScreen() {
             <View style={styles.emptyWrap}>
               <Text style={styles.emptyEmoji}>🧠</Text>
               <Text style={styles.emptyTitle}>No Memory Points in Category</Text>
-              <Text style={styles.emptySub}>Add high-yield developer habits or memories above.</Text>
+              <Text style={styles.emptySub}>Add high-yield developer habits or tell Bob in chat to remember.</Text>
             </View>
           }
           renderItem={({ item }) => (
             <View style={styles.factCard}>
               <View style={styles.factTop}>
-                <View style={styles.catBadge}>
-                  <Text style={styles.catBadgeText}>
-                    {(item.category || 'CORE').toUpperCase()}
-                  </Text>
+                <View style={styles.badgesRow}>
+                  <View style={styles.catBadge}>
+                    <Text style={styles.catBadgeText}>
+                      {(item.category || 'CORE').toUpperCase()}
+                    </Text>
+                  </View>
+                  {item.sourceTitle ? (
+                    <View style={styles.sourceBadge}>
+                      <Text style={styles.sourceBadgeText} numberOfLines={1}>
+                        {item.sourceTitle}
+                      </Text>
+                    </View>
+                  ) : null}
                 </View>
                 <TouchableOpacity
                   onPress={() => confirmDelete(item.id)}
@@ -276,6 +299,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 6,
   },
+  badgesRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flex: 1,
+    marginRight: 8,
+  },
   catBadge: {
     backgroundColor: 'rgba(0, 242, 254, 0.08)',
     paddingHorizontal: 7,
@@ -283,6 +313,14 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   catBadgeText: { color: '#38bdf8', fontSize: 9, fontWeight: '800', letterSpacing: 0.5 },
+  sourceBadge: {
+    backgroundColor: '#131826',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 4,
+    maxWidth: 160,
+  },
+  sourceBadgeText: { color: '#94a3b8', fontSize: 9, fontWeight: '600' },
   deleteBtnText: { color: '#475569', fontSize: 14, fontWeight: '700' },
   factText: { color: '#e2e8f0', fontSize: 13, lineHeight: 18 },
   emptyWrap: { alignItems: 'center', paddingVertical: 60 },

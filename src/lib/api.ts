@@ -72,6 +72,32 @@ export type HackathonItem = {
   rules?: string[];
 };
 
+export type DiscoveredHackathon = {
+  id: string;
+  title: string;
+  platform: 'devpost' | 'unstop' | 'devfolio';
+  link: string;
+  summary: string;
+  prize?: string;
+  mode?: string;
+  tags?: string[];
+  teamSize?: string;
+  eligibility?: string;
+  registrationDeadline?: number | null;
+  startDate?: number | null;
+  endDate?: number | null;
+  discoveredAt?: number;
+  status: 'new' | 'saved' | 'dismissed';
+  savedHackathonId?: string | null;
+};
+
+export type DiscoveryMeta = {
+  enabled?: boolean;
+  lastRunAt?: number;
+  nextRunAt?: number;
+  seenLinks?: string[];
+};
+
 export type StalkerProfile = {
   id: string;
   name: string;
@@ -545,6 +571,42 @@ export async function deleteRoutine(id: string) {
 export async function getLivePulse(city?: string) {
   const query = city ? `?city=${encodeURIComponent(city)}` : '';
   return authedFetch(`/api/live/pulse${query}`);
+}
+
+// ─────────────────────────────────────────────────────────
+// HACKATHON DISCOVERY (Live Pulse — Discovery Radar)
+// ─────────────────────────────────────────────────────────
+
+/** Fetch active discovered hackathon cards + meta info */
+export async function getHackathonDiscovery(): Promise<{ items: DiscoveredHackathon[]; meta: DiscoveryMeta }> {
+  return authedFetch('/api/live/hackathon-discovery');
+}
+
+/** Manually trigger a new discovery scrape run */
+export async function triggerHackathonDiscovery(): Promise<{ added?: number; skipped?: boolean; nextRunAt?: number }> {
+  return authedFetch('/api/live/hackathon-discovery/run', { method: 'POST' });
+}
+
+/** Save a discovered hackathon to the Hackathons list */
+export async function saveDiscoveredHackathon(id: string, participating = false): Promise<HackathonItem> {
+  const data = await authedFetch(`/api/live/hackathon-discovery/${id}/save`, {
+    method: 'POST',
+    body: JSON.stringify({ participating }),
+  });
+  return data.hackathon;
+}
+
+/** Dismiss a discovered hackathon (never show again) */
+export async function dismissDiscoveredHackathon(id: string): Promise<void> {
+  await authedFetch(`/api/live/hackathon-discovery/${id}/dismiss`, { method: 'POST' });
+}
+
+/** Pause or resume the auto-discovery engine */
+export async function toggleHackathonDiscovery(enable: boolean): Promise<{ enabled: boolean }> {
+  return authedFetch('/api/live/hackathon-discovery/toggle', {
+    method: 'POST',
+    body: JSON.stringify({ enable }),
+  });
 }
 
 // ─────────────────────────────────────────────────────────
