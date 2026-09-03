@@ -162,7 +162,7 @@ export default function App() {
               <Stack.Screen
                 name="LivePulse"
                 component={LivePulseScreen}
-                options={{ title: '📈 Live Pulse (Weather & Markets)' }}
+                options={{ title: '⚡ Live Pulse (Hackathon Radar)' }}
               />
 
               {/* 9. Routines Engine */}

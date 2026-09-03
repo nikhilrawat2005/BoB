@@ -231,7 +231,30 @@ export default function HQScreen({ route, navigation }: any) {
             </View>
           </TouchableOpacity>
 
-          {/* 5. Resume Builder */}
+          {/* 5. Live Pulse — Hackathon Radar */}
+          <TouchableOpacity
+            style={[styles.card, { borderColor: 'rgba(139, 92, 246, 0.3)' }]}
+            activeOpacity={0.8}
+            onPress={() => navigation.navigate('LivePulse')}
+          >
+            <View style={styles.cardHeader}>
+              <View style={[styles.cardIconWrap, { backgroundColor: 'rgba(139, 92, 246, 0.15)' }]}>
+                <Text style={styles.cardIcon}>⚡</Text>
+              </View>
+              <View style={[styles.badgePill, { backgroundColor: 'rgba(139, 92, 246, 0.15)' }]}>
+                <Text style={[styles.badgeText, { color: '#c084fc' }]}>Live Radar</Text>
+              </View>
+            </View>
+            <Text style={styles.cardTitle}>Live Pulse (Hackathons)</Text>
+            <Text style={styles.cardDescription}>
+              Autonomous CSE hackathons discovery from Devpost, Unstop & Devfolio with 4-day cycle radar.
+            </Text>
+            <View style={styles.cardFooter}>
+              <Text style={[styles.cardActionText, { color: '#c084fc' }]}>Launch Discovery Hub →</Text>
+            </View>
+          </TouchableOpacity>
+
+          {/* 6. Resume Builder */}
           <TouchableOpacity
             style={[styles.card, { borderColor: 'rgba(56, 189, 248, 0.25)' }]}
             activeOpacity={0.8}

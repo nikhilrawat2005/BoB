@@ -3,7 +3,6 @@ import {
   View,
   Text,
   ScrollView,
-  TextInput,
   TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
@@ -16,7 +15,6 @@ import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   getLivePulse,
-  getHackathonDiscovery,
   triggerHackathonDiscovery,
   saveDiscoveredHackathon,
   dismissDiscoveredHackathon,
@@ -25,7 +23,7 @@ import {
   DiscoveryMeta,
 } from '../lib/api';
 
-// ── Platform badge config ──────────────────────────────────
+// ── Platform badge styling ─────────────────────────────────
 const PLATFORM_CONFIG: Record<string, { label: string; color: string }> = {
   devpost:  { label: 'Devpost',  color: '#003E54' },
   unstop:   { label: 'Unstop',   color: '#6c2bd9' },
@@ -63,75 +61,50 @@ function formatDeadline(ts: number | null | undefined) {
 function formatNextRun(nextRunAt: number | undefined) {
   if (!nextRunAt) return null;
   const diff = nextRunAt - Date.now();
-  if (diff <= 0) return 'Ready to run';
+  if (diff <= 0) return 'Ready to scan';
   const hours = Math.floor(diff / 3600000);
   const days = Math.floor(hours / 24);
-  if (days >= 1) return `Next scan in ${days}d`;
-  return `Next scan in ${hours}h`;
+  if (days >= 1) return `Next auto-scan in ${days}d`;
+  return `Next auto-scan in ${hours}h`;
 }
 
-export default function LivePulseScreen() {
+export default function LivePulseScreen({ navigation }: any) {
   const insets = useSafeAreaInsets();
-
-  // ── Live Pulse state ───────────────────────────────────
-  const [data, setData] = useState<any>(null);
-  const [city, setCity] = useState('New Delhi');
-  const [cityInput, setCityInput] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
 
   // ── Discovery state ────────────────────────────────────
   const [discoveryItems, setDiscoveryItems] = useState<DiscoveredHackathon[]>([]);
   const [discoveryMeta, setDiscoveryMeta] = useState<DiscoveryMeta>({});
-  const [discoveryLoading, setDiscoveryLoading] = useState(true);
+  const [stats, setStats] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [scanning, setScanning] = useState(false);
+  const [toggling, setToggling] = useState(false);
 
   // ── Detail Modal state ─────────────────────────────────
   const [selectedItem, setSelectedItem] = useState<DiscoveredHackathon | null>(null);
   const [modalVisible, setModalVisible] = useState(false);
   const [actionLoading, setActionLoading] = useState<'save' | 'register' | 'dismiss' | null>(null);
 
-  // ── Load live pulse ────────────────────────────────────
-  const loadData = useCallback(async (targetCity?: string) => {
+  // ── Fetch Discovery Data from /api/live/pulse ──────────
+  const loadDiscovery = useCallback(async () => {
     try {
-      const pulse = await getLivePulse(targetCity || city);
-      setData(pulse || {});
+      const res = await getLivePulse();
+      setDiscoveryItems(res.hackathons || []);
+      setDiscoveryMeta(res.meta || {});
+      setStats(res.stats || null);
     } catch (e) {
       console.error('[LivePulseScreen] Load error:', e);
-      setData((prev: any) => prev || {});
     } finally {
       setLoading(false);
       setRefreshing(false);
-    }
-  }, [city]);
-
-  // ── Load discovery cards ───────────────────────────────
-  const loadDiscovery = useCallback(async () => {
-    try {
-      const res = await getHackathonDiscovery();
-      setDiscoveryItems(res.items || []);
-      setDiscoveryMeta(res.meta || {});
-    } catch (e) {
-      console.error('[LivePulseScreen] Discovery load error:', e);
-    } finally {
-      setDiscoveryLoading(false);
     }
   }, []);
 
   useFocusEffect(
     useCallback(() => {
-      loadData();
       loadDiscovery();
-    }, [loadData, loadDiscovery])
+    }, [loadDiscovery])
   );
-
-  function handleCitySearch() {
-    if (!cityInput.trim()) return;
-    const clean = cityInput.trim();
-    setCity(clean);
-    setLoading(true);
-    loadData(clean);
-  }
 
   // ── Manual scan trigger ────────────────────────────────
   async function handleScan() {
@@ -152,11 +125,9 @@ export default function LivePulseScreen() {
     }
   }
 
-  // ── Toggle discovery auto-scanning ─────────────────────
-  const [toggling, setToggling] = useState(false);
-
+  // ── Toggle auto-scanning on / off ──────────────────────
   async function handleToggleDiscovery() {
-    const isCurrentlyEnabled = discoveryMeta.enabled !== false; // default true
+    const isCurrentlyEnabled = discoveryMeta.enabled !== false;
     const nextState = !isCurrentlyEnabled;
     setToggling(true);
     try {
@@ -165,8 +136,8 @@ export default function LivePulseScreen() {
       Alert.alert(
         nextState ? 'Auto-Scan Resumed ▶️' : 'Auto-Scan Paused ⏸️',
         nextState
-          ? 'Hackathon Discovery har 4 din me naye hackathons scan karega.'
-          : 'Auto-scan pause ho gaya hai. Ab background me scan nahi chalega.'
+          ? 'Live Pulse ab har 4 din me CSE hackathons automatically scan karega.'
+          : 'Auto-scan pause ho gaya hai. Ab background me scraper nahi chalega.'
       );
     } catch (e: any) {
       Alert.alert('Error', e.message || 'Could not update toggle.');
@@ -175,7 +146,7 @@ export default function LivePulseScreen() {
     }
   }
 
-  // ── Open detail modal ──────────────────────────────────
+  // ── Open / Close detail modal ──────────────────────────
   function openDetail(item: DiscoveredHackathon) {
     setSelectedItem(item);
     setModalVisible(true);
@@ -187,20 +158,19 @@ export default function LivePulseScreen() {
     setActionLoading(null);
   }
 
-  // ── Save hackathon ─────────────────────────────────────
+  // ── Save or Register Hackathon ─────────────────────────
   async function handleSave(participating: boolean) {
     if (!selectedItem) return;
     setActionLoading(participating ? 'register' : 'save');
     try {
       await saveDiscoveredHackathon(selectedItem.id, participating);
-      // Remove from local list
       setDiscoveryItems((prev) => prev.filter((it) => it.id !== selectedItem.id));
       closeModal();
       Alert.alert(
-        participating ? '🎉 Registered & Added!' : '✅ Saved to List!',
+        participating ? '🎉 Registered & Transferred!' : '✅ Saved to Workspace!',
         participating
-          ? `"${selectedItem.title}" added to your Hackathons with participating status!`
-          : `"${selectedItem.title}" saved to your Hackathons list.`
+          ? `"${selectedItem.title}" aapke Hackathons Workspace me participating status ke sath add ho gaya hai!`
+          : `"${selectedItem.title}" aapki Hackathons list me save ho gaya.`
       );
     } catch (e: any) {
       Alert.alert('Error', e.message || 'Could not save hackathon.');
@@ -222,7 +192,7 @@ export default function LivePulseScreen() {
     }
   }
 
-  // ── Dismiss from card directly ─────────────────────────
+  // ── Quick dismiss from list card ───────────────────────
   async function handleDismissCard(item: DiscoveredHackathon) {
     try {
       await dismissDiscoveredHackathon(item.id);
@@ -232,20 +202,17 @@ export default function LivePulseScreen() {
     }
   }
 
-  // ── Loading state ──────────────────────────────────────
-  if (loading && !data) {
+  if (loading && !discoveryItems.length) {
     return (
       <View style={styles.center}>
         <ActivityIndicator size="large" color="#00f2fe" />
-        <Text style={styles.loadingText}>Fetching Realtime Live Radar...</Text>
+        <Text style={styles.loadingText}>Initializing Hackathon Radar...</Text>
       </View>
     );
   }
 
-  const weather = data?.weather;
-  const news = data?.news || [];
-  const stocks = data?.stocks || [];
   const nextRunLabel = formatNextRun(discoveryMeta.nextRunAt);
+  const activeCount = discoveryItems.length;
 
   return (
     <>
@@ -264,136 +231,39 @@ export default function LivePulseScreen() {
             refreshing={refreshing}
             onRefresh={() => {
               setRefreshing(true);
-              loadData();
               loadDiscovery();
             }}
             tintColor="#00f2fe"
           />
         }
       >
-        {/* 1. Weather Radar Card */}
-        <View style={styles.sectionCard}>
-          <View style={styles.cardHeader}>
-            <Text style={styles.cardIcon}>🌦️</Text>
-            <Text style={styles.cardTitle}>Global Atmosphere Radar</Text>
+        {/* ── 1. Top Radar Stats Banner ────────────────────── */}
+        <View style={styles.statsBanner}>
+          <View style={styles.statBox}>
+            <Text style={styles.statLabel}>CSE RADAR</Text>
+            <Text style={[styles.statValue, { color: '#00f2fe' }]}>{activeCount}</Text>
+            <Text style={styles.statSub}>Events Discovered</Text>
           </View>
-
-          <View style={styles.searchRow}>
-            <TextInput
-              style={styles.cityInput}
-              placeholder="Search location (e.g. Delhi, London)..."
-              placeholderTextColor="#475569"
-              value={cityInput}
-              onChangeText={setCityInput}
-              onSubmitEditing={handleCitySearch}
-            />
-            <TouchableOpacity
-              style={styles.searchBtn}
-              onPress={handleCitySearch}
-              activeOpacity={0.8}
-            >
-              <Text style={styles.searchBtnText}>Locate ⚡</Text>
-            </TouchableOpacity>
+          <View style={styles.statBox}>
+            <Text style={styles.statLabel}>CYCLE</Text>
+            <Text style={[styles.statValue, { color: '#a78bfa' }]}>4 Days</Text>
+            <Text style={styles.statSub}>{discoveryMeta.enabled === false ? 'Paused' : 'Active'}</Text>
           </View>
-
-          {weather ? (
-            <View style={styles.weatherInfoBox}>
-              <View style={styles.weatherTop}>
-                <View>
-                  <Text style={styles.cityName}>{weather.city || city}</Text>
-                  <Text style={styles.weatherDesc}>{weather.condition || weather.description || 'Clear Sky'}</Text>
-                </View>
-                <Text style={styles.tempText}>{weather.temp ? `${weather.temp}°C` : '—'}</Text>
-              </View>
-
-              <View style={styles.weatherDetailsRow}>
-                <View style={styles.weatherDetailPill}>
-                  <Text style={styles.wLabel}>HUMIDITY</Text>
-                  <Text style={styles.wVal}>{weather.humidity ? `${weather.humidity}%` : '—'}</Text>
-                </View>
-                <View style={styles.weatherDetailPill}>
-                  <Text style={styles.wLabel}>WIND SPEED</Text>
-                  <Text style={styles.wVal}>{weather.wind ? `${weather.wind} km/h` : '—'}</Text>
-                </View>
-                <View style={styles.weatherDetailPill}>
-                  <Text style={styles.wLabel}>AIR QUALITY</Text>
-                  <Text style={[styles.wVal, { color: '#10b981' }]}>{weather.aqi || 'Good'}</Text>
-                </View>
-              </View>
-            </View>
-          ) : (
-            <Text style={styles.emptyText}>Weather data unavailable for this city.</Text>
-          )}
-        </View>
-
-        {/* 2. Financial Markets & Crypto Tickers */}
-        <View style={[styles.sectionCard, { marginTop: 14 }]}>
-          <View style={styles.cardHeader}>
-            <Text style={styles.cardIcon}>📈</Text>
-            <Text style={styles.cardTitle}>Market Pulse & Tickers</Text>
-          </View>
-
-          <View style={styles.stocksGrid}>
-            {stocks.map((s: any, idx: number) => {
-              const isPos = (s.change || 0) >= 0;
-              return (
-                <View key={idx} style={styles.stockItem}>
-                  <Text style={styles.stockSymbol}>{s.symbol}</Text>
-                  <Text style={styles.stockPrice}>{s.price}</Text>
-                  <Text style={[styles.stockChange, { color: isPos ? '#10b981' : '#f43f5e' }]}>
-                    {isPos ? `+${s.change}%` : `${s.change}%`}
-                  </Text>
-                </View>
-              );
-            })}
-            {stocks.length === 0 && (
-              <Text style={styles.emptyText}>Market tickers offline.</Text>
-            )}
+          <View style={styles.statBox}>
+            <Text style={styles.statLabel}>TARGET</Text>
+            <Text style={[styles.statValue, { color: '#facc15' }]}>CSE Only</Text>
+            <Text style={styles.statSub}>Web / AI / DSA / Apps</Text>
           </View>
         </View>
 
-        {/* 3. Tech News Feed */}
-        <View style={[styles.sectionCard, { marginTop: 14 }]}>
-          <View style={styles.cardHeader}>
-            <Text style={styles.cardIcon}>📰</Text>
-            <Text style={styles.cardTitle}>Global Intelligence & Breaking Tech</Text>
-          </View>
-
-          <View style={styles.newsList}>
-            {news.map((item: any, idx: number) => (
-              <TouchableOpacity
-                key={idx}
-                style={styles.newsItem}
-                onPress={() => item.url && Linking.openURL(item.url)}
-                activeOpacity={0.75}
-              >
-                <Text style={styles.newsTitle} numberOfLines={2}>
-                  {item.title}
-                </Text>
-                <View style={styles.newsMeta}>
-                  <Text style={styles.newsSource}>{item.source || 'Tech Radar'}</Text>
-                  {item.time ? <Text style={styles.newsTime}>• {item.time}</Text> : null}
-                </View>
-              </TouchableOpacity>
-            ))}
-            {news.length === 0 && (
-              <Text style={styles.emptyText}>No breaking headlines in feed.</Text>
-            )}
-          </View>
-        </View>
-
-        {/* 4. Hackathon Discovery Radar */}
-        <View style={[styles.sectionCard, styles.discoveryCard]}>
-          {/* Header */}
-          <View style={styles.discoveryHeader}>
-            <View style={styles.cardHeader}>
-              <Text style={styles.cardIcon}>🏆</Text>
-              <View>
-                <Text style={styles.cardTitle}>Hackathon Discovery Radar</Text>
-                {nextRunLabel ? (
-                  <Text style={styles.discoverySubtitle}>{nextRunLabel} • CSE-only filter</Text>
-                ) : null}
-              </View>
+        {/* ── 2. Primary Control Bar ──────────────────────── */}
+        <View style={styles.controlCard}>
+          <View style={styles.controlHeader}>
+            <View>
+              <Text style={styles.controlTitle}>Live Pulse Radar</Text>
+              {nextRunLabel ? (
+                <Text style={styles.controlSubtitle}>{nextRunLabel}</Text>
+              ) : null}
             </View>
             <View style={styles.headerBtnGroup}>
               <TouchableOpacity
@@ -429,7 +299,7 @@ export default function LivePulseScreen() {
             </View>
           </View>
 
-          {/* Discovery platform badges */}
+          {/* Platform Pills */}
           <View style={styles.platformRow}>
             {['devpost', 'unstop', 'devfolio'].map((p) => (
               <View key={p} style={[styles.platformBadge, { backgroundColor: PLATFORM_CONFIG[p].color + '30' }]}>
@@ -439,82 +309,87 @@ export default function LivePulseScreen() {
               </View>
             ))}
           </View>
+        </View>
 
-          {/* Cards */}
-          {discoveryLoading ? (
-            <View style={styles.discoveryLoading}>
-              <ActivityIndicator size="small" color="#00f2fe" />
-              <Text style={styles.discoveryLoadingText}>Loading discovered hackathons...</Text>
-            </View>
-          ) : discoveryItems.length === 0 ? (
-            <View style={styles.discoveryEmpty}>
-              <Text style={styles.discoveryEmptyEmoji}>🚀</Text>
-              <Text style={styles.discoveryEmptyTitle}>No New Hackathons</Text>
-              <Text style={styles.discoveryEmptyText}>
-                Tap "Scan" to discover CSE hackathons from Devpost, Unstop & Devfolio.
-                {'\n'}Auto-scan runs every 4 days.
-              </Text>
-            </View>
-          ) : (
-            <View style={styles.discoveryList}>
-              {discoveryItems.map((item) => {
-                const pc = PLATFORM_CONFIG[item.platform] || { label: item.platform, color: '#64748b' };
-                const deadlineLabel = formatDeadline(item.registrationDeadline);
-                const deadlineUrgent = item.registrationDeadline && (item.registrationDeadline - Date.now()) < 3 * 24 * 3600000;
+        {/* ── 3. Hackathon Cards Stream ────────────────────── */}
+        {discoveryItems.length === 0 ? (
+          <View style={styles.emptyContainer}>
+            <Text style={styles.emptyEmoji}>🏆</Text>
+            <Text style={styles.emptyTitle}>No Pending Hackathons</Text>
+            <Text style={styles.emptyText}>
+              All caught up! Tap "Scan 🔍" above to discover new CSE hackathons from Devpost, Unstop & Devfolio.
+            </Text>
+          </View>
+        ) : (
+          <View style={styles.cardsList}>
+            {discoveryItems.map((item) => {
+              const pc = PLATFORM_CONFIG[item.platform] || { label: item.platform, color: '#64748b' };
+              const deadlineLabel = formatDeadline(item.registrationDeadline);
+              const deadlineUrgent = item.registrationDeadline && (item.registrationDeadline - Date.now()) < 3 * 24 * 3600000;
 
-                return (
-                  <TouchableOpacity
-                    key={item.id}
-                    style={styles.discoveryItem}
-                    onPress={() => openDetail(item)}
-                    activeOpacity={0.8}
-                  >
-                    {/* Top row */}
-                    <View style={styles.discoveryItemTop}>
-                      <View style={[styles.discPlatformBadge, { backgroundColor: pc.color + '25' }]}>
-                        <Text style={[styles.discPlatformText, { color: pc.color }]}>{pc.label}</Text>
-                      </View>
-                      {deadlineLabel && (
-                        <View style={[styles.deadlinePill, deadlineUrgent ? styles.deadlinePillUrgent : undefined]}>
-                          <Text style={[styles.deadlineText, deadlineUrgent ? { color: '#f43f5e' } : undefined]}>
-                            ⏱ {deadlineLabel}
-                          </Text>
-                        </View>
-                      )}
+              return (
+                <TouchableOpacity
+                  key={item.id}
+                  style={styles.hackCard}
+                  onPress={() => openDetail(item)}
+                  activeOpacity={0.8}
+                >
+                  {/* Top Bar */}
+                  <View style={styles.cardTopRow}>
+                    <View style={[styles.discPlatformBadge, { backgroundColor: pc.color + '25' }]}>
+                      <Text style={[styles.discPlatformText, { color: pc.color }]}>{pc.label}</Text>
                     </View>
-
-                    {/* Title */}
-                    <Text style={styles.discTitle} numberOfLines={2}>{item.title}</Text>
-
-                    {/* Tags */}
-                    {item.tags && item.tags.length > 0 && (
-                      <View style={styles.tagsRow}>
-                        {item.tags.slice(0, 3).map((tag, ti) => (
-                          <View key={ti} style={[styles.tag, { backgroundColor: getTagColor(tag) + '20' }]}>
-                            <Text style={[styles.tagText, { color: getTagColor(tag) }]}>{tag}</Text>
-                          </View>
-                        ))}
+                    {deadlineLabel && (
+                      <View style={[styles.deadlinePill, deadlineUrgent ? styles.deadlinePillUrgent : undefined]}>
+                        <Text style={[styles.deadlineText, deadlineUrgent ? { color: '#f43f5e' } : undefined]}>
+                          ⏱ {deadlineLabel}
+                        </Text>
                       </View>
                     )}
+                  </View>
 
-                    {/* Bottom row */}
-                    <View style={styles.discFooter}>
-                      {item.prize ? (
-                        <Text style={styles.discPrize}>💰 {item.prize}</Text>
-                      ) : <View />}
-                      <TouchableOpacity
-                        onPress={() => handleDismissCard(item)}
-                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                      >
-                        <Text style={styles.discSkipText}>Skip ✕</Text>
-                      </TouchableOpacity>
+                  {/* Title */}
+                  <Text style={styles.cardTitle} numberOfLines={2}>{item.title}</Text>
+
+                  {/* Summary Snippet */}
+                  {item.summary ? (
+                    <Text style={styles.cardSummarySnippet} numberOfLines={2}>
+                      {item.summary}
+                    </Text>
+                  ) : null}
+
+                  {/* Tech Tags */}
+                  {item.tags && item.tags.length > 0 && (
+                    <View style={styles.tagsRow}>
+                      {item.tags.slice(0, 3).map((tag, ti) => (
+                        <View key={ti} style={[styles.tag, { backgroundColor: getTagColor(tag) + '20' }]}>
+                          <Text style={[styles.tagText, { color: getTagColor(tag) }]}>{tag}</Text>
+                        </View>
+                      ))}
                     </View>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-          )}
-        </View>
+                  )}
+
+                  {/* Footer Actions */}
+                  <View style={styles.cardFooter}>
+                    {item.prize ? (
+                      <Text style={styles.cardPrize}>💰 {item.prize}</Text>
+                    ) : (
+                      <Text style={styles.cardMode}>
+                        {item.mode === 'online' ? '🌐 Online' : item.mode === 'offline' ? '📍 In-person' : '⚡ Open'}
+                      </Text>
+                    )}
+                    <TouchableOpacity
+                      onPress={() => handleDismissCard(item)}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    >
+                      <Text style={styles.skipBtnText}>Dismiss ✕</Text>
+                    </TouchableOpacity>
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        )}
       </ScrollView>
 
       {/* ── Detail Modal ──────────────────────────────── */}
@@ -560,7 +435,7 @@ export default function LivePulseScreen() {
 
                   {/* Summary */}
                   <View style={styles.modalSection}>
-                    <Text style={styles.modalSectionTitle}>📋 About</Text>
+                    <Text style={styles.modalSectionTitle}>📋 Summary</Text>
                     <Text style={styles.modalSectionText}>{selectedItem.summary}</Text>
                   </View>
 
@@ -568,7 +443,7 @@ export default function LivePulseScreen() {
                   <View style={styles.factsGrid}>
                     {selectedItem.prize ? (
                       <View style={styles.factPill}>
-                        <Text style={styles.factLabel}>PRIZE</Text>
+                        <Text style={styles.factLabel}>PRIZE POOL</Text>
                         <Text style={styles.factValue}>💰 {selectedItem.prize}</Text>
                       </View>
                     ) : null}
@@ -576,7 +451,7 @@ export default function LivePulseScreen() {
                       <View style={styles.factPill}>
                         <Text style={styles.factLabel}>MODE</Text>
                         <Text style={styles.factValue}>
-                          {selectedItem.mode === 'online' ? '🌐 Online' : selectedItem.mode === 'offline' ? '📍 Offline' : '🔀 Hybrid'}
+                          {selectedItem.mode === 'online' ? '🌐 Online' : selectedItem.mode === 'offline' ? '📍 In-person' : '🔀 Hybrid'}
                         </Text>
                       </View>
                     ) : null}
@@ -604,17 +479,17 @@ export default function LivePulseScreen() {
                     </View>
                   ) : null}
 
-                  {/* Official link */}
+                  {/* Official Direct Register Link */}
                   <TouchableOpacity
                     style={styles.officialLinkBtn}
                     onPress={() => Linking.openURL(selectedItem.link)}
                     activeOpacity={0.8}
                   >
-                    <Text style={styles.officialLinkText}>🔗 Visit Official Page ↗</Text>
+                    <Text style={styles.officialLinkText}>🔗 Visit Official Portal & Register ↗</Text>
                   </TouchableOpacity>
                 </ScrollView>
 
-                {/* Action buttons */}
+                {/* Modal Action Buttons */}
                 <View style={styles.modalActions}>
                   <TouchableOpacity
                     style={[styles.dismissBtn, actionLoading === 'dismiss' && { opacity: 0.6 }]}
@@ -624,7 +499,7 @@ export default function LivePulseScreen() {
                     {actionLoading === 'dismiss' ? (
                       <ActivityIndicator size="small" color="#64748b" />
                     ) : (
-                      <Text style={styles.dismissBtnText}>Skip ✕</Text>
+                      <Text style={styles.dismissBtnText}>Dismiss ✕</Text>
                     )}
                   </TouchableOpacity>
 
@@ -672,119 +547,42 @@ const styles = StyleSheet.create({
   },
   loadingText: { color: '#00f2fe', marginTop: 14, fontSize: 13, fontWeight: '600' },
 
-  sectionCard: {
+  // 1. Stats Banner
+  statsBanner: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 14,
+  },
+  statBox: {
+    flex: 1,
+    backgroundColor: '#0d111b',
+    borderRadius: 14,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(56, 189, 248, 0.15)',
+    alignItems: 'center',
+  },
+  statLabel: { fontSize: 9, color: '#64748b', fontWeight: '800', letterSpacing: 0.5 },
+  statValue: { fontSize: 18, fontWeight: '900', marginTop: 4 },
+  statSub: { fontSize: 9, color: '#475569', marginTop: 2, fontWeight: '600' },
+
+  // 2. Control Card
+  controlCard: {
     backgroundColor: '#0d111b',
     borderRadius: 16,
     padding: 16,
     borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.12)',
-    marginTop: 14,
-  },
-  cardHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 12,
-  },
-  cardIcon: { fontSize: 20 },
-  cardTitle: { fontSize: 16, fontWeight: '800', color: '#f8fafc' },
-
-  // Weather
-  searchRow: { flexDirection: 'row', gap: 8, marginBottom: 14 },
-  cityInput: {
-    flex: 1,
-    backgroundColor: '#080a10',
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    color: '#f8fafc',
-    fontSize: 13,
-    borderWidth: 1,
-    borderColor: '#1e293b',
-  },
-  searchBtn: {
-    backgroundColor: '#00f2fe',
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  searchBtnText: { color: '#040508', fontWeight: '800', fontSize: 12 },
-  weatherInfoBox: {
-    backgroundColor: '#080a10',
-    borderRadius: 14,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: '#131826',
-  },
-  weatherTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    borderColor: 'rgba(139, 92, 246, 0.25)',
     marginBottom: 14,
   },
-  cityName: { fontSize: 18, fontWeight: '900', color: '#f8fafc' },
-  weatherDesc: { fontSize: 12, color: '#38bdf8', marginTop: 2, fontWeight: '600' },
-  tempText: { fontSize: 32, fontWeight: '900', color: '#00f2fe' },
-  weatherDetailsRow: { flexDirection: 'row', gap: 8 },
-  weatherDetailPill: {
-    flex: 1,
-    backgroundColor: '#0d111b',
-    borderRadius: 10,
-    padding: 8,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#1e293b',
-  },
-  wLabel: { fontSize: 9, color: '#64748b', fontWeight: '800', letterSpacing: 0.5 },
-  wVal: { fontSize: 13, fontWeight: '800', color: '#f8fafc', marginTop: 2 },
-
-  // Stocks
-  stocksGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  stockItem: {
-    width: '48%',
-    backgroundColor: '#080a10',
-    borderRadius: 10,
-    padding: 10,
-    borderWidth: 1,
-    borderColor: '#131826',
-  },
-  stockSymbol: { fontSize: 12, fontWeight: '800', color: '#f8fafc' },
-  stockPrice: { fontSize: 14, fontWeight: '700', color: '#cbd5e1', marginTop: 2 },
-  stockChange: { fontSize: 11, fontWeight: '800', marginTop: 2 },
-
-  // News
-  newsList: { gap: 8 },
-  newsItem: {
-    backgroundColor: '#080a10',
-    borderRadius: 10,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: '#131826',
-  },
-  newsTitle: { fontSize: 13, fontWeight: '700', color: '#f8fafc', lineHeight: 18 },
-  newsMeta: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 },
-  newsSource: { fontSize: 10, color: '#38bdf8', fontWeight: '700' },
-  newsTime: { fontSize: 10, color: '#64748b' },
-
-  emptyText: { color: '#64748b', fontSize: 12, textAlign: 'center', paddingVertical: 10 },
-
-  // ── Discovery section ──────────────────────────────────
-  discoveryCard: {
-    borderColor: 'rgba(139, 92, 246, 0.25)',
-  },
-  discoveryHeader: {
+  controlHeader: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 10,
+    marginBottom: 12,
   },
-  discoverySubtitle: {
-    fontSize: 10,
-    color: '#64748b',
-    fontWeight: '600',
-    marginTop: 1,
-  },
+  controlTitle: { fontSize: 16, fontWeight: '800', color: '#f8fafc' },
+  controlSubtitle: { fontSize: 10, color: '#64748b', fontWeight: '600', marginTop: 2 },
   headerBtnGroup: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -820,8 +618,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   scanBtnText: { color: '#fff', fontWeight: '800', fontSize: 12 },
-
-  platformRow: { flexDirection: 'row', gap: 6, marginBottom: 14 },
+  platformRow: { flexDirection: 'row', gap: 6 },
   platformBadge: {
     paddingHorizontal: 8,
     paddingVertical: 3,
@@ -829,29 +626,16 @@ const styles = StyleSheet.create({
   },
   platformBadgeText: { fontSize: 10, fontWeight: '700' },
 
-  discoveryLoading: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingVertical: 20,
-    justifyContent: 'center',
-  },
-  discoveryLoadingText: { color: '#64748b', fontSize: 12 },
-
-  discoveryEmpty: { alignItems: 'center', paddingVertical: 28 },
-  discoveryEmptyEmoji: { fontSize: 36, marginBottom: 8 },
-  discoveryEmptyTitle: { fontSize: 15, fontWeight: '800', color: '#f8fafc', marginBottom: 4 },
-  discoveryEmptyText: { fontSize: 12, color: '#64748b', textAlign: 'center', lineHeight: 18 },
-
-  discoveryList: { gap: 10 },
-  discoveryItem: {
-    backgroundColor: '#080a10',
-    borderRadius: 12,
-    padding: 12,
+  // 3. Hackathon Stream Cards
+  cardsList: { gap: 12 },
+  hackCard: {
+    backgroundColor: '#0d111b',
+    borderRadius: 14,
+    padding: 14,
     borderWidth: 1,
-    borderColor: 'rgba(139, 92, 246, 0.15)',
+    borderColor: 'rgba(139, 92, 246, 0.18)',
   },
-  discoveryItemTop: {
+  cardTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
@@ -873,27 +657,34 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(244, 63, 94, 0.12)',
   },
   deadlineText: { fontSize: 9, fontWeight: '700', color: '#f59e0b' },
-  discTitle: { fontSize: 14, fontWeight: '800', color: '#f8fafc', lineHeight: 20, marginBottom: 8 },
-  tagsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
+  cardTitle: { fontSize: 15, fontWeight: '800', color: '#f8fafc', lineHeight: 21, marginBottom: 4 },
+  cardSummarySnippet: { fontSize: 12, color: '#94a3b8', lineHeight: 17, marginBottom: 8 },
+  tagsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginBottom: 10 },
   tag: {
     paddingHorizontal: 7,
     paddingVertical: 3,
     borderRadius: 5,
   },
   tagText: { fontSize: 10, fontWeight: '700' },
-  discFooter: {
+  cardFooter: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginTop: 10,
     borderTopWidth: 1,
     borderTopColor: '#131826',
-    paddingTop: 8,
+    paddingTop: 10,
   },
-  discPrize: { fontSize: 11, color: '#facc15', fontWeight: '700' },
-  discSkipText: { fontSize: 11, color: '#475569', fontWeight: '600' },
+  cardPrize: { fontSize: 12, color: '#facc15', fontWeight: '700' },
+  cardMode: { fontSize: 11, color: '#38bdf8', fontWeight: '600' },
+  skipBtnText: { fontSize: 11, color: '#64748b', fontWeight: '600' },
 
-  // ── Modal ──────────────────────────────────────────────
+  // Empty State
+  emptyContainer: { alignItems: 'center', paddingVertical: 50 },
+  emptyEmoji: { fontSize: 40, marginBottom: 10 },
+  emptyTitle: { fontSize: 16, fontWeight: '800', color: '#f8fafc', marginBottom: 6 },
+  emptyText: { fontSize: 12, color: '#64748b', textAlign: 'center', lineHeight: 18, paddingHorizontal: 24 },
+
+  // 4. Modal
   modalOverlay: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.7)',
@@ -927,7 +718,6 @@ const styles = StyleSheet.create({
   modalSection: { marginBottom: 16 },
   modalSectionTitle: { fontSize: 12, fontWeight: '800', color: '#8b5cf6', marginBottom: 6, letterSpacing: 0.5 },
   modalSectionText: { fontSize: 13, color: '#cbd5e1', lineHeight: 20 },
-
   factsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -945,7 +735,6 @@ const styles = StyleSheet.create({
   },
   factLabel: { fontSize: 9, color: '#64748b', fontWeight: '800', letterSpacing: 0.5, marginBottom: 2 },
   factValue: { fontSize: 13, fontWeight: '700', color: '#f8fafc' },
-
   officialLinkBtn: {
     backgroundColor: 'rgba(56, 189, 248, 0.08)',
     borderRadius: 10,
@@ -956,7 +745,6 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   officialLinkText: { color: '#38bdf8', fontWeight: '700', fontSize: 13 },
-
   modalActions: {
     flexDirection: 'row',
     gap: 8,
@@ -975,7 +763,6 @@ const styles = StyleSheet.create({
     borderColor: '#1e293b',
   },
   dismissBtnText: { color: '#64748b', fontWeight: '700', fontSize: 12 },
-
   saveBtn: {
     flex: 1.4,
     backgroundColor: '#1e293b',
@@ -986,7 +773,6 @@ const styles = StyleSheet.create({
     borderColor: '#38bdf8',
   },
   saveBtnText: { color: '#38bdf8', fontWeight: '800', fontSize: 12 },
-
   registerBtn: {
     flex: 1.6,
     backgroundColor: '#8b5cf6',
