@@ -17,7 +17,6 @@ import HackathonsScreen from './src/screens/HackathonsScreen';
 import StalkerScreen from './src/screens/StalkerScreen';
 import FileVaultScreen from './src/screens/FileVaultScreen';
 import LivePulseScreen from './src/screens/LivePulseScreen';
-import RoutinesScreen from './src/screens/RoutinesScreen';
 import KeysScreen from './src/screens/KeysScreen';
 import SecretVaultScreen from './src/screens/SecretVaultScreen';
 import SeoScreen from './src/screens/SeoScreen';
@@ -163,13 +162,6 @@ export default function App() {
                 name="LivePulse"
                 component={LivePulseScreen}
                 options={{ title: '⚡ Live Pulse (Hackathon Radar)' }}
-              />
-
-              {/* 9. Routines Engine */}
-              <Stack.Screen
-                name="Routines"
-                component={RoutinesScreen}
-                options={{ title: '⏰ Routines Engine' }}
               />
 
               {/* 10. Keys Limit */}
