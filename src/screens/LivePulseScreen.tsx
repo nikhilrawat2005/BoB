@@ -349,6 +349,14 @@ export default function LivePulseScreen() {
                     <Text style={styles.cardSummary} numberOfLines={2}>{item.summary}</Text>
                   ) : null}
 
+                  {/* What to Build highlight block */}
+                  {item.whatToBuild ? (
+                    <View style={styles.cardBuildBlock}>
+                      <Text style={styles.cardBuildLabel}>🛠️ WHAT TO BUILD</Text>
+                      <Text style={styles.cardBuildText} numberOfLines={2}>{item.whatToBuild}</Text>
+                    </View>
+                  ) : null}
+
                   {/* Quick Facts Strip: Mode/Location, Team, Seats */}
                   <View style={styles.cardFactsStrip}>
                     <View style={styles.factStripItem}>
@@ -448,6 +456,14 @@ export default function LivePulseScreen() {
                     <Text style={styles.modalSectionText}>{selected.summary}</Text>
                   </View>
 
+                  {/* What to Build Detailed Section */}
+                  {selected.whatToBuild ? (
+                    <View style={styles.modalBuildSection}>
+                      <Text style={styles.modalBuildSectionTitle}>🛠️ What You Need to Build</Text>
+                      <Text style={styles.modalBuildSectionText}>{selected.whatToBuild}</Text>
+                    </View>
+                  ) : null}
+
                   {/* Facts grid */}
                   <View style={styles.factsGrid}>
                     <View style={styles.factPill}>
@@ -461,6 +477,13 @@ export default function LivePulseScreen() {
                       <Text style={styles.factLabel}>ENTRY FEE</Text>
                       <Text style={[styles.factValue, (selected.fee || 'Free Entry').toLowerCase().includes('free') ? { color: '#4ade80' } : { color: '#f59e0b' }]}>
                         {(selected.fee || 'Free Entry').toLowerCase().includes('free') ? '🟢 Free Entry' : `💳 ${selected.fee || 'Paid'}`}
+                      </Text>
+                    </View>
+
+                    <View style={styles.factPill}>
+                      <Text style={styles.factLabel}>CERTIFICATES</Text>
+                      <Text style={[styles.factValue, { color: selected.hasCertificates !== false ? '#4ade80' : '#94a3b8' }]}>
+                        📜 {selected.certificatesInfo || (selected.hasCertificates !== false ? 'Yes (All Valid)' : 'No')}
                       </Text>
                     </View>
 
@@ -494,6 +517,14 @@ export default function LivePulseScreen() {
                       </View>
                     ) : null}
                   </View>
+
+                  {/* Judging & Prize Basis */}
+                  {selected.prizeBasis ? (
+                    <View style={styles.modalJudgingSection}>
+                      <Text style={styles.modalJudgingTitle}>⚖️ Judging & Prize Basis</Text>
+                      <Text style={styles.modalJudgingText}>{selected.prizeBasis}</Text>
+                    </View>
+                  ) : null}
 
                   {/* Eligibility */}
                   {selected.eligibility ? (
@@ -715,6 +746,19 @@ const styles = StyleSheet.create({
   cardTitle: { fontSize: 15, fontWeight: '800', color: '#f8fafc', lineHeight: 21, marginBottom: 5 },
   cardSummary: { fontSize: 12, color: '#94a3b8', lineHeight: 17, marginBottom: 8 },
 
+  // What to Build Block in Card
+  cardBuildBlock: {
+    backgroundColor: 'rgba(139, 92, 246, 0.09)',
+    borderLeftWidth: 3,
+    borderLeftColor: '#8b5cf6',
+    borderRadius: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    marginBottom: 10,
+  },
+  cardBuildLabel: { fontSize: 9, fontWeight: '900', color: '#c084fc', letterSpacing: 0.6, marginBottom: 2 },
+  cardBuildText: { fontSize: 12, color: '#f8fafc', lineHeight: 16 },
+
   // Quick Facts Strip in Card
   cardFactsStrip: {
     flexDirection: 'row',
@@ -772,6 +816,28 @@ const styles = StyleSheet.create({
   modalSection: { marginBottom: 16 },
   modalSectionTitle: { fontSize: 11, fontWeight: '800', color: '#8b5cf6', marginBottom: 6, letterSpacing: 0.6 },
   modalSectionText: { fontSize: 13, color: '#cbd5e1', lineHeight: 20 },
+
+  modalBuildSection: {
+    backgroundColor: 'rgba(139, 92, 246, 0.1)',
+    borderLeftWidth: 3,
+    borderLeftColor: '#8b5cf6',
+    borderRadius: 8,
+    padding: 12,
+    marginBottom: 16,
+  },
+  modalBuildSectionTitle: { fontSize: 12, fontWeight: '900', color: '#c084fc', marginBottom: 4, letterSpacing: 0.5 },
+  modalBuildSectionText: { fontSize: 13, color: '#f8fafc', lineHeight: 19 },
+
+  modalJudgingSection: {
+    backgroundColor: 'rgba(250, 204, 21, 0.06)',
+    borderWidth: 1,
+    borderColor: 'rgba(250, 204, 21, 0.2)',
+    borderRadius: 8,
+    padding: 12,
+    marginBottom: 16,
+  },
+  modalJudgingTitle: { fontSize: 12, fontWeight: '900', color: '#facc15', marginBottom: 4 },
+  modalJudgingText: { fontSize: 13, color: '#e2e8f0', lineHeight: 19 },
   factsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 },
   factPill: {
     backgroundColor: '#131826',

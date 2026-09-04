@@ -78,7 +78,11 @@ export type DiscoveredHackathon = {
   platform: 'devpost' | 'unstop' | 'devfolio';
   link: string;
   summary: string;
+  whatToBuild?: string;
   prize?: string;
+  prizeBasis?: string;
+  hasCertificates?: boolean;
+  certificatesInfo?: string;
   fee?: string;
   mode?: string;
   location?: string;
