@@ -79,7 +79,10 @@ export type DiscoveredHackathon = {
   link: string;
   summary: string;
   prize?: string;
+  fee?: string;
   mode?: string;
+  location?: string;
+  seatsStatus?: string;
   tags?: string[];
   teamSize?: string;
   eligibility?: string;

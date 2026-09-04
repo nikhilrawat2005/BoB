@@ -248,7 +248,7 @@ export default function LivePulseScreen() {
             <ActivityIndicator size="small" color="#8b5cf6" style={{ marginBottom: 12 }} />
             <Text style={styles.scanningTitle}>Searching Hackathons...</Text>
             <Text style={styles.scanningTip}>{SCAN_TIPS[scanTipIndex]}</Text>
-            <Text style={styles.scanningEta}>This usually takes 10–15 minutes</Text>
+            <Text style={styles.scanningEta}>This usually takes about 2–3 minutes</Text>
           </View>
         ) : (
           <Animated.View style={{ transform: [{ scale: pulseAnim }] }}>
@@ -314,10 +314,23 @@ export default function LivePulseScreen() {
                   onPress={() => openDetail(item)}
                   activeOpacity={0.82}
                 >
-                  {/* Top row: platform + deadline */}
+                  {/* Top row: platform + fee + deadline */}
                   <View style={styles.cardTopRow}>
-                    <View style={[styles.platformBadge, { backgroundColor: pc.color + '20', borderColor: pc.color + '50' }]}>
-                      <Text style={[styles.platformBadgeText, { color: pc.color }]}>{pc.label}</Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap', flex: 1 }}>
+                      <View style={[styles.platformBadge, { backgroundColor: pc.color + '20', borderColor: pc.color + '50' }]}>
+                        <Text style={[styles.platformBadgeText, { color: pc.color }]}>{pc.label}</Text>
+                      </View>
+                      <View style={[
+                        styles.feeBadge,
+                        (item.fee || 'Free Entry').toLowerCase().includes('free') ? styles.feeBadgeFree : styles.feeBadgePaid
+                      ]}>
+                        <Text style={[
+                          styles.feeBadgeText,
+                          (item.fee || 'Free Entry').toLowerCase().includes('free') ? { color: '#4ade80' } : { color: '#f59e0b' }
+                        ]}>
+                          {(item.fee || 'Free Entry').toLowerCase().includes('free') ? '🟢 FREE ENTRY' : `💳 ${(item.fee || 'PAID').toUpperCase()}`}
+                        </Text>
+                      </View>
                     </View>
                     {deadlineLabel && (
                       <View style={[styles.deadlinePill, isUrgent && styles.deadlinePillUrgent]}>
@@ -336,6 +349,28 @@ export default function LivePulseScreen() {
                     <Text style={styles.cardSummary} numberOfLines={2}>{item.summary}</Text>
                   ) : null}
 
+                  {/* Quick Facts Strip: Mode/Location, Team, Seats */}
+                  <View style={styles.cardFactsStrip}>
+                    <View style={styles.factStripItem}>
+                      <Text style={styles.factStripLabel}>Format</Text>
+                      <Text style={styles.factStripVal} numberOfLines={1}>
+                        {item.mode === 'offline' ? `📍 ${item.location || 'In-Person'}` : '🌐 Online / Virtual'}
+                      </Text>
+                    </View>
+                    <View style={styles.factStripItem}>
+                      <Text style={styles.factStripLabel}>Team</Text>
+                      <Text style={styles.factStripVal} numberOfLines={1}>
+                        👥 {item.teamSize || '1-4'}
+                      </Text>
+                    </View>
+                    <View style={styles.factStripItem}>
+                      <Text style={styles.factStripLabel}>Seats</Text>
+                      <Text style={[styles.factStripVal, { color: '#4ade80' }]} numberOfLines={1}>
+                        {item.seatsStatus || 'Open'}
+                      </Text>
+                    </View>
+                  </View>
+
                   {/* Tags */}
                   {item.tags && item.tags.length > 0 && (
                     <View style={styles.tagsRow}>
@@ -347,15 +382,11 @@ export default function LivePulseScreen() {
                     </View>
                   )}
 
-                  {/* Footer: prize + tap hint */}
+                  {/* Footer: clean prize + tap hint */}
                   <View style={styles.cardFooter}>
-                    {item.prize ? (
-                      <Text style={styles.cardPrize}>💰 {item.prize}</Text>
-                    ) : (
-                      <Text style={styles.cardMode}>
-                        {item.mode === 'online' ? '🌐 Online' : item.mode === 'offline' ? '📍 In-person' : '⚡ Open'}
-                      </Text>
-                    )}
+                    <Text style={styles.cardPrize}>
+                      💰 {(item.prize || 'Prizes & Recognition').replace(/<[^>]*>/g, '').trim()}
+                    </Text>
                     <Text style={styles.viewDetails}>View Details →</Text>
                   </View>
                 </TouchableOpacity>
@@ -419,26 +450,41 @@ export default function LivePulseScreen() {
 
                   {/* Facts grid */}
                   <View style={styles.factsGrid}>
-                    {selected.prize ? (
-                      <View style={styles.factPill}>
-                        <Text style={styles.factLabel}>PRIZE POOL</Text>
-                        <Text style={styles.factValue}>💰 {selected.prize}</Text>
-                      </View>
-                    ) : null}
-                    {selected.mode && selected.mode !== 'unknown' ? (
-                      <View style={styles.factPill}>
-                        <Text style={styles.factLabel}>FORMAT</Text>
-                        <Text style={styles.factValue}>
-                          {selected.mode === 'online' ? '🌐 Online' : selected.mode === 'offline' ? '📍 In-person' : '🔀 Hybrid'}
-                        </Text>
-                      </View>
-                    ) : null}
+                    <View style={styles.factPill}>
+                      <Text style={styles.factLabel}>PRIZE POOL</Text>
+                      <Text style={[styles.factValue, { color: '#facc15' }]}>
+                        💰 {(selected.prize || 'Prizes & Recognition').replace(/<[^>]*>/g, '').trim()}
+                      </Text>
+                    </View>
+
+                    <View style={styles.factPill}>
+                      <Text style={styles.factLabel}>ENTRY FEE</Text>
+                      <Text style={[styles.factValue, (selected.fee || 'Free Entry').toLowerCase().includes('free') ? { color: '#4ade80' } : { color: '#f59e0b' }]}>
+                        {(selected.fee || 'Free Entry').toLowerCase().includes('free') ? '🟢 Free Entry' : `💳 ${selected.fee || 'Paid'}`}
+                      </Text>
+                    </View>
+
+                    <View style={styles.factPill}>
+                      <Text style={styles.factLabel}>LOCATION / FORMAT</Text>
+                      <Text style={styles.factValue}>
+                        {selected.mode === 'offline' ? `📍 ${selected.location || 'In-Person Venue'}` : '🌐 Online / Virtual'}
+                      </Text>
+                    </View>
+
+                    <View style={styles.factPill}>
+                      <Text style={styles.factLabel}>SEATS STATUS</Text>
+                      <Text style={[styles.factValue, { color: '#4ade80' }]}>
+                        🎟 {selected.seatsStatus || 'Open'}
+                      </Text>
+                    </View>
+
                     {selected.teamSize && selected.teamSize !== 'unknown' ? (
                       <View style={styles.factPill}>
                         <Text style={styles.factLabel}>TEAM SIZE</Text>
                         <Text style={styles.factValue}>👥 {selected.teamSize}</Text>
                       </View>
                     ) : null}
+
                     {selected.registrationDeadline ? (
                       <View style={styles.factPill}>
                         <Text style={styles.factLabel}>REG. DEADLINE</Text>
@@ -643,6 +689,21 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   platformBadgeText: { fontSize: 10, fontWeight: '800', letterSpacing: 0.3 },
+  feeBadge: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+    borderWidth: 1,
+  },
+  feeBadgeFree: {
+    backgroundColor: 'rgba(74, 222, 128, 0.15)',
+    borderColor: 'rgba(74, 222, 128, 0.3)',
+  },
+  feeBadgePaid: {
+    backgroundColor: 'rgba(245, 158, 11, 0.15)',
+    borderColor: 'rgba(245, 158, 11, 0.3)',
+  },
+  feeBadgeText: { fontSize: 9, fontWeight: '800', letterSpacing: 0.4 },
   deadlinePill: {
     paddingHorizontal: 8,
     paddingVertical: 3,
@@ -652,7 +713,26 @@ const styles = StyleSheet.create({
   deadlinePillUrgent: { backgroundColor: 'rgba(244, 63, 94, 0.1)' },
   deadlineText: { fontSize: 10, fontWeight: '700', color: '#f59e0b' },
   cardTitle: { fontSize: 15, fontWeight: '800', color: '#f8fafc', lineHeight: 21, marginBottom: 5 },
-  cardSummary: { fontSize: 12, color: '#94a3b8', lineHeight: 17, marginBottom: 10 },
+  cardSummary: { fontSize: 12, color: '#94a3b8', lineHeight: 17, marginBottom: 8 },
+
+  // Quick Facts Strip in Card
+  cardFactsStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: 'rgba(0, 0, 0, 0.35)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.05)',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    marginBottom: 10,
+    gap: 8,
+  },
+  factStripItem: { flex: 1 },
+  factStripLabel: { fontSize: 8, fontWeight: '800', color: '#64748b', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 1 },
+  factStripVal: { fontSize: 11, fontWeight: '700', color: '#f8fafc' },
+
   tagsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginBottom: 12 },
   tag: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 5 },
   tagText: { fontSize: 10, fontWeight: '700' },
@@ -664,7 +744,7 @@ const styles = StyleSheet.create({
     borderTopColor: '#131826',
     paddingTop: 10,
   },
-  cardPrize: { fontSize: 12, color: '#facc15', fontWeight: '700' },
+  cardPrize: { fontSize: 13, color: '#facc15', fontWeight: '800' },
   cardMode: { fontSize: 11, color: '#38bdf8', fontWeight: '600' },
   viewDetails: { fontSize: 11, color: '#8b5cf6', fontWeight: '700' },
 
