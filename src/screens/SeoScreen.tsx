@@ -31,7 +31,7 @@ import {
   Message,
 } from '../lib/api';
 
-type TabType = 'overview' | 'issues' | 'actionPlan' | 'chat' | 'pages';
+type TabType = 'overview' | 'issues' | 'problems' | 'actionPlan' | 'chat' | 'pages';
 
 export default function SeoScreen() {
   const insets = useSafeAreaInsets();
@@ -321,6 +321,167 @@ export default function SeoScreen() {
   const serpTitle = signals?.title || siteDetails?.domain || 'Website Home';
   const serpSnippet = signals?.metaDescription || audit?.summary || 'No meta description found. Google may index arbitrary page body text.';
 
+  // ── Unified Problem Collector (Bugs, Errors, Pages, Dashboard & Signal Gaps) ──
+  interface CollectedProblem {
+    id: string;
+    source: 'Audit Issue' | 'Core Web Vitals' | 'Architecture & Pages' | 'Security & Head' | 'Keyword & SERP';
+    severity: 'critical' | 'high' | 'medium' | 'low';
+    title: string;
+    description: string;
+    impact: string;
+    recommendedFix: string;
+  }
+
+  const compiledProblems: CollectedProblem[] = [];
+
+  // 1. All Audit Issues (from crawler analysis)
+  allIssues.forEach((issue, idx) => {
+    const sev = (issue.severity || 'medium').toLowerCase() as 'critical' | 'high' | 'medium' | 'low';
+    compiledProblems.push({
+      id: `issue-${idx}`,
+      source: 'Audit Issue',
+      severity: sev,
+      title: issue.text,
+      description: `Discovered in category [${(issue.category || 'general').toUpperCase()}]. This directly impacts ranking or crawlability.`,
+      impact: sev === 'critical' ? 'High bounce rate, crawl failure or severe ranking penalty.' : 'Sub-optimal user experience or missing SEO visibility factor.',
+      recommendedFix: issue.fix || 'Implement standard HTML / SEO practices to eliminate this deficiency.',
+    });
+  });
+
+  // 2. Core Web Vitals / Speed Gaps
+  if (pageSpeed?.lcp != null && Number(pageSpeed.lcp) > 2.5) {
+    compiledProblems.push({
+      id: 'cwv-lcp',
+      source: 'Core Web Vitals',
+      severity: Number(pageSpeed.lcp) > 4.0 ? 'critical' : 'high',
+      title: `Slow Largest Contentful Paint (LCP): ${pageSpeed.lcp}s (Goal ≤ 2.5s)`,
+      description: 'The main content of the page takes too long to render on mobile devices.',
+      impact: 'Triggers Google ranking demotion on Core Web Vitals and increases mobile abandonment.',
+      recommendedFix: 'Compress hero images, preload critical fonts, eliminate render-blocking CSS/JS and use a CDN.',
+    });
+  }
+  if (pageSpeed?.cls != null && Number(pageSpeed.cls) > 0.1) {
+    compiledProblems.push({
+      id: 'cwv-cls',
+      source: 'Core Web Vitals',
+      severity: Number(pageSpeed.cls) > 0.25 ? 'critical' : 'medium',
+      title: `Cumulative Layout Shift (CLS): ${pageSpeed.cls} (Goal ≤ 0.1)`,
+      description: 'Elements jump unexpectedly while the webpage is loading.',
+      impact: 'Poor visual stability; leads to accidental clicks and frustrates visitors.',
+      recommendedFix: 'Specify width and height attributes on all images/videos and avoid inserting dynamic ads without reserved space.',
+    });
+  }
+  if (pageSpeed?.tbt != null && Number(pageSpeed.tbt) > 200) {
+    compiledProblems.push({
+      id: 'cwv-tbt',
+      source: 'Core Web Vitals',
+      severity: Number(pageSpeed.tbt) > 600 ? 'high' : 'medium',
+      title: `High Total Blocking Time (TBT): ${pageSpeed.tbt}ms (Goal ≤ 200ms)`,
+      description: 'The main browser thread is blocked for too long during initialization.',
+      impact: 'The user cannot tap buttons or scroll smoothly right after landing.',
+      recommendedFix: 'Split large JavaScript bundles, defer non-essential scripts, and remove unused libraries.',
+    });
+  }
+
+  // 3. Technical & Security Signals
+  if (signals?.hsts === false || signals?.hsts === 'missing') {
+    compiledProblems.push({
+      id: 'sig-hsts',
+      source: 'Security & Head',
+      severity: 'medium',
+      title: 'Missing HSTS (Strict-Transport-Security) Header',
+      description: 'Your server does not enforce HTTPS connections via HSTS response header.',
+      impact: 'Leaves visitors vulnerable to man-in-the-middle downgrade attacks and lowers security trust.',
+      recommendedFix: 'Add "Strict-Transport-Security: max-age=31536000; includeSubDomains" to web server headers.',
+    });
+  }
+  if (signals?.csp === false || signals?.csp === 'missing') {
+    compiledProblems.push({
+      id: 'sig-csp',
+      source: 'Security & Head',
+      severity: 'low',
+      title: 'Content Security Policy (CSP) Not Configured',
+      description: 'No Content-Security-Policy header was detected on response headers.',
+      impact: 'Increases exposure to cross-site scripting (XSS) and rogue script injection.',
+      recommendedFix: 'Define a clean Content-Security-Policy header restricting script sources.',
+    });
+  }
+  if (signals?.hasSchema === false) {
+    compiledProblems.push({
+      id: 'sig-schema',
+      source: 'Security & Head',
+      severity: 'medium',
+      title: 'No JSON-LD Structured Data (Schema) Found',
+      description: 'Google cannot extract rich snippet cards (FAQ, Product, Organization, Breadcrumb).',
+      impact: 'Lower Click-Through-Rate (CTR) in Google SERP results compared to competitors with rich stars and snippets.',
+      recommendedFix: 'Inject Schema.org JSON-LD script (Organization, WebSite or FAQPage) into the head.',
+    });
+  }
+  if (signals?.robotsExists === false) {
+    compiledProblems.push({
+      id: 'sig-robots',
+      source: 'Security & Head',
+      severity: 'high',
+      title: 'robots.txt File Missing or Inaccessible',
+      description: 'Search engine bots cannot find crawling guidelines for this domain.',
+      impact: 'Crawl budget wastage on duplicate or administrative URLs.',
+      recommendedFix: 'Deploy a valid robots.txt file at the root containing the Sitemap URL declaration.',
+    });
+  }
+
+  // 4. Crawled Pages Architecture (Orphans, Broken, Thin Content)
+  crawledPages.forEach((p, idx) => {
+    if (p.status && p.status !== 200) {
+      compiledProblems.push({
+        id: `page-status-${idx}`,
+        source: 'Architecture & Pages',
+        severity: p.status >= 500 ? 'critical' : 'high',
+        title: `Broken Page (${p.status}): ${p.path || p.url}`,
+        description: `HTTP status code ${p.status} returned when crawler visited this internal URL.`,
+        impact: 'Search engines index dead ends; users bounce immediately.',
+        recommendedFix: 'Fix the route on server or configure a 301 permanent redirect to the nearest live page.',
+      });
+    }
+    if (p.isOrphan) {
+      compiledProblems.push({
+        id: `page-orphan-${idx}`,
+        source: 'Architecture & Pages',
+        severity: 'medium',
+        title: `Orphan Page (Zero Inbound Links): ${p.path || p.url}`,
+        description: 'No internal links point to this page from the homepage or navigation.',
+        impact: 'Search engine bots struggle to discover, crawl, and rank this page.',
+        recommendedFix: 'Add a link to this page from relevant parent articles or footer/header navigation.',
+      });
+    }
+    if ((p.wordCount ?? 0) > 0 && (p.wordCount ?? 0) < 120) {
+      compiledProblems.push({
+        id: `page-thin-${idx}`,
+        source: 'Architecture & Pages',
+        severity: 'medium',
+        title: `Thin Content (${p.wordCount || 0} words): ${p.path || p.url}`,
+        description: 'This page has fewer than 120 words of indexable body text.',
+        impact: 'Prone to "Thin content" low quality penalty by Google Panda / Helpful Content system.',
+        recommendedFix: 'Expand page copy with informative paragraphs, FAQs, or merge with a related topic.',
+      });
+    }
+  });
+
+  // 5. Keyword Tracking Gaps
+  trackedKeywords.forEach((kw, idx) => {
+    const check = audit?.keywordChecks?.find((c) => c.keyword.toLowerCase() === kw.toLowerCase());
+    if (check && !check.found) {
+      compiledProblems.push({
+        id: `kw-gap-${idx}`,
+        source: 'Keyword & SERP',
+        severity: 'high',
+        title: `Target Keyword Missing: "${kw}"`,
+        description: `Your monitored keyword "${kw}" was not found in the Title, H1, or Meta description.`,
+        impact: 'Virtually zero chance of ranking in Google Top 10 for this targeted search phrase.',
+        recommendedFix: `Naturally incorporate "${kw}" into the page <title>, <h1>, and first 100 words of body content.`,
+      });
+    }
+  });
+
   return (
     <KeyboardAvoidingView
       style={{ flex: 1, backgroundColor: '#040508' }}
@@ -467,6 +628,20 @@ export default function SeoScreen() {
                 {allIssues.length > 0 && (
                   <View style={styles.tabCountBadge}>
                     <Text style={styles.tabCountBadgeText}>{allIssues.length}</Text>
+                  </View>
+                )}
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.tabBtn, activeTab === 'problems' && styles.tabBtnActive, activeTab === 'problems' && { borderColor: '#ef4444' }]}
+                onPress={() => setActiveTab('problems')}
+                activeOpacity={0.8}
+              >
+                <Text style={[styles.tabBtnText, activeTab === 'problems' && { color: '#ef4444', fontWeight: '800' }]}>
+                  🚨 Problems
+                </Text>
+                {compiledProblems.length > 0 && (
+                  <View style={[styles.tabCountBadge, { backgroundColor: '#ef4444' }]}>
+                    <Text style={[styles.tabCountBadgeText, { color: '#fff' }]}>{compiledProblems.length}</Text>
                   </View>
                 )}
               </TouchableOpacity>
@@ -911,6 +1086,94 @@ export default function SeoScreen() {
                         <View style={styles.noIssuesBox}>
                           <Text style={{ fontSize: 24, marginBottom: 6 }}>🎉</Text>
                           <Text style={styles.noIssuesText}>No matching issues found in this category!</Text>
+                        </View>
+                      )}
+                    </View>
+                  </View>
+                )}
+
+                {/* ═════════════════ TAB: PROBLEMS (ALL BUGS & ERRORS LIST) ═════════════════ */}
+                {activeTab === 'problems' && (
+                  <View style={styles.tabContent}>
+                    {/* Header Banner */}
+                    <View style={styles.problemsHeroCard}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                          <Text style={{ fontSize: 18 }}>🚨</Text>
+                          <Text style={styles.problemsHeroTitle}>All Identified Problems & Gaps</Text>
+                        </View>
+                        <View style={styles.problemsCountPill}>
+                          <Text style={styles.problemsCountPillText}>{compiledProblems.length} Total</Text>
+                        </View>
+                      </View>
+                      <Text style={styles.problemsHeroSub}>
+                        Complete collection of bugs, crawl errors, broken pages, performance bottlenecks, and missing SEO signals compiled in one actionable list.
+                      </Text>
+
+                      {/* Source Summary Pills */}
+                      <View style={styles.problemsSourceRow}>
+                        {['Audit Issue', 'Core Web Vitals', 'Architecture & Pages', 'Security & Head', 'Keyword & SERP'].map((src) => {
+                          const count = compiledProblems.filter(p => p.source === src).length;
+                          if (count === 0) return null;
+                          return (
+                            <View key={src} style={styles.problemsSourceChip}>
+                              <Text style={styles.problemsSourceChipText}>{src}: {count}</Text>
+                            </View>
+                          );
+                        })}
+                      </View>
+                    </View>
+
+                    {/* Problems List */}
+                    <View style={styles.issuesList}>
+                      {compiledProblems.map((prob) => {
+                        const sev = prob.severity.toUpperCase();
+                        const bColor =
+                          sev === 'CRITICAL' ? '#ef4444' : sev === 'HIGH' ? '#f97316' : sev === 'MEDIUM' ? '#f59e0b' : '#38bdf8';
+                        return (
+                          <View key={prob.id} style={[styles.problemCard, { borderLeftColor: bColor }]}>
+                            {/* Top Badges */}
+                            <View style={styles.problemCardTop}>
+                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                <View style={[styles.severityBadge, { backgroundColor: `${bColor}20` }]}>
+                                  <Text style={[styles.severityText, { color: bColor }]}>{sev}</Text>
+                                </View>
+                                <View style={styles.problemSourceBadge}>
+                                  <Text style={styles.problemSourceBadgeText}>{prob.source}</Text>
+                                </View>
+                              </View>
+                            </View>
+
+                            {/* Title */}
+                            <Text style={styles.problemTitleText}>{prob.title}</Text>
+
+                            {/* Description & Explanation */}
+                            <Text style={styles.problemDescText}>{prob.description}</Text>
+
+                            {/* Real Impact */}
+                            <View style={styles.problemImpactBox}>
+                              <Text style={styles.problemImpactLabel}>⚠️ Why This Matters:</Text>
+                              <Text style={styles.problemImpactText}>{prob.impact}</Text>
+                            </View>
+
+                            {/* Recommended Fix */}
+                            <View style={styles.problemFixBox}>
+                              <Text style={styles.problemFixLabel}>🛠️ How to Fix This:</Text>
+                              <Text style={styles.problemFixText}>{prob.recommendedFix}</Text>
+                            </View>
+                          </View>
+                        );
+                      })}
+
+                      {compiledProblems.length === 0 && (
+                        <View style={styles.noIssuesBox}>
+                          <Text style={{ fontSize: 32, marginBottom: 8 }}>🏆</Text>
+                          <Text style={[styles.noIssuesText, { fontSize: 16, fontWeight: '800', color: '#10b981' }]}>
+                            Zero Problems Detected!
+                          </Text>
+                          <Text style={{ color: '#64748b', fontSize: 12, textAlign: 'center', marginTop: 4 }}>
+                            Your site passed all technical checks, CWV speed metrics, and crawl benchmarks without any defects.
+                          </Text>
                         </View>
                       )}
                     </View>
@@ -1383,6 +1646,79 @@ const styles = StyleSheet.create({
   fixText: { fontSize: 11, color: '#94a3b8', lineHeight: 15 },
   noIssuesBox: { alignItems: 'center', paddingVertical: 30 },
   noIssuesText: { color: '#10b981', fontSize: 13, fontWeight: '700' },
+
+  // ── Problems Collector Tab Styles ──
+  problemsHeroCard: {
+    backgroundColor: '#0d111b',
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(239, 68, 68, 0.25)',
+    marginBottom: 6,
+  },
+  problemsHeroTitle: { fontSize: 15, fontWeight: '900', color: '#f8fafc' },
+  problemsCountPill: {
+    backgroundColor: 'rgba(239, 68, 68, 0.15)',
+    borderWidth: 1,
+    borderColor: 'rgba(239, 68, 68, 0.35)',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 8,
+  },
+  problemsCountPillText: { fontSize: 10, fontWeight: '800', color: '#ef4444' },
+  problemsHeroSub: { fontSize: 11.5, color: '#94a3b8', lineHeight: 16, marginBottom: 10 },
+  problemsSourceRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  problemsSourceChip: {
+    backgroundColor: '#131826',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  problemsSourceChipText: { fontSize: 9.5, fontWeight: '700', color: '#cbd5e1' },
+
+  problemCard: {
+    backgroundColor: '#0d111b',
+    borderRadius: 14,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.06)',
+    borderLeftWidth: 4,
+    marginBottom: 2,
+  },
+  problemCardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
+  problemSourceBadge: {
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 5,
+  },
+  problemSourceBadgeText: { fontSize: 9, fontWeight: '800', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: 0.5 },
+  problemTitleText: { fontSize: 13.5, fontWeight: '800', color: '#f8fafc', lineHeight: 18, marginBottom: 4 },
+  problemDescText: { fontSize: 12, color: '#94a3b8', lineHeight: 17, marginBottom: 10 },
+
+  problemImpactBox: {
+    backgroundColor: 'rgba(239, 68, 68, 0.06)',
+    borderWidth: 1,
+    borderColor: 'rgba(239, 68, 68, 0.18)',
+    borderRadius: 8,
+    padding: 9,
+    marginBottom: 8,
+  },
+  problemImpactLabel: { fontSize: 10, fontWeight: '800', color: '#f87171', marginBottom: 2 },
+  problemImpactText: { fontSize: 11.5, color: '#fecaca', lineHeight: 16 },
+
+  problemFixBox: {
+    backgroundColor: 'rgba(16, 185, 129, 0.06)',
+    borderWidth: 1,
+    borderColor: 'rgba(16, 185, 129, 0.2)',
+    borderRadius: 8,
+    padding: 9,
+  },
+  problemFixLabel: { fontSize: 10, fontWeight: '800', color: '#34d399', marginBottom: 2 },
+  problemFixText: { fontSize: 11.5, color: '#a7f3d0', lineHeight: 16 },
+
   actionPlanCard: {
     backgroundColor: '#0d111b',
     borderRadius: 16,
