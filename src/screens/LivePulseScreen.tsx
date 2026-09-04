@@ -59,6 +59,16 @@ function formatDeadline(ts: number | null | undefined) {
   return new Date(ts).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 }
 
+function formatNextRunCountdown(ts: number | null | undefined) {
+  if (!ts) return null;
+  const diff = ts - Date.now();
+  if (diff <= 0) return 'Auto-scan due';
+  const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+  const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+  if (days > 0) return `⏳ Next scan in ${days}d ${hours}h`;
+  return `⏳ Next scan in ${hours}h`;
+}
+
 // Scanning tip messages shown during the long search
 const SCAN_TIPS = [
   '🕸️  Crawling Devpost for open hackathons...',
@@ -235,10 +245,15 @@ export default function LivePulseScreen() {
               <View style={styles.heroBadgeDot} />
               <Text style={styles.heroBadgeText}>CSE HACKATHON RADAR</Text>
             </View>
+            <View style={styles.cycleBadge}>
+              <Text style={styles.cycleBadgeText}>
+                {meta.nextRunAt ? formatNextRunCountdown(meta.nextRunAt) : '4-Day Auto Cycle'}
+              </Text>
+            </View>
           </View>
           <Text style={styles.heroTitle}>Find Hackathons{'\n'}Made for You</Text>
           <Text style={styles.heroSub}>
-            Searches Devpost, Unstop & Devfolio — filters only Web Dev, AI/ML, DSA & App Dev events.
+            Searches Devpost, Unstop & Devfolio every 4 days with permanent de-duplication — filters only Web Dev, AI/ML, DSA & App Dev events.
           </Text>
         </View>
 
@@ -595,7 +610,7 @@ const styles = StyleSheet.create({
   heroSection: {
     marginBottom: 28,
   },
-  heroBadgeRow: { marginBottom: 12 },
+  heroBadgeRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12, flexWrap: 'wrap' },
   heroBadge: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -613,6 +628,15 @@ const styles = StyleSheet.create({
     backgroundColor: '#8b5cf6',
   },
   heroBadgeText: { fontSize: 10, fontWeight: '800', color: '#8b5cf6', letterSpacing: 0.8 },
+  cycleBadge: {
+    backgroundColor: 'rgba(250, 204, 21, 0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(250, 204, 21, 0.25)',
+    borderRadius: 8,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+  },
+  cycleBadgeText: { fontSize: 10, fontWeight: '800', color: '#facc15' },
   heroTitle: {
     fontSize: 28,
     fontWeight: '900',
