@@ -725,6 +725,71 @@ export async function updateSeoSiteSettings(siteId: string, settings: { reAuditE
 }
 
 // ─────────────────────────────────────────────────────────
+// KEYWORD RESEARCH (AI-powered SERP ranking tracker)
+// ─────────────────────────────────────────────────────────
+export async function getKeywordData(siteId: string): Promise<any> {
+  const data = await authedFetch(`/api/keywords/${siteId}`);
+  return data.keywordData || null;
+}
+
+export async function runKeywordResearch(siteId: string, opts?: object): Promise<any> {
+  const data = await authedFetch(`/api/keywords/${siteId}/research`, {
+    method: 'POST',
+    body: JSON.stringify(opts || {}),
+  });
+  return data.keywordData || null;
+}
+
+export async function refreshKeywordRankings(siteId: string): Promise<any> {
+  const data = await authedFetch(`/api/keywords/${siteId}/refresh-rankings`, {
+    method: 'POST',
+  });
+  return data.keywordData || null;
+}
+
+// ─────────────────────────────────────────────────────────
+// RESUME BUILDER
+// ─────────────────────────────────────────────────────────
+export async function getResumeProfiles(): Promise<any[]> {
+  const data = await authedFetch('/api/resume/profiles');
+  return data.profiles || [];
+}
+
+export async function getResumeProfile(profileId = 'master'): Promise<any> {
+  const data = await authedFetch(`/api/resume/profile?profileId=${profileId}`);
+  return data.profile || null;
+}
+
+export async function saveResumeProfile(profile: object, profileId = 'master'): Promise<any> {
+  const data = await authedFetch(`/api/resume/profile?profileId=${profileId}`, {
+    method: 'POST',
+    body: JSON.stringify(profile),
+  });
+  return data.profile || null;
+}
+
+export async function analyzeResumeATS(jobDescription: string, profileId = 'master'): Promise<any> {
+  return authedFetch('/api/resume/analyze', {
+    method: 'POST',
+    body: JSON.stringify({ jobDescription, profileId }),
+  });
+}
+
+export async function buildResume(jobDescription: string, opts?: object): Promise<any> {
+  return authedFetch('/api/resume/build', {
+    method: 'POST',
+    body: JSON.stringify({ jobDescription, ...(opts || {}) }),
+  });
+}
+
+export async function syncResumeGitHub(username: string, profileId = 'master'): Promise<any> {
+  return authedFetch('/api/resume/sync/github', {
+    method: 'POST',
+    body: JSON.stringify({ username, profileId }),
+  });
+}
+
+// ─────────────────────────────────────────────────────────
 // DEEP RESEARCH & STUDY NOTES
 // ─────────────────────────────────────────────────────────
 export async function crawlResearchUrl(url: string): Promise<{ url: string; title: string; headings: string[]; analysis: string }> {

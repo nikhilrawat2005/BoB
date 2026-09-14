@@ -226,19 +226,19 @@ export default function HQScreen({ route, navigation }: any) {
           <TouchableOpacity
             style={[styles.card, { borderColor: 'rgba(56, 189, 248, 0.25)' }]}
             activeOpacity={0.8}
-            onPress={() => Alert.alert('Resume Builder', '📄 Resume Builder workspace is ready for development! You can configure your ATS templates and profile here.')}
+            onPress={() => navigation.navigate('Resume')}
           >
             <View style={styles.cardHeader}>
               <View style={styles.cardIconWrap}>
                 <Text style={styles.cardIcon}>📄</Text>
               </View>
               <View style={[styles.badgePill, { backgroundColor: 'rgba(56, 189, 248, 0.12)' }]}>
-                <Text style={[styles.badgeText, { color: '#38bdf8' }]}>Workspace</Text>
+                <Text style={[styles.badgeText, { color: '#38bdf8' }]}>AI Architect</Text>
               </View>
             </View>
             <Text style={styles.cardTitle}>Resume Builder</Text>
             <Text style={styles.cardDescription}>
-              AI Resume Architect & ATS Scanner — optimize technical resumes for high shortlist probability.
+              AI Resume Architect & ATS Scanner — optimize technical resumes, sync GitHub repos & track ATS scores.
             </Text>
             <View style={styles.cardFooter}>
               <Text style={[styles.cardActionText, { color: '#38bdf8' }]}>Open Workspace →</Text>

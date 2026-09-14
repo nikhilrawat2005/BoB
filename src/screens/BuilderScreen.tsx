@@ -1,4 +1,4 @@
-﻿import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   View, Text, TextInput, TouchableOpacity, FlatList, StyleSheet,
   ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, Image, Alert,
@@ -181,7 +181,7 @@ export default function BuilderScreen() {
         <FlatList
           ref={listRef}
           data={messages}
-          keyExtractor={(_, i) => i.toString()}
+          keyExtractor={(item, i) => item.id || `builder-msg-${item.timestamp || item.createdAt || i}`}
           contentContainerStyle={[styles.msgList, { paddingBottom: insets.bottom + 100 }]}
           onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: false })}
           ListEmptyComponent={

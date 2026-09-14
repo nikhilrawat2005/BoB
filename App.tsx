@@ -21,6 +21,7 @@ import KeysScreen from './src/screens/KeysScreen';
 import SeoScreen from './src/screens/SeoScreen';
 import ResearchScreen from './src/screens/ResearchScreen';
 import BuilderScreen from './src/screens/BuilderScreen';
+import ResumeScreen from './src/screens/ResumeScreen';
 
 const Stack = createNativeStackNavigator();
 
@@ -200,6 +201,13 @@ export default function App() {
                 name="Builder"
                 component={BuilderScreen}
                 options={{ title: '🏗️ Bob the Builder', headerShown: false }}
+              />
+
+              {/* 13. Resume Builder */}
+              <Stack.Screen
+                name="Resume"
+                component={ResumeScreen}
+                options={{ title: '📄 Resume Builder' }}
               />
             </>
           ) : (

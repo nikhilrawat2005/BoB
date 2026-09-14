@@ -144,7 +144,7 @@ export default function ChatScreen({ route, navigation }: any) {
         <FlatList
           ref={listRef}
           data={messages}
-          keyExtractor={(_, index) => index.toString()}
+          keyExtractor={(item, index) => item.id || `chat-msg-${item.timestamp || item.createdAt || index}`}
           contentContainerStyle={[
             styles.messagesList,
             { paddingBottom: insets.bottom + 80 },

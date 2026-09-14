@@ -73,26 +73,20 @@ export default function LoginScreen() {
     setLoading(true);
 
     try {
-      try {
-        await signInWithEmail(cleanEmail, password);
-        return;
-      } catch (authErr: any) {
-        if (
-          authErr.code === 'auth/invalid-credential' ||
-          authErr.code === 'auth/wrong-password' ||
-          authErr.code === 'auth/user-not-found'
-        ) {
-          await setPasswordAndLogin(cleanEmail, password);
-          return;
-        }
-        throw authErr;
-      }
+      await signInWithEmail(cleanEmail, password);
     } catch (e: any) {
-      let msg = e.message || 'Login failed';
-      if (e.message?.includes('Access Denied')) {
-        msg = `Access Denied: ${cleanEmail} is not in the authorized admin list.`;
+      // Return clear, secure feedback without account-takeover backdoor
+      if (
+        e.code === 'auth/invalid-credential' ||
+        e.code === 'auth/wrong-password' ||
+        e.code === 'auth/user-not-found'
+      ) {
+        setError('Invalid email or security password. If you originally signed in with Google, please use "Continue with Google" or tap "Reset Key?".');
+      } else if (e.code === 'auth/too-many-requests') {
+        setError('Too many failed attempts. Please reset your password or try again later.');
+      } else {
+        setError(e.message || 'Login failed. Please verify credentials.');
       }
-      setError(msg);
     } finally {
       setLoading(false);
     }
@@ -103,15 +97,20 @@ export default function LoginScreen() {
     setSuccessMsg('');
     setLoading(true);
     try {
+      // 1. Try native Google Auth Request (via Google Identity Services)
       if (request) {
         const res = await promptAsync();
-        if (res?.type === 'success' && res.params?.id_token) {
-          await signInWithGoogleIdToken(res.params.id_token);
-          setLoading(false);
-          return;
+        if (res?.type === 'success') {
+          const idToken = res.params?.id_token || (res as any).authentication?.idToken;
+          if (idToken) {
+            await signInWithGoogleIdToken(idToken);
+            setLoading(false);
+            return;
+          }
         }
       }
 
+      // 2. Fallback / Universal Web Auth Session
       const redirectUrl = 'bobmobile://auth';
       const authUrl = `${BACKEND_URL}/?mobile=1&redirect=${encodeURIComponent(redirectUrl)}`;
       const result = await WebBrowser.openAuthSessionAsync(authUrl, redirectUrl);
@@ -120,10 +119,13 @@ export default function LoginScreen() {
         const urlObj = new URL(result.url);
         const token = urlObj.searchParams.get('token');
         if (token) {
-          await signInWithGoogleIdToken(token).catch(() => {});
+          await signInWithGoogleIdToken(token);
+          setLoading(false);
+          return;
         }
       }
     } catch (e: any) {
+      console.error('[GoogleAuth] error:', e);
       setError(e.message || 'Google sign-in could not be completed.');
     } finally {
       setLoading(false);
@@ -204,7 +206,7 @@ export default function LoginScreen() {
           <Text style={styles.inputLabel}>ADMIN EMAIL</Text>
           <TextInput
             style={styles.input}
-            placeholder="nikhil2005114@gmail.com"
+            placeholder="admin@yourdomain.com"
             placeholderTextColor="#475569"
             value={email}
             onChangeText={(t) => {

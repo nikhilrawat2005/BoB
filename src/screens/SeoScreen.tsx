@@ -11,6 +11,7 @@ import {
   Alert,
   KeyboardAvoidingView,
   Platform,
+  Share,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -21,17 +22,17 @@ import {
   reAuditSeoSite,
   deleteSeoSite,
   generateSeoActionPlan,
-  getSeoChat,
-  sendSeoChatMessage,
   addSeoKeyword,
   deleteSeoKeyword,
   updateSeoSiteSettings,
+  getKeywordData,
+  runKeywordResearch,
+  refreshKeywordRankings,
   SeoSite,
   SeoIssue,
-  Message,
 } from '../lib/api';
 
-type TabType = 'overview' | 'issues' | 'problems' | 'actionPlan' | 'chat' | 'pages';
+type TabType = 'overview' | 'issues' | 'actionPlan' | 'pages' | 'keywords';
 
 export default function SeoScreen() {
   const insets = useSafeAreaInsets();
@@ -52,15 +53,61 @@ export default function SeoScreen() {
   const [filterSeverity, setFilterSeverity] = useState<'ALL' | 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW'>('ALL');
   const [filterCategory, setFilterCategory] = useState<'ALL' | 'technical' | 'onpage' | 'content' | 'links' | 'keyword'>('ALL');
 
-  // SEO Assistant Chat
-  const [chatMessages, setChatMessages] = useState<Message[]>([]);
-  const [chatInput, setChatInput] = useState('');
-  const [sendingChat, setSendingChat] = useState(false);
-  const chatScrollRef = useRef<ScrollView>(null);
-
   // Keywords
   const [newKeyword, setNewKeyword] = useState('');
   const [savingKeyword, setSavingKeyword] = useState(false);
+
+  // Keyword Research (AI-powered SERP tracker)
+  const [keywordResearchData, setKeywordResearchData] = useState<any>(null);
+  const [loadingKwResearch, setLoadingKwResearch] = useState(false);
+  const [runningKwResearch, setRunningKwResearch] = useState(false);
+  const [refreshingRankings, setRefreshingRankings] = useState(false);
+
+  // ── Share / Export Diagnostics (Without Solutions) ──
+  async function handleShareIssues(issuesList: CollectedProblem[], domain: string) {
+    if (!issuesList.length) {
+      Alert.alert('No Issues', 'There are no issues to export.');
+      return;
+    }
+    let content = `🚨 SEO ISSUES & DEFECTS AUDIT REPORT: ${domain}\n`;
+    content += `Audited on: ${new Date().toLocaleString('en-IN')}\n`;
+    content += `Total Issues Detected: ${issuesList.length}\n`;
+    content += `========================================\n\n`;
+
+    issuesList.forEach((item, idx) => {
+      content += `[#${idx + 1}] ${item.title}\n`;
+      content += `Severity: ${item.severity.toUpperCase()} | Source: ${item.source}\n`;
+      content += `Problem: ${item.description}\n`;
+      content += `Impact: ${item.impact}\n`;
+      content += `----------------------------------------\n\n`;
+    });
+
+    try {
+      await Share.share({
+        title: `SEO Issues Report - ${domain}`,
+        message: content,
+      });
+    } catch (e: any) {
+      Alert.alert('Share Failed', e.message || 'Could not export issues');
+    }
+  }
+
+  // ── Share / Export AI Action Plan (As PDF / Formatted Text Document) ──
+  async function handleShareActionPlan(planText: string, domain: string) {
+    if (!planText.trim()) {
+      Alert.alert('No Plan', 'Please generate an AI Action Plan first.');
+      return;
+    }
+    const header = `✨ BOB AI SEO MASTER ACTION PLAN: ${domain}\nGenerated: ${new Date().toLocaleString('en-IN')}\n========================================\n\n`;
+    try {
+      await Share.share({
+        title: `AI Action Plan - ${domain}`,
+        message: header + planText,
+      });
+    } catch (e: any) {
+      Alert.alert('Export Failed', e.message || 'Could not export action plan');
+    }
+  }
 
   // ── Fetch Full Site Details (Audit, Signals, Issues, Pages, ActionPlan) ──
   const fetchFullSite = useCallback(async (siteId: string) => {
@@ -68,13 +115,6 @@ export default function SeoScreen() {
     try {
       const fullSite = await getSeoSite(siteId);
       setSiteDetails(fullSite);
-      // Also load chat messages for this site
-      try {
-        const msgs = await getSeoChat(siteId);
-        setChatMessages(msgs);
-      } catch (e) {
-        console.warn('[SeoScreen] Chat load failed:', e);
-      }
     } catch (e: any) {
       console.error('[SeoScreen] Failed to fetch full site details:', e);
       Alert.alert('Error', 'Could not load full SEO audit details for this site.');
@@ -206,35 +246,10 @@ export default function SeoScreen() {
         };
         setSiteDetails(updated);
       }
-      // Refresh chat as well
-      const msgs = await getSeoChat(selectedSiteId);
-      setChatMessages(msgs);
     } catch (e: any) {
       Alert.alert('Error', e.message || 'Could not formulate AI action plan');
     } finally {
       setGeneratingPlan(false);
-    }
-  }
-
-  // ── Send SEO Chat Message ──
-  async function handleSendChat(textToSend?: string) {
-    const text = (textToSend || chatInput).trim();
-    if (!text || !selectedSiteId || sendingChat) return;
-
-    setChatInput('');
-    const userMsg: Message = { role: 'user', content: text, createdAt: Date.now() };
-    setChatMessages((prev) => [...prev, userMsg]);
-    setSendingChat(true);
-
-    try {
-      const res = await sendSeoChatMessage(selectedSiteId, text);
-      const assistantMsg: Message = { role: 'assistant', content: res.reply, createdAt: Date.now() };
-      setChatMessages((prev) => [...prev, assistantMsg]);
-      setTimeout(() => chatScrollRef.current?.scrollToEnd({ animated: true }), 100);
-    } catch (e: any) {
-      Alert.alert('Chat Error', e.message || 'Failed to send message to SEO Assistant.');
-    } finally {
-      setSendingChat(false);
     }
   }
 
@@ -287,6 +302,61 @@ export default function SeoScreen() {
       );
     } catch (e: any) {
       Alert.alert('Error', e.message || 'Could not update re-audit schedule');
+    }
+  }
+
+  // ── Load AI Keyword Research Data ──
+  async function handleLoadKwResearch() {
+    if (!selectedSiteId) return;
+    setLoadingKwResearch(true);
+    try {
+      const data = await getKeywordData(selectedSiteId);
+      setKeywordResearchData(data);
+    } catch (e: any) {
+      Alert.alert('Error', e.message || 'Could not load keyword data');
+    } finally {
+      setLoadingKwResearch(false);
+    }
+  }
+
+  // ── Run Full Keyword Research (AI) ──
+  async function handleRunKwResearch() {
+    if (!selectedSiteId) return;
+    Alert.alert(
+      '🔍 Run AI Keyword Research',
+      'This will use Gemini AI to find the best keywords for your site based on your content and competitors. This may take 30-60 seconds.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Run Research',
+          onPress: async () => {
+            setRunningKwResearch(true);
+            try {
+              const data = await runKeywordResearch(selectedSiteId);
+              setKeywordResearchData(data);
+              Alert.alert('✅ Done', 'Keyword research complete! Showing results below.');
+            } catch (e: any) {
+              Alert.alert('Error', e.message || 'Keyword research failed');
+            } finally {
+              setRunningKwResearch(false);
+            }
+          },
+        },
+      ]
+    );
+  }
+
+  // ── Refresh SERP Rankings Only ──
+  async function handleRefreshRankings() {
+    if (!selectedSiteId) return;
+    setRefreshingRankings(true);
+    try {
+      const data = await refreshKeywordRankings(selectedSiteId);
+      setKeywordResearchData(data);
+    } catch (e: any) {
+      Alert.alert('Error', e.message || 'Could not refresh rankings');
+    } finally {
+      setRefreshingRankings(false);
     }
   }
 
@@ -623,27 +693,8 @@ export default function SeoScreen() {
                 activeOpacity={0.8}
               >
                 <Text style={[styles.tabBtnText, activeTab === 'issues' && styles.tabBtnTextActive]}>
-                  ⚠️ Issues
+                  ⚠️ Issues ({compiledProblems.length})
                 </Text>
-                {allIssues.length > 0 && (
-                  <View style={styles.tabCountBadge}>
-                    <Text style={styles.tabCountBadgeText}>{allIssues.length}</Text>
-                  </View>
-                )}
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.tabBtn, activeTab === 'problems' && styles.tabBtnActive, activeTab === 'problems' && { borderColor: '#ef4444' }]}
-                onPress={() => setActiveTab('problems')}
-                activeOpacity={0.8}
-              >
-                <Text style={[styles.tabBtnText, activeTab === 'problems' && { color: '#ef4444', fontWeight: '800' }]}>
-                  🚨 Problems
-                </Text>
-                {compiledProblems.length > 0 && (
-                  <View style={[styles.tabCountBadge, { backgroundColor: '#ef4444' }]}>
-                    <Text style={[styles.tabCountBadgeText, { color: '#fff' }]}>{compiledProblems.length}</Text>
-                  </View>
-                )}
               </TouchableOpacity>
               <TouchableOpacity
                 style={[styles.tabBtn, activeTab === 'actionPlan' && styles.tabBtnActive]}
@@ -655,15 +706,6 @@ export default function SeoScreen() {
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[styles.tabBtn, activeTab === 'chat' && styles.tabBtnActive]}
-                onPress={() => setActiveTab('chat')}
-                activeOpacity={0.8}
-              >
-                <Text style={[styles.tabBtnText, activeTab === 'chat' && styles.tabBtnTextActive]}>
-                  💬 Chat
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
                 style={[styles.tabBtn, activeTab === 'pages' && styles.tabBtnActive]}
                 onPress={() => setActiveTab('pages')}
                 activeOpacity={0.8}
@@ -672,107 +714,24 @@ export default function SeoScreen() {
                   🗂️ Pages & KW
                 </Text>
               </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.tabBtn, activeTab === 'keywords' && styles.tabBtnActive]}
+                onPress={() => {
+                  setActiveTab('keywords');
+                  if (!keywordResearchData) handleLoadKwResearch();
+                }}
+                activeOpacity={0.8}
+              >
+                <Text style={[styles.tabBtnText, activeTab === 'keywords' && styles.tabBtnTextActive]}>
+                  🔍 KW Research
+                </Text>
+              </TouchableOpacity>
             </ScrollView>
 
             {loadingDetails ? (
               <View style={styles.detailsLoading}>
                 <ActivityIndicator size="small" color="#00f2fe" />
                 <Text style={styles.detailsLoadingText}>Hydrating SEO Diagnostics & Signals...</Text>
-              </View>
-            ) : activeTab === 'chat' ? (
-              <View style={{ flex: 1, marginTop: 12 }}>
-                <View style={[styles.chatHeader, { borderTopLeftRadius: 16, borderTopRightRadius: 16 }]}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <Text style={styles.chatHeaderTitle}>💬 SEO Assistant</Text>
-                    <View style={styles.liveIndicator} />
-                  </View>
-                  <Text style={styles.chatHeaderSub}>
-                    Discuss technical fixes & questions for {siteDetails.domain || siteDetails.url}
-                  </Text>
-                </View>
-
-                {/* Messages Container */}
-                <ScrollView
-                  ref={chatScrollRef}
-                  style={{ flex: 1 }}
-                  contentContainerStyle={{ padding: 12, gap: 10 }}
-                >
-                  {chatMessages.length === 0 ? (
-                    <View style={styles.chatEmpty}>
-                      <Text style={{ fontSize: 28, marginBottom: 6 }}>🤖</Text>
-                      <Text style={styles.chatEmptyText}>
-                        Ask Bob anything about fixing this site's SEO, images, or metadata.
-                      </Text>
-                    </View>
-                  ) : (
-                    chatMessages.map((msg, i) => (
-                      <View
-                        key={i}
-                        style={[
-                          styles.chatBubble,
-                          msg.role === 'user' ? styles.userBubble : styles.assistantBubble,
-                        ]}
-                      >
-                        <Text style={[styles.bubbleRole, msg.role === 'user' && { color: '#00f2fe' }]}>
-                          {msg.role === 'user' ? 'You' : 'Bob SEO Agent'}
-                        </Text>
-                        <Text style={styles.bubbleText}>{msg.content}</Text>
-                      </View>
-                    ))
-                  )}
-                  {sendingChat && (
-                    <View style={[styles.chatBubble, styles.assistantBubble, { flexDirection: 'row', gap: 6, alignItems: 'center' }]}>
-                      <ActivityIndicator size="small" color="#00f2fe" />
-                      <Text style={{ color: '#64748b', fontSize: 12 }}>Bob is formulating analysis...</Text>
-                    </View>
-                  )}
-                </ScrollView>
-
-                {/* Quick Prompt Suggestions */}
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quickPromptsRow}>
-                  <TouchableOpacity
-                    style={styles.quickPromptPill}
-                    onPress={() => handleSendChat('How do I fix the Next-Gen WebP image format issue on my site?')}
-                  >
-                    <Text style={styles.quickPromptText}>🖼️ Fix WebP Images</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={styles.quickPromptPill}
-                    onPress={() => handleSendChat('What schema should I add to get Google Rich Snippets?')}
-                  >
-                    <Text style={styles.quickPromptText}>🧩 Schema Snippets</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={styles.quickPromptPill}
-                    onPress={() => handleSendChat('Give me the exact code to optimize my H1 tag & headings.')}
-                  >
-                    <Text style={styles.quickPromptText}>📝 Fix H1 Tag</Text>
-                  </TouchableOpacity>
-                </ScrollView>
-
-                {/* Chat Input Bar */}
-                <View
-                  style={[
-                    styles.chatInputRow,
-                    { paddingBottom: Math.max(insets.bottom, 10) },
-                  ]}
-                >
-                  <TextInput
-                    style={styles.chatInput}
-                    placeholder="Ask Bob about this site's SEO..."
-                    placeholderTextColor="#475569"
-                    value={chatInput}
-                    onChangeText={setChatInput}
-                    multiline
-                  />
-                  <TouchableOpacity
-                    style={[styles.chatSendBtn, (!chatInput.trim() || sendingChat) && { opacity: 0.5 }]}
-                    onPress={() => handleSendChat()}
-                    disabled={!chatInput.trim() || sendingChat}
-                  >
-                    <Text style={styles.chatSendBtnText}>Send</Text>
-                  </TouchableOpacity>
-                </View>
               </View>
             ) : (
               <ScrollView
@@ -1015,99 +974,35 @@ export default function SeoScreen() {
                   </View>
                 )}
 
-                {/* ═════════════════ TAB 2: ISSUES & STRENGTHS ═════════════════ */}
+                {/* ═════════════════ TAB 2: CONSOLIDATED ISSUES & DEFECTS ═════════════════ */}
                 {activeTab === 'issues' && (
                   <View style={styles.tabContent}>
-                    {/* Severity Filters */}
-                    <View style={styles.filterSection}>
-                      <Text style={styles.filterTitle}>Filter by Severity:</Text>
-                      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterChipsRow}>
-                        {(['ALL', 'CRITICAL', 'HIGH', 'MEDIUM', 'LOW'] as const).map((sev) => (
-                          <TouchableOpacity
-                            key={sev}
-                            style={[styles.filterChip, filterSeverity === sev && styles.filterChipActive]}
-                            onPress={() => setFilterSeverity(sev)}
-                          >
-                            <Text style={[styles.filterChipText, filterSeverity === sev && styles.filterChipTextActive]}>
-                              {sev}
-                            </Text>
-                          </TouchableOpacity>
-                        ))}
-                      </ScrollView>
-                    </View>
-
-                    {/* Category Filters */}
-                    <View style={styles.filterSection}>
-                      <Text style={styles.filterTitle}>Filter by Category:</Text>
-                      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterChipsRow}>
-                        {(['ALL', 'technical', 'onpage', 'content', 'links', 'keyword'] as const).map((cat) => (
-                          <TouchableOpacity
-                            key={cat}
-                            style={[styles.filterChip, filterCategory === cat && styles.filterChipActive]}
-                            onPress={() => setFilterCategory(cat)}
-                          >
-                            <Text style={[styles.filterChipText, filterCategory === cat && styles.filterChipTextActive]}>
-                              {cat.toUpperCase()}
-                            </Text>
-                          </TouchableOpacity>
-                        ))}
-                      </ScrollView>
-                    </View>
-
-                    {/* Issues List */}
-                    <View style={styles.issuesList}>
-                      {filteredIssues.map((issue, idx) => {
-                        const s = (issue.severity || 'low').toUpperCase();
-                        const bColor =
-                          s === 'CRITICAL' || s === 'HIGH'
-                            ? '#ef4444'
-                            : s === 'MEDIUM'
-                            ? '#f59e0b'
-                            : '#38bdf8';
-                        return (
-                          <View key={idx} style={[styles.issueItem, { borderLeftColor: bColor }]}>
-                            <View style={styles.issueTop}>
-                              <View style={[styles.severityBadge, { backgroundColor: `${bColor}20` }]}>
-                                <Text style={[styles.severityText, { color: bColor }]}>{s}</Text>
-                              </View>
-                              <Text style={styles.issueCategory}>{(issue.category || 'general').toUpperCase()}</Text>
-                            </View>
-                            <Text style={styles.issueText}>{issue.text}</Text>
-                            {issue.fix ? (
-                              <View style={styles.fixBox}>
-                                <Text style={styles.fixLabel}>💡 Actionable Fix:</Text>
-                                <Text style={styles.fixText}>{issue.fix}</Text>
-                              </View>
-                            ) : null}
-                          </View>
-                        );
-                      })}
-                      {filteredIssues.length === 0 && (
-                        <View style={styles.noIssuesBox}>
-                          <Text style={{ fontSize: 24, marginBottom: 6 }}>🎉</Text>
-                          <Text style={styles.noIssuesText}>No matching issues found in this category!</Text>
-                        </View>
-                      )}
-                    </View>
-                  </View>
-                )}
-
-                {/* ═════════════════ TAB: PROBLEMS (ALL BUGS & ERRORS LIST) ═════════════════ */}
-                {activeTab === 'problems' && (
-                  <View style={styles.tabContent}>
-                    {/* Header Banner */}
+                    {/* Header Banner with 1-Click Copy & Export Actions */}
                     <View style={styles.problemsHeroCard}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6, flexWrap: 'wrap', gap: 6 }}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                          <Text style={{ fontSize: 18 }}>🚨</Text>
-                          <Text style={styles.problemsHeroTitle}>All Identified Problems & Gaps</Text>
+                          <Text style={{ fontSize: 18 }}>⚠️</Text>
+                          <Text style={styles.problemsHeroTitle}>All Identified Issues & Gaps</Text>
                         </View>
-                        <View style={styles.problemsCountPill}>
-                          <Text style={styles.problemsCountPillText}>{compiledProblems.length} Total</Text>
+                        <View style={{ flexDirection: 'row', gap: 6 }}>
+                          <TouchableOpacity
+                            style={styles.actionPillBtn}
+                            onPress={() => handleShareIssues(compiledProblems, siteDetails.domain || siteDetails.url)}
+                            activeOpacity={0.8}
+                          >
+                            <Text style={styles.actionPillBtnText}>📋 Copy / Share</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={[styles.actionPillBtn, { backgroundColor: 'rgba(239, 68, 68, 0.2)', borderColor: '#ef4444' }]}
+                            onPress={() => handleShareIssues(compiledProblems, siteDetails.domain || siteDetails.url)}
+                            activeOpacity={0.8}
+                          >
+                            <Text style={[styles.actionPillBtnText, { color: '#f87171' }]}>⤓ PDF / Doc</Text>
+                          </TouchableOpacity>
                         </View>
                       </View>
                       <Text style={styles.problemsHeroSub}>
-                        Complete collection of bugs, crawl errors, broken pages, performance bottlenecks, and missing SEO signals compiled in one actionable list.
+                        Complete compilation of crawler issues, 16-topics gaps, Core Web Vitals bottlenecks, security headers, and broken pages without solutions.
                       </Text>
 
                       {/* Source Summary Pills */}
@@ -1124,55 +1019,73 @@ export default function SeoScreen() {
                       </View>
                     </View>
 
-                    {/* Problems List */}
+                    {/* Severity Filters */}
+                    <View style={styles.filterSection}>
+                      <Text style={styles.filterTitle}>Filter by Severity:</Text>
+                      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterChipsRow}>
+                        {(['ALL', 'CRITICAL', 'HIGH', 'MEDIUM', 'LOW'] as const).map((sev) => {
+                          const count = sev === 'ALL' ? compiledProblems.length : compiledProblems.filter(p => p.severity.toUpperCase() === sev).length;
+                          return (
+                            <TouchableOpacity
+                              key={sev}
+                              style={[styles.filterChip, filterSeverity === sev && styles.filterChipActive]}
+                              onPress={() => setFilterSeverity(sev)}
+                            >
+                              <Text style={[styles.filterChipText, filterSeverity === sev && styles.filterChipTextActive]}>
+                                {sev} ({count})
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </ScrollView>
+                    </View>
+
+                    {/* Consolidated Issues List (Without Solutions) */}
                     <View style={styles.issuesList}>
-                      {compiledProblems.map((prob) => {
-                        const sev = prob.severity.toUpperCase();
-                        const bColor =
-                          sev === 'CRITICAL' ? '#ef4444' : sev === 'HIGH' ? '#f97316' : sev === 'MEDIUM' ? '#f59e0b' : '#38bdf8';
-                        return (
-                          <View key={prob.id} style={[styles.problemCard, { borderLeftColor: bColor }]}>
-                            {/* Top Badges */}
-                            <View style={styles.problemCardTop}>
-                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                                <View style={[styles.severityBadge, { backgroundColor: `${bColor}20` }]}>
-                                  <Text style={[styles.severityText, { color: bColor }]}>{sev}</Text>
+                      {compiledProblems
+                        .filter(p => filterSeverity === 'ALL' || p.severity.toUpperCase() === filterSeverity)
+                        .map((prob, pIdx) => {
+                          const sev = prob.severity.toUpperCase();
+                          const bColor =
+                            sev === 'CRITICAL' ? '#ef4444' : sev === 'HIGH' ? '#f97316' : sev === 'MEDIUM' ? '#f59e0b' : '#38bdf8';
+                          return (
+                            <View key={prob.id} style={[styles.problemCard, { borderLeftColor: bColor }]}>
+                              {/* Top Badges */}
+                              <View style={styles.problemCardTop}>
+                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                  <View style={[styles.severityBadge, { backgroundColor: `${bColor}20` }]}>
+                                    <Text style={[styles.severityText, { color: bColor }]}>{sev}</Text>
+                                  </View>
+                                  <View style={styles.problemSourceBadge}>
+                                    <Text style={styles.problemSourceBadgeText}>{prob.source}</Text>
+                                  </View>
                                 </View>
-                                <View style={styles.problemSourceBadge}>
-                                  <Text style={styles.problemSourceBadgeText}>{prob.source}</Text>
-                                </View>
+                                <Text style={{ fontSize: 10, color: '#64748b', fontWeight: '800' }}>#{pIdx + 1}</Text>
+                              </View>
+
+                              {/* Title */}
+                              <Text style={styles.problemTitleText}>{prob.title}</Text>
+
+                              {/* Problem Explanation */}
+                              <Text style={styles.problemDescText}>
+                                <Text style={{ fontWeight: '700', color: '#f8fafc' }}>Problem: </Text>
+                                {prob.description}
+                              </Text>
+
+                              {/* Real Impact (Why This Matters) */}
+                              <View style={styles.problemImpactBox}>
+                                <Text style={styles.problemImpactLabel}>⚠️ Why This Matters (Impact):</Text>
+                                <Text style={styles.problemImpactText}>{prob.impact}</Text>
                               </View>
                             </View>
+                          );
+                        })}
 
-                            {/* Title */}
-                            <Text style={styles.problemTitleText}>{prob.title}</Text>
-
-                            {/* Description & Explanation */}
-                            <Text style={styles.problemDescText}>{prob.description}</Text>
-
-                            {/* Real Impact */}
-                            <View style={styles.problemImpactBox}>
-                              <Text style={styles.problemImpactLabel}>⚠️ Why This Matters:</Text>
-                              <Text style={styles.problemImpactText}>{prob.impact}</Text>
-                            </View>
-
-                            {/* Recommended Fix */}
-                            <View style={styles.problemFixBox}>
-                              <Text style={styles.problemFixLabel}>🛠️ How to Fix This:</Text>
-                              <Text style={styles.problemFixText}>{prob.recommendedFix}</Text>
-                            </View>
-                          </View>
-                        );
-                      })}
-
-                      {compiledProblems.length === 0 && (
+                      {compiledProblems.filter(p => filterSeverity === 'ALL' || p.severity.toUpperCase() === filterSeverity).length === 0 && (
                         <View style={styles.noIssuesBox}>
                           <Text style={{ fontSize: 32, marginBottom: 8 }}>🏆</Text>
                           <Text style={[styles.noIssuesText, { fontSize: 16, fontWeight: '800', color: '#10b981' }]}>
-                            Zero Problems Detected!
-                          </Text>
-                          <Text style={{ color: '#64748b', fontSize: 12, textAlign: 'center', marginTop: 4 }}>
-                            Your site passed all technical checks, CWV speed metrics, and crawl benchmarks without any defects.
+                            No Issues Found in This Filter!
                           </Text>
                         </View>
                       )}
@@ -1191,20 +1104,31 @@ export default function SeoScreen() {
                             Gemini neural roadmap — prioritizes highest impact SEO, CWV & schema fixes.
                           </Text>
                         </View>
-                        <TouchableOpacity
-                          style={styles.planGenBtn}
-                          onPress={handleGeneratePlan}
-                          disabled={generatingPlan}
-                          activeOpacity={0.8}
-                        >
-                          {generatingPlan ? (
-                            <ActivityIndicator color="#040508" size="small" />
-                          ) : (
-                            <Text style={styles.planGenBtnText}>
-                              {actionPlanText ? 'Regenerate ⚡' : 'Generate ⚡'}
-                            </Text>
-                          )}
-                        </TouchableOpacity>
+                        <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
+                          {actionPlanText ? (
+                            <TouchableOpacity
+                              style={[styles.planGenBtn, { backgroundColor: '#0284c7' }]}
+                              onPress={() => handleShareActionPlan(actionPlanText, siteDetails.domain || siteDetails.url)}
+                              activeOpacity={0.8}
+                            >
+                              <Text style={[styles.planGenBtnText, { color: '#ffffff' }]}>⤓ PDF / Share</Text>
+                            </TouchableOpacity>
+                          ) : null}
+                          <TouchableOpacity
+                            style={styles.planGenBtn}
+                            onPress={handleGeneratePlan}
+                            disabled={generatingPlan}
+                            activeOpacity={0.8}
+                          >
+                            {generatingPlan ? (
+                              <ActivityIndicator color="#040508" size="small" />
+                            ) : (
+                              <Text style={styles.planGenBtnText}>
+                                {actionPlanText ? 'Regenerate ⚡' : 'Generate ⚡'}
+                              </Text>
+                            )}
+                          </TouchableOpacity>
+                        </View>
                       </View>
 
                       {actionPlanText ? (
@@ -1318,6 +1242,162 @@ export default function SeoScreen() {
                     </View>
                   </View>
                 )}
+
+                {/* ═════════════════ TAB 6: KEYWORD RESEARCH ═════════════════ */}
+                {activeTab === 'keywords' && (
+                  <View style={styles.tabContent}>
+                    <View style={styles.kwResearchActionRow}>
+                      <TouchableOpacity
+                        style={[styles.kwResearchBtn, { flex: 1 }]}
+                        onPress={handleRunKwResearch}
+                        disabled={runningKwResearch}
+                        activeOpacity={0.8}
+                      >
+                        {runningKwResearch ? (
+                          <ActivityIndicator size="small" color="#040508" />
+                        ) : (
+                          <Text style={styles.kwResearchBtnText}>🤖 AI Research</Text>
+                        )}
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[styles.kwRefreshBtn, { flex: 1 }]}
+                        onPress={handleRefreshRankings}
+                        disabled={refreshingRankings}
+                        activeOpacity={0.8}
+                      >
+                        {refreshingRankings ? (
+                          <ActivityIndicator size="small" color="#00f2fe" />
+                        ) : (
+                          <Text style={styles.kwRefreshBtnText}>↻ Refresh Rankings</Text>
+                        )}
+                      </TouchableOpacity>
+                    </View>
+
+                    {loadingKwResearch && (
+                      <View style={styles.kwLoadingBox}>
+                        <ActivityIndicator size="small" color="#00f2fe" />
+                        <Text style={styles.kwLoadingText}>Loading keyword data...</Text>
+                      </View>
+                    )}
+
+                    {!loadingKwResearch && !keywordResearchData && (
+                      <View style={styles.kwEmptyBox}>
+                        <Text style={{ fontSize: 36, marginBottom: 10 }}>🔍</Text>
+                        <Text style={styles.kwEmptyTitle}>No Keyword Research Yet</Text>
+                        <Text style={styles.kwEmptySub}>
+                          Tap "🤖 AI Research" to let Gemini AI discover the best ranking keywords for{' '}
+                          {siteDetails?.domain || 'your site'}.
+                        </Text>
+                      </View>
+                    )}
+
+                    {!loadingKwResearch && keywordResearchData && (
+                      <>
+                        <View style={styles.kwMetaCard}>
+                          <View style={styles.kwMetaRow}>
+                            <View style={styles.kwMetaPill}>
+                              <Text style={styles.kwMetaVal}>
+                                {(keywordResearchData.keywords || []).length}
+                              </Text>
+                              <Text style={styles.kwMetaLbl}>Keywords</Text>
+                            </View>
+                            <View style={styles.kwMetaPill}>
+                              <Text style={styles.kwMetaVal}>
+                                {(keywordResearchData.keywords || []).filter((k: any) => k.position && k.position <= 10).length}
+                              </Text>
+                              <Text style={styles.kwMetaLbl}>Top 10</Text>
+                            </View>
+                            <View style={styles.kwMetaPill}>
+                              <Text style={styles.kwMetaVal}>
+                                {(keywordResearchData.competitors || []).length}
+                              </Text>
+                              <Text style={styles.kwMetaLbl}>Competitors</Text>
+                            </View>
+                            <View style={styles.kwMetaPill}>
+                              <Text style={styles.kwMetaVal}>
+                                {keywordResearchData.updatedAt
+                                  ? new Date(keywordResearchData.updatedAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })
+                                  : '—'}
+                              </Text>
+                              <Text style={styles.kwMetaLbl}>Updated</Text>
+                            </View>
+                          </View>
+                        </View>
+
+                        <View style={styles.kwListCard}>
+                          <Text style={styles.sectionHeading}>📊 Keyword Rankings</Text>
+                          <Text style={styles.settingsSub}>AI-estimated SERP positions across target queries.</Text>
+                          <View style={styles.kwListHeader}>
+                            <Text style={[styles.kwColText, { flex: 3 }]}>Keyword</Text>
+                            <Text style={[styles.kwColText, { width: 50, textAlign: 'center' }]}>Pos</Text>
+                            <Text style={[styles.kwColText, { width: 60, textAlign: 'center' }]}>Diff</Text>
+                          </View>
+                          {(keywordResearchData.keywords || []).length === 0 ? (
+                            <Text style={styles.kwEmptySub}>No keyword data. Run AI Research first.</Text>
+                          ) : (
+                            (keywordResearchData.keywords || []).map((kw: any, i: number) => {
+                              const pos = kw.position;
+                              const posColor = !pos ? '#475569' : pos <= 3 ? '#10b981' : pos <= 10 ? '#38bdf8' : pos <= 30 ? '#f59e0b' : '#ef4444';
+                              const diff = kw.difficulty;
+                              const diffColor = !diff ? '#475569' : diff <= 30 ? '#10b981' : diff <= 60 ? '#f59e0b' : '#ef4444';
+                              return (
+                                <View key={i} style={styles.kwRow}>
+                                  <View style={{ flex: 3 }}>
+                                    <Text style={styles.kwRowKeyword} numberOfLines={1}>
+                                      {kw.keyword || kw.term || kw.query}
+                                    </Text>
+                                    {kw.volume ? (
+                                      <Text style={styles.kwRowVolume}>~{kw.volume.toLocaleString()} / mo</Text>
+                                    ) : null}
+                                  </View>
+                                  <View style={[styles.kwPosBadge, { width: 50, backgroundColor: posColor + '20', borderColor: posColor + '50' }]}>
+                                    <Text style={[styles.kwPosText, { color: posColor }]}>{pos ? `#${pos}` : '—'}</Text>
+                                  </View>
+                                  <View style={[styles.kwPosBadge, { width: 60, backgroundColor: diffColor + '20', borderColor: diffColor + '50' }]}>
+                                    <Text style={[styles.kwPosText, { color: diffColor }]}>{diff ? `${diff}/100` : '—'}</Text>
+                                  </View>
+                                </View>
+                              );
+                            })
+                          )}
+                        </View>
+
+                        {(keywordResearchData.competitors || []).length > 0 && (
+                          <View style={styles.kwListCard}>
+                            <Text style={styles.sectionHeading}>🏁 Competitor Sites</Text>
+                            {(keywordResearchData.competitors || []).map((comp: any, i: number) => (
+                              <View key={i} style={styles.kwCompRow}>
+                                <Text style={styles.kwCompDomain} numberOfLines={1}>
+                                  {comp.url || comp.domain}
+                                </Text>
+                                {comp.score != null && (
+                                  <Text style={styles.kwCompScore}>Score: {comp.score}</Text>
+                                )}
+                              </View>
+                            ))}
+                          </View>
+                        )}
+
+                        {(keywordResearchData.ideas || keywordResearchData.seeds || []).length > 0 && (
+                          <View style={styles.kwListCard}>
+                            <Text style={styles.sectionHeading}>💡 Keyword Ideas</Text>
+                            <Text style={styles.settingsSub}>Suggested keywords to target for growth.</Text>
+                            <View style={styles.kwIdeaWrap}>
+                              {(keywordResearchData.ideas || keywordResearchData.seeds || []).map((idea: any, i: number) => (
+                                <View key={i} style={styles.kwIdeaPill}>
+                                  <Text style={styles.kwIdeaText}>
+                                    {typeof idea === 'string' ? idea : (idea.keyword || idea.term)}
+                                  </Text>
+                                </View>
+                              ))}
+                            </View>
+                          </View>
+                        )}
+                      </>
+                    )}
+                  </View>
+                )}
+
               </ScrollView>
             )}
           </View>
@@ -1656,6 +1736,19 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(239, 68, 68, 0.25)',
     marginBottom: 6,
   },
+  actionPillBtn: {
+    backgroundColor: 'rgba(56, 189, 248, 0.15)',
+    borderWidth: 1,
+    borderColor: '#38bdf8',
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 7,
+  },
+  actionPillBtnText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#38bdf8',
+  },
   problemsHeroTitle: { fontSize: 15, fontWeight: '900', color: '#f8fafc' },
   problemsCountPill: {
     backgroundColor: 'rgba(239, 68, 68, 0.15)',
@@ -1889,5 +1982,98 @@ const styles = StyleSheet.create({
   emptyEmoji: { fontSize: 44, marginBottom: 10 },
   emptyTitle: { fontSize: 17, fontWeight: '800', color: '#f8fafc' },
   emptySub: { fontSize: 12, color: '#64748b', textAlign: 'center', marginTop: 6, maxWidth: 260, lineHeight: 16 },
+
+  // ── Keyword Research Tab ──
+  kwResearchActionRow: { flexDirection: 'row', gap: 10, marginBottom: 12 },
+  kwResearchBtn: {
+    backgroundColor: '#00f2fe',
+    paddingVertical: 11,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  kwResearchBtnText: { color: '#040508', fontWeight: '900', fontSize: 13 },
+  kwRefreshBtn: {
+    backgroundColor: '#131826',
+    paddingVertical: 11,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(0, 242, 254, 0.3)',
+  },
+  kwRefreshBtnText: { color: '#00f2fe', fontWeight: '800', fontSize: 13 },
+  kwLoadingBox: { alignItems: 'center', paddingVertical: 24, gap: 8 },
+  kwLoadingText: { color: '#38bdf8', fontSize: 12, fontWeight: '600' },
+  kwEmptyBox: { alignItems: 'center', paddingVertical: 40 },
+  kwEmptyTitle: { fontSize: 15, fontWeight: '800', color: '#f8fafc', marginBottom: 6 },
+  kwEmptySub: { fontSize: 12, color: '#64748b', textAlign: 'center', maxWidth: 260, lineHeight: 16 },
+  kwMetaCard: {
+    backgroundColor: '#0d111b',
+    borderRadius: 14,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(0, 242, 254, 0.12)',
+    marginBottom: 4,
+  },
+  kwMetaRow: { flexDirection: 'row', justifyContent: 'space-between' },
+  kwMetaPill: { alignItems: 'center', flex: 1 },
+  kwMetaVal: { fontSize: 18, fontWeight: '900', color: '#f8fafc' },
+  kwMetaLbl: { fontSize: 9.5, color: '#64748b', fontWeight: '700', marginTop: 2 },
+  kwListCard: {
+    backgroundColor: '#0d111b',
+    borderRadius: 14,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(56, 189, 248, 0.1)',
+    gap: 8,
+  },
+  kwListHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingBottom: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#1a2236',
+    marginBottom: 4,
+  },
+  kwColText: { fontSize: 10, fontWeight: '800', color: '#475569' },
+  kwRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 7,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255,255,255,0.04)',
+    gap: 6,
+  },
+  kwRowKeyword: { fontSize: 12.5, fontWeight: '700', color: '#f8fafc' },
+  kwRowVolume: { fontSize: 9.5, color: '#64748b', marginTop: 1 },
+  kwPosBadge: {
+    borderRadius: 7,
+    paddingVertical: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+  },
+  kwPosText: { fontSize: 10.5, fontWeight: '800' },
+  kwCompRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 6,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255,255,255,0.04)',
+  },
+  kwCompDomain: { flex: 1, fontSize: 12, color: '#38bdf8', fontWeight: '600' },
+  kwCompScore: { fontSize: 11, color: '#64748b', fontWeight: '700' },
+  kwIdeaWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 4 },
+  kwIdeaPill: {
+    backgroundColor: 'rgba(56, 189, 248, 0.1)',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderWidth: 1,
+    borderColor: 'rgba(56, 189, 248, 0.2)',
+  },
+  kwIdeaText: { fontSize: 11.5, color: '#38bdf8', fontWeight: '600' },
 });
 
