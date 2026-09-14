@@ -23,6 +23,7 @@ import {
   DiscoveredHackathon,
   DiscoveryMeta,
 } from '../lib/api';
+import { getCached, setCache, clearCachePrefix } from '../lib/cache';
 
 // ── Platform badge config ────────────────────────────────
 const PLATFORM_CONFIG: Record<string, { label: string; color: string }> = {
@@ -109,11 +110,24 @@ export default function LivePulseScreen() {
   }, [pulseAnim]);
 
   // ── Load cached discovery results ──────────────────────
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (forceRefresh = false) => {
     try {
+      // 5-minute in-memory cache — avoids Firestore reads on every screen focus
+      const PULSE_TTL = 5 * 60 * 1000;
+      if (!forceRefresh) {
+        const cached = getCached<any>('live_pulse', PULSE_TTL);
+        if (cached) {
+          setHackathons(cached.hackathons || []);
+          setMeta(cached.meta || {});
+          setLoading(false);
+          setRefreshing(false);
+          return;
+        }
+      }
       const res = await getLivePulse();
       setHackathons(res.hackathons || []);
       setMeta(res.meta || {});
+      setCache('live_pulse', { hackathons: res.hackathons || [], meta: res.meta || {} });
     } catch (e) {
       console.error('[LivePulse] Load error:', e);
     } finally {
@@ -123,6 +137,15 @@ export default function LivePulseScreen() {
   }, []);
 
   useFocusEffect(useCallback(() => { loadData(); }, [loadData]));
+
+  useEffect(() => {
+    return () => {
+      if (scanTimerRef.current) {
+        clearInterval(scanTimerRef.current);
+        scanTimerRef.current = null;
+      }
+    };
+  }, []);
 
   // ── Scan tip rotation during scanning ──────────────────
   function startScanTips() {
@@ -145,7 +168,9 @@ export default function LivePulseScreen() {
     startScanTips();
     try {
       const result = await triggerHackathonDiscovery();
-      await loadData();
+      clearCachePrefix('live_pulse');   // fresh scan — invalidate cached data
+      clearCachePrefix('hackathons');   // also invalidate hackathons screen cache
+      await loadData(true);             // force-reload from Firestore
       if (result.skipped) {
         // Already have fresh results — just show them
       } else {
@@ -233,7 +258,7 @@ export default function LivePulseScreen() {
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
-            onRefresh={() => { setRefreshing(true); loadData(); }}
+            onRefresh={() => { setRefreshing(true); loadData(true); }}
             tintColor="#8b5cf6"
           />
         }

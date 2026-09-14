@@ -13,6 +13,7 @@ import {
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getHQSummary } from '../lib/api';
+import { getCached, setCache } from '../lib/cache';
 
 export default function HQScreen({ route, navigation }: any) {
   const insets = useSafeAreaInsets();
@@ -28,9 +29,21 @@ export default function HQScreen({ route, navigation }: any) {
     }
   }, [route?.params?.initialPersona]);
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (forceRefresh = false) => {
     try {
-      const summary = await getHQSummary();
+      // 5-minute in-memory cache — prevents hammering Firestore on every screen focus
+      const HQ_TTL = 5 * 60 * 1000;
+      if (!forceRefresh) {
+        const cached = getCached<any>('hq_summary', HQ_TTL);
+        if (cached) {
+          setData(cached);
+          setLoading(false);
+          setRefreshing(false);
+          return;
+        }
+      }
+      const summary = await getHQSummary(forceRefresh);
+      setCache('hq_summary', summary);
       setData(summary);
     } catch (e) {
       console.error('[HQScreen] Error loading summary:', e);
@@ -74,7 +87,7 @@ export default function HQScreen({ route, navigation }: any) {
           refreshing={refreshing}
           onRefresh={() => {
             setRefreshing(true);
-            loadData();
+            loadData(true); // force-bypass cache on manual pull-to-refresh
           }}
           tintColor="#00f2fe"
         />
@@ -125,7 +138,7 @@ export default function HQScreen({ route, navigation }: any) {
             <Text style={styles.bannerSubtitle}>
               {persona === 'builder'
                 ? 'Builder workspace — dedicated development tools, SEO diagnostics & software architecture.'
-                : 'Centralized mission control — Hackathons, Developer Dossiers, Research Radars & Encrypted Vaults.'}
+                : 'Centralized mission control — Hackathons, Developer Dossiers, Research Radars & Live Growth Tools.'}
             </Text>
           </View>
         </View>
@@ -153,7 +166,7 @@ export default function HQScreen({ route, navigation }: any) {
             </View>
             <Text style={styles.cardTitle}>Hackathons Workspace</Text>
             <Text style={styles.cardDescription}>
-              Problem statements, prize tracking & dedicated workspace chat threads.
+              Dual-hub Discovery Radar & Tracked Events with problem statements, prize pool & portal links.
             </Text>
             <View style={styles.cardFooter}>
               <Text style={[styles.cardActionText, { color: '#facc15' }]}>Open Workspace →</Text>
@@ -208,30 +221,7 @@ export default function HQScreen({ route, navigation }: any) {
             </View>
           </TouchableOpacity>
 
-          {/* 4. Secret Vault */}
-          <TouchableOpacity
-            style={[styles.card, { borderColor: 'rgba(244, 63, 94, 0.25)' }]}
-            activeOpacity={0.8}
-            onPress={() => navigation.navigate('SecretVault')}
-          >
-            <View style={styles.cardHeader}>
-              <View style={styles.cardIconWrap}>
-                <Text style={styles.cardIcon}>🔒</Text>
-              </View>
-              <View style={[styles.badgePill, { backgroundColor: 'rgba(244, 63, 94, 0.15)' }]}>
-                <Text style={[styles.badgeText, { color: '#f43f5e' }]}>PIN Encrypted</Text>
-              </View>
-            </View>
-            <Text style={styles.cardTitle}>Secret Vault</Text>
-            <Text style={styles.cardDescription}>
-              Confidential encrypted notes & hidden private conversations.
-            </Text>
-            <View style={styles.cardFooter}>
-              <Text style={[styles.cardActionText, { color: '#f43f5e' }]}>Enter Vault →</Text>
-            </View>
-          </TouchableOpacity>
-
-          {/* 5. Live Pulse — Hackathon Radar */}
+          {/* 4. Live Pulse — Hackathon Radar */}
           <TouchableOpacity
             style={[styles.card, { borderColor: 'rgba(139, 92, 246, 0.3)' }]}
             activeOpacity={0.8}
@@ -254,7 +244,7 @@ export default function HQScreen({ route, navigation }: any) {
             </View>
           </TouchableOpacity>
 
-          {/* 6. Resume Builder */}
+          {/* 5. Resume Builder */}
           <TouchableOpacity
             style={[styles.card, { borderColor: 'rgba(56, 189, 248, 0.25)' }]}
             activeOpacity={0.8}
@@ -296,7 +286,7 @@ export default function HQScreen({ route, navigation }: any) {
             </View>
             <Text style={styles.cardTitle}>SEO Studio & Audit</Text>
             <Text style={styles.cardDescription}>
-              Complete website SEO audit, Core Web Vitals, Google SERP Preview, Gemini Action Plans & SEO Assistant Chat.
+              Full website SEO audit, Core Web Vitals, Google SERP Preview, unified Issues diagnostic & AI Action Plan export.
             </Text>
             <View style={styles.cardFooter}>
               <Text style={[styles.cardActionText, { color: '#f59e0b' }]}>Launch SEO Studio →</Text>

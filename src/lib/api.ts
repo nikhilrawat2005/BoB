@@ -356,15 +356,15 @@ export type SeoSite = {
 
 // Session types that live in their own isolated workspace screens and must
 // never leak into the main chat list. Mirrors the web app's renderSessions().
-const ISOLATED_SESSION_TYPES = ['hackathon', 'stalker', 'vault'];
+const ISOLATED_SESSION_TYPES = ['hackathon', 'stalker'];
 
 // Legacy sessions predate the `type` field, so titles are also checked for the
 // workspace emoji prefixes the web app uses (🏆 hackathons, 🕵️ stalker).
 const ISOLATED_TITLE_PREFIXES = ['🏆', '🕵️', '🕵'];
 
 /**
- * True when a session belongs to an isolated workspace (Hackathons, Stalker,
- * Secret Vault) rather than the main Bob / Builder chat list.
+ * True when a session belongs to an isolated workspace (Hackathons, Stalker)
+ * rather than the main Bob / Builder chat list.
  */
 export function isIsolatedSession(s: Session): boolean {
   if (s.type && ISOLATED_SESSION_TYPES.includes(s.type)) return true;
@@ -374,7 +374,7 @@ export function isIsolatedSession(s: Session): boolean {
 
 /**
  * Returns ONLY pure Bob chats / Builder projects, newest first.
- * Hackathon, Stalker and Vault sessions are stripped out here so every caller
+ * Hackathon and Stalker sessions are stripped out here so every caller
  * gets an already-isolated list.
  */
 export async function listSessions(persona: 'bob' | 'builder' = 'bob'): Promise<Session[]> {
@@ -388,11 +388,11 @@ export async function listSessions(persona: 'bob' | 'builder' = 'bob'): Promise<
 
 /**
  * The inverse of listSessions: only sessions belonging to one isolated
- * workspace type. Used by the Hackathons / Stalker / Vault screens when they
+ * workspace type. Used by the Hackathons / Stalker screens when they
  * need the chat threads attached to a workspace.
  */
 export async function listIsolatedSessions(
-  type: 'hackathon' | 'stalker' | 'vault'
+  type: 'hackathon' | 'stalker'
 ): Promise<Session[]> {
   const data = await authedFetch('/api/sessions');
   const sessions: Session[] = data.sessions || [];
@@ -445,8 +445,8 @@ export async function sendMessage(
 // ─────────────────────────────────────────────────────────
 // HQ DASHBOARD SUMMARY
 // ─────────────────────────────────────────────────────────
-export async function getHQSummary() {
-  const data = await authedFetch('/api/hq/summary');
+export async function getHQSummary(fresh = false) {
+  const data = await authedFetch(`/api/hq/summary${fresh ? '?fresh=true' : ''}`);
   return data.cards;
 }
 
@@ -621,46 +621,6 @@ export async function toggleHackathonDiscovery(enable: boolean): Promise<{ enabl
 // ─────────────────────────────────────────────────────────
 export async function getKeysHealth(): Promise<KeysHealthResponse> {
   return authedFetch('/api/keys');
-}
-
-// ─────────────────────────────────────────────────────────
-// SECRET VAULT (Passcode Protected)
-// ─────────────────────────────────────────────────────────
-export async function verifyVaultPIN(pin: string): Promise<{ success: boolean; token?: string }> {
-  return authedFetch('/api/secret/verify', {
-    method: 'POST',
-    body: JSON.stringify({ pin }),
-  });
-}
-
-export async function listSecretNotes() {
-  const data = await authedFetch('/api/secret/notes');
-  return data.notes || [];
-}
-
-export async function addSecretNote(noteText: string) {
-  return authedFetch('/api/secret/notes', {
-    method: 'POST',
-    body: JSON.stringify({ noteText }),
-  });
-}
-
-export async function getVaultMessages(): Promise<Message[]> {
-  const data = await authedFetch('/api/secret/messages');
-  return data.messages || [];
-}
-
-export async function sendVaultMessage(content: string): Promise<{ reply: string }> {
-  return authedFetch('/api/secret/chat', {
-    method: 'POST',
-    body: JSON.stringify({ message: content }),
-  });
-}
-
-export async function clearVaultMessages() {
-  return authedFetch('/api/secret/messages', {
-    method: 'DELETE',
-  });
 }
 
 // ─────────────────────────────────────────────────────────
