@@ -18,7 +18,6 @@ import StalkerScreen from './src/screens/StalkerScreen';
 import FileVaultScreen from './src/screens/FileVaultScreen';
 import LivePulseScreen from './src/screens/LivePulseScreen';
 import KeysScreen from './src/screens/KeysScreen';
-import SecretVaultScreen from './src/screens/SecretVaultScreen';
 import SeoScreen from './src/screens/SeoScreen';
 import ResearchScreen from './src/screens/ResearchScreen';
 import BuilderScreen from './src/screens/BuilderScreen';
@@ -40,16 +39,22 @@ export default function App() {
   const [ready, setReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [initError, setInitError] = useState('');
+  const unsubscribeRef = React.useRef<(() => void) | null>(null);
 
   function initialize() {
     setReady(false);
     setInitError('');
+    if (unsubscribeRef.current) {
+      unsubscribeRef.current();
+      unsubscribeRef.current = null;
+    }
     initFirebase()
       .then((auth) => {
-        onAuthStateChanged(auth, (u) => {
+        const unsub = onAuthStateChanged(auth, (u) => {
           setUser(u);
           setReady(true);
         });
+        unsubscribeRef.current = unsub;
       })
       .catch((e) => {
         setInitError(e.message || 'Failed to initialize Firebase');
@@ -59,6 +64,12 @@ export default function App() {
 
   useEffect(() => {
     initialize();
+    return () => {
+      if (unsubscribeRef.current) {
+        unsubscribeRef.current();
+        unsubscribeRef.current = null;
+      }
+    };
   }, []);
 
   if (!ready) {
@@ -136,11 +147,16 @@ export default function App() {
                 options={{ title: '🧠 Bob Memory Hub' }}
               />
 
-              {/* 5. Hackathons Workspace */}
+              {/* 5. Hackathon Radar (Live Pulse + Smart Paste) */}
+              <Stack.Screen
+                name="LivePulse"
+                component={LivePulseScreen}
+                options={{ title: '⚡ Hackathon Radar' }}
+              />
               <Stack.Screen
                 name="Hackathons"
-                component={HackathonsScreen}
-                options={{ title: '🏆 Hackathon Workspace' }}
+                component={LivePulseScreen}
+                options={{ title: '⚡ Hackathon Radar' }}
               />
 
               {/* 6. Stalker Intelligence */}
@@ -157,42 +173,29 @@ export default function App() {
                 options={{ title: '📁 File Vault & Storage' }}
               />
 
-              {/* 8. Live Pulse */}
-              <Stack.Screen
-                name="LivePulse"
-                component={LivePulseScreen}
-                options={{ title: '⚡ Live Pulse (Hackathon Radar)' }}
-              />
 
-              {/* 10. Keys Limit */}
+              {/* 9. Keys Limit */}
               <Stack.Screen
                 name="Keys"
                 component={KeysScreen}
                 options={{ title: '🔑 Keys Limit Health' }}
               />
 
-              {/* 11. Secret Vault */}
-              <Stack.Screen
-                name="SecretVault"
-                component={SecretVaultScreen}
-                options={{ title: '🔒 Secret Vault (Encrypted)' }}
-              />
-
-              {/* 12. SEO Studio */}
+              {/* 10. SEO Studio */}
               <Stack.Screen
                 name="Seo"
                 component={SeoScreen}
                 options={{ title: '🔍 SEO Studio' }}
               />
 
-              {/* 13. Deep Research */}
+              {/* 11. Deep Research */}
               <Stack.Screen
                 name="Research"
                 component={ResearchScreen}
                 options={{ title: '🔬 Deep Research' }}
               />
 
-              {/* 14. Bob the Builder */}
+              {/* 12. Bob the Builder */}
               <Stack.Screen
                 name="Builder"
                 component={BuilderScreen}

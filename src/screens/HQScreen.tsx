@@ -148,28 +148,28 @@ export default function HQScreen({ route, navigation }: any) {
       {persona === 'bob' ? (
         /* ═════════════════ BOB AUTONOMOUS HQ CARDS ═════════════════ */
         <View style={styles.grid}>
-          {/* 1. Hackathons Workspace */}
+          {/* 1. Hackathons Radar */}
           <TouchableOpacity
-            style={[styles.card, { borderColor: 'rgba(234, 179, 8, 0.25)' }]}
+            style={[styles.card, { borderColor: 'rgba(139, 92, 246, 0.3)' }]}
             activeOpacity={0.8}
-            onPress={() => navigation.navigate('Hackathons')}
+            onPress={() => navigation.navigate('LivePulse')}
           >
             <View style={styles.cardHeader}>
-              <View style={styles.cardIconWrap}>
-                <Text style={styles.cardIcon}>🏆</Text>
+              <View style={[styles.cardIconWrap, { backgroundColor: 'rgba(139, 92, 246, 0.15)' }]}>
+                <Text style={styles.cardIcon}>⚡</Text>
               </View>
-              <View style={[styles.badgePill, { backgroundColor: 'rgba(234, 179, 8, 0.12)' }]}>
-                <Text style={[styles.badgeText, { color: '#facc15' }]}>
-                  {hackathons.active} Active
+              <View style={[styles.badgePill, { backgroundColor: 'rgba(139, 92, 246, 0.15)' }]}>
+                <Text style={[styles.badgeText, { color: '#c084fc' }]}>
+                  AI Radar
                 </Text>
               </View>
             </View>
-            <Text style={styles.cardTitle}>Hackathons Workspace</Text>
+            <Text style={styles.cardTitle}>Hackathon Radar</Text>
             <Text style={styles.cardDescription}>
-              Dual-hub Discovery Radar & Tracked Events with problem statements, prize pool & portal links.
+              Autonomous CSE discovery across Devpost, Unstop & Devfolio, plus instant Smart-Paste & tracking.
             </Text>
             <View style={styles.cardFooter}>
-              <Text style={[styles.cardActionText, { color: '#facc15' }]}>Open Workspace →</Text>
+              <Text style={[styles.cardActionText, { color: '#c084fc' }]}>Launch Radar →</Text>
             </View>
           </TouchableOpacity>
 
@@ -221,28 +221,6 @@ export default function HQScreen({ route, navigation }: any) {
             </View>
           </TouchableOpacity>
 
-          {/* 4. Live Pulse — Hackathon Radar */}
-          <TouchableOpacity
-            style={[styles.card, { borderColor: 'rgba(139, 92, 246, 0.3)' }]}
-            activeOpacity={0.8}
-            onPress={() => navigation.navigate('LivePulse')}
-          >
-            <View style={styles.cardHeader}>
-              <View style={[styles.cardIconWrap, { backgroundColor: 'rgba(139, 92, 246, 0.15)' }]}>
-                <Text style={styles.cardIcon}>⚡</Text>
-              </View>
-              <View style={[styles.badgePill, { backgroundColor: 'rgba(139, 92, 246, 0.15)' }]}>
-                <Text style={[styles.badgeText, { color: '#c084fc' }]}>Live Radar</Text>
-              </View>
-            </View>
-            <Text style={styles.cardTitle}>Live Pulse (Hackathons)</Text>
-            <Text style={styles.cardDescription}>
-              Autonomous CSE hackathons discovery from Devpost, Unstop & Devfolio with 4-day cycle radar.
-            </Text>
-            <View style={styles.cardFooter}>
-              <Text style={[styles.cardActionText, { color: '#c084fc' }]}>Launch Discovery Hub →</Text>
-            </View>
-          </TouchableOpacity>
 
           {/* 5. Resume Builder */}
           <TouchableOpacity

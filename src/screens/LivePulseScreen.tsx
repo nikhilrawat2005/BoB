@@ -12,6 +12,9 @@ import {
   Alert,
   Animated,
   Easing,
+  TextInput,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -20,6 +23,8 @@ import {
   triggerHackathonDiscovery,
   saveDiscoveredHackathon,
   dismissDiscoveredHackathon,
+  parseHackathonInfo,
+  addHackathon,
   DiscoveredHackathon,
   DiscoveryMeta,
 } from '../lib/api';
@@ -95,6 +100,15 @@ export default function LivePulseScreen() {
   const [selected, setSelected]           = useState<DiscoveredHackathon | null>(null);
   const [modalVisible, setModalVisible]   = useState(false);
   const [actionLoading, setActionLoading] = useState<'save' | 'register' | 'dismiss' | null>(null);
+
+  // Quick Paste & Add Manual Hackathon Modal
+  const [addModalVisible, setAddModalVisible] = useState(false);
+  const [rawText, setRawText]                 = useState('');
+  const [parsingRaw, setParsingRaw]           = useState(false);
+  const [manualTitle, setManualTitle]         = useState('');
+  const [manualLink, setManualLink]           = useState('');
+  const [manualPrize, setManualPrize]         = useState('');
+  const [addingManual, setAddingManual]       = useState(false);
 
   // Pulsing animation for the CTA button
   const pulseAnim = useRef(new Animated.Value(1)).current;
@@ -231,6 +245,65 @@ export default function LivePulseScreen() {
     }
   }
 
+  // ── AI Auto-Parse Raw Content ────────────────────────────
+  async function handleParseRawText() {
+    if (!rawText.trim() || parsingRaw) return;
+    setParsingRaw(true);
+    try {
+      const res = await parseHackathonInfo(rawText.trim());
+      if (res.parsed) {
+        if (res.parsed.title) setManualTitle(res.parsed.title);
+        if (res.parsed.link) setManualLink(res.parsed.link);
+        if (res.parsed.prize) setManualPrize(res.parsed.prize);
+        Alert.alert('✨ AI Parsed', 'Hackathon details successfully extracted from text!');
+      }
+    } catch (e: any) {
+      Alert.alert('Parsing Failed', e.message || 'Could not auto-extract fields. Please fill manually.');
+    } finally {
+      setParsingRaw(false);
+    }
+  }
+
+  // ── Save Manual Hackathon ───────────────────────────────
+  async function handleCreateManualHackathon() {
+    if (!manualTitle.trim()) {
+      Alert.alert('Required', 'Please enter a hackathon name.');
+      return;
+    }
+    setAddingManual(true);
+    try {
+      await addHackathon({
+        title: manualTitle.trim(),
+        link: manualLink.trim() || undefined,
+        prize: manualPrize.trim() || undefined,
+        status: 'active',
+        tracking: true,
+      });
+      // Add immediately to local cards
+      const newCard: DiscoveredHackathon = {
+        id: 'manual-' + Date.now(),
+        title: manualTitle.trim(),
+        platform: 'devpost',
+        link: manualLink.trim() || '',
+        summary: `Custom Tracked Event. Prize: ${manualPrize.trim() || 'N/A'}`,
+        prize: manualPrize.trim() || 'TBD',
+        status: 'saved',
+      };
+      setHackathons((prev) => [newCard, ...prev]);
+      setManualTitle('');
+      setManualLink('');
+      setManualPrize('');
+      setRawText('');
+      setAddModalVisible(false);
+      clearCachePrefix('live_pulse');
+      Alert.alert('✅ Saved!', 'Hackathon added to your radar!');
+    } catch (e: any) {
+      Alert.alert('Error', e.message || 'Could not add event');
+    } finally {
+      setAddingManual(false);
+    }
+  }
+
   // ── Loading skeleton ────────────────────────────────────
   if (loading && !hackathons.length) {
     return (
@@ -282,7 +355,7 @@ export default function LivePulseScreen() {
           </Text>
         </View>
 
-        {/* ── CTA Button ───────────────────────────────── */}
+        {/* ── CTA Actions Row (Mobile-First) ───────────────────────────── */}
         {scanning ? (
           <View style={styles.scanningCard}>
             <ActivityIndicator size="small" color="#8b5cf6" style={{ marginBottom: 12 }} />
@@ -291,16 +364,26 @@ export default function LivePulseScreen() {
             <Text style={styles.scanningEta}>This usually takes about 2–3 minutes</Text>
           </View>
         ) : (
-          <Animated.View style={{ transform: [{ scale: pulseAnim }] }}>
+          <View style={styles.actionButtonsRow}>
+            <Animated.View style={{ flex: 1, transform: [{ scale: pulseAnim }] }}>
+              <TouchableOpacity
+                style={styles.findBtn}
+                onPress={handleFind}
+                activeOpacity={0.85}
+              >
+                <Text style={styles.findBtnIcon}>🔍</Text>
+                <Text style={styles.findBtnText}>Scan Platforms</Text>
+              </TouchableOpacity>
+            </Animated.View>
+
             <TouchableOpacity
-              style={styles.findBtn}
-              onPress={handleFind}
-              activeOpacity={0.85}
+              style={styles.quickAddBtn}
+              onPress={() => setAddModalVisible(true)}
+              activeOpacity={0.8}
             >
-              <Text style={styles.findBtnIcon}>🔍</Text>
-              <Text style={styles.findBtnText}>Find Hackathons For Me</Text>
+              <Text style={styles.quickAddBtnText}>＋ Add / Paste</Text>
             </TouchableOpacity>
-          </Animated.View>
+          </View>
         )}
 
         {/* ── Platform chips ───────────────────────────── */}
@@ -620,6 +703,110 @@ export default function LivePulseScreen() {
             )}
           </View>
         </View>
+      </Modal>
+
+      {/* ── Quick Add / Paste Manual Hackathon Modal ─────── */}
+      <Modal
+        visible={addModalVisible}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setAddModalVisible(false)}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={styles.modalOverlay}
+        >
+          <View style={[styles.modalSheet, { paddingBottom: insets.bottom + 20, maxHeight: '88%' }]}>
+            <View style={styles.modalHeader}>
+              <View>
+                <Text style={styles.modalTitle}>⚡ Add Custom Hackathon</Text>
+                <Text style={{ color: '#94a3b8', fontSize: 12, marginTop: 2 }}>
+                  Paste hackathon text/notice or enter details manually
+                </Text>
+              </View>
+              <TouchableOpacity onPress={() => setAddModalVisible(false)} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
+                <Text style={styles.modalClose}>✕</Text>
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView style={styles.modalBody} showsVerticalScrollIndicator={false}>
+              {/* 1. Quick Smart Paste Box */}
+              <View style={styles.pasteBoxCard}>
+                <Text style={styles.pasteBoxLabel}>✨ Smart Paste (AI Auto-Fill):</Text>
+                <TextInput
+                  style={styles.pasteInput}
+                  placeholder="Paste WhatsApp message, email, or rule snippet here..."
+                  placeholderTextColor="#64748b"
+                  multiline
+                  numberOfLines={4}
+                  value={rawText}
+                  onChangeText={setRawText}
+                />
+                <TouchableOpacity
+                  style={[styles.aiParseBtn, (!rawText.trim() || parsingRaw) && { opacity: 0.5 }]}
+                  onPress={handleParseRawText}
+                  disabled={!rawText.trim() || parsingRaw}
+                  activeOpacity={0.8}
+                >
+                  {parsingRaw ? (
+                    <ActivityIndicator size="small" color="#8b5cf6" />
+                  ) : (
+                    <Text style={styles.aiParseBtnText}>🤖 Auto-Extract Fields</Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+
+              {/* 2. Structured Inputs */}
+              <View style={styles.inputGroup}>
+                <Text style={styles.fieldLabel}>Hackathon Name *</Text>
+                <TextInput
+                  style={styles.fieldInput}
+                  placeholder="e.g. Smart India Hackathon 2026"
+                  placeholderTextColor="#64748b"
+                  value={manualTitle}
+                  onChangeText={setManualTitle}
+                />
+              </View>
+
+              <View style={styles.inputGroup}>
+                <Text style={styles.fieldLabel}>Official Portal / Registration Link</Text>
+                <TextInput
+                  style={styles.fieldInput}
+                  placeholder="https://devpost.com/..."
+                  placeholderTextColor="#64748b"
+                  value={manualLink}
+                  onChangeText={setManualLink}
+                  autoCapitalize="none"
+                  keyboardType="url"
+                />
+              </View>
+
+              <View style={styles.inputGroup}>
+                <Text style={styles.fieldLabel}>Prize Pool / Rewards</Text>
+                <TextInput
+                  style={styles.fieldInput}
+                  placeholder="e.g. ₹1,00,000 or Certificates & Trophies"
+                  placeholderTextColor="#64748b"
+                  value={manualPrize}
+                  onChangeText={setManualPrize}
+                />
+              </View>
+
+              <TouchableOpacity
+                style={[styles.submitManualBtn, (!manualTitle.trim() || addingManual) && { opacity: 0.5 }]}
+                onPress={handleCreateManualHackathon}
+                disabled={!manualTitle.trim() || addingManual}
+                activeOpacity={0.85}
+              >
+                {addingManual ? (
+                  <ActivityIndicator color="#fff" size="small" />
+                ) : (
+                  <Text style={styles.submitManualBtnText}>🚀 Track Hackathon</Text>
+                )}
+              </TouchableOpacity>
+            </ScrollView>
+          </View>
+        </KeyboardAvoidingView>
       </Modal>
     </>
   );
@@ -945,4 +1132,72 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   registerBtnText: { color: '#fff', fontWeight: '800', fontSize: 12 },
+
+  // ── Quick Add Actions & Modal ────────────────────────────
+  actionButtonsRow: {
+    flexDirection: 'row',
+    gap: 10,
+    alignItems: 'center',
+  },
+  quickAddBtn: {
+    backgroundColor: 'rgba(139, 92, 246, 0.12)',
+    paddingVertical: 15,
+    paddingHorizontal: 16,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#8b5cf6',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  quickAddBtnText: { color: '#c084fc', fontWeight: '800', fontSize: 13 },
+  pasteBoxCard: {
+    backgroundColor: 'rgba(139, 92, 246, 0.08)',
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(139, 92, 246, 0.25)',
+    marginBottom: 16,
+  },
+  pasteBoxLabel: { color: '#c084fc', fontSize: 11, fontWeight: '800', marginBottom: 6 },
+  pasteInput: {
+    backgroundColor: '#0d111b',
+    borderRadius: 10,
+    padding: 10,
+    color: '#f8fafc',
+    fontSize: 12,
+    borderWidth: 1,
+    borderColor: '#1e293b',
+    minHeight: 70,
+    textAlignVertical: 'top',
+  },
+  aiParseBtn: {
+    backgroundColor: 'rgba(139, 92, 246, 0.2)',
+    borderRadius: 8,
+    paddingVertical: 8,
+    alignItems: 'center',
+    marginTop: 8,
+    borderWidth: 1,
+    borderColor: '#8b5cf6',
+  },
+  aiParseBtnText: { color: '#c084fc', fontSize: 11, fontWeight: '700' },
+  inputGroup: { marginBottom: 14 },
+  fieldLabel: { color: '#94a3b8', fontSize: 11, fontWeight: '700', marginBottom: 6 },
+  fieldInput: {
+    backgroundColor: '#0d111b',
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    color: '#f8fafc',
+    fontSize: 13,
+    borderWidth: 1,
+    borderColor: '#1e293b',
+  },
+  submitManualBtn: {
+    backgroundColor: '#8b5cf6',
+    borderRadius: 12,
+    paddingVertical: 14,
+    alignItems: 'center',
+    marginTop: 8,
+  },
+  submitManualBtnText: { color: '#fff', fontSize: 14, fontWeight: '800' },
 });
