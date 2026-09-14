@@ -768,6 +768,25 @@ export async function saveResumeProfile(profile: object, profileId = 'master'): 
   return data.profile || null;
 }
 
+/** Save github username + smart links + resume notes to profile (no file sync) */
+export async function saveLinksAndNotes(opts: {
+  githubUsername?: string;
+  smartLinks?: { label: string; url: string }[];
+  resumeNotes?: string;
+  profileId?: string;
+}): Promise<any> {
+  const profileId = opts.profileId || 'master';
+  return authedFetch(`/api/resume/profile?profileId=${encodeURIComponent(profileId)}`, {
+    method: 'POST',
+    body: JSON.stringify({
+      profileId,
+      githubUsername: opts.githubUsername || null,
+      smartLinks: opts.smartLinks || [],
+      resumeNotes: opts.resumeNotes || '',
+    }),
+  });
+}
+
 export async function analyzeResumeATS(jobDescription: string, profileId = 'master'): Promise<any> {
   return authedFetch('/api/resume/analyze', {
     method: 'POST',
@@ -782,11 +801,121 @@ export async function buildResume(jobDescription: string, opts?: object): Promis
   });
 }
 
+/**
+ * Generate a full ATS resume — uses the web app's correct /api/resume/generate endpoint.
+ * Persists all data first (github, links, notes) then generates.
+ */
+export async function generateResumeFull(opts: {
+  targetJobDescription?: string;
+  resumeNotes?: string;
+  profileId?: string;
+}): Promise<any> {
+  const profileId = opts.profileId || 'master';
+  return authedFetch(`/api/resume/generate?profileId=${encodeURIComponent(profileId)}`, {
+    method: 'POST',
+    body: JSON.stringify({
+      targetJobDescription: opts.targetJobDescription || '',
+      resumeNotes: opts.resumeNotes || '',
+      profileId,
+    }),
+  });
+}
+
+/** Sync smart links (LeetCode, CodeChef, Portfolio, etc.) — same as web's Sync button */
+export async function syncSmartLinks(opts: {
+  links: { label: string; url: string }[];
+  profileId?: string;
+}): Promise<any> {
+  const profileId = opts.profileId || 'master';
+  return authedFetch(`/api/resume/sync/coding?profileId=${encodeURIComponent(profileId)}`, {
+    method: 'POST',
+    body: JSON.stringify({ links: opts.links, profileId }),
+  });
+}
+
+/** Audit the freshly generated resume (no file upload needed) */
+export async function auditGeneratedResume(opts: {
+  resumeData: object;
+  targetJobDescription?: string;
+}): Promise<any> {
+  return authedFetch('/api/resume/analyze-generated', {
+    method: 'POST',
+    body: JSON.stringify({
+      resumeData: opts.resumeData,
+      targetJobDescription: opts.targetJobDescription || '',
+    }),
+  });
+}
+
 export async function syncResumeGitHub(username: string, profileId = 'master'): Promise<any> {
   return authedFetch('/api/resume/sync/github', {
     method: 'POST',
     body: JSON.stringify({ username, profileId }),
   });
+}
+
+/**
+ * Upload the base resume PDF.
+ * Pass a file object with { uri, name, type } (from expo-document-picker).
+ */
+export async function uploadBaseResumePDF(
+  file: { uri: string; name: string; mimeType?: string },
+  profileId = 'master'
+): Promise<any> {
+  const auth = (await import('firebase/auth')).getAuth();
+  const user = auth.currentUser;
+  if (!user) throw new Error('Not logged in');
+  const token = await user.getIdToken();
+
+  const { BACKEND_URL } = await import('./constants');
+  const formData = new FormData();
+  formData.append('file', { uri: file.uri, name: file.name, type: file.mimeType || 'application/pdf' } as any);
+  formData.append('profileId', profileId);
+
+  const res = await fetch(
+    `${BACKEND_URL}/api/resume/upload/base?profileId=${encodeURIComponent(profileId)}`,
+    {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: formData,
+    }
+  );
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || `Upload failed (${res.status})`);
+  return body;
+}
+
+/**
+ * Upload certificates/marksheets batch.
+ * Pass array of file objects { uri, name, mimeType } from expo-document-picker.
+ */
+export async function uploadDocuments(
+  files: { uri: string; name: string; mimeType?: string }[],
+  profileId = 'master'
+): Promise<any> {
+  const auth = (await import('firebase/auth')).getAuth();
+  const user = auth.currentUser;
+  if (!user) throw new Error('Not logged in');
+  const token = await user.getIdToken();
+
+  const { BACKEND_URL } = await import('./constants');
+  const formData = new FormData();
+  files.forEach(f =>
+    formData.append('files', { uri: f.uri, name: f.name, type: f.mimeType || 'application/pdf' } as any)
+  );
+  formData.append('profileId', profileId);
+
+  const res = await fetch(
+    `${BACKEND_URL}/api/resume/upload/documents?profileId=${encodeURIComponent(profileId)}`,
+    {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: formData,
+    }
+  );
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || `Upload failed (${res.status})`);
+  return body;
 }
 
 // ─────────────────────────────────────────────────────────
