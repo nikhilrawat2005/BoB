@@ -475,6 +475,17 @@ export async function deleteFact(factId: string) {
   });
 }
 
+export async function refreshMemoryConsolidation() {
+  return authedFetch('/api/memory/refresh', {
+    method: 'POST',
+  });
+}
+
+export async function listSessionSummaries(sessionId: string) {
+  const data = await authedFetch(`/api/memory/sessions/${sessionId}/summaries`);
+  return data.summaries || [];
+}
+
 // ─────────────────────────────────────────────────────────
 // HACKATHONS WORKSPACE
 // ─────────────────────────────────────────────────────────

@@ -13,12 +13,13 @@ import {
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { listFacts, addFact, deleteFact, MemoryFact } from '../lib/api';
+import { listFacts, addFact, deleteFact, refreshMemoryConsolidation, MemoryFact } from '../lib/api';
+import { getCached, setCache, clearCachePrefix } from '../lib/cache';
 
 const CATEGORIES = [
   { key: 'all', label: 'All Memory', icon: '⚡' },
+  { key: 'main', label: 'Core Facts & DSA', icon: '🧠' },
   { key: 'habits', label: 'Habits & Bio', icon: '🎯' },
-  { key: 'main', label: 'Core Facts', icon: '🧠' },
   { key: 'builder', label: 'Architecture', icon: '🛠️' },
   { key: 'hackathons', label: 'Hackathons', icon: '🏆' },
   { key: 'stalker', label: 'Radar Targets', icon: '🕵️' },
@@ -33,10 +34,22 @@ export default function MemoryScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [consolidating, setConsolidating] = useState(false);
 
-  const loadFacts = useCallback(async () => {
+  const loadFacts = useCallback(async (forceRefresh = false) => {
     try {
+      const MEM_TTL = 5 * 60 * 1000;
+      if (!forceRefresh) {
+        const cached = getCached<MemoryFact[]>('memory_facts', MEM_TTL);
+        if (cached) {
+          setFacts(cached);
+          setLoading(false);
+          setRefreshing(false);
+          return;
+        }
+      }
       const data = await listFacts();
+      setCache('memory_facts', data);
       setFacts(data);
     } catch (e) {
       console.error('[MemoryScreen] Load error:', e);
@@ -52,6 +65,26 @@ export default function MemoryScreen() {
     }, [loadFacts])
   );
 
+  async function handleConsolidateNow() {
+    if (consolidating) return;
+    setConsolidating(true);
+    try {
+      const res = await refreshMemoryConsolidation();
+      clearCachePrefix('memory_facts');
+      await loadFacts(true);
+      Alert.alert(
+        '🧠 Memory Consolidated',
+        res.extractedFacts > 0
+          ? `Extracted ${res.extractedFacts} new milestones from recent chats!`
+          : 'Memory is up to date with your latest chats!'
+      );
+    } catch (e: any) {
+      Alert.alert('Consolidation Failed', e.message || 'Could not consolidate memory');
+    } finally {
+      setConsolidating(false);
+    }
+  }
+
   async function handleAddPoint() {
     const text = newText.trim();
     if (!text || adding) return;
@@ -59,8 +92,9 @@ export default function MemoryScreen() {
     try {
       const cat = activeCategory === 'all' ? 'main' : activeCategory;
       await addFact(text, cat);
+      clearCachePrefix('memory_facts');
       setNewText('');
-      await loadFacts();
+      await loadFacts(true);
     } catch (e: any) {
       Alert.alert('Error', e.message || 'Could not add point');
     } finally {
@@ -123,6 +157,26 @@ export default function MemoryScreen() {
         </ScrollView>
       </View>
 
+      {/* 1.5 Nightly 4-6 AM Brain Consolidation Info & Trigger */}
+      <View style={styles.syncBanner}>
+        <View style={styles.syncBannerLeft}>
+          <Text style={styles.syncBannerTitle}>⚡ 4 AM - 6 AM Brain Sync</Text>
+          <Text style={styles.syncBannerSub}>Daily DSA & project milestones auto-consolidated overnight</Text>
+        </View>
+        <TouchableOpacity
+          style={[styles.syncBtn, consolidating && { opacity: 0.6 }]}
+          onPress={handleConsolidateNow}
+          disabled={consolidating}
+          activeOpacity={0.8}
+        >
+          {consolidating ? (
+            <ActivityIndicator size="small" color="#38bdf8" />
+          ) : (
+            <Text style={styles.syncBtnText}>🔄 Sync Now</Text>
+          )}
+        </TouchableOpacity>
+      </View>
+
       {/* 2. Add New Fact Box */}
       <View style={styles.addCard}>
         <TextInput
@@ -171,7 +225,7 @@ export default function MemoryScreen() {
               refreshing={refreshing}
               onRefresh={() => {
                 setRefreshing(true);
-                loadFacts();
+                loadFacts(true);
               }}
               tintColor="#00f2fe"
               colors={['#00f2fe']}
@@ -327,4 +381,29 @@ const styles = StyleSheet.create({
   emptyEmoji: { fontSize: 40, marginBottom: 10 },
   emptyTitle: { fontSize: 16, fontWeight: '800', color: '#f8fafc' },
   emptySub: { fontSize: 12, color: '#64748b', marginTop: 4 },
+  syncBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#0a101d',
+    marginHorizontal: 16,
+    marginTop: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(56, 189, 248, 0.25)',
+  },
+  syncBannerLeft: { flex: 1, marginRight: 10 },
+  syncBannerTitle: { color: '#38bdf8', fontSize: 12, fontWeight: '800' },
+  syncBannerSub: { color: '#94a3b8', fontSize: 10, marginTop: 2 },
+  syncBtn: {
+    backgroundColor: 'rgba(56, 189, 248, 0.12)',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#38bdf8',
+  },
+  syncBtnText: { color: '#38bdf8', fontSize: 11, fontWeight: '700' },
 });
