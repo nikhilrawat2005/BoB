@@ -2413,7 +2413,7 @@ async function restoreWorkspaceState() {
   const sidKey = p === 'builder' ? 'bob_builder_session' : 'bob_chat_session';
   const sid = localStorage.getItem(sidKey) || '';
   if (p && p !== 'bob') setPersona('builder');
-  if (['hackathons', 'stalking', 'seo', 'routines', 'live', 'memory', 'files', 'keys', 'hq'].includes(view)) {
+  if (['hackathons', 'stalking', 'seo', 'routines', 'live', 'memory', 'files', 'keys', 'hq', 'reel-web'].includes(view)) {
     openHqCard(view);
     return;
   }
@@ -4186,14 +4186,36 @@ async function loadHQSummary() {
     if (subEl) subEl.textContent = 'Builder workspace — development tools, code generation & testing suites.';
 
     let webTests = {};
+    let reelWeb = {};
     try {
-      const data = await apiFetch('/api/hq/summary');
+      const hqUrl = rwNeedsHqRefresh ? '/api/hq/summary?fresh=true' : '/api/hq/summary';
+      rwNeedsHqRefresh = false;
+      const data = await apiFetch(hqUrl);
       webTests = data?.cards?.websiteTests || {};
+      reelWeb = data?.cards?.reelWeb || {};
     } catch {}
 
     const webTestsMeta = `completed ${webTests.completed || 0} · running ${webTests.running || 0}`;
+    const reelWebMeta = `${reelWeb.nodesCount || 0} nodes · ${reelWeb.reelsCount || 0} reels · ${reelWeb.edgesCount || 0} links`;
 
     const builderCards = [
+      hqCard({
+        id: 'reel-web',
+        icon: '🕸️',
+        title: 'Reel Knowledge Web',
+        color: (reelWeb.processingCount || 0) > 0 ? 'amber' : 'green',
+        badge: 'Obsidian Map',
+        meta: reelWebMeta,
+        items: (reelWeb.topNodes || []).slice(0, 3).map(n => ({
+          text: n.label,
+          sub: `${n.domain || 'tools'} · ${n.reelCount || 1} reel(s)`,
+          dot: 'green'
+        })).concat(reelWeb.topNodes?.length ? [] : [
+          { text: 'Audio STT + Frame Vision OCR', sub: 'Reads slides, code, repos & voice', dot: 'green' },
+          { text: 'Zero Retained Media', sub: 'Deletes video/audio after mapping', dot: 'green' }
+        ]),
+        action: 'Open Mind Map'
+      }),
       hqCard({
         id: 'website-tester',
         icon: '🧪',
@@ -4288,6 +4310,7 @@ function openHqCard(id) {
   if (id === 'stalking') { showView('stalking'); loadStalking(); return; }
   if (id === 'resume') { showView('resume'); initResumeAuditWorkspace(); return; }
   if (id === 'website-tester') { showView('website-tester'); initWebsiteTesterWorkspace(); return; }
+  if (id === 'reel-web') { showView('reel-web'); initReelWebWorkspace(); return; }
   if (id === 'seo') { showView('seo'); loadSeoSites(); return; }
   if (id === 'routines') { showView('routines'); loadRoutines(); return; }
   if (id === 'live') { showView('live'); loadLive(); return; }
@@ -8783,4 +8806,892 @@ async function deleteWebsiteTest(testId) {
     alert('Failed to delete test: ' + err.message);
   }
 }
+
+// ═══════════════════════════════════════════════════════════════════════════
+// REEL KNOWLEDGE WEB — OBSIDIAN MIND MAP WORKSPACE
+// ═══════════════════════════════════════════════════════════════════════════
+
+const RW_DOMAIN_COLORS = {
+  'frontend': '#00f2fe',
+  'backend': '#10b981',
+  'ai-ml': '#a855f7',
+  'devops': '#f59e0b',
+  'mobile': '#38bdf8',
+  'design-ui': '#ec4899',
+  'security': '#f43f5e',
+  'tools': '#14b8a6',
+};
+
+let rwInitialized = false;
+let rwGraphData = { nodes: [], edges: [], sources: [], jobs: [], stats: {} };
+let rwSimNodes = [];
+let rwSimEdges = [];
+let rwSelectedNodeId = null;
+let rwHoveredNodeId = null;
+let rwFilterDomain = 'all';
+let rwSearchTerm = '';
+let rwPollTimer = null;
+let rwPendingFallbackJob = null;
+let rwNeedsHqRefresh = false;
+
+// Camera & Physics state
+const rwCam = { x: 0, y: 0, scale: 1 };
+let rwAnimId = null;
+let rwDragNode = null;
+let rwIsPanning = false;
+let rwPanStart = { x: 0, y: 0 };
+let rwDidDrag = false;
+let rwPhysicsEnergy = 1;
+
+function initReelWebWorkspace() {
+  if (!rwInitialized) {
+    rwInitialized = true;
+    setupReelWebBindings();
+    setupReelCanvasInteraction();
+  }
+  loadReelWebGraph();
+}
+
+function setupReelWebBindings() {
+  const ingestBtn = document.getElementById('rw-ingest-btn');
+  const urlInput = document.getElementById('rw-url-input');
+  const refreshBtn = document.getElementById('rw-refresh-btn');
+  const mp4Input = document.getElementById('rw-mp4-fallback-input');
+  const searchInput = document.getElementById('rw-graph-search');
+  const domainPills = document.getElementById('rw-domain-pills');
+
+  ingestBtn?.addEventListener('click', submitReelUrls);
+  urlInput?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      submitReelUrls();
+    }
+  });
+  refreshBtn?.addEventListener('click', () => loadReelWebGraph());
+
+  mp4Input?.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    await uploadMp4FallbackFile(file, rwPendingFallbackJob);
+    rwPendingFallbackJob = null;
+    e.target.value = '';
+  });
+
+  searchInput?.addEventListener('input', (e) => {
+    rwSearchTerm = String(e.target.value || '').trim().toLowerCase();
+  });
+
+  domainPills?.querySelectorAll('.rw-domain-pill').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      rwFilterDomain = btn.dataset.domain || 'all';
+      domainPills.querySelectorAll('.rw-domain-pill').forEach((b) => b.classList.toggle('active', b === btn));
+    });
+  });
+
+  document.getElementById('rw-zoom-in')?.addEventListener('click', () => { rwCam.scale = Math.min(3.5, rwCam.scale * 1.22); });
+  document.getElementById('rw-zoom-out')?.addEventListener('click', () => { rwCam.scale = Math.max(0.25, rwCam.scale / 1.22); });
+  document.getElementById('rw-zoom-fit')?.addEventListener('click', fitReelGraphToScreen);
+  document.getElementById('rw-reheat')?.addEventListener('click', () => { rwPhysicsEnergy = 1; });
+
+  document.getElementById('rw-insp-close')?.addEventListener('click', () => {
+    rwSelectedNodeId = null;
+    document.getElementById('rw-inspector')?.classList.add('hidden');
+  });
+
+  document.getElementById('rw-insp-delete')?.addEventListener('click', async () => {
+    if (!rwSelectedNodeId) return;
+    if (!confirm('Delete this Mind Map node and its links?')) return;
+    try {
+      await apiFetch(`/api/reel-web/nodes/${encodeURIComponent(rwSelectedNodeId)}`, { method: 'DELETE' });
+      rwSelectedNodeId = null;
+      document.getElementById('rw-inspector')?.classList.add('hidden');
+      await loadReelWebGraph();
+    } catch (err) {
+      alert('Failed to delete node: ' + err.message);
+    }
+  });
+
+  document.getElementById('rw-insp-status-pills')?.querySelectorAll('.rw-status-pill').forEach((pill) => {
+    pill.addEventListener('click', async () => {
+      if (!rwSelectedNodeId) return;
+      const status = pill.dataset.status;
+      try {
+        await apiFetch(`/api/reel-web/nodes/${encodeURIComponent(rwSelectedNodeId)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ studyStatus: status }),
+        });
+        document.querySelectorAll('#rw-insp-status-pills .rw-status-pill').forEach((p) =>
+          p.classList.toggle('active', p.dataset.status === status)
+        );
+        const simNode = rwSimNodes.find((n) => n.id === rwSelectedNodeId);
+        if (simNode) simNode.studyStatus = status;
+      } catch (err) {
+        alert('Status update failed: ' + err.message);
+      }
+    });
+  });
+}
+
+async function submitReelUrls() {
+  const input = document.getElementById('rw-url-input');
+  const btn = document.getElementById('rw-ingest-btn');
+  const force = Boolean(document.getElementById('rw-force-check')?.checked);
+  const raw = String(input?.value || '').trim();
+  if (!raw) return;
+
+  btn.disabled = true;
+  try {
+    const res = await apiFetch('/api/reel-web/ingest', {
+      method: 'POST',
+      body: JSON.stringify({ urls: raw, force }),
+    });
+    if (input) input.value = '';
+    const skipped = (res.jobs || []).filter((j) => j.skippedDuplicate);
+    if (skipped.length && skipped.length === (res.jobs || []).length) {
+      alert(`Already in Mind Map: ${skipped.map((s) => s.title).join(', ')}. Check "Reprocess" to re-run.`);
+    }
+    await loadReelWebGraph();
+    startReelJobsPolling();
+  } catch (err) {
+    alert('Could not queue reel(s): ' + err.message);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function uploadMp4FallbackFile(file, pendingJob = null) {
+  const ingestBtn = document.getElementById('rw-ingest-btn');
+  if (file.size > 4.5 * 1024 * 1024) {
+    alert('MP4 must be <= 4.5 MB for direct upload fallback.');
+    return;
+  }
+
+  const form = new FormData();
+  form.append('video', file);
+  if (pendingJob?.url) form.append('url', pendingJob.url);
+  if (pendingJob?.jobId) form.append('jobId', pendingJob.jobId);
+
+  if (ingestBtn) ingestBtn.disabled = true;
+  try {
+    const data = await apiFetch('/api/reel-web/upload-fallback', {
+      method: 'POST',
+      body: form,
+    });
+    rwNeedsHqRefresh = true;
+    await loadReelWebGraph();
+    if (data.linkedNodeIds && data.linkedNodeIds[0]) {
+      openReelNodeInspector(data.linkedNodeIds[0]);
+    }
+  } catch (err) {
+    alert('MP4 upload fallback failed: ' + err.message);
+  } finally {
+    if (ingestBtn) ingestBtn.disabled = false;
+  }
+}
+
+async function loadReelWebGraph() {
+  try {
+    const data = await apiFetch('/api/reel-web/graph');
+    rwGraphData = data || { nodes: [], edges: [], sources: [], jobs: [], stats: {} };
+
+    document.getElementById('rw-stat-nodes').textContent = `${rwGraphData.stats?.nodesCount ?? rwGraphData.nodes.length} nodes`;
+    document.getElementById('rw-stat-edges').textContent = `${rwGraphData.stats?.edgesCount ?? rwGraphData.edges.length} links`;
+    document.getElementById('rw-stat-reels').textContent = `${rwGraphData.stats?.reelsCount ?? rwGraphData.sources.length} reels`;
+
+    renderReelJobsStrip(rwGraphData.jobs || []);
+    syncSimGraph(rwGraphData.nodes || [], rwGraphData.edges || []);
+
+    const hasActive = (rwGraphData.jobs || []).some((j) =>
+      ['queued', 'downloading', 'transcribing', 'reading_frames', 'cleaning_media', 'enriching', 'merging'].includes(j.status)
+    );
+    if (hasActive) {
+      startReelJobsPolling();
+    } else if (rwPollTimer) {
+      clearInterval(rwPollTimer);
+      rwPollTimer = null;
+    }
+  } catch (err) {
+    console.error('[ReelWeb] Load error:', err);
+  }
+}
+
+function startReelJobsPolling() {
+  if (rwPollTimer) return;
+  rwPollTimer = setInterval(async () => {
+    const view = document.getElementById('view-reel-web');
+    if (!view || !view.classList.contains('active')) {
+      clearInterval(rwPollTimer);
+      rwPollTimer = null;
+      return;
+    }
+    await loadReelWebGraph();
+  }, 4500);
+}
+
+function renderReelJobsStrip(jobs) {
+  const strip = document.getElementById('rw-jobs-strip');
+  if (!strip) return;
+  const visible = (jobs || []).slice(0, 8);
+  if (visible.length === 0) {
+    strip.classList.add('hidden');
+    strip.innerHTML = '';
+    return;
+  }
+  strip.classList.remove('hidden');
+  strip.innerHTML = visible.map((j) => {
+    const cls = j.status === 'done'
+      ? 'is-done'
+      : (j.status === 'needs_mp4_fallback' ? 'is-blocked' : (j.status === 'error' ? 'is-error' : ''));
+    const label = j.title || j.shortcode || j.url;
+    const isBlocked = j.status === 'needs_mp4_fallback';
+    return `
+      <div class="rw-job-chip ${cls}" data-job-id="${escHtml(j.id || j.jobId)}">
+        <div class="rw-job-top">
+          <span class="rw-job-code" title="${escHtml(j.url)}">${escHtml(label)}</span>
+          <span class="rw-job-badge">${escHtml(j.status)}</span>
+        </div>
+        <div class="rw-job-msg">${escHtml(j.stepMessage || '')}</div>
+        <div class="rw-job-actions">
+          ${isBlocked ? `<button type="button" class="rw-job-btn rw-act-mp4" data-job="${escHtml(j.id || j.jobId)}" data-url="${escHtml(j.url)}">Drop .mp4</button>` : ''}
+          ${isBlocked ? `<button type="button" class="rw-job-btn rw-act-meta" data-job="${escHtml(j.id || j.jobId)}">Use Caption Only</button>` : ''}
+          ${j.status === 'done' && j.linkedNodeIds?.[0] ? `<button type="button" class="rw-job-btn rw-act-open-node" data-node="${escHtml(j.linkedNodeIds[0])}">Open Node</button>` : ''}
+          <button type="button" class="rw-job-btn rw-act-del-job" data-job="${escHtml(j.id || j.jobId)}" title="Dismiss job">✕</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  strip.querySelectorAll('.rw-act-mp4').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      rwPendingFallbackJob = { jobId: btn.dataset.job, url: btn.dataset.url };
+      document.getElementById('rw-mp4-fallback-input')?.click();
+    });
+  });
+
+  strip.querySelectorAll('.rw-act-meta').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      btn.textContent = 'Analyzing...';
+      try {
+        await apiFetch(`/api/reel-web/jobs/${encodeURIComponent(btn.dataset.job)}/metadata-fallback`, { method: 'POST' });
+        await loadReelWebGraph();
+      } catch (err) {
+        alert('Metadata fallback failed: ' + err.message);
+      }
+    });
+  });
+
+  strip.querySelectorAll('.rw-act-open-node').forEach((btn) => {
+    btn.addEventListener('click', () => openReelNodeInspector(btn.dataset.node));
+  });
+
+  strip.querySelectorAll('.rw-act-del-job').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      await apiFetch(`/api/reel-web/jobs/${encodeURIComponent(btn.dataset.job)}`, { method: 'DELETE' }).catch(() => {});
+      await loadReelWebGraph();
+    });
+  });
+}
+
+// ── Obsidian Force-Directed Physics Canvas ─────────────────────────────────
+function syncSimGraph(nodes, edges) {
+  const emptyEl = document.getElementById('rw-graph-empty');
+  if (emptyEl) emptyEl.classList.toggle('hidden', nodes.length > 0);
+
+  const prevPos = new Map(rwSimNodes.map((n) => [n.id, { x: n.x, y: n.y, vx: n.vx, vy: n.vy }]));
+  const count = Math.max(1, nodes.length);
+
+  rwSimNodes = nodes.map((n, idx) => {
+    const old = prevPos.get(n.id);
+    const angle = (idx / count) * Math.PI * 2;
+    const spread = 120 + (idx % 5) * 45;
+    return {
+      ...n,
+      x: old ? old.x : Math.cos(angle) * spread,
+      y: old ? old.y : Math.sin(angle) * spread,
+      vx: old ? old.vx : 0,
+      vy: old ? old.vy : 0,
+      radius: Math.min(26, Math.max(8, (n.isDomainHub ? 14 : 8) + Math.sqrt(n.reelCount || 1) * 3.5)),
+    };
+  });
+
+  const nodeSet = new Set(rwSimNodes.map((n) => n.id));
+  rwSimEdges = (edges || []).filter((e) => nodeSet.has(e.fromNodeId) && nodeSet.has(e.toNodeId));
+  rwPhysicsEnergy = 0.9;
+
+  if (!rwAnimId) {
+    startReelGraphLoop();
+  }
+}
+
+function fitReelGraphToScreen() {
+  if (!rwSimNodes.length) {
+    rwCam.x = 0; rwCam.y = 0; rwCam.scale = 1;
+    return;
+  }
+  const canvas = document.getElementById('rw-graph-canvas');
+  if (!canvas) return;
+  const w = canvas.clientWidth || 800;
+  const h = canvas.clientHeight || 500;
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (const n of rwSimNodes) {
+    if (n.x < minX) minX = n.x;
+    if (n.x > maxX) maxX = n.x;
+    if (n.y < minY) minY = n.y;
+    if (n.y > maxY) maxY = n.y;
+  }
+  const gw = Math.max(120, maxX - minX + 140);
+  const gh = Math.max(120, maxY - minY + 140);
+  rwCam.scale = Math.min(1.8, Math.max(0.35, Math.min(w / gw, h / gh) * 0.88));
+  rwCam.x = -(minX + maxX) / 2;
+  rwCam.y = -(minY + maxY) / 2;
+}
+
+function stepReelPhysics() {
+  if (rwSimNodes.length === 0 || rwPhysicsEnergy < 0.01) return;
+  const nodeMap = new Map(rwSimNodes.map((n) => [n.id, n]));
+
+  // Repulsion
+  for (let i = 0; i < rwSimNodes.length; i++) {
+    const a = rwSimNodes[i];
+    for (let j = i + 1; j < rwSimNodes.length; j++) {
+      const b = rwSimNodes[j];
+      let dx = b.x - a.x;
+      let dy = b.y - a.y;
+      let distSq = dx * dx + dy * dy + 0.01;
+      if (distSq > 260000) continue;
+      const dist = Math.sqrt(distSq);
+      const repulse = (3200 / distSq) * rwPhysicsEnergy;
+      const fx = (dx / dist) * repulse;
+      const fy = (dy / dist) * repulse;
+      if (rwDragNode !== a) { a.vx -= fx; a.vy -= fy; }
+      if (rwDragNode !== b) { b.vx += fx; b.vy += fy; }
+    }
+  }
+
+  // Spring attraction along edges
+  for (const e of rwSimEdges) {
+    const a = nodeMap.get(e.fromNodeId);
+    const b = nodeMap.get(e.toNodeId);
+    if (!a || !b) continue;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const dist = Math.sqrt(dx * dx + dy * dy) || 1;
+    const targetLen = e.relation === 'part_of' ? 115 : 155;
+    const force = (dist - targetLen) * 0.032 * rwPhysicsEnergy;
+    const fx = (dx / dist) * force;
+    const fy = (dy / dist) * force;
+    if (rwDragNode !== a) { a.vx += fx; a.vy += fy; }
+    if (rwDragNode !== b) { b.vx -= fx; b.vy -= fy; }
+  }
+
+  // Gentle center pull + velocity damping
+  for (const n of rwSimNodes) {
+    if (rwDragNode === n) continue;
+    n.vx += (-n.x * 0.008) * rwPhysicsEnergy;
+    n.vy += (-n.y * 0.008) * rwPhysicsEnergy;
+    n.vx *= 0.84;
+    n.vy *= 0.84;
+    n.x += n.vx;
+    n.y += n.vy;
+  }
+
+  rwPhysicsEnergy = Math.max(0.015, rwPhysicsEnergy * 0.992);
+}
+
+function nodeMatchesFilter(n) {
+  if (rwFilterDomain !== 'all' && n.domain !== rwFilterDomain) return false;
+  if (rwSearchTerm) {
+    const hay = `${n.label} ${n.domain} ${(n.aliases || []).join(' ')} ${(n.keyConcepts || []).join(' ')}`.toLowerCase();
+    if (!hay.includes(rwSearchTerm)) return false;
+  }
+  return true;
+}
+
+function drawReelGraph() {
+  const canvas = document.getElementById('rw-graph-canvas');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const dpr = window.devicePixelRatio || 1;
+  const cw = canvas.clientWidth;
+  const ch = canvas.clientHeight;
+  if (!cw || !ch) return;
+
+  if (canvas.width !== Math.floor(cw * dpr) || canvas.height !== Math.floor(ch * dpr)) {
+    canvas.width = Math.floor(cw * dpr);
+    canvas.height = Math.floor(ch * dpr);
+  }
+
+  ctx.save();
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, cw, ch);
+
+  ctx.translate(cw / 2, ch / 2);
+  ctx.scale(rwCam.scale, rwCam.scale);
+  ctx.translate(rwCam.x, rwCam.y);
+
+  const focusId = rwHoveredNodeId || rwSelectedNodeId;
+  const connectedIds = new Set();
+  if (focusId) {
+    connectedIds.add(focusId);
+    for (const e of rwSimEdges) {
+      if (e.fromNodeId === focusId) connectedIds.add(e.toNodeId);
+      if (e.toNodeId === focusId) connectedIds.add(e.fromNodeId);
+    }
+  }
+
+  const nodeMap = new Map(rwSimNodes.map((n) => [n.id, n]));
+
+  // Draw edges
+  for (const e of rwSimEdges) {
+    const a = nodeMap.get(e.fromNodeId);
+    const b = nodeMap.get(e.toNodeId);
+    if (!a || !b) continue;
+    const matchA = nodeMatchesFilter(a);
+    const matchB = nodeMatchesFilter(b);
+    const isFocused = focusId && (e.fromNodeId === focusId || e.toNodeId === focusId);
+
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    if (isFocused) {
+      ctx.strokeStyle = 'rgba(0, 242, 254, 0.72)';
+      ctx.lineWidth = Math.min(3, 1.3 + (e.weight || 1) * 0.3) / rwCam.scale;
+    } else if (!matchA || !matchB || focusId) {
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.1)';
+      ctx.lineWidth = 1 / rwCam.scale;
+    } else {
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+      ctx.lineWidth = Math.min(2.2, 1 + (e.weight || 1) * 0.2) / rwCam.scale;
+    }
+    ctx.stroke();
+
+    if (isFocused && e.relation) {
+      const mx = (a.x + b.x) / 2;
+      const my = (a.y + b.y) / 2;
+      ctx.font = `500 ${Math.max(9, 10 / rwCam.scale)}px Inter, sans-serif`;
+      ctx.fillStyle = 'rgba(125, 211, 252, 0.9)';
+      ctx.textAlign = 'center';
+      ctx.fillText(e.relation.replace(/_/g, ' '), mx, my - 4 / rwCam.scale);
+    }
+  }
+
+  // Draw nodes
+  for (const n of rwSimNodes) {
+    const color = RW_DOMAIN_COLORS[n.domain] || '#38bdf8';
+    const matches = nodeMatchesFilter(n);
+    const isFocus = n.id === focusId;
+    const isNeighbor = !focusId || connectedIds.has(n.id);
+    const alpha = (!matches || !isNeighbor) ? 0.18 : 1;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+
+    if (isFocus || n.isDomainHub) {
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, n.radius + (isFocus ? 7 : 4), 0, Math.PI * 2);
+      ctx.fillStyle = `${color}28`;
+      ctx.fill();
+    }
+
+    ctx.beginPath();
+    ctx.arc(n.x, n.y, n.radius, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+
+    ctx.lineWidth = (isFocus ? 2.5 : 1.2) / rwCam.scale;
+    ctx.strokeStyle = isFocus ? '#ffffff' : 'rgba(4, 5, 8, 0.85)';
+    ctx.stroke();
+
+    // Label
+    if (rwCam.scale > 0.55 || n.isDomainHub || isFocus || isNeighbor && focusId) {
+      const fontSize = Math.max(10, (n.isDomainHub ? 12.5 : 11) / Math.max(0.75, Math.min(1.4, rwCam.scale)));
+      ctx.font = `${n.isDomainHub || isFocus ? '600' : '500'} ${fontSize}px Inter, sans-serif`;
+      ctx.fillStyle = isFocus ? '#ffffff' : '#e2e8f0';
+      ctx.textAlign = 'center';
+      ctx.fillText(n.label, n.x, n.y + n.radius + 14 / Math.max(0.8, rwCam.scale));
+    }
+
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
+function startReelGraphLoop() {
+  const tick = () => {
+    const view = document.getElementById('view-reel-web');
+    if (view && view.classList.contains('active')) {
+      stepReelPhysics();
+      drawReelGraph();
+    }
+    rwAnimId = requestAnimationFrame(tick);
+  };
+  rwAnimId = requestAnimationFrame(tick);
+}
+
+function screenToWorld(canvas, clientX, clientY) {
+  const rect = canvas.getBoundingClientRect();
+  const sx = clientX - rect.left - rect.width / 2;
+  const sy = clientY - rect.top - rect.height / 2;
+  return {
+    x: sx / rwCam.scale - rwCam.x,
+    y: sy / rwCam.scale - rwCam.y,
+    localX: clientX - rect.left,
+    localY: clientY - rect.top,
+  };
+}
+
+function findNodeAt(wx, wy) {
+  for (let i = rwSimNodes.length - 1; i >= 0; i--) {
+    const n = rwSimNodes[i];
+    const dx = wx - n.x;
+    const dy = wy - n.y;
+    const hitR = n.radius + 6 / rwCam.scale;
+    if (dx * dx + dy * dy <= hitR * hitR) return n;
+  }
+  return null;
+}
+
+function setupReelCanvasInteraction() {
+  const canvas = document.getElementById('rw-graph-canvas');
+  const tooltip = document.getElementById('rw-graph-tooltip');
+  if (!canvas) return;
+
+  canvas.addEventListener('mousedown', (e) => {
+    const pt = screenToWorld(canvas, e.clientX, e.clientY);
+    const hit = findNodeAt(pt.x, pt.y);
+    rwDidDrag = false;
+    if (hit) {
+      rwDragNode = hit;
+      rwPhysicsEnergy = Math.max(rwPhysicsEnergy, 0.35);
+    } else {
+      rwIsPanning = true;
+      rwPanStart = { x: e.clientX, y: e.clientY, camX: rwCam.x, camY: rwCam.y };
+    }
+  });
+
+  window.addEventListener('mousemove', (e) => {
+    if (rwDragNode) {
+      const pt = screenToWorld(canvas, e.clientX, e.clientY);
+      rwDragNode.x = pt.x;
+      rwDragNode.y = pt.y;
+      rwDragNode.vx = 0;
+      rwDragNode.vy = 0;
+      rwDidDrag = true;
+      return;
+    }
+    if (rwIsPanning) {
+      const dx = (e.clientX - rwPanStart.x) / rwCam.scale;
+      const dy = (e.clientY - rwPanStart.y) / rwCam.scale;
+      if (Math.abs(e.clientX - rwPanStart.x) > 3 || Math.abs(e.clientY - rwPanStart.y) > 3) {
+        rwDidDrag = true;
+      }
+      rwCam.x = rwPanStart.camX + dx;
+      rwCam.y = rwPanStart.camY + dy;
+      return;
+    }
+
+    const view = document.getElementById('view-reel-web');
+    if (!view || !view.classList.contains('active')) return;
+    const pt = screenToWorld(canvas, e.clientX, e.clientY);
+    const hit = findNodeAt(pt.x, pt.y);
+    rwHoveredNodeId = hit ? hit.id : null;
+    canvas.style.cursor = hit ? 'pointer' : 'grab';
+
+    if (tooltip) {
+      if (hit) {
+        tooltip.classList.remove('hidden');
+        tooltip.style.left = `${Math.min(canvas.clientWidth - 220, Math.max(10, pt.localX + 14))}px`;
+        tooltip.style.top = `${Math.min(canvas.clientHeight - 80, Math.max(10, pt.localY + 14))}px`;
+        tooltip.innerHTML = `<strong>${escHtml(hit.label)}</strong><div style="color:var(--text3);margin-top:2px;">${escHtml(hit.domain)} · ${hit.reelCount || 1} reel(s) · ${escHtml(hit.studyStatus || 'new')}</div>`;
+      } else {
+        tooltip.classList.add('hidden');
+      }
+    }
+  });
+
+  window.addEventListener('mouseup', (e) => {
+    if (rwDragNode && !rwDidDrag) {
+      openReelNodeInspector(rwDragNode.id);
+    }
+    rwDragNode = null;
+    rwIsPanning = false;
+  });
+
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 1.12 : 0.89;
+    const nextScale = Math.min(3.5, Math.max(0.25, rwCam.scale * factor));
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left - rect.width / 2;
+    const my = e.clientY - rect.top - rect.height / 2;
+    const wx = mx / rwCam.scale - rwCam.x;
+    const wy = my / rwCam.scale - rwCam.y;
+    rwCam.scale = nextScale;
+    rwCam.x = mx / rwCam.scale - wx;
+    rwCam.y = my / rwCam.scale - wy;
+  }, { passive: false });
+
+  // Touch drag / tap support for mobile & tablets
+  canvas.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 1) return;
+    const t = e.touches[0];
+    const pt = screenToWorld(canvas, t.clientX, t.clientY);
+    const hit = findNodeAt(pt.x, pt.y);
+    rwDidDrag = false;
+    if (hit) {
+      rwDragNode = hit;
+      rwPhysicsEnergy = Math.max(rwPhysicsEnergy, 0.35);
+    } else {
+      rwIsPanning = true;
+      rwPanStart = { x: t.clientX, y: t.clientY, camX: rwCam.x, camY: rwCam.y };
+    }
+  }, { passive: true });
+
+  canvas.addEventListener('touchmove', (e) => {
+    if (e.touches.length !== 1) return;
+    const t = e.touches[0];
+    if (rwDragNode) {
+      e.preventDefault();
+      const pt = screenToWorld(canvas, t.clientX, t.clientY);
+      rwDragNode.x = pt.x;
+      rwDragNode.y = pt.y;
+      rwDragNode.vx = 0;
+      rwDragNode.vy = 0;
+      rwDidDrag = true;
+    } else if (rwIsPanning) {
+      e.preventDefault();
+      const dx = (t.clientX - rwPanStart.x) / rwCam.scale;
+      const dy = (t.clientY - rwPanStart.y) / rwCam.scale;
+      if (Math.abs(t.clientX - rwPanStart.x) > 4 || Math.abs(t.clientY - rwPanStart.y) > 4) rwDidDrag = true;
+      rwCam.x = rwPanStart.camX + dx;
+      rwCam.y = rwPanStart.camY + dy;
+    }
+  }, { passive: false });
+
+  canvas.addEventListener('touchend', () => {
+    if (rwDragNode && !rwDidDrag) {
+      openReelNodeInspector(rwDragNode.id);
+    }
+    rwDragNode = null;
+    rwIsPanning = false;
+  });
+}
+
+// ── Node Study Inspector Drawer ─────────────────────────────────────────────
+async function openReelNodeInspector(nodeId) {
+  rwSelectedNodeId = nodeId;
+  const drawer = document.getElementById('rw-inspector');
+  const body = document.getElementById('rw-insp-body');
+  if (!drawer || !body) return;
+
+  drawer.classList.remove('hidden');
+  body.innerHTML = '<div class="empty-msg">Loading study guide...</div>';
+
+  try {
+    const detail = await apiFetch(`/api/reel-web/nodes/${encodeURIComponent(nodeId)}`);
+    renderReelNodeInspector(detail);
+  } catch (err) {
+    body.innerHTML = `<div class="empty-msg">Failed to load node: ${escHtml(err.message)}</div>`;
+  }
+}
+
+function renderReelNodeInspector({ node, neighbors = [], sources = [] }) {
+  document.getElementById('rw-insp-title').textContent = node.label || 'Node';
+  const badge = document.getElementById('rw-insp-domain-badge');
+  badge.textContent = node.domain || 'tools';
+  const color = RW_DOMAIN_COLORS[node.domain] || '#00f2fe';
+  badge.style.color = color;
+  badge.style.background = `${color}22`;
+
+  document.getElementById('rw-insp-meta').textContent =
+    `${sources.length || node.reelCount || 0} reel(s) · ${(node.resources || []).length} repo/site(s) · ${neighbors.length} link(s)`;
+
+  document.querySelectorAll('#rw-insp-status-pills .rw-status-pill').forEach((p) => {
+    p.classList.toggle('active', p.dataset.status === (node.studyStatus || 'new'));
+  });
+
+  const body = document.getElementById('rw-insp-body');
+  const sections = [];
+
+  // 1. Consolidated Study Guide
+  sections.push(`
+    <div class="rw-section">
+      <div class="rw-section-title">Master Study Guide</div>
+      <div class="rw-study-md">${renderTextContent(node.summary || 'No summary yet.')}</div>
+    </div>
+  `);
+
+  // 2. Key Concepts & Actionable Steps
+  if ((node.keyConcepts || []).length > 0) {
+    sections.push(`
+      <div class="rw-section">
+        <div class="rw-section-title">Key Takeaways</div>
+        <ul class="rw-bullet-list">${node.keyConcepts.map((k) => `<li>${escHtml(k)}</li>`).join('')}</ul>
+      </div>
+    `);
+  }
+
+  if ((node.actionableSteps || []).length > 0) {
+    sections.push(`
+      <div class="rw-section">
+        <div class="rw-section-title">Actionable Steps</div>
+        <ul class="rw-bullet-list">${node.actionableSteps.map((s) => `<li>${escHtml(s)}</li>`).join('')}</ul>
+      </div>
+    `);
+  }
+
+  // 3. Code & CLI Snippets
+  if ((node.codeSnippets || []).length > 0) {
+    sections.push(`
+      <div class="rw-section">
+        <div class="rw-section-title">Code &amp; Commands</div>
+        ${node.codeSnippets.map((sn, idx) => `
+          <div class="rw-code-card">
+            <div class="rw-code-head">
+              <span>${escHtml(sn.label || 'Snippet')} (${escHtml(sn.language || 'text')})</span>
+              <button type="button" class="rw-job-btn rw-copy-code" data-idx="${idx}">Copy</button>
+            </div>
+            <pre>${escHtml(sn.code)}</pre>
+          </div>
+        `).join('')}
+      </div>
+    `);
+  }
+
+  // 4. Discovered GitHub Repos & Websites
+  if ((node.resources || []).length > 0) {
+    sections.push(`
+      <div class="rw-section">
+        <div class="rw-section-title">Discovered GitHub Repos &amp; Websites</div>
+        ${node.resources.map((r) => `
+          <a class="rw-res-card" href="${escHtml(r.url)}" target="_blank" rel="noopener noreferrer">
+            <div class="rw-res-title">${r.type === 'github' ? 'GitHub: ' : ''}${escHtml(r.title || r.url)}</div>
+            <div class="rw-res-meta">${escHtml(r.url)}${r.stars ? ` · ★ ${r.stars}` : ''}${r.language ? ` · ${escHtml(r.language)}` : ''}</div>
+            <div class="rw-res-sum">${escHtml(r.summary || '')}</div>
+          </a>
+        `).join('')}
+      </div>
+    `);
+  }
+
+  // 5. Connected Graph Neighbors
+  if (neighbors.length > 0) {
+    sections.push(`
+      <div class="rw-section">
+        <div class="rw-section-title">Connected Topics (${neighbors.length})</div>
+        <div class="rw-neighbor-pills">
+          ${neighbors.map((nb) => `
+            <button type="button" class="rw-neighbor-pill" data-jump="${escHtml(nb.id)}" title="${escHtml(nb.reason || nb.relation)}">
+              ${escHtml(nb.label)} <span style="color:var(--text3);">(${escHtml(nb.relation.replace(/_/g, ' '))})</span>
+            </button>
+          `).join('')}
+        </div>
+      </div>
+    `);
+  }
+
+  // 6. Source Reels
+  if (sources.length > 0) {
+    sections.push(`
+      <div class="rw-section">
+        <div class="rw-section-title">Source Reels (${sources.length})</div>
+        ${sources.map((s) => `
+          <div class="rw-source-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+              <strong style="font-size:13px;color:var(--text);">${escHtml(s.title || s.shortcode)}</strong>
+              <a href="${escHtml(s.url)}" target="_blank" rel="noopener noreferrer" style="font-size:11.5px;color:var(--accent2);">Open Reel ↗</a>
+            </div>
+            <div style="font-size:11.5px;color:var(--text3);margin:2px 0 6px;">${s.author ? '@' + escHtml(s.author) + ' · ' : ''}${escHtml(s.extractMethod || 'worker')} · media wiped</div>
+            <div style="font-size:12.5px;color:var(--text2);line-height:1.45;">${escHtml(s.summary || '')}</div>
+            ${(s.transcript || s.frameNotes) ? `
+              <details style="margin-top:6px;">
+                <summary style="font-size:11.5px;color:var(--accent);cursor:pointer;">View Transcript &amp; Frame OCR</summary>
+                ${s.transcript ? `<p style="font-size:11.5px;color:var(--text2);margin-top:4px;white-space:pre-wrap;"><strong>Voice:</strong> ${escHtml(s.transcript)}</p>` : ''}
+                ${s.frameNotes ? `<p style="font-size:11.5px;color:var(--text3);margin-top:4px;white-space:pre-wrap;"><strong>Frames OCR:</strong> ${escHtml(s.frameNotes)}</p>` : ''}
+              </details>
+            ` : ''}
+          </div>
+        `).join('')}
+      </div>
+    `);
+  }
+
+  // 7. Personal Notes & Ask Bob Mentor
+  sections.push(`
+    <div class="rw-section">
+      <div class="rw-section-title">Personal Notes</div>
+      <textarea id="rw-insp-notes" class="rw-notes-input" placeholder="Write your implementation notes or reminders...">${escHtml(node.userNotes || '')}</textarea>
+      <button type="button" id="rw-insp-save-notes" class="rw-job-btn" style="align-self:flex-start;">Save Notes</button>
+    </div>
+    <div class="rw-section">
+      <div class="rw-section-title">Ask Bob / Quiz Me on ${escHtml(node.label)}</div>
+      <div class="rw-ask-row">
+        <input type="text" id="rw-ask-input" placeholder="e.g. Give me a mini project or quiz me..." />
+        <button type="button" id="rw-ask-btn" class="rw-job-btn">Ask</button>
+      </div>
+      <div id="rw-ask-answer" class="rw-ask-answer hidden"></div>
+    </div>
+  `);
+
+  body.innerHTML = sections.join('');
+
+  body.querySelectorAll('.rw-copy-code').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const code = node.codeSnippets?.[Number(btn.dataset.idx)]?.code || '';
+      await navigator.clipboard?.writeText(code).catch(() => {});
+      btn.textContent = 'Copied';
+      setTimeout(() => { btn.textContent = 'Copy'; }, 1500);
+    });
+  });
+
+  body.querySelectorAll('[data-jump]').forEach((btn) => {
+    btn.addEventListener('click', () => openReelNodeInspector(btn.dataset.jump));
+  });
+
+  document.getElementById('rw-insp-save-notes')?.addEventListener('click', async (e) => {
+    const saveBtn = e.currentTarget;
+    const userNotes = document.getElementById('rw-insp-notes')?.value || '';
+    saveBtn.textContent = 'Saving...';
+    try {
+      await apiFetch(`/api/reel-web/nodes/${encodeURIComponent(node.id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ userNotes }),
+      });
+      saveBtn.textContent = 'Saved';
+      setTimeout(() => { saveBtn.textContent = 'Save Notes'; }, 1500);
+    } catch (err) {
+      saveBtn.textContent = 'Error';
+      alert(err.message);
+    }
+  });
+
+  const askRun = async () => {
+    const qInput = document.getElementById('rw-ask-input');
+    const ansBox = document.getElementById('rw-ask-answer');
+    const q = String(qInput?.value || '').trim();
+    if (!q || !ansBox) return;
+    ansBox.classList.remove('hidden');
+    ansBox.innerHTML = 'Thinking...';
+    try {
+      const out = await apiFetch(`/api/reel-web/nodes/${encodeURIComponent(node.id)}/ask`, {
+        method: 'POST',
+        body: JSON.stringify({ question: q }),
+      });
+      ansBox.innerHTML = renderTextContent(out.answer || '');
+    } catch (err) {
+      ansBox.textContent = 'Error: ' + err.message;
+    }
+  };
+
+  document.getElementById('rw-ask-btn')?.addEventListener('click', askRun);
+  document.getElementById('rw-ask-input')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      askRun();
+    }
+  });
+}
+
 

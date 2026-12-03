@@ -125,6 +125,27 @@ function markKeyExhausted(keyObj, errorMsg = '') {
 }
 
 // ── Format Conversion: OpenAI Messages -> Gemini Request Body ──
+function convertPartToGemini(part) {
+  if (!part) return null;
+  if (typeof part === 'string') return { text: part };
+  if (part.type === 'text') return { text: String(part.text || '') };
+  if (part.type === 'inline_data' && part.data && part.mimeType) {
+    return { inlineData: { mimeType: part.mimeType, data: part.data } };
+  }
+  if (part.inlineData && part.inlineData.data && part.inlineData.mimeType) {
+    return { inlineData: { mimeType: part.inlineData.mimeType, data: part.inlineData.data } };
+  }
+  if (part.type === 'image_url' && part.image_url && part.image_url.url) {
+    const url = String(part.image_url.url);
+    const dataUriMatch = url.match(/^data:([^;]+);base64,(.+)$/);
+    if (dataUriMatch) {
+      return { inlineData: { mimeType: dataUriMatch[1], data: dataUriMatch[2] } };
+    }
+    return { text: `[Image URL: ${url}]` };
+  }
+  return { text: JSON.stringify(part) };
+}
+
 function formatOpenAiToGemini(messages = []) {
   let systemInstruction = null;
   const systemTexts = [];
@@ -133,14 +154,19 @@ function formatOpenAiToGemini(messages = []) {
   for (const m of messages) {
     if (!m) continue;
     const role = m.role || 'user';
-    const textContent = typeof m.content === 'string' ? m.content : JSON.stringify(m.content);
+    const parts = Array.isArray(m.content)
+      ? m.content.map(convertPartToGemini).filter(Boolean)
+      : [{ text: typeof m.content === 'string' ? m.content : JSON.stringify(m.content) }];
+
+    if (parts.length === 0) continue;
 
     if (role === 'system') {
-      systemTexts.push(textContent);
+      const textOnly = parts.map(p => p.text).filter(Boolean).join('\n');
+      if (textOnly) systemTexts.push(textOnly);
     } else if (role === 'assistant') {
-      contents.push({ role: 'model', parts: [{ text: textContent }] });
+      contents.push({ role: 'model', parts });
     } else {
-      contents.push({ role: 'user', parts: [{ text: textContent }] });
+      contents.push({ role: 'user', parts });
     }
   }
 
@@ -160,9 +186,9 @@ function formatOpenAiToGemini(messages = []) {
   for (const c of contents) {
     const last = mergedContents[mergedContents.length - 1];
     if (last && last.role === c.role) {
-      last.parts[0].text += '\n\n' + c.parts[0].text;
+      last.parts.push(...c.parts);
     } else {
-      mergedContents.push({ role: c.role, parts: [{ text: c.parts[0].text }] });
+      mergedContents.push({ role: c.role, parts: [...c.parts] });
     }
   }
 
@@ -175,6 +201,8 @@ async function callGeminiDirect({
   model,
   temperature = 0.2,
   max_tokens = 2048,
+  jsonMode = true,
+  timeoutMs = 45000,
 }) {
   const maxAttempts = _keyStates.length || 1;
   let lastError = null;
@@ -191,18 +219,23 @@ async function callGeminiDirect({
 
     const { systemInstruction, contents } = formatOpenAiToGemini(messages);
     const requestedMaxTokens = Number(max_tokens) || 4096;
+    const generationConfig = {
+      temperature: Number(temperature) || 0.2,
+      maxOutputTokens: Math.max(requestedMaxTokens, 4096),
+    };
+    if (jsonMode !== false) {
+      generationConfig.responseMimeType = 'application/json';
+    }
     const body = {
       contents,
-      generationConfig: {
-        temperature: Number(temperature) || 0.2,
-        maxOutputTokens: Math.max(requestedMaxTokens, 4096),
-        responseMimeType: 'application/json',
-      },
+      generationConfig,
     };
     if (systemInstruction) body.systemInstruction = systemInstruction;
 
     for (const activeModel of modelsToTry) {
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${activeModel}:generateContent?key=${keyObj.key}`;
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), timeoutMs);
 
       try {
         keyObj.lastUsedAt = Date.now();
@@ -210,7 +243,9 @@ async function callGeminiDirect({
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body),
+          signal: ctrl.signal,
         });
+        clearTimeout(timer);
 
         let data;
         try {
@@ -230,10 +265,14 @@ async function callGeminiDirect({
             lastError = new Error(errMsg);
             break; // Try next key
           } else {
-            // If model is unsupported, unavailable, or free tier disabled on this key, mark key and continue to next key/model
-            if (errMsg.includes('not found') || errMsg.includes('no longer available') || errMsg.includes('free tier is not available')) {
+            if (errMsg.includes('free tier is not available')) {
               markKeyExhausted(keyObj, errMsg);
+              lastError = new Error(errMsg);
               break; // Try next key
+            }
+            if (errMsg.includes('not found') || errMsg.includes('no longer available')) {
+              lastError = new Error(errMsg);
+              continue; // Try next model on the same key
             }
             keyObj.lastError = errMsg;
             throw new Error(`Gemini API error on Key #${keyObj.index}: ${errMsg}`);
@@ -263,6 +302,7 @@ async function callGeminiDirect({
           keySuffix: keyObj.keySuffix,
         };
       } catch (err) {
+        clearTimeout(timer);
         lastError = err;
         if (err.name === 'AbortError' || err.message.includes('timeout')) {
           markKeyRateLimited(keyObj, 30000, 'Request timeout');
@@ -273,6 +313,60 @@ async function callGeminiDirect({
   }
 
   throw lastError || new Error('All Gemini keys failed.');
+}
+
+/**
+ * Multimodal helper supporting inline images and audio (base64 inlineData).
+ * Routes across the Gemini Burst Bag first, with optional OpenRouter image fallback.
+ */
+async function callGeminiMultimodal({
+  systemPrompt = '',
+  prompt = '',
+  mediaParts = [],
+  model = 'gemini-2.5-flash',
+  temperature = 0.1,
+  max_tokens = 4096,
+  jsonMode = true,
+  timeoutMs = 50000,
+  openRouterFallbackFn = null,
+} = {}) {
+  const userContent = [{ type: 'text', text: prompt }];
+  for (const part of mediaParts || []) {
+    if (part && part.mimeType && part.data) {
+      userContent.push({ type: 'inline_data', mimeType: part.mimeType, data: part.data });
+    }
+  }
+
+  const messages = [];
+  if (systemPrompt) messages.push({ role: 'system', content: systemPrompt });
+  messages.push({ role: 'user', content: userContent });
+
+  try {
+    if (_keyStates.length > 0) {
+      return await callGeminiDirect({
+        messages,
+        model,
+        temperature,
+        max_tokens,
+        jsonMode,
+        timeoutMs,
+      });
+    }
+  } catch (err) {
+    console.warn(`[geminiPool] Multimodal call failed (${err.message})`);
+    if (typeof openRouterFallbackFn !== 'function') throw err;
+  }
+
+  if (typeof openRouterFallbackFn === 'function') {
+    const imageUrls = (mediaParts || [])
+      .filter(p => p && String(p.mimeType || '').startsWith('image/') && p.data)
+      .map(p => `data:${p.mimeType};base64,${p.data}`);
+    if (imageUrls.length > 0 || (mediaParts || []).length === 0) {
+      return await openRouterFallbackFn({ messages, imageUrls, prompt, systemPrompt });
+    }
+  }
+
+  throw new Error('All Gemini keys failed and no compatible multimodal fallback available.');
 }
 
 // ── Parallel Gemini Dispatch (load-spread across multiple keys) ──
@@ -475,8 +569,10 @@ function getGeminiPoolHealth() {
 
 module.exports = {
   callGeminiDirect,
+  callGeminiMultimodal,
   callGeminiWithFallback,
   runParallelGemini,
+  formatOpenAiToGemini,
   getGeminiPoolHealth,
   loadGeminiKeys,
   _keyStates,

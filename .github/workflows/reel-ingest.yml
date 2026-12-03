@@ -1,0 +1,72 @@
+name: Bob Reel Knowledge Web Ingest
+
+on:
+  workflow_dispatch:
+    inputs:
+      jobId:
+        required: true
+        type: string
+      userId:
+        required: true
+        type: string
+      reelUrl:
+        required: true
+        type: string
+      callbackUrl:
+        required: true
+        type: string
+      paceDelaySeconds:
+        required: false
+        default: '0'
+        type: string
+
+# Sequential pacing prevents concurrent burst scraping against Instagram
+concurrency:
+  group: reel-ingest-sequential
+  cancel-in-progress: false
+
+jobs:
+  ingest-reel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install ffmpeg and yt-dlp
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg python3-pip
+          python3 -m pip install --upgrade --break-system-packages yt-dlp
+
+      - name: Install worker dependencies
+        working-directory: src/worker
+        run: npm install --omit=dev
+
+      - name: Cache Playwright Chromium
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ hashFiles('src/worker/package.json') }}
+
+      - name: Install Playwright Chromium
+        working-directory: src/worker
+        run: npx playwright install chromium && sudo npx playwright install-deps chromium
+
+      - name: Execute Ephemeral Reel Ingestion
+        working-directory: src/worker
+        env:
+          JOB_ID: ${{ github.event.inputs.jobId }}
+          USER_ID: ${{ github.event.inputs.userId }}
+          REEL_URL: ${{ github.event.inputs.reelUrl }}
+          CALLBACK_URL: ${{ github.event.inputs.callbackUrl }}
+          PACE_DELAY_SECONDS: ${{ github.event.inputs.paceDelaySeconds }}
+          REEL_WORKER_SECRET: ${{ secrets.REEL_WORKER_SECRET }}
+          TESTER_WORKER_SECRET: ${{ secrets.TESTER_WORKER_SECRET }}
+          IG_COOKIES_B64: ${{ secrets.IG_COOKIES_B64 }}
+        run: node runReelIngest.js

@@ -9,6 +9,7 @@ const memoryManager = require('../services/memoryManager');
 const selfEdit = require('../services/selfEditService');
 const discovery = require('../services/hackathonDiscoveryService');
 const websiteTester = require('../services/websiteTesterService');
+const reelGraph = require('../services/reelGraphService');
 
 // Server-side in-memory cache for HQ summary (per user) to preserve Firestore read quotas.
 const hqSummaryCache = new Map(); // userId -> { data, ts }
@@ -23,7 +24,7 @@ router.get('/summary', requireAuth, async (req, res) => {
       return res.json(cached.data);
     }
 
-    const [hackathons, profiles, routineList, facts, months, files, edits, discoveryItems, discoveryMeta, websiteTests] = await Promise.all([
+    const [hackathons, profiles, routineList, facts, months, files, edits, discoveryItems, discoveryMeta, websiteTests, reelWeb] = await Promise.all([
       hacks.listHackathons(req.userId),
       stalk.listProfiles(req.userId),
       routines.listRoutines(req.userId),
@@ -34,6 +35,7 @@ router.get('/summary', requireAuth, async (req, res) => {
       discovery.listDiscovery(req.userId).catch(() => []),
       discovery.getDiscoveryMeta(req.userId).catch(() => ({})),
       websiteTester.listWebsiteTests(req.userId, 5).catch(() => []),
+      reelGraph.getSummaryForHQ(req.userId).catch(() => ({ nodesCount: 0, edgesCount: 0, reelsCount: 0, processingCount: 0, topNodes: [] })),
     ]);
 
     const cards = {
@@ -104,6 +106,7 @@ router.get('/summary', requireAuth, async (req, res) => {
           reportPdfUrl: t.reportPdf ? t.reportPdf.url : null
         })),
       },
+      reelWeb,
     };
 
     const responsePayload = { cards };

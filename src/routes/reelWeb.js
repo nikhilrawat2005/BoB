@@ -1,0 +1,184 @@
+const express = require('express');
+const multer = require('multer');
+const router = express.Router();
+const { requireAuth } = require('../middleware/auth');
+const reelWeb = require('../services/reelWebService');
+const reelGraph = require('../services/reelGraphService');
+
+const WORKER_SECRET = process.env.REEL_WORKER_SECRET || process.env.TESTER_WORKER_SECRET || '';
+
+// RAM-only upload (never written to disk or Cloudinary) for Layer-4 MP4 fallback
+const uploadMp4 = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 4.5 * 1024 * 1024, files: 1 },
+  fileFilter: (_req, file, cb) => {
+    const ok = /\.(mp4|mov|webm|m4v)$/i.test(file.originalname || '') || String(file.mimetype || '').startsWith('video/');
+    if (!ok) return cb(new Error('Only video files (.mp4, .mov, .webm) are accepted.'));
+    cb(null, true);
+  },
+});
+
+function getRequestBaseUrl(req) {
+  if (process.env.PUBLIC_BOB_BASE_URL) {
+    return process.env.PUBLIC_BOB_BASE_URL.replace(/\/$/, '');
+  }
+  const proto = req.headers['x-forwarded-proto'] || req.protocol || 'http';
+  const host = req.headers['x-forwarded-host'] || req.get('host');
+  return `${proto}://${host}`;
+}
+
+/**
+ * POST /api/reel-web/webhook
+ * Authenticated via x-worker-secret header (from GitHub Actions runner).
+ */
+router.post('/webhook', async (req, res) => {
+  try {
+    if (WORKER_SECRET) {
+      const incoming = req.headers['x-worker-secret'];
+      if (!incoming || incoming !== WORKER_SECRET) {
+        return res.status(401).json({ error: 'Unauthorized: invalid worker secret' });
+      }
+    }
+    const result = await reelWeb.handleWorkerWebhook(req.body);
+    res.json(result || { ok: true });
+  } catch (err) {
+    console.error('[reelWebWebhook] Error:', err.message);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/reel-web/ingest  { url?, urls?, force? }
+router.post('/ingest', requireAuth, async (req, res) => {
+  try {
+    const input = req.body?.urls || req.body?.url;
+    if (!input) {
+      return res.status(400).json({ error: 'Reel URL(s) required.' });
+    }
+    const baseUrl = getRequestBaseUrl(req);
+    const jobs = await reelWeb.enqueueReels(req.userId, input, baseUrl, {
+      force: Boolean(req.body?.force),
+    });
+    res.status(202).json({ jobs });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// POST /api/reel-web/upload-fallback  (multipart video + optional url/jobId)
+router.post('/upload-fallback', requireAuth, (req, res, next) => {
+  uploadMp4.single('video')(req, res, (err) => {
+    if (!err) return next();
+    return res.status(400).json({ error: err.message });
+  });
+}, async (req, res) => {
+  try {
+    if (!req.file || !req.file.buffer) {
+      return res.status(400).json({ error: 'Video file (.mp4) is required.' });
+    }
+    const result = await reelWeb.processUploadedMp4Fallback(req.userId, {
+      buffer: req.file.buffer,
+      mimeType: req.file.mimetype || 'video/mp4',
+      reelUrl: req.body?.url || '',
+      jobId: req.body?.jobId || '',
+    });
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/reel-web/jobs/:jobId/metadata-fallback
+router.post('/jobs/:jobId/metadata-fallback', requireAuth, async (req, res) => {
+  try {
+    const result = await reelWeb.processMetadataOnlyFallback(req.userId, req.params.jobId);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET /api/reel-web/jobs
+router.get('/jobs', requireAuth, async (req, res) => {
+  try {
+    const jobs = await reelWeb.listJobs(req.userId, 25);
+    res.json({ jobs });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// DELETE /api/reel-web/jobs/:jobId
+router.delete('/jobs/:jobId', requireAuth, async (req, res) => {
+  try {
+    const result = await reelWeb.deleteJob(req.userId, req.params.jobId);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET /api/reel-web/graph
+router.get('/graph', requireAuth, async (req, res) => {
+  try {
+    const graph = await reelGraph.getGraph(req.userId);
+    res.json(graph);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET /api/reel-web/nodes/:nodeId
+router.get('/nodes/:nodeId', requireAuth, async (req, res) => {
+  try {
+    const detail = await reelGraph.getNodeDetail(req.userId, req.params.nodeId);
+    if (!detail) return res.status(404).json({ error: 'Node not found' });
+    res.json(detail);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// PATCH /api/reel-web/nodes/:nodeId
+router.patch('/nodes/:nodeId', requireAuth, async (req, res) => {
+  try {
+    const updated = await reelGraph.updateNode(req.userId, req.params.nodeId, req.body || {});
+    if (!updated) return res.status(404).json({ error: 'Node not found' });
+    res.json({ node: updated });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/reel-web/nodes/:nodeId/ask
+router.post('/nodes/:nodeId/ask', requireAuth, async (req, res) => {
+  try {
+    const question = String(req.body?.question || '').trim();
+    if (!question) return res.status(400).json({ error: 'Question is required' });
+    const answer = await reelGraph.askNodeQuestion(req.userId, req.params.nodeId, question);
+    res.json(answer);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// DELETE /api/reel-web/nodes/:nodeId
+router.delete('/nodes/:nodeId', requireAuth, async (req, res) => {
+  try {
+    const out = await reelGraph.deleteNode(req.userId, req.params.nodeId);
+    res.json(out);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// DELETE /api/reel-web/sources/:sourceId
+router.delete('/sources/:sourceId', requireAuth, async (req, res) => {
+  try {
+    const out = await reelGraph.deleteSource(req.userId, req.params.sourceId);
+    res.json(out);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+module.exports = router;
