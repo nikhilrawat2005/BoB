@@ -31,6 +31,20 @@ const SKIP_DOMAINS = [
   'fbcdn.net',
   'facebook.com',
   'l.instagram.com',
+  'support.google.com',
+  'drive.google.com',
+  'accounts.google.com',
+  'en.wikipedia.org',
+  'wikipedia.org',
+  'youtube.com',
+  'youtu.be',
+  'reddit.com',
+  'quora.com',
+  'pinterest.com',
+  'tiktok.com',
+  'twitter.com',
+  'x.com',
+  'linkedin.com',
 ];
 
 function isUsefulExternalUrl(urlStr) {
@@ -38,10 +52,28 @@ function isUsefulExternalUrl(urlStr) {
     const u = new URL(urlStr);
     if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
     const host = u.hostname.toLowerCase().replace(/^www\./, '');
-    return !SKIP_DOMAINS.some((d) => host === d || host.endsWith('.' + d));
+    if (SKIP_DOMAINS.some((d) => host === d || host.endsWith('.' + d))) return false;
+    if (host === 'google.com' && (u.pathname.startsWith('/drive') || u.pathname.startsWith('/search'))) return false;
+    if (/\/forum\/|\/threads?\//i.test(u.pathname)) return false;
+    return true;
   } catch {
     return false;
   }
+}
+
+const QUERY_STOPWORDS = new Set(['the', 'and', 'for', 'with', 'app', 'tool', 'tools', 'github', 'docs', 'official', 'free', 'open', 'source', 'guide', 'multi', 'agent', 'development']);
+
+function extractQueryTokens(query) {
+  return String(query || '')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((t) => t.length >= 3 && !QUERY_STOPWORDS.has(t));
+}
+
+function matchesQueryRelevance(queryTokens, textBlob) {
+  if (!queryTokens.length) return true;
+  const hay = String(textBlob || '').toLowerCase();
+  return queryTokens.some((tok) => hay.includes(tok));
 }
 
 /**
@@ -102,7 +134,9 @@ Return STRICT JSON with this schema:
 }
 
 Rules:
-- Extract EVERY numbered tip, bullet, prompt, book title, or step from BOTH caption AND voice AND frames — never summarize a 20-item checklist down to 3 vague lines.
+- Voice STT often mishears Hinglish/English tech words phonetically (e.g., "chat dab" = ChatDev, "code geeks" = CodeGeeX, "white-coded" = vibe-coded, "ENDB" = .env, "krockbot" = Grok). ALWAYS cross-check Visual Frame OCR & Caption to repair tool/repo spellings!
+- Never emit duplicate or paraphrased items inside keyTakeaways (if both voice and frames list the same 14 items, output each unique item ONCE).
+- Keep searchQueries crisp and properly spelled (e.g. "ChatDev", "CodeGeeX", "DeepSeek V3", "PentAGI").
 - Only include code/commands actually seen in frames or spoken accurately.
 - Do not invent URLs that were not present.
 
@@ -222,36 +256,54 @@ async function enrichReelResources({ caption = '', transcript = '', frameAnalyse
 
   const { explicitRepos, explicitUrls } = extractExplicitLinks(rawBlob);
 
-  // Resolve unlinked tool/repo mentions via webSearchService
-  const discoveredRepoCandidates = [...explicitRepos];
-  const discoveredSiteCandidates = [...explicitUrls];
+  // Resolve unlinked tool/repo mentions via webSearchService with strict relevance checks
+  const discoveredRepoCandidates = explicitRepos.map((r) => ({ ...r, queryTokens: [r.repo.toLowerCase(), r.owner.toLowerCase()] }));
+  const discoveredSiteCandidates = explicitUrls.map((u) => ({ url: u, queryTokens: [] }));
   const seenRepoKeys = new Set(discoveredRepoCandidates.map((r) => `${r.owner}/${r.repo}`.toLowerCase()));
-  const seenSiteUrls = new Set(discoveredSiteCandidates);
+  const seenSiteHosts = new Set(discoveredSiteCandidates.map((s) => {
+    try { return new URL(s.url).hostname.replace(/^www\./, '').toLowerCase(); } catch { return s.url; }
+  }));
 
   if (structured.searchQueries.length > 0) {
-    const searchTasks = structured.searchQueries.slice(0, 3).map((q) =>
-      webSearchService.searchWeb(`${q} github OR docs`, { count: 3 }).catch(() => ({ results: [] }))
+    const queries = structured.searchQueries.slice(0, 3);
+    const searchTasks = queries.map((q) =>
+      webSearchService.searchWeb(`${q} github OR official`, { count: 4 })
+        .then((sr) => ({ query: q, results: sr.results || [] }))
+        .catch(() => ({ query: q, results: [] }))
     );
     const searchResults = await Promise.all(searchTasks);
     for (const sr of searchResults) {
-      for (const item of sr.results || []) {
+      const qTokens = extractQueryTokens(sr.query);
+      let pickedRepoForQuery = false;
+      let pickedSiteForQuery = false;
+
+      for (const item of sr.results) {
+        const itemBlob = `${item.title || ''} ${item.url || ''} ${item.snippet || ''}`;
+        if (!matchesQueryRelevance(qTokens, itemBlob)) continue;
+
         const ghMatches = repoService.extractRepoUrls(item.url || '');
-        if (ghMatches.length > 0) {
+        if (ghMatches.length > 0 && !pickedRepoForQuery) {
           const r = ghMatches[0];
           const key = `${r.owner}/${r.repo}`.toLowerCase();
           if (!seenRepoKeys.has(key) && discoveredRepoCandidates.length < 4) {
             seenRepoKeys.add(key);
-            discoveredRepoCandidates.push(r);
+            discoveredRepoCandidates.push({ ...r, queryTokens: qTokens });
+            pickedRepoForQuery = true;
           }
-        } else if (item.url && isUsefulExternalUrl(item.url) && !seenSiteUrls.has(item.url) && discoveredSiteCandidates.length < 4) {
-          seenSiteUrls.add(item.url);
-          discoveredSiteCandidates.push(item.url);
+        } else if (!pickedSiteForQuery && item.url && isUsefulExternalUrl(item.url)) {
+          let host = item.url;
+          try { host = new URL(item.url).hostname.replace(/^www\./, '').toLowerCase(); } catch {}
+          if (!seenSiteHosts.has(host) && discoveredSiteCandidates.length < 4) {
+            seenSiteHosts.add(host);
+            discoveredSiteCandidates.push({ url: item.url, queryTokens: qTokens });
+            pickedSiteForQuery = true;
+          }
         }
       }
     }
   }
 
-  // Enrich up to 3 GitHub repos and up to 3 websites in parallel
+  // Enrich up to 3 GitHub repos and up to 3 websites in parallel (with post-scrape relevance verification)
   const repoPromises = discoveredRepoCandidates.slice(0, 3).map(async (r) => {
     const analysis = await repoService.analyzeRepo(`https://github.com/${r.owner}/${r.repo}`);
     if (analysis.status !== 'ok') return null;
@@ -267,9 +319,16 @@ async function enrichReelResources({ caption = '', transcript = '', frameAnalyse
     };
   });
 
-  const sitePromises = discoveredSiteCandidates.slice(0, 3).map(async (siteUrl) => {
+  const sitePromises = discoveredSiteCandidates.slice(0, 3).map(async (entry) => {
+    const siteUrl = entry.url || entry;
+    const qTokens = entry.queryTokens || [];
     await crawlerService.validatePublicUrl(siteUrl);
     const scraped = await crawlerService.scrapeURL(siteUrl, 7500);
+    const scrapedBlob = `${scraped.title || ''} ${scraped.description || ''} ${(scraped.contentSnippet || '').slice(0, 600)}`;
+    if (qTokens.length > 0 && !matchesQueryRelevance(qTokens, scrapedBlob)) {
+      console.log(`[reelEnrichment] Dropped off-topic site "${scraped.title}" (${siteUrl}) for tokens [${qTokens.join(', ')}]`);
+      return null;
+    }
     const summary = await summarizeWebsite(scraped);
     return {
       type: 'website',
@@ -297,6 +356,8 @@ async function enrichReelResources({ caption = '', transcript = '', frameAnalyse
 
 module.exports = {
   extractExplicitLinks,
+  extractQueryTokens,
+  matchesQueryRelevance,
   structureReelExtraction,
   enrichReelResources,
   isUsefulExternalUrl,

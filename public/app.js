@@ -8919,6 +8919,7 @@ function setupReelWebBindings() {
     }
   });
   refreshBtn?.addEventListener('click', () => loadReelWebGraph());
+  document.getElementById('rw-rebuild-btn')?.addEventListener('click', rebuildReelMindMap);
 
   mp4Input?.addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
@@ -9112,6 +9113,36 @@ async function sendGrandChatMessage() {
   } finally {
     if (sendBtn) sendBtn.disabled = false;
     msgs.scrollTop = msgs.scrollHeight;
+  }
+}
+
+async function rebuildReelMindMap() {
+  const btn = document.getElementById('rw-rebuild-btn');
+  if (!confirm('Rebuild your Mind Map cleanly from your already-saved reels? (Removes duplicate points, separates Hub vs Sub-Nodes, and cleans irrelevant search links without re-downloading Instagram reels.)')) {
+    return;
+  }
+  const origHtml = btn ? btn.innerHTML : '';
+  if (btn) btn.disabled = true;
+
+  try {
+    if (btn) btn.textContent = 'Resetting...';
+    const reset = await apiFetch('/api/reel-web/reset-graph', { method: 'POST' });
+    const sourceIds = Array.isArray(reset?.sourceIds) ? reset.sourceIds : [];
+    for (let i = 0; i < sourceIds.length; i++) {
+      if (btn) btn.textContent = `Rebuilding ${i + 1}/${sourceIds.length}...`;
+      await apiFetch(`/api/reel-web/sources/${encodeURIComponent(sourceIds[i])}/reprocess`, { method: 'POST' });
+    }
+    rwSelectedNodeId = null;
+    document.getElementById('rw-inspector')?.classList.add('hidden');
+    rwNeedsHqRefresh = true;
+    await loadReelWebGraph();
+  } catch (err) {
+    alert('Rebuild failed: ' + err.message);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = origHtml;
+    }
   }
 }
 

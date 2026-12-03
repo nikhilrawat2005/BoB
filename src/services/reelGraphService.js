@@ -55,18 +55,49 @@ function parseJsonSafe(raw) {
   }
 }
 
-function dedupeStrings(arr = [], limit = 24) {
+const DEDUPE_STOPWORDS = new Set([
+  'a', 'an', 'the', 'to', 'for', 'in', 'on', 'of', 'your', 'you', 'use', 'using',
+  'check', 'test', 'testing', 'find', 'ensure', 'verify', 'can', 'be', 'is', 'are',
+  'and', 'or', 'with', 'from', 'into', 'via', 'as', 'that', 'this', 'like', 'e.g',
+]);
+
+function semanticTokens(text) {
+  return String(text || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9/\s]/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length >= 2 && !DEDUPE_STOPWORDS.has(w));
+}
+
+function isNearDuplicate(tokensA, tokensB) {
+  if (!tokensA.length || !tokensB.length) return false;
+  const setA = new Set(tokensA);
+  const setB = new Set(tokensB);
+  let overlap = 0;
+  for (const t of setA) {
+    if (setB.has(t)) overlap++;
+  }
+  const minSize = Math.min(setA.size, setB.size);
+  return minSize > 0 && (overlap / minSize) >= 0.58;
+}
+
+function dedupeStrings(arr = [], limit = 30) {
   const out = [];
-  const seen = new Set();
+  const exactSeen = new Set();
+  const tokenLists = [];
   for (const item of arr) {
     const clean = String(item || '').trim();
     if (!clean) continue;
     const key = clean.toLowerCase();
-    if (!seen.has(key)) {
-      seen.add(key);
-      out.push(clean);
-      if (out.length >= limit) break;
+    if (exactSeen.has(key)) continue;
+    const toks = semanticTokens(clean);
+    if (toks.length >= 3 && tokenLists.some((prev) => isNearDuplicate(prev, toks))) {
+      continue;
     }
+    exactSeen.add(key);
+    tokenLists.push(toks);
+    out.push(clean);
+    if (out.length >= limit) break;
   }
   return out;
 }
@@ -179,8 +210,12 @@ Return STRICT JSON:
 }
 
 Critical Rules:
-- Strictly isolate each node's content: never put CodeGeeX's repo or takeaways inside DeepSeek V3's node, and vice versa!
-- Create 1 parentDomainNode + 1 to 3 focused topicNodes (or 0 topicNodes if the reel teaches one single cohesive checklist/topic better kept directly on the hub).
+- Strictly isolate Hub vs Child Sub-Nodes:
+  * If topicNodes is non-empty, keep parentDomainNode as a concise DOMAIN OVERVIEW & CLUSTER INDEX (max 3-5 high-level themes; NEVER copy all detailed child checklist points/code into the hub!).
+  * Put detailed checklists, step-by-step instructions, code snippets, and tool-specific repos ONLY inside their dedicated child topicNode!
+- Strictly isolate Sibling Sub-Nodes: never put CodeGeeX's repo or takeaways inside DeepSeek V3's node, and vice versa!
+- NEVER hijack an unrelated existing sub-node! ONLY reuse an existing sub-node (existingNodeId) if the new reel is primarily teaching THAT EXACT SAME tool or topic (e.g. another PentAGI reel -> PentAGI; another DeepSeek reel -> DeepSeek). If a reel introduces a NEW distinct tool like PentAGI, ALWAYS set existingNodeId: null to create a dedicated "PentAGI" node under the hub, and connect it via edges to related nodes like ChatDev or Vibe Coded App Security Checklist!
+- Create 1 parentDomainNode + 1 to 3 focused topicNodes (or 0 topicNodes if the reel teaches one single cohesive topic better kept on the hub).
 - Do NOT create a separate node for a tool merely mentioned in passing.
 - Create AT MOST ONE edge between any pair of nodes.`;
 
@@ -339,16 +374,18 @@ async function mergeReelIntoGraph(userId, rawReel, enrichedData) {
     domain: normalizeDomain(plan.parentDomainNode?.domain || plan.parentDomainNode?.label),
     isParentDomain: true,
     aliases: [],
-    keyConcepts: Array.isArray(plan.parentDomainNode?.keyConcepts) && plan.parentDomainNode.keyConcepts.length
-      ? plan.parentDomainNode.keyConcepts
-      : (hasChildTopics ? [] : (structured.keyTakeaways || [])),
+    keyConcepts: hasChildTopics
+      ? (Array.isArray(plan.parentDomainNode?.keyConcepts) ? plan.parentDomainNode.keyConcepts.slice(0, 5) : [])
+      : (Array.isArray(plan.parentDomainNode?.keyConcepts) && plan.parentDomainNode.keyConcepts.length
+          ? plan.parentDomainNode.keyConcepts
+          : (structured.keyTakeaways || [])),
     actionableSteps: hasChildTopics ? [] : (plan.parentDomainNode?.actionableSteps || []),
     codeSnippets: hasChildTopics ? [] : (structured.codeSnippets || []),
     relevantResourceUrls: Array.isArray(plan.parentDomainNode?.relevantResourceUrls)
       ? plan.parentDomainNode.relevantResourceUrls
       : (hasChildTopics ? [] : externalResources.map((r) => r.url)),
     studyNotes: String(plan.parentDomainNode?.studyNotes || (hasChildTopics
-      ? `**Reel Overview (${structured.title}):** ${structured.summary}\n\nCovers: ${topicList.map((t) => t.label).join(', ')}.`
+      ? `**${structured.title}:** ${structured.summary}\n\nSub-topics: ${topicList.map((t) => t.label).join(', ')}.`
       : (structured.detailedGuide || structured.summary || ''))),
   };
   upsertSpecs.push(parentSpec);
@@ -396,7 +433,7 @@ async function mergeReelIntoGraph(userId, rawReel, enrichedData) {
     const nodeId = existing ? existing.id : `node_${slug}`;
     const nodeRef = cols.nodes.doc(nodeId);
 
-    const nodeNoteSeed = spec.studyNotes || (hasChildTopics ? `Part of **${structured.title}**: ${structured.summary}` : (structured.detailedGuide || structured.summary));
+    const nodeNoteSeed = spec.studyNotes || (hasChildTopics ? `Overview for **${structured.title}**: ${structured.summary}` : (structured.detailedGuide || structured.summary));
     const mergedSummary = existing
       ? await synthesizeMergedNodeSummary(existing, nodeNoteSeed, structured.title)
       : nodeNoteSeed;
@@ -412,10 +449,10 @@ async function mergeReelIntoGraph(userId, rawReel, enrichedData) {
       isDomainHub: Boolean(existing?.isDomainHub || spec.isParentDomain),
       aliases: dedupeStrings([...(existing?.aliases || []), ...(spec.aliases || [])], 14),
       summary: mergedSummary,
-      keyConcepts: dedupeStrings([...(existing?.keyConcepts || []), ...(spec.keyConcepts || [])], 45),
-      actionableSteps: dedupeStrings([...(existing?.actionableSteps || []), ...(spec.actionableSteps || [])], 30),
+      keyConcepts: dedupeStrings([...(existing?.keyConcepts || []), ...(spec.keyConcepts || [])], spec.isParentDomain && hasChildTopics ? 8 : 35),
+      actionableSteps: dedupeStrings([...(existing?.actionableSteps || []), ...(spec.actionableSteps || [])], 25),
       codeSnippets: dedupeCodeSnippets(existing?.codeSnippets || [], spec.codeSnippets || [], 20),
-      resources: dedupeResources(existing?.resources || [], nodeResources, 24),
+      resources: dedupeResources(existing?.resources || [], nodeResources, 20),
       sourceIds: nextSources,
       reelCount: nextSources.length,
       studyStatus: existing?.studyStatus || 'new',
@@ -923,9 +960,65 @@ async function getSummaryForHQ(userId) {
   }
 }
 
+/**
+ * Wipe all nodes & edges while keeping saved reelSources intact so the graph can
+ * be cleanly rebuilt with improved isolation/filtering without re-scraping Instagram.
+ */
+async function resetGraphKeepSources(userId) {
+  const cols = userCols(userId);
+  const [nodesSnap, edgesSnap, sourcesSnap] = await Promise.all([
+    cols.nodes.get(),
+    cols.edges.get(),
+    cols.sources.orderBy('createdAt', 'asc').get().catch(() => cols.sources.get()),
+  ]);
+
+  const batch = db.batch();
+  nodesSnap.docs.forEach((d) => batch.delete(d.ref));
+  edgesSnap.docs.forEach((d) => batch.delete(d.ref));
+  sourcesSnap.docs.forEach((d) => batch.update(d.ref, { linkedNodeIds: [] }));
+  await batch.commit();
+
+  return {
+    reset: true,
+    sourceIds: sourcesSnap.docs.map((d) => d.id),
+  };
+}
+
+/**
+ * Reprocess an already-saved reelSource using its stored caption, transcript, and frameNotes
+ * (zero Instagram network calls) so cleaned enrichment & strict node isolation apply.
+ */
+async function reprocessSavedSource(userId, sourceId, enrichFn) {
+  const cols = userCols(userId);
+  const snap = await cols.sources.doc(sourceId).get();
+  if (!snap.exists) throw new Error('Saved reel source not found');
+  const s = snap.data();
+
+  const frameAnalyses = s.frameNotes ? [s.frameNotes] : [];
+  const enriched = await enrichFn({
+    url: s.url,
+    author: s.author || '',
+    caption: s.caption || '',
+    transcript: s.transcript || '',
+    frameAnalyses,
+  });
+
+  return await mergeReelIntoGraph(userId, {
+    url: s.url,
+    shortcode: s.shortcode,
+    author: s.author || '',
+    caption: s.caption || '',
+    transcript: s.transcript || '',
+    frameAnalyses,
+    extractMethod: s.extractMethod || 'reprocessed',
+    frameCount: s.frameCount || 0,
+  }, enriched);
+}
+
 module.exports = {
   slugifyTopic,
   normalizeDomain,
+  dedupeStrings,
   mergeReelIntoGraph,
   getGraph,
   getNodeDetail,
@@ -934,5 +1027,7 @@ module.exports = {
   askAcrossGraph,
   deleteNode,
   deleteSource,
+  resetGraphKeepSources,
+  reprocessSavedSource,
   getSummaryForHQ,
 };

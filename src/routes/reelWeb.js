@@ -4,6 +4,7 @@ const router = express.Router();
 const { requireAuth } = require('../middleware/auth');
 const reelWeb = require('../services/reelWebService');
 const reelGraph = require('../services/reelGraphService');
+const reelEnrichment = require('../services/reelEnrichmentService');
 
 const WORKER_SECRET = process.env.REEL_WORKER_SECRET || process.env.TESTER_WORKER_SECRET || '';
 
@@ -189,6 +190,30 @@ router.post('/nodes/:nodeId/ask', requireAuth, async (req, res) => {
 router.delete('/nodes/:nodeId', requireAuth, async (req, res) => {
   try {
     const out = await reelGraph.deleteNode(req.userId, req.params.nodeId);
+    res.json(out);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/reel-web/reset-graph  — clear nodes/edges while preserving saved reelSources
+router.post('/reset-graph', requireAuth, async (req, res) => {
+  try {
+    const out = await reelGraph.resetGraphKeepSources(req.userId);
+    res.json(out);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/reel-web/sources/:sourceId/reprocess  — re-enrich & merge from saved transcript/caption/OCR
+router.post('/sources/:sourceId/reprocess', requireAuth, async (req, res) => {
+  try {
+    const out = await reelGraph.reprocessSavedSource(
+      req.userId,
+      req.params.sourceId,
+      (payload) => reelEnrichment.enrichReelResources(payload)
+    );
     res.json(out);
   } catch (err) {
     res.status(500).json({ error: err.message });
