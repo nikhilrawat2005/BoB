@@ -1,34 +1,52 @@
-import React, { useState, useCallback } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
-  View,
+  ActivityIndicator,
+  Alert,
+  KeyboardAvoidingView,
+  Linking,
+  Platform,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
-  ScrollView,
-  StyleSheet,
-  ActivityIndicator,
-  Alert,
-  RefreshControl,
-  KeyboardAvoidingView,
-  Platform,
-  Linking,
+  View,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as DocumentPicker from 'expo-document-picker';
+import { File, Paths } from 'expo-file-system';
+import * as Sharing from 'expo-sharing';
+import Svg, { Path, Polyline } from 'react-native-svg';
 import {
+  auditResumeFile,
+  auditResumeText,
+  buildAutonomousResume,
+  deleteResumeDocument,
+  deleteResumeLink,
+  getResumeAuditHistory,
   getResumeProfile,
-  saveLinksAndNotes,
+  ResumeAuditHistoryItem,
+  ResumeAuditHistoryMeta,
+  ResumeAuditReport,
+  ResumeBuildResponse,
+  ResumeDocumentRecord,
+  ResumeGitHubProject,
+  ResumeSmartLink,
+  resetResumeRepos,
+  saveResumeLinks,
+  saveResumeProfile,
   syncResumeGitHub,
-  syncSmartLinks,
-  generateResumeFull,
-  auditGeneratedResume,
-  analyzeResumeATS,
-  uploadBaseResumePDF,
-  uploadDocuments,
+  toggleResumeRepo,
+  uploadResumeDocuments,
 } from '../lib/api';
+import {
+  ResumeAuditReportView,
+  ResumeHistoryTimeline,
+} from '../components/ResumeAuditReportView';
 
-type TabType = 'setup' | 'generate' | 'ats' | 'audit';
+type TabType = 'vault' | 'build' | 'audit';
 
 function autolabelLink(url: string): string {
   const lower = (url || '').toLowerCase();
@@ -37,11 +55,8 @@ function autolabelLink(url: string): string {
   if (lower.includes('codeforces.com')) return 'Codeforces';
   if (lower.includes('hackerrank.com')) return 'HackerRank';
   if (lower.includes('geeksforgeeks.org')) return 'GeeksforGeeks';
-  if (lower.includes('dev.to')) return 'DEV.to';
-  if (lower.includes('medium.com')) return 'Medium';
   if (lower.includes('github.com')) return 'GitHub';
   if (lower.includes('linkedin.com')) return 'LinkedIn';
-  if (lower.includes('kaggle.com')) return 'Kaggle';
   try {
     const host = new URL(url).hostname.replace(/^www\./, '');
     const base = host.split('.')[0];
@@ -51,252 +66,364 @@ function autolabelLink(url: string): string {
   }
 }
 
-function parseLinksText(text: string): { label: string; url: string }[] {
+function parseUrlsList(text: string): string[] {
   return text
-    .split('\n')
-    .map(l => l.trim())
-    .filter(l => l.length > 4 && l.startsWith('http'))
-    .map(url => ({ label: autolabelLink(url), url }));
+    .split(/[\n,]+/)
+    .map((u) => u.trim())
+    .filter((u) => u.length > 4 && u.startsWith('http'));
 }
 
 export default function ResumeScreen() {
   const insets = useSafeAreaInsets();
-  const [activeTab, setActiveTab] = useState<TabType>('setup');
+  const [activeTab, setActiveTab] = useState<TabType>('vault');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  // Setup tab
+  // Evidence Vault / Setup state
+  const [candidateName, setCandidateName] = useState('');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [location, setLocation] = useState('');
   const [githubUsername, setGithubUsername] = useState('');
-  const [linksPasteText, setLinksPasteText] = useState('');
   const [resumeNotes, setResumeNotes] = useState('');
-  const [syncing, setSyncing] = useState(false);
-  const [syncStatus, setSyncStatus] = useState('');
-  const [baseResumeInfo, setBaseResumeInfo] = useState<{ url: string; name: string } | null>(null);
-  const [uploadingBase, setUploadingBase] = useState(false);
+  const [linksPasteText, setLinksPasteText] = useState('');
+  const [smartLinks, setSmartLinks] = useState<ResumeSmartLink[]>([]);
+  const [githubProjects, setGithubProjects] = useState<ResumeGitHubProject[]>([]);
+  const [documents, setDocuments] = useState<ResumeDocumentRecord[]>([]);
+
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [savingLinks, setSavingLinks] = useState(false);
+  const [syncingGh, setSyncingGh] = useState(false);
   const [uploadingDocs, setUploadingDocs] = useState(false);
-  const [certDocs, setCertDocs] = useState<{ title: string; url: string }[]>([]);
-  const [syncedRepos, setSyncedRepos] = useState<any[]>([]);
-  const [linkBadges, setLinkBadges] = useState<{ label: string; stat: string; color: string }[]>([]);
 
-  // Generate tab
-  const [jdGenInput, setJdGenInput] = useState('');
-  const [generating, setGenerating] = useState(false);
-  const [genResult, setGenResult] = useState<any>(null);
-  const [downloadingPdf, setDownloadingPdf] = useState(false);
-  const [auditingGenerated, setAuditingGenerated] = useState(false);
+  // Build state
+  const [extraBuildDocs, setExtraBuildDocs] = useState<
+    { uri: string; name: string; mimeType?: string }[]
+  >([]);
+  const [building, setBuilding] = useState(false);
+  const [buildResult, setBuildResult] = useState<ResumeBuildResponse | null>(null);
+  const [sharingPdf, setSharingPdf] = useState(false);
 
-  // ATS tab
-  const [jdAtsInput, setJdAtsInput] = useState('');
-  const [analyzing, setAnalyzing] = useState(false);
-  const [atsResult, setAtsResult] = useState<any>(null);
-
-  // Audit tab
-  const [auditResult, setAuditResult] = useState<any>(null);
+  // Audit & History state
   const [auditingFile, setAuditingFile] = useState(false);
-  const [auditFileName, setAuditFileName] = useState('');
+  const [auditReport, setAuditReport] = useState<ResumeAuditReport | null>(null);
+  const [auditHistoryMeta, setAuditHistoryMeta] = useState<ResumeAuditHistoryMeta | null>(null);
+  const [auditHistory, setAuditHistory] = useState<ResumeAuditHistoryItem[]>([]);
+  const [showTextAudit, setShowTextAudit] = useState(false);
+  const [rawAuditText, setRawAuditText] = useState('');
+  const [auditingText, setAuditingText] = useState(false);
+  const [textAuditResult, setTextAuditResult] = useState<{
+    deterministicScore: number;
+    deterministicIssues: any[];
+    positivePoints: any[];
+  } | null>(null);
 
-  const loadProfile = useCallback(async () => {
+  const applyProfile = useCallback((p: any) => {
+    if (!p) return;
+    setCandidateName(p.candidateName || '');
+    setEmail(p.email || '');
+    setPhone(p.phone || '');
+    setLocation(p.location || '');
+    setGithubUsername(p.githubUsername || '');
+    setResumeNotes(p.resumeNotes || '');
+    const links: ResumeSmartLink[] = Array.isArray(p.smartLinks) ? p.smartLinks : [];
+    setSmartLinks(links);
+    setLinksPasteText(links.map((l) => l.url).filter(Boolean).join('\n'));
+    setGithubProjects(Array.isArray(p.githubProjects) ? p.githubProjects : []);
+    setDocuments(Array.isArray(p.documents) ? p.documents : []);
+  }, []);
+
+  const loadAll = useCallback(async () => {
     try {
-      const p = await getResumeProfile('master');
-      if (p) {
-        setGithubUsername(p.githubUsername || '');
-        setResumeNotes(p.resumeNotes || '');
-        setSyncedRepos(p.githubProjects || []);
-        setCertDocs(p.certifications || []);
-        if (p.baseResume?.url) {
-          setBaseResumeInfo({ url: p.baseResume.url, name: p.baseResume.originalName || 'base_resume.pdf' });
-        } else {
-          setBaseResumeInfo(null);
-        }
-        const links: { label: string; url: string }[] =
-          Array.isArray(p.smartLinks) && p.smartLinks.length > 0 ? p.smartLinks : [];
-        if (links.length > 0) {
-          setLinksPasteText(links.map((l: any) => l.url).filter(Boolean).join('\n'));
-        }
-        const badges: { label: string; stat: string; color: string }[] = [];
-        const plat = p.developerPlatforms || {};
-        if (plat.leetcode) badges.push({ label: 'LeetCode', stat: `${plat.leetcode.solvedTotal || 0} Solved`, color: '#FFA116' });
-        if (plat.codechef) badges.push({ label: 'CodeChef', stat: `${plat.codechef.rating || 'N/A'}*`, color: '#d97706' });
-        if (plat.codeforces) badges.push({ label: 'Codeforces', stat: `${plat.codeforces.rating || 'N/A'}`, color: '#318CE7' });
-        setLinkBadges(badges);
-        if (p.latestResumeData) setGenResult({ resumeData: p.latestResumeData });
-      }
-    } catch (e: any) {
-      console.error('[ResumeScreen]', e);
+      const [profile, history] = await Promise.all([
+        getResumeProfile('master'),
+        getResumeAuditHistory().catch(() => []),
+      ]);
+      if (profile) applyProfile(profile);
+      setAuditHistory(history || []);
+    } catch (err: any) {
+      console.error('[ResumeScreen] Load error:', err?.message || err);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [applyProfile]);
 
-  useFocusEffect(useCallback(() => { loadProfile(); }, [loadProfile]));
+  useFocusEffect(
+    useCallback(() => {
+      loadAll();
+    }, [loadAll])
+  );
 
-  async function handleSyncAll() {
-    const username = githubUsername.trim();
-    const links = parseLinksText(linksPasteText).filter(l => !l.url.includes('github.com'));
-    if (!username && links.length === 0) {
-      Alert.alert('Nothing to Sync', 'Enter a GitHub username or paste profile links.');
-      return;
-    }
-    setSyncing(true);
-    setSyncStatus('Saving data...');
-    const done: string[] = [];
+  async function handleSaveProfile() {
+    if (savingProfile) return;
+    setSavingProfile(true);
     try {
-      await saveLinksAndNotes({
-        githubUsername: username || undefined,
-        smartLinks: parseLinksText(linksPasteText),
-        resumeNotes: resumeNotes.trim(),
-        profileId: 'master',
-      });
-      done.push('saved');
-      if (username) {
-        setSyncStatus(`Crawling GitHub @${username}...`);
-        const ghRes = await syncResumeGitHub(username, 'master');
-        const repos = ghRes.projects || [];
-        setSyncedRepos(repos);
-        done.push(`${repos.length} repos`);
-      }
-      if (links.length > 0) {
-        setSyncStatus(`Analyzing ${links.length} link(s)...`);
-        const linkRes = await syncSmartLinks({ links, profileId: 'master' });
-        const success = (linkRes.items || []).filter((i: any) => i.success).length;
-        done.push(`${success}/${links.length} links`);
-        const badges: { label: string; stat: string; color: string }[] = [];
-        const stats = linkRes.stats || {};
-        if (stats.leetcode) badges.push({ label: 'LeetCode', stat: `${stats.leetcode.solvedTotal || 0} Solved`, color: '#FFA116' });
-        if (stats.codechef) badges.push({ label: 'CodeChef', stat: `${stats.codechef.rating || 'N/A'}*`, color: '#d97706' });
-        if (stats.codeforces) badges.push({ label: 'Codeforces', stat: `${stats.codeforces.rating || 'N/A'}`, color: '#318CE7' });
-        setLinkBadges(badges);
-      }
-      setSyncStatus(`OK: ${done.join(' + ')} synced!`);
-      await loadProfile();
-    } catch (e: any) {
-      setSyncStatus(`Error: ${e.message}`);
+      const updated = await saveResumeProfile(
+        {
+          candidateName: candidateName.trim(),
+          email: email.trim(),
+          phone: phone.trim(),
+          location: location.trim(),
+          githubUsername: githubUsername.trim(),
+          resumeNotes: resumeNotes.trim(),
+        },
+        'master'
+      );
+      if (updated) applyProfile(updated);
+      Alert.alert('Saved', 'Candidate profile & instructions saved to Firestore.');
+    } catch (err: any) {
+      Alert.alert('Save Failed', err.message || 'Could not save profile.');
     } finally {
-      setSyncing(false);
+      setSavingProfile(false);
     }
   }
 
-  async function handleUploadBaseResume() {
-    const result = await DocumentPicker.getDocumentAsync({ type: 'application/pdf', copyToCacheDirectory: true });
-    if (result.canceled || !result.assets?.[0]) return;
-    const file = result.assets[0];
-    setUploadingBase(true);
-    try {
-      const res = await uploadBaseResumePDF({ uri: file.uri, name: file.name, mimeType: file.mimeType }, 'master');
-      setBaseResumeInfo({ url: res.baseResume?.url || '', name: file.name });
-      Alert.alert('Uploaded!', 'Base resume PDF uploaded successfully.');
-    } catch (e: any) {
-      Alert.alert('Upload Failed', e.message);
-    } finally {
-      setUploadingBase(false);
+  async function handleSyncGitHub() {
+    const clean = githubUsername.trim();
+    if (!clean) {
+      Alert.alert('Missing Username', 'Enter a GitHub username first.');
+      return;
     }
+    setSyncingGh(true);
+    try {
+      const res = await syncResumeGitHub(clean, 'master');
+      setGithubUsername(res.githubUsername || clean);
+      setGithubProjects(res.repos || []);
+    } catch (err: any) {
+      Alert.alert('GitHub Sync Failed', err.message || 'Could not fetch repositories.');
+    } finally {
+      setSyncingGh(false);
+    }
+  }
+
+  async function handleToggleRepo(repoName: string, exclude: boolean) {
+    try {
+      const res = await toggleResumeRepo(repoName, exclude, 'master');
+      setGithubProjects(res.githubProjects || []);
+    } catch (err: any) {
+      Alert.alert('Update Failed', err.message || 'Could not update repository toggle.');
+    }
+  }
+
+  async function handleResetRepos() {
+    try {
+      const res = await resetResumeRepos('master');
+      setGithubProjects(res.githubProjects || []);
+    } catch (err: any) {
+      Alert.alert('Restore Failed', err.message || 'Could not restore repositories.');
+    }
+  }
+
+  async function handleSaveLinks() {
+    if (savingLinks) return;
+    const urls = parseUrlsList(linksPasteText);
+    const linksPayload = urls.map((url) => ({ label: autolabelLink(url), url }));
+    setSavingLinks(true);
+    try {
+      const updated = await saveResumeLinks(linksPayload, 'master');
+      setSmartLinks(updated);
+      setLinksPasteText(updated.map((l) => l.url).join('\n'));
+      Alert.alert('Saved', `${updated.length} smart link(s) saved permanently.`);
+    } catch (err: any) {
+      Alert.alert('Save Links Failed', err.message || 'Could not save links.');
+    } finally {
+      setSavingLinks(false);
+    }
+  }
+
+  async function handleDeleteLink(url: string) {
+    Alert.alert('Remove Link', `Remove "${url}" from smart links?`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Remove',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            const updated = await deleteResumeLink(url, 'master');
+            setSmartLinks(updated);
+            setLinksPasteText(updated.map((l) => l.url).join('\n'));
+          } catch (err: any) {
+            Alert.alert('Delete Failed', err.message || 'Could not remove link.');
+          }
+        },
+      },
+    ]);
   }
 
   async function handleUploadDocs() {
-    const result = await DocumentPicker.getDocumentAsync({
-      type: ['application/pdf', 'image/*'],
+    const picked = await DocumentPicker.getDocumentAsync({
+      type: [
+        'application/pdf',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'image/*',
+      ],
       copyToCacheDirectory: true,
       multiple: true,
     });
-    if (result.canceled || !result.assets?.length) return;
+    if (picked.canceled || !picked.assets?.length) return;
+
     setUploadingDocs(true);
     try {
-      const res = await uploadDocuments(
-        result.assets.map((f: any) => ({ uri: f.uri, name: f.name, mimeType: f.mimeType })),
+      const res = await uploadResumeDocuments(
+        picked.assets.map((a) => ({
+          uri: a.uri,
+          name: a.name,
+          mimeType: a.mimeType,
+        })),
         'master'
       );
-      Alert.alert('Uploaded!', `${res.added?.length || result.assets.length} document(s) uploaded.`);
-      await loadProfile();
-    } catch (e: any) {
-      Alert.alert('Upload Failed', e.message);
+      setDocuments(res.documents || []);
+      Alert.alert('Uploaded', `${res.added?.length || picked.assets.length} document(s) added to vault.`);
+    } catch (err: any) {
+      Alert.alert('Upload Failed', err.message || 'Could not upload documents.');
     } finally {
       setUploadingDocs(false);
     }
   }
 
-  async function handleGenerateResume() {
-    setGenerating(true);
-    setGenResult(null);
+  async function handleDeleteDoc(docId: string, title: string) {
+    Alert.alert('Delete Document', `Remove "${title}" permanently from Firestore vault?`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            const res = await deleteResumeDocument(docId, 'master');
+            setDocuments(res.documents || []);
+          } catch (err: any) {
+            Alert.alert('Delete Failed', err.message || 'Could not remove document.');
+          }
+        },
+      },
+    ]);
+  }
+
+  async function handlePickExtraBuildDocs() {
+    const picked = await DocumentPicker.getDocumentAsync({
+      type: [
+        'application/pdf',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'image/*',
+      ],
+      copyToCacheDirectory: true,
+      multiple: true,
+    });
+    if (picked.canceled || !picked.assets?.length) return;
+    setExtraBuildDocs(
+      picked.assets.map((a) => ({ uri: a.uri, name: a.name, mimeType: a.mimeType }))
+    );
+  }
+
+  async function handleBuildResume() {
+    if (building) return;
+    setBuilding(true);
     try {
-      await saveLinksAndNotes({
+      const urls = parseUrlsList(linksPasteText);
+      const res = await buildAutonomousResume({
+        name: candidateName.trim() || undefined,
+        email: email.trim() || undefined,
+        phone: phone.trim() || undefined,
+        location: location.trim() || undefined,
         githubUsername: githubUsername.trim() || undefined,
-        smartLinks: parseLinksText(linksPasteText),
-        resumeNotes: resumeNotes.trim(),
+        urls: urls.length > 0 ? urls : smartLinks.map((l) => l.url),
+        documents: extraBuildDocs.length > 0 ? extraBuildDocs : undefined,
         profileId: 'master',
       });
-      const res = await generateResumeFull({
-        targetJobDescription: jdGenInput.trim(),
-        resumeNotes: resumeNotes.trim(),
-        profileId: 'master',
-      });
-      if (res.resumeData) {
-        setGenResult(res);
-      } else {
-        Alert.alert('Error', 'No resume data returned. Try again.');
+      setBuildResult(res);
+      setExtraBuildDocs([]);
+      if (res.report) {
+        setAuditReport(res.report);
+        setAuditHistoryMeta(res.historyMeta || null);
       }
-    } catch (e: any) {
-      Alert.alert('Generation Failed', e.message);
+      if (Array.isArray(res.history)) {
+        setAuditHistory(res.history);
+      }
+      if (extraBuildDocs.length > 0) {
+        const refreshedProfile = await getResumeProfile('master').catch(() => null);
+        if (refreshedProfile) applyProfile(refreshedProfile);
+      }
+    } catch (err: any) {
+      Alert.alert('Build Failed', err.message || 'Autonomous resume build failed.');
     } finally {
-      setGenerating(false);
+      setBuilding(false);
     }
   }
 
-  async function handleAuditGenerated() {
-    if (!genResult?.resumeData) { Alert.alert('No Resume', 'Generate a resume first.'); return; }
-    setAuditingGenerated(true);
+  async function handleSaveOrSharePdf() {
+    if (!buildResult?.pdfBase64 || sharingPdf) return;
+    setSharingPdf(true);
     try {
-      const res = await auditGeneratedResume({ resumeData: genResult.resumeData, targetJobDescription: jdGenInput.trim() });
-      setAuditResult(res.audit || res);
-      setAuditFileName('Generated Resume');
-      setActiveTab('audit');
-    } catch (e: any) {
-      Alert.alert('Audit Failed', e.message);
+      const safeFilename = (buildResult.filename || 'ATS_Resume.pdf').replace(
+        /[^a-zA-Z0-9._-]/g,
+        '_'
+      );
+      const targetFile = new File(Paths.cache, safeFilename);
+      targetFile.create({ intermediates: true, overwrite: true });
+      targetFile.write(buildResult.pdfBase64, { encoding: 'base64' });
+
+      const canShare = await Sharing.isAvailableAsync();
+      if (canShare) {
+        await Sharing.shareAsync(targetFile.uri, {
+          mimeType: 'application/pdf',
+          dialogTitle: `Save or Share ${safeFilename}`,
+          UTI: 'com.adobe.pdf',
+        });
+      } else {
+        Alert.alert('PDF Ready', `Saved to device cache: ${targetFile.uri}`);
+      }
+    } catch (err: any) {
+      Alert.alert('Export Failed', err.message || 'Could not export PDF.');
     } finally {
-      setAuditingGenerated(false);
+      setSharingPdf(false);
     }
   }
 
-  async function handleAnalyzeATS() {
-    const jd = jdAtsInput.trim();
-    if (!jd) { Alert.alert('Missing JD', 'Paste a job description first.'); return; }
-    setAnalyzing(true);
-    setAtsResult(null);
-    try {
-      const result = await analyzeResumeATS(jd, 'master');
-      setAtsResult(result);
-    } catch (e: any) {
-      Alert.alert('Error', e.message || 'ATS analysis failed');
-    } finally {
-      setAnalyzing(false);
-    }
-  }
+  async function handlePickAndAuditFile() {
+    const picked = await DocumentPicker.getDocumentAsync({
+      type: [
+        'application/pdf',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      ],
+      copyToCacheDirectory: true,
+    });
+    if (picked.canceled || !picked.assets?.[0]) return;
+    const asset = picked.assets[0];
 
-  async function handleAuditPDF() {
-    const result = await DocumentPicker.getDocumentAsync({ type: 'application/pdf', copyToCacheDirectory: true });
-    if (result.canceled || !result.assets?.[0]) return;
-    const file = result.assets[0];
     setAuditingFile(true);
-    setAuditFileName(file.name);
     try {
-      const { getAuth } = await import('firebase/auth');
-      const { BACKEND_URL } = await import('../lib/constants');
-      const token = await getAuth().currentUser?.getIdToken();
-      if (!token) throw new Error('Not logged in');
-      const formData = new FormData();
-      formData.append('file', { uri: file.uri, name: file.name, type: 'application/pdf' } as any);
-      const res = await fetch(`${BACKEND_URL}/api/resume/analyze`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-        body: formData,
+      const res = await auditResumeFile({
+        uri: asset.uri,
+        name: asset.name,
+        mimeType: asset.mimeType,
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-      setAuditResult(data.audit || data);
-    } catch (e: any) {
-      Alert.alert('Audit Failed', e.message);
+      setAuditReport(res.report);
+      setAuditHistoryMeta(res.historyMeta || null);
+      if (Array.isArray(res.history)) {
+        setAuditHistory(res.history);
+      } else {
+        const h = await getResumeAuditHistory().catch(() => []);
+        setAuditHistory(h);
+      }
+    } catch (err: any) {
+      Alert.alert('Audit Failed', err.message || 'Could not analyze resume file.');
     } finally {
       setAuditingFile(false);
+    }
+  }
+
+  async function handleAuditRawText() {
+    const text = rawAuditText.trim();
+    if (!text || auditingText) return;
+    setAuditingText(true);
+    try {
+      const res = await auditResumeText({ text, filename: 'pasted_resume.txt', pageCount: 1 });
+      setTextAuditResult(res);
+    } catch (err: any) {
+      Alert.alert('Text Check Failed', err.message || 'Could not analyze pasted text.');
+    } finally {
+      setAuditingText(false);
     }
   }
 
@@ -304,458 +431,628 @@ export default function ResumeScreen() {
     return (
       <View style={styles.center}>
         <ActivityIndicator size="large" color="#00f2fe" />
-        <Text style={styles.loadingText}>Loading Resume Builder...</Text>
+        <Text style={styles.loadingText}>Loading Resume Studio...</Text>
       </View>
     );
   }
 
-  const atsScore = atsResult?.score ?? atsResult?.atsScore ?? null;
-  const atsColor = !atsScore ? '#38bdf8' : atsScore >= 80 ? '#10b981' : atsScore >= 60 ? '#f59e0b' : '#ef4444';
-  const auditScore = auditResult?.overallScore ?? auditResult?.score ?? null;
-  const auditColor = !auditScore ? '#38bdf8' : auditScore >= 80 ? '#10b981' : auditScore >= 60 ? '#f59e0b' : '#ef4444';
+  const includedReposCount = githubProjects.filter((r) => !r.isExcluded).length;
+  const spec = buildResult?.resumeSpec;
 
   return (
-    <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
       <ScrollView
         style={styles.container}
-        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 40 }]}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadProfile(); }} tintColor="#00f2fe" />}
+        contentContainerStyle={[
+          styles.content,
+          {
+            paddingBottom: insets.bottom + 36,
+            paddingLeft: insets.left + 14,
+            paddingRight: insets.right + 14,
+          },
+        ]}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              setRefreshing(true);
+              loadAll();
+            }}
+            tintColor="#00f2fe"
+          />
+        }
         keyboardShouldPersistTaps="handled"
       >
         {/* Header */}
-        <View style={styles.header}>
-          <View style={styles.headerIconWrap}><Text style={styles.headerIcon}>📄</Text></View>
+        <View style={styles.headerCard}>
+          <View style={styles.headerIconBox}>
+            <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="#00f2fe" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+              <Path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+              <Polyline points="14 2 14 8 20 8" />
+            </Svg>
+          </View>
           <View style={{ flex: 1 }}>
-            <View style={styles.headerBadge}>
-              <View style={styles.headerPulse} />
-              <Text style={styles.headerBadgeText}>AI RESUME ARCHITECT • ONLINE</Text>
+            <View style={styles.statusBadge}>
+              <View style={styles.statusDot} />
+              <Text style={styles.statusBadgeText}>1-PAGE ATS BUILDER & AUDITOR</Text>
             </View>
-            <Text style={styles.headerTitle}>Resume Builder</Text>
-            <Text style={styles.headerSub}>Sync GitHub, Certs & Generate ATS-optimized resumes via Gemini AI.</Text>
+            <Text style={styles.headerTitle}>Resume Studio</Text>
+            <Text style={styles.headerSub}>
+              Firestore Evidence Vault · Verified 1-Page PDF · 6-Category ATS Audit
+            </Text>
           </View>
         </View>
 
-        {/* Tab Bar */}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabBar} contentContainerStyle={styles.tabBarContent}>
-          {([
-            { key: 'setup', label: 'Setup' },
-            { key: 'generate', label: 'Generate' },
-            { key: 'ats', label: 'ATS Score' },
-            { key: 'audit', label: 'Audit' },
-          ] as { key: TabType; label: string }[]).map(tab => (
-            <TouchableOpacity key={tab.key} style={[styles.tabBtn, activeTab === tab.key && styles.tabBtnActive]} onPress={() => setActiveTab(tab.key)} activeOpacity={0.8}>
-              <Text style={[styles.tabBtnText, activeTab === tab.key && styles.tabBtnTextActive]}>{tab.label}</Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
+        {/* Tabs */}
+        <View style={styles.tabBar}>
+          {(
+            [
+              { key: 'vault', label: 'Evidence Vault' },
+              { key: 'build', label: 'Build 1-Page PDF' },
+              { key: 'audit', label: 'Audit & History' },
+            ] as { key: TabType; label: string }[]
+          ).map((t) => {
+            const active = activeTab === t.key;
+            return (
+              <TouchableOpacity
+                key={t.key}
+                style={[styles.tabBtn, active && styles.tabBtnActive]}
+                onPress={() => setActiveTab(t.key)}
+                activeOpacity={0.85}
+              >
+                <Text style={[styles.tabText, active && styles.tabTextActive]} numberOfLines={1}>
+                  {t.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
 
-        {/* ======= SETUP TAB ======= */}
-        {activeTab === 'setup' && (
-          <View style={styles.tabContent}>
-
-            {/* GitHub + Links Card */}
+        {/* ══════ TAB 1: EVIDENCE VAULT / SETUP ══════ */}
+        {activeTab === 'vault' && (
+          <View style={styles.sectionStack}>
+            {/* Candidate Identity & Notes */}
             <View style={styles.card}>
-              <Text style={styles.cardTitle}>GitHub & Coding Profiles</Text>
-              <Text style={styles.cardSub}>Sync repos, coding stats & portfolio links to power AI resume generation.</Text>
+              <Text style={styles.cardTitle}>Candidate Profile & Notes</Text>
+              <Text style={styles.cardSub}>
+                Synced with Firestore. Used automatically whenever building your 1-page ATS resume.
+              </Text>
 
               <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>GITHUB USERNAME OR LINK</Text>
-                <TextInput style={styles.fieldInput} value={githubUsername} onChangeText={setGithubUsername}
-                  placeholder="e.g. nikhilrawat-dev" placeholderTextColor="#475569" autoCapitalize="none" autoCorrect={false} />
-              </View>
-
-              <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>SMART LINKS & PORTFOLIOS  (one per line)</Text>
+                <Text style={styles.fieldLabel}>FULL NAME</Text>
                 <TextInput
-                  style={[styles.fieldInput, styles.fieldInputMulti]}
-                  value={linksPasteText} onChangeText={setLinksPasteText}
-                  placeholder={"https://leetcode.com/u/username/\nhttps://codechef.com/users/username\nhttps://your-portfolio.com"}
-                  placeholderTextColor="#475569" multiline numberOfLines={4} textAlignVertical="top" autoCapitalize="none" />
+                  style={styles.input}
+                  value={candidateName}
+                  onChangeText={setCandidateName}
+                  placeholder="Nikhil Rawat"
+                  placeholderTextColor="#475569"
+                />
               </View>
 
-              <TouchableOpacity style={styles.primaryBtn} onPress={handleSyncAll} disabled={syncing} activeOpacity={0.8}>
-                {syncing ? <ActivityIndicator size="small" color="#040508" /> : <Text style={styles.primaryBtnText}>Sync GitHub + Links</Text>}
+              <View style={styles.twoCol}>
+                <View style={[styles.fieldGroup, { flex: 1 }]}>
+                  <Text style={styles.fieldLabel}>EMAIL</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={email}
+                    onChangeText={setEmail}
+                    placeholder="email@domain.com"
+                    placeholderTextColor="#475569"
+                    autoCapitalize="none"
+                    keyboardType="email-address"
+                  />
+                </View>
+                <View style={[styles.fieldGroup, { flex: 1 }]}>
+                  <Text style={styles.fieldLabel}>PHONE</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={phone}
+                    onChangeText={setPhone}
+                    placeholder="+91-..."
+                    placeholderTextColor="#475569"
+                    keyboardType="phone-pad"
+                  />
+                </View>
+              </View>
+
+              <View style={styles.fieldGroup}>
+                <Text style={styles.fieldLabel}>LOCATION</Text>
+                <TextInput
+                  style={styles.input}
+                  value={location}
+                  onChangeText={setLocation}
+                  placeholder="Ghaziabad, India"
+                  placeholderTextColor="#475569"
+                />
+              </View>
+
+              <View style={styles.fieldGroup}>
+                <Text style={styles.fieldLabel}>CUSTOM RESUME NOTES</Text>
+                <TextInput
+                  style={[styles.input, styles.textArea]}
+                  value={resumeNotes}
+                  onChangeText={setResumeNotes}
+                  placeholder="Optional custom instructions or project highlights..."
+                  placeholderTextColor="#475569"
+                  multiline
+                  textAlignVertical="top"
+                />
+              </View>
+
+              <TouchableOpacity
+                style={styles.primaryBtn}
+                onPress={handleSaveProfile}
+                disabled={savingProfile}
+                activeOpacity={0.85}
+              >
+                {savingProfile ? (
+                  <ActivityIndicator size="small" color="#040508" />
+                ) : (
+                  <Text style={styles.primaryBtnText}>Save Profile & Notes</Text>
+                )}
               </TouchableOpacity>
-
-              {syncStatus ? (
-                <Text style={[styles.statusText, {
-                  color: syncStatus.startsWith('OK') ? '#10b981' : syncStatus.startsWith('Error') ? '#ef4444' : '#38bdf8'
-                }]}>{syncStatus}</Text>
-              ) : null}
-
-              {linkBadges.length > 0 && (
-                <View style={styles.badgesRow}>
-                  {linkBadges.map((b, i) => (
-                    <View key={i} style={[styles.badge, { borderColor: b.color + '55', backgroundColor: b.color + '22' }]}>
-                      <Text style={[styles.badgeText, { color: b.color }]}>{b.label}: {b.stat}</Text>
-                    </View>
-                  ))}
-                </View>
-              )}
-
-              {syncedRepos.length > 0 && (
-                <View style={styles.reposSection}>
-                  <Text style={styles.reposSectionTitle}>Synced Repos ({syncedRepos.length})</Text>
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 6 }}>
-                    <View style={{ flexDirection: 'row', gap: 8 }}>
-                      {syncedRepos.slice(0, 10).map((r: any, i: number) => (
-                        <View key={i} style={styles.repoChip}>
-                          <Text style={styles.repoChipName} numberOfLines={1}>{r.title || r.name}</Text>
-                          {(r.techStack || []).length > 0 && (
-                            <Text style={styles.repoChipStack} numberOfLines={1}>{(r.techStack || []).slice(0, 2).join(', ')}</Text>
-                          )}
-                        </View>
-                      ))}
-                    </View>
-                  </ScrollView>
-                </View>
-              )}
             </View>
 
-            {/* Documents Card */}
+            {/* GitHub Repositories Curation */}
             <View style={styles.card}>
-              <Text style={styles.cardTitle}>Base Resume & Documents</Text>
-              <Text style={styles.cardSub}>Upload your base resume PDF + certificates, marksheets. Saved to cloud — no re-upload needed.</Text>
-
-              <View style={styles.docRow}>
+              <View style={styles.cardRowBetween}>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.docRowTitle}>Base Resume (PDF)</Text>
-                  {baseResumeInfo ? (
-                    <TouchableOpacity onPress={() => Linking.openURL(baseResumeInfo.url)}>
-                      <Text style={styles.docRowLink}>View PDF — {baseResumeInfo.name}</Text>
-                    </TouchableOpacity>
+                  <Text style={styles.cardTitle}>GitHub Repositories</Text>
+                  <Text style={styles.cardSub}>
+                    {githubProjects.length > 0
+                      ? `${includedReposCount} / ${githubProjects.length} included · tap a repo chip to exclude/include`
+                      : 'Fetch your public GitHub repositories to curate projects.'}
+                  </Text>
+                </View>
+                {githubProjects.length > 0 && (
+                  <TouchableOpacity onPress={handleResetRepos}>
+                    <Text style={styles.linkAction}>Restore All</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+
+              <View style={styles.inlineRow}>
+                <TextInput
+                  style={[styles.input, { flex: 1 }]}
+                  value={githubUsername}
+                  onChangeText={setGithubUsername}
+                  placeholder="GitHub username"
+                  placeholderTextColor="#475569"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+                <TouchableOpacity
+                  style={styles.microBtn}
+                  onPress={handleSyncGitHub}
+                  disabled={syncingGh}
+                  activeOpacity={0.85}
+                >
+                  {syncingGh ? (
+                    <ActivityIndicator size="small" color="#00f2fe" />
                   ) : (
-                    <Text style={styles.docRowSub}>No PDF uploaded yet</Text>
+                    <Text style={styles.microBtnText}>Fetch Repos</Text>
                   )}
-                </View>
-                <TouchableOpacity style={styles.uploadBtn} onPress={handleUploadBaseResume} disabled={uploadingBase} activeOpacity={0.8}>
-                  {uploadingBase ? <ActivityIndicator size="small" color="#00f2fe" /> : <Text style={styles.uploadBtnText}>Upload PDF</Text>}
                 </TouchableOpacity>
               </View>
 
-              <View style={styles.docRow}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.docRowTitle}>Certificates & Marksheets</Text>
-                  <Text style={styles.docRowSub}>{certDocs.length} document{certDocs.length !== 1 ? 's' : ''} stored</Text>
+              {githubProjects.length > 0 && (
+                <View style={styles.chipsGrid}>
+                  {githubProjects.map((r, idx) => {
+                    const isEx = Boolean(r.isExcluded);
+                    const repoName = r.name || 'repo';
+                    return (
+                      <TouchableOpacity
+                        key={`${repoName}_${idx}`}
+                        style={[styles.repoChip, isEx && styles.repoChipExcluded]}
+                        onPress={() => handleToggleRepo(repoName, !isEx)}
+                        activeOpacity={0.8}
+                      >
+                        <Text
+                          style={[
+                            styles.repoChipName,
+                            isEx && styles.repoChipNameExcluded,
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {repoName}
+                        </Text>
+                        {!!r.stars && <Text style={styles.repoStars}>★{r.stars}</Text>}
+                        <Text style={{ color: isEx ? '#10b981' : '#f43f5e', fontWeight: '900', fontSize: 12 }}>
+                          {isEx ? '+' : '✕'}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
                 </View>
-                <TouchableOpacity style={styles.uploadBtn} onPress={handleUploadDocs} disabled={uploadingDocs} activeOpacity={0.8}>
-                  {uploadingDocs ? <ActivityIndicator size="small" color="#00f2fe" /> : <Text style={styles.uploadBtnText}>+ Add Docs</Text>}
+              )}
+            </View>
+
+            {/* Smart Links */}
+            <View style={styles.card}>
+              <View style={styles.cardRowBetween}>
+                <Text style={styles.cardTitle}>Coding & Portfolio Links</Text>
+                <TouchableOpacity
+                  style={styles.microBtn}
+                  onPress={handleSaveLinks}
+                  disabled={savingLinks}
+                >
+                  {savingLinks ? (
+                    <ActivityIndicator size="small" color="#00f2fe" />
+                  ) : (
+                    <Text style={styles.microBtnText}>Save Links</Text>
+                  )}
                 </TouchableOpacity>
               </View>
+              <Text style={styles.cardSub}>
+                One URL per line (LinkedIn, LeetCode, CodeChef, Codeforces, Portfolio).
+              </Text>
 
-              {certDocs.length > 0 && (
-                <View style={styles.docTagsWrap}>
-                  {certDocs.map((d, i) => (
-                    <TouchableOpacity key={i} style={styles.docTag} onPress={() => d.url && Linking.openURL(d.url)} activeOpacity={0.8}>
-                      <Text style={styles.docTagText} numberOfLines={1}>{d.title}</Text>
-                    </TouchableOpacity>
+              <TextInput
+                style={[styles.input, styles.textArea]}
+                value={linksPasteText}
+                onChangeText={setLinksPasteText}
+                placeholder={"https://linkedin.com/in/...\nhttps://leetcode.com/u/..."}
+                placeholderTextColor="#475569"
+                multiline
+                autoCapitalize="none"
+                textAlignVertical="top"
+              />
+
+              {smartLinks.length > 0 && (
+                <View style={styles.chipsGrid}>
+                  {smartLinks.map((lnk, idx) => (
+                    <View key={`${lnk.url}_${idx}`} style={styles.linkChip}>
+                      <TouchableOpacity
+                        onPress={() => Linking.openURL(lnk.url).catch(() => {})}
+                      >
+                        <Text style={styles.linkChipLabel}>{lnk.label || 'Link'}</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={() => handleDeleteLink(lnk.url)}
+                        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                      >
+                        <Text style={styles.linkChipDel}>✕</Text>
+                      </TouchableOpacity>
+                    </View>
                   ))}
                 </View>
               )}
             </View>
 
-            {/* Resume Notes Card */}
+            {/* Persistent Documents Vault */}
             <View style={styles.card}>
-              <Text style={styles.cardTitle}>Resume Notes & Custom Instructions</Text>
-              <Text style={styles.cardSub}>Bob follows these instructions while building your resume.</Text>
-              <TextInput
-                style={[styles.fieldInput, styles.notesInput]}
-                value={resumeNotes} onChangeText={setResumeNotes}
-                placeholder={"Examples:\n• Falcon Tour is a client freelance project\n• Remove Smart Attendance, add Market Kingdom\n• Add Lemma AWS cert to Certifications"}
-                placeholderTextColor="#475569" multiline numberOfLines={5} textAlignVertical="top" />
-              <TouchableOpacity style={styles.secondaryBtn} onPress={async () => {
-                try {
-                  await saveLinksAndNotes({ githubUsername, smartLinks: parseLinksText(linksPasteText), resumeNotes, profileId: 'master' });
-                  Alert.alert('Saved', 'Notes saved!');
-                } catch (e: any) { Alert.alert('Error', e.message); }
-              }} activeOpacity={0.8}>
-                <Text style={styles.secondaryBtnText}>Save Notes</Text>
-              </TouchableOpacity>
+              <View style={styles.cardRowBetween}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.cardTitle}>Documents Vault ({documents.length})</Text>
+                  <Text style={styles.cardSub}>
+                    Upload marksheets, certificates & resumes (.pdf, .docx, images). Stored in Firestore.
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  style={styles.microBtn}
+                  onPress={handleUploadDocs}
+                  disabled={uploadingDocs}
+                >
+                  {uploadingDocs ? (
+                    <ActivityIndicator size="small" color="#00f2fe" />
+                  ) : (
+                    <Text style={styles.microBtnText}>+ Upload Doc(s)</Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+
+              {documents.length === 0 ? (
+                <Text style={styles.emptyMuted}>
+                  No documents in vault yet. Tap "+ Upload Doc(s)" to add turn-by-turn.
+                </Text>
+              ) : (
+                <View style={{ gap: 8 }}>
+                  {documents.map((d, idx) => {
+                    const docId = d.id || d.originalName;
+                    const title = d.title || d.originalName || 'Document';
+                    const sizeStr = d.sizeBytes ? `${Math.round(d.sizeBytes / 1024)} KB` : '';
+                    const dateStr = d.createdAt
+                      ? new Date(d.createdAt).toLocaleDateString()
+                      : '';
+                    return (
+                      <View key={`${docId}_${idx}`} style={styles.docRow}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.docTitle} numberOfLines={1}>
+                            {title}
+                          </Text>
+                          <Text style={styles.docMeta} numberOfLines={1}>
+                            {d.docType || 'OTHER'}
+                            {sizeStr ? ` · ${sizeStr}` : ''}
+                            {dateStr ? ` · ${dateStr}` : ''}
+                          </Text>
+                        </View>
+                        {!!d.url && (
+                          <TouchableOpacity
+                            style={styles.docViewBtn}
+                            onPress={() => Linking.openURL(d.url!).catch(() => {})}
+                          >
+                            <Text style={styles.docViewText}>View</Text>
+                          </TouchableOpacity>
+                        )}
+                        <TouchableOpacity
+                          style={styles.docDelBtn}
+                          onPress={() => handleDeleteDoc(docId, title)}
+                        >
+                          <Text style={styles.docDelText}>Delete</Text>
+                        </TouchableOpacity>
+                      </View>
+                    );
+                  })}
+                </View>
+              )}
             </View>
           </View>
         )}
 
-        {/* ======= GENERATE TAB ======= */}
-        {activeTab === 'generate' && (
-          <View style={styles.tabContent}>
+        {/* ══════ TAB 2: BUILD 1-PAGE ATS RESUME ══════ */}
+        {activeTab === 'build' && (
+          <View style={styles.sectionStack}>
             <View style={styles.card}>
-              <Text style={styles.cardTitle}>Generate ATS Resume</Text>
-              <Text style={styles.cardSub}>Leave JD blank for a master resume. Paste JD for role-specific ATS optimization.</Text>
+              <Text style={styles.cardTitle}>Autonomous 1-Page ATS Builder</Text>
+              <Text style={styles.cardSub}>
+                Synthesizes your Firestore Evidence Vault ({includedReposCount} active repos ·{' '}
+                {smartLinks.length} links · {documents.length} vault docs) into a verified single-page PDF.
+              </Text>
 
-              <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>TARGET JOB DESCRIPTION (OPTIONAL)</Text>
-                <TextInput style={[styles.fieldInput, styles.jdInput]} value={jdGenInput} onChangeText={setJdGenInput}
-                  placeholder="Paste JD here, or leave blank for master resume..." placeholderTextColor="#475569"
-                  multiline numberOfLines={6} textAlignVertical="top" />
+              <View style={styles.evidenceSummaryBox}>
+                <Text style={styles.evidenceLine}>
+                  Candidate: <Text style={styles.evidenceVal}>{candidateName || 'Nikhil Rawat'}</Text>
+                </Text>
+                <Text style={styles.evidenceLine}>
+                  GitHub: <Text style={styles.evidenceVal}>@{githubUsername || 'nikhilrawat2005'}</Text>
+                </Text>
+                <Text style={styles.evidenceLine}>
+                  Optional Extra Docs: <Text style={styles.evidenceVal}>{extraBuildDocs.length} attached</Text>
+                </Text>
               </View>
 
-              {resumeNotes.trim() ? (
-                <View style={styles.notesHint}>
-                  <Text style={styles.notesHintText}>Notes active — Bob will follow your Setup instructions.</Text>
-                </View>
-              ) : null}
+              <TouchableOpacity
+                style={styles.secondaryBtn}
+                onPress={handlePickExtraBuildDocs}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.secondaryBtnText}>
+                  {extraBuildDocs.length > 0
+                    ? `${extraBuildDocs.length} Extra Doc(s) Attached — Tap to Replace`
+                    : '+ Attach Extra Document(s) for This Build (Optional)'}
+                </Text>
+              </TouchableOpacity>
 
-              <TouchableOpacity style={styles.primaryBtn} onPress={handleGenerateResume} disabled={generating} activeOpacity={0.8}>
-                {generating ? <ActivityIndicator size="small" color="#040508" /> : <Text style={styles.primaryBtnText}>Generate Master ATS Resume</Text>}
+              <TouchableOpacity
+                style={styles.primaryBtn}
+                onPress={handleBuildResume}
+                disabled={building}
+                activeOpacity={0.85}
+              >
+                {building ? (
+                  <ActivityIndicator size="small" color="#040508" />
+                ) : (
+                  <Text style={styles.primaryBtnText}>Generate & Verify 1-Page ATS PDF</Text>
+                )}
               </TouchableOpacity>
             </View>
 
-            {generating && (
+            {building && (
               <View style={styles.loadingCard}>
                 <ActivityIndicator size="large" color="#00f2fe" />
-                <Text style={styles.loadingCardText}>Bob is crafting your resume... ~30-60 seconds</Text>
+                <Text style={styles.loadingCardText}>
+                  Ingesting GitHub repos, verifying marksheets & certs, compiling strict 1-page PDF...
+                </Text>
               </View>
             )}
 
-            {genResult?.resumeData && !generating && (
+            {buildResult && !building && (
               <View style={styles.card}>
-                <Text style={styles.cardTitle}>Resume Generated</Text>
-
-                {genResult.resumeData.basics && (
-                  <View style={styles.resumePreview}>
-                    <Text style={styles.resumePreviewName}>{genResult.resumeData.basics.name || 'Your Name'}</Text>
-                    {genResult.resumeData.basics.title ? <Text style={styles.resumePreviewTitle}>{genResult.resumeData.basics.title}</Text> : null}
-                    {genResult.resumeData.basics.email ? (
-                      <Text style={styles.resumePreviewContact}>
-                        {genResult.resumeData.basics.email}{genResult.resumeData.basics.phone ? ` • ${genResult.resumeData.basics.phone}` : ''}
-                      </Text>
-                    ) : null}
+                <View style={styles.buildHeroRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.buildHeroTitle}>
+                      1-Page ATS Resume Ready ({buildResult.report?.overallAtsScore ?? 0}/100)
+                    </Text>
+                    <Text style={styles.buildHeroSub}>
+                      {buildResult.report?.performanceTier || 'Verified'} · {buildResult.filename}
+                    </Text>
+                    {typeof buildResult.historyMeta?.scoreDelta === 'number' &&
+                      buildResult.historyMeta.scoreDelta !== 0 && (
+                        <Text
+                          style={[
+                            styles.buildDeltaText,
+                            {
+                              color:
+                                buildResult.historyMeta.scoreDelta > 0 ? '#10b981' : '#f43f5e',
+                            },
+                          ]}
+                        >
+                          {buildResult.historyMeta.scoreDelta > 0
+                            ? `▲ +${buildResult.historyMeta.scoreDelta}`
+                            : `▼ ${buildResult.historyMeta.scoreDelta}`}{' '}
+                          pts since last audit
+                        </Text>
+                      )}
                   </View>
-                )}
+                </View>
 
-                {genResult.resumeData.summary ? (
-                  <View style={styles.resumeSection}>
-                    <Text style={styles.resumeSectionTitle}>PROFESSIONAL SUMMARY</Text>
-                    <Text style={styles.resumeSectionText}>{genResult.resumeData.summary}</Text>
-                  </View>
-                ) : null}
+                <View style={styles.buildActionsRow}>
+                  <TouchableOpacity
+                    style={[styles.primaryBtn, { flex: 1, marginTop: 0 }]}
+                    onPress={handleSaveOrSharePdf}
+                    disabled={sharingPdf}
+                    activeOpacity={0.85}
+                  >
+                    {sharingPdf ? (
+                      <ActivityIndicator size="small" color="#040508" />
+                    ) : (
+                      <Text style={styles.primaryBtnText}>Save / Share PDF</Text>
+                    )}
+                  </TouchableOpacity>
 
-                {Array.isArray(genResult.resumeData.projects) && genResult.resumeData.projects.length > 0 && (
-                  <View style={styles.resumeSection}>
-                    <Text style={styles.resumeSectionTitle}>PROJECTS ({genResult.resumeData.projects.length})</Text>
-                    {genResult.resumeData.projects.slice(0, 3).map((p: any, i: number) => (
-                      <View key={i} style={styles.resumeProjectItem}>
-                        <Text style={styles.resumeProjectName}>{p.title}</Text>
-                        {p.techStack?.length ? <Text style={styles.resumeProjectStack}>{p.techStack.slice(0, 4).join(', ')}</Text> : null}
-                        {p.bullets?.length ? <Text style={styles.resumeProjectBullet}>• {p.bullets[0]}</Text> : null}
+                  <TouchableOpacity
+                    style={[styles.secondaryBtn, { flex: 1, marginTop: 0 }]}
+                    onPress={() => setActiveTab('audit')}
+                    activeOpacity={0.85}
+                  >
+                    <Text style={styles.secondaryBtnText}>View Deep Audit</Text>
+                  </TouchableOpacity>
+                </View>
+
+                {/* Resume Spec Preview */}
+                {spec && (
+                  <View style={styles.specWrap}>
+                    <View style={styles.specHeaderBox}>
+                      <Text style={styles.specName}>{spec.name}</Text>
+                      {!!spec.contact && (
+                        <Text style={styles.specContact}>
+                          {[spec.contact.email, spec.contact.phone, spec.contact.location]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </Text>
+                      )}
+                    </View>
+
+                    {!!spec.summary && (
+                      <View style={styles.specSection}>
+                        <Text style={styles.specLabel}>SUMMARY</Text>
+                        <Text style={styles.specBody}>{spec.summary}</Text>
                       </View>
-                    ))}
-                    {genResult.resumeData.projects.length > 3 && (
-                      <Text style={styles.moreText}>+{genResult.resumeData.projects.length - 3} more in full PDF</Text>
+                    )}
+
+                    {Array.isArray(spec.projects) && spec.projects.length > 0 && (
+                      <View style={styles.specSection}>
+                        <Text style={styles.specLabel}>
+                          SELECTED PROJECTS ({spec.projects.length})
+                        </Text>
+                        {spec.projects.map((p: any, i: number) => (
+                          <View key={i} style={styles.specProjectCard}>
+                            <View style={styles.cardRowBetween}>
+                              <Text style={styles.specProjectTitle}>{p.title}</Text>
+                              {!!p.timeline && (
+                                <Text style={styles.specProjectTime}>{p.timeline}</Text>
+                              )}
+                            </View>
+                            {Array.isArray(p.techStack) && p.techStack.length > 0 && (
+                              <Text style={styles.specStack}>{p.techStack.join(' · ')}</Text>
+                            )}
+                            {Array.isArray(p.bullets) &&
+                              p.bullets.map((b: string, bi: number) => (
+                                <Text key={bi} style={styles.specBullet}>
+                                  • {b}
+                                </Text>
+                              ))}
+                          </View>
+                        ))}
+                      </View>
+                    )}
+
+                    {Array.isArray(spec.certifications) && spec.certifications.length > 0 && (
+                      <View style={styles.specSection}>
+                        <Text style={styles.specLabel}>CERTIFICATIONS</Text>
+                        {spec.certifications.map((c: any, ci: number) => (
+                          <Text key={ci} style={styles.specBody}>
+                            • {c.title}
+                            {c.issuer ? ` — ${c.issuer}` : ''}
+                            {c.date ? ` (${c.date})` : ''}
+                          </Text>
+                        ))}
+                      </View>
                     )}
                   </View>
                 )}
-
-                {Array.isArray(genResult.resumeData.certifications) && genResult.resumeData.certifications.length > 0 && (
-                  <View style={styles.resumeSection}>
-                    <Text style={styles.resumeSectionTitle}>CERTIFICATIONS</Text>
-                    {genResult.resumeData.certifications.slice(0, 3).map((c: any, i: number) => (
-                      <Text key={i} style={styles.resumeSectionText}>• {c.title}{c.issuer ? ` — ${c.issuer}` : ''}</Text>
-                    ))}
-                  </View>
-                )}
-
-                <View style={styles.genActionsRow}>
-                  <TouchableOpacity style={[styles.primaryBtn, { flex: 1 }]} disabled={downloadingPdf}
-                    onPress={async () => {
-                      if (!genResult?.resumeData) return;
-                      setDownloadingPdf(true);
-                      try {
-                        const { getAuth } = await import('firebase/auth');
-                        const { BACKEND_URL } = await import('../lib/constants');
-                        const token = await getAuth().currentUser?.getIdToken();
-                        if (!token) throw new Error('Not logged in');
-                        const res = await fetch(`${BACKEND_URL}/api/resume/download-direct-pdf`, {
-                          method: 'POST',
-                          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-                          body: JSON.stringify({ resumeData: genResult.resumeData }),
-                        });
-                        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                        Alert.alert('PDF Ready', 'Your PDF has been generated. Open the web app to download it from the Resume Builder page.');
-                      } catch (e: any) { Alert.alert('Error', e.message); }
-                      finally { setDownloadingPdf(false); }
-                    }} activeOpacity={0.8}>
-                    {downloadingPdf ? <ActivityIndicator size="small" color="#040508" /> : <Text style={styles.primaryBtnText}>Download PDF</Text>}
-                  </TouchableOpacity>
-
-                  <TouchableOpacity style={[styles.secondaryBtn, { flex: 1 }]} disabled={auditingGenerated} onPress={handleAuditGenerated} activeOpacity={0.8}>
-                    {auditingGenerated ? <ActivityIndicator size="small" color="#00f2fe" /> : <Text style={styles.secondaryBtnText}>Run ATS Audit</Text>}
-                  </TouchableOpacity>
-                </View>
-
-                <TouchableOpacity style={{ alignItems: 'center', marginTop: 6 }} onPress={() => { setGenResult(null); setJdGenInput(''); }}>
-                  <Text style={{ color: '#475569', fontSize: 12 }}>Generate Another</Text>
-                </TouchableOpacity>
               </View>
             )}
           </View>
         )}
 
-        {/* ======= ATS SCORE TAB ======= */}
-        {activeTab === 'ats' && (
-          <View style={styles.tabContent}>
-            <View style={styles.card}>
-              <Text style={styles.cardTitle}>ATS Compatibility Analyzer</Text>
-              <Text style={styles.cardSub}>Paste a job description to see how well your profile matches ATS filters.</Text>
-              <TextInput style={[styles.fieldInput, styles.jdInput]} value={jdAtsInput} onChangeText={setJdAtsInput}
-                placeholder="Paste the full job description here..." placeholderTextColor="#475569"
-                multiline numberOfLines={8} textAlignVertical="top" />
-              <TouchableOpacity style={styles.primaryBtn} onPress={handleAnalyzeATS} disabled={analyzing} activeOpacity={0.8}>
-                {analyzing ? <ActivityIndicator size="small" color="#040508" /> : <Text style={styles.primaryBtnText}>Analyze ATS Match</Text>}
-              </TouchableOpacity>
-            </View>
-
-            {analyzing && (
-              <View style={styles.loadingCard}>
-                <ActivityIndicator size="large" color="#00f2fe" />
-                <Text style={styles.loadingCardText}>Analyzing compatibility...</Text>
-              </View>
-            )}
-
-            {atsResult && !analyzing && (
-              <View style={styles.card}>
-                <View style={styles.atsHero}>
-                  <Text style={styles.atsScoreLabel}>ATS MATCH SCORE</Text>
-                  <Text style={[styles.atsScoreNum, { color: atsColor }]}>{atsScore != null ? `${atsScore}%` : '—'}</Text>
-                  <View style={[styles.atsScoreBadge, { backgroundColor: atsColor + '20', borderColor: atsColor + '50' }]}>
-                    <Text style={[styles.atsScoreBadgeText, { color: atsColor }]}>
-                      {!atsScore ? '...' : atsScore >= 80 ? 'Strong Match' : atsScore >= 60 ? 'Moderate Match' : 'Weak Match'}
-                    </Text>
-                  </View>
-                </View>
-                {(atsResult.matchedKeywords || []).length > 0 && (
-                  <View style={styles.atsSection}>
-                    <Text style={styles.atsSectionTitle}>Matched Keywords</Text>
-                    <View style={styles.pillsWrap}>
-                      {atsResult.matchedKeywords.map((kw: string, i: number) => (
-                        <View key={i} style={[styles.pill, { backgroundColor: 'rgba(16,185,129,0.12)', borderColor: 'rgba(16,185,129,0.3)' }]}>
-                          <Text style={[styles.pillText, { color: '#10b981' }]}>{kw}</Text>
-                        </View>
-                      ))}
-                    </View>
-                  </View>
-                )}
-                {(atsResult.missingKeywords || []).length > 0 && (
-                  <View style={styles.atsSection}>
-                    <Text style={styles.atsSectionTitle}>Missing Keywords</Text>
-                    <View style={styles.pillsWrap}>
-                      {atsResult.missingKeywords.map((kw: string, i: number) => (
-                        <View key={i} style={[styles.pill, { backgroundColor: 'rgba(239,68,68,0.1)', borderColor: 'rgba(239,68,68,0.25)' }]}>
-                          <Text style={[styles.pillText, { color: '#f87171' }]}>{kw}</Text>
-                        </View>
-                      ))}
-                    </View>
-                  </View>
-                )}
-                {(atsResult.recommendations || atsResult.suggestions || []).length > 0 && (
-                  <View style={styles.atsSection}>
-                    <Text style={styles.atsSectionTitle}>Recommendations</Text>
-                    {(atsResult.recommendations || atsResult.suggestions || []).map((rec: string, i: number) => (
-                      <View key={i} style={styles.recItem}>
-                        <Text style={styles.recDot}>•</Text>
-                        <Text style={styles.recText}>{rec}</Text>
-                      </View>
-                    ))}
-                  </View>
-                )}
-                {(atsResult.feedback || atsResult.summary) && (
-                  <View style={styles.feedbackBox}>
-                    <Text style={styles.feedbackLabel}>Bob's Take</Text>
-                    <Text style={styles.feedbackText}>{atsResult.feedback || atsResult.summary}</Text>
-                  </View>
-                )}
-              </View>
-            )}
-          </View>
-        )}
-
-        {/* ======= AUDIT TAB ======= */}
+        {/* ══════ TAB 3: AUDIT & HISTORY ══════ */}
         {activeTab === 'audit' && (
-          <View style={styles.tabContent}>
+          <View style={styles.sectionStack}>
             <View style={styles.card}>
-              <Text style={styles.cardTitle}>ATS Resume Auditor</Text>
+              <Text style={styles.cardTitle}>Institutional ATS Auditor</Text>
               <Text style={styles.cardSub}>
-                Upload any resume PDF for deep ATS audit — Metrics, STAR, Red Flags & Keyword density.{'\n'}
-                Or use "Run ATS Audit" in the Generate tab to auto-audit your generated resume.
+                Upload any .pdf or .docx resume for deep 6-category scoring, red-flag diagnostics, Google X-Y-Z rewrites, and keyword analysis.
               </Text>
-              <TouchableOpacity style={styles.primaryBtn} onPress={handleAuditPDF} disabled={auditingFile} activeOpacity={0.8}>
-                {auditingFile ? <ActivityIndicator size="small" color="#040508" /> : <Text style={styles.primaryBtnText}>Choose & Audit Any Resume PDF</Text>}
+
+              <TouchableOpacity
+                style={styles.primaryBtn}
+                onPress={handlePickAndAuditFile}
+                disabled={auditingFile}
+                activeOpacity={0.85}
+              >
+                {auditingFile ? (
+                  <ActivityIndicator size="small" color="#040508" />
+                ) : (
+                  <Text style={styles.primaryBtnText}>Choose PDF / DOCX & Audit</Text>
+                )}
               </TouchableOpacity>
-              {auditingFile && (
-                <View style={[styles.loadingCard, { marginTop: 12 }]}>
-                  <ActivityIndicator size="large" color="#00f2fe" />
-                  <Text style={styles.loadingCardText}>Running deep ATS audit across 6 dimensions...</Text>
+
+              <TouchableOpacity
+                style={styles.toggleTextAudit}
+                onPress={() => setShowTextAudit((v) => !v)}
+              >
+                <Text style={styles.linkAction}>
+                  {showTextAudit ? 'Hide Quick Text Check ▴' : 'Or Check Pasted Resume Text ▾'}
+                </Text>
+              </TouchableOpacity>
+
+              {showTextAudit && (
+                <View style={{ gap: 8 }}>
+                  <TextInput
+                    style={[styles.input, styles.textArea]}
+                    value={rawAuditText}
+                    onChangeText={setRawAuditText}
+                    placeholder="Paste plain resume text to run deterministic rule check..."
+                    placeholderTextColor="#475569"
+                    multiline
+                    textAlignVertical="top"
+                  />
+                  <TouchableOpacity
+                    style={styles.secondaryBtn}
+                    onPress={handleAuditRawText}
+                    disabled={auditingText || !rawAuditText.trim()}
+                  >
+                    {auditingText ? (
+                      <ActivityIndicator size="small" color="#00f2fe" />
+                    ) : (
+                      <Text style={styles.secondaryBtnText}>Run Deterministic Text Check</Text>
+                    )}
+                  </TouchableOpacity>
+
+                  {textAuditResult && (
+                    <View style={styles.textCheckBox}>
+                      <Text style={styles.textCheckScore}>
+                        Deterministic Score: {textAuditResult.deterministicScore}/100
+                      </Text>
+                      {(textAuditResult.deterministicIssues || []).map((iss: any, idx: number) => (
+                        <Text key={idx} style={styles.textCheckIssue}>
+                          • [{iss.section || 'Rule'}] {iss.detail || iss.gap_message}
+                        </Text>
+                      ))}
+                    </View>
+                  )}
                 </View>
               )}
             </View>
 
-            {auditResult && !auditingFile && (
-              <View style={styles.card}>
-                <Text style={styles.cardTitle}>Audit Results{auditFileName ? ` — ${auditFileName}` : ''}</Text>
-                <View style={styles.atsHero}>
-                  <Text style={styles.atsScoreLabel}>OVERALL ATS SCORE</Text>
-                  <Text style={[styles.atsScoreNum, { color: auditColor }]}>{auditScore != null ? `${auditScore}%` : '—'}</Text>
-                  <View style={[styles.atsScoreBadge, { backgroundColor: auditColor + '20', borderColor: auditColor + '50' }]}>
-                    <Text style={[styles.atsScoreBadgeText, { color: auditColor }]}>
-                      {!auditScore ? '—' : auditScore >= 80 ? 'Excellent' : auditScore >= 60 ? 'Good — Needs Work' : 'Needs Major Fixes'}
-                    </Text>
-                  </View>
-                </View>
-
-                {(auditResult.dimensions || auditResult.scores) && (
-                  <View style={styles.atsSection}>
-                    <Text style={styles.atsSectionTitle}>Dimension Breakdown</Text>
-                    {Object.entries(auditResult.dimensions || auditResult.scores || {}).map(([dim, score]: [string, any]) => (
-                      <View key={dim} style={styles.dimensionRow}>
-                        <Text style={styles.dimensionLabel}>{dim}</Text>
-                        <Text style={[styles.dimensionScore, { color: (Number(score) >= 80) ? '#10b981' : (Number(score) >= 60) ? '#f59e0b' : '#ef4444' }]}>
-                          {typeof score === 'number' ? `${score}%` : String(score)}
-                        </Text>
-                      </View>
-                    ))}
-                  </View>
-                )}
-
-                {(auditResult.redFlags || auditResult.issues || []).length > 0 && (
-                  <View style={styles.atsSection}>
-                    <Text style={styles.atsSectionTitle}>Red Flags</Text>
-                    {(auditResult.redFlags || auditResult.issues || []).map((flag: string, i: number) => (
-                      <View key={i} style={styles.recItem}>
-                        <Text style={[styles.recDot, { color: '#ef4444' }]}>•</Text>
-                        <Text style={[styles.recText, { color: '#fca5a5' }]}>{flag}</Text>
-                      </View>
-                    ))}
-                  </View>
-                )}
-
-                {(auditResult.recommendations || auditResult.suggestions || []).length > 0 && (
-                  <View style={styles.atsSection}>
-                    <Text style={styles.atsSectionTitle}>Recommendations</Text>
-                    {(auditResult.recommendations || auditResult.suggestions || []).map((rec: string, i: number) => (
-                      <View key={i} style={styles.recItem}>
-                        <Text style={styles.recDot}>•</Text>
-                        <Text style={styles.recText}>{rec}</Text>
-                      </View>
-                    ))}
-                  </View>
-                )}
-
-                {(auditResult.feedback || auditResult.summary) && (
-                  <View style={styles.feedbackBox}>
-                    <Text style={styles.feedbackLabel}>Bob's Verdict</Text>
-                    <Text style={styles.feedbackText}>{auditResult.feedback || auditResult.summary}</Text>
-                  </View>
-                )}
+            {auditingFile && (
+              <View style={styles.loadingCard}>
+                <ActivityIndicator size="large" color="#00f2fe" />
+                <Text style={styles.loadingCardText}>
+                  Extracting layout & auditing across 6 institutional categories...
+                </Text>
               </View>
             )}
 
-            {!auditResult && !auditingFile && (
-              <View style={styles.emptyBox}>
-                <Text style={{ fontSize: 40, marginBottom: 10 }}>🔎</Text>
-                <Text style={styles.emptyTitle}>No Audit Yet</Text>
-                <Text style={styles.emptySub}>Upload a PDF above, or generate a resume and tap "Run ATS Audit".</Text>
-              </View>
+            {auditReport && !auditingFile && (
+              <ResumeAuditReportView report={auditReport} historyMeta={auditHistoryMeta} />
             )}
+
+            <ResumeHistoryTimeline history={auditHistory} />
           </View>
         )}
       </ScrollView>
@@ -765,108 +1062,275 @@ export default function ResumeScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#040508' },
-  content: { paddingHorizontal: 16, paddingTop: 14 },
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#040508' },
-  loadingText: { color: '#38bdf8', marginTop: 14, fontSize: 13, fontWeight: '600' },
+  content: { paddingTop: 14, gap: 12 },
+  center: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#040508',
+  },
+  loadingText: { color: '#38bdf8', marginTop: 12, fontSize: 13, fontWeight: '600' },
 
-  header: { flexDirection: 'row', alignItems: 'flex-start', gap: 14, backgroundColor: '#0d111b', borderRadius: 18, padding: 16, marginBottom: 14, borderWidth: 1, borderColor: 'rgba(56,189,248,0.2)' },
-  headerIconWrap: { width: 52, height: 52, borderRadius: 16, backgroundColor: 'rgba(56,189,248,0.12)', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(56,189,248,0.25)', flexShrink: 0 },
-  headerIcon: { fontSize: 26 },
-  headerBadge: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(0,242,254,0.1)', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, gap: 5, alignSelf: 'flex-start', marginBottom: 5 },
-  headerPulse: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#00f2fe' },
-  headerBadgeText: { color: '#00f2fe', fontSize: 9, fontWeight: '800', letterSpacing: 0.5 },
-  headerTitle: { fontSize: 18, fontWeight: '900', color: '#f8fafc', marginBottom: 2 },
-  headerSub: { fontSize: 11.5, color: '#64748b', lineHeight: 16 },
+  headerCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: '#0d111b',
+    borderRadius: 16,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(56, 189, 248, 0.2)',
+  },
+  headerIconBox: {
+    width: 46,
+    height: 46,
+    borderRadius: 14,
+    backgroundColor: 'rgba(0, 242, 254, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(0, 242, 254, 0.28)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  statusBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    alignSelf: 'flex-start',
+    backgroundColor: 'rgba(0, 242, 254, 0.1)',
+    borderRadius: 6,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    marginBottom: 4,
+  },
+  statusDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#00f2fe' },
+  statusBadgeText: { color: '#00f2fe', fontSize: 9.5, fontWeight: '800', letterSpacing: 0.4 },
+  headerTitle: { color: '#f8fafc', fontSize: 17, fontWeight: '900' },
+  headerSub: { color: '#64748b', fontSize: 11.5, marginTop: 2 },
 
-  tabBar: { height: 48, backgroundColor: '#0d111b', borderRadius: 12, borderWidth: 1, borderColor: '#1a2236', flexGrow: 0, marginBottom: 14 },
-  tabBarContent: { padding: 4, gap: 4, alignItems: 'center' },
-  tabBtn: { paddingVertical: 8, paddingHorizontal: 14, borderRadius: 9 },
-  tabBtnActive: { backgroundColor: '#131826', borderWidth: 1, borderColor: 'rgba(0,242,254,0.3)' },
-  tabBtnText: { color: '#64748b', fontSize: 12, fontWeight: '700' },
-  tabBtnTextActive: { color: '#00f2fe', fontWeight: '900' },
+  tabBar: {
+    flexDirection: 'row',
+    backgroundColor: '#0d111b',
+    borderRadius: 12,
+    padding: 3,
+    borderWidth: 1,
+    borderColor: '#1a2236',
+    gap: 4,
+  },
+  tabBtn: {
+    flex: 1,
+    paddingVertical: 9,
+    paddingHorizontal: 6,
+    borderRadius: 9,
+    alignItems: 'center',
+  },
+  tabBtnActive: {
+    backgroundColor: '#131826',
+    borderWidth: 1,
+    borderColor: 'rgba(0, 242, 254, 0.35)',
+  },
+  tabText: { color: '#64748b', fontSize: 11.5, fontWeight: '700' },
+  tabTextActive: { color: '#00f2fe', fontWeight: '900' },
 
-  tabContent: { gap: 12 },
-  card: { backgroundColor: '#0d111b', borderRadius: 16, padding: 16, borderWidth: 1, borderColor: 'rgba(56,189,248,0.12)', gap: 10 },
-  cardTitle: { fontSize: 14, fontWeight: '800', color: '#f8fafc' },
-  cardSub: { fontSize: 11.5, color: '#64748b', lineHeight: 15 },
+  sectionStack: { gap: 12 },
+  card: {
+    backgroundColor: '#0d111b',
+    borderRadius: 16,
+    padding: 15,
+    borderWidth: 1,
+    borderColor: 'rgba(56, 189, 248, 0.14)',
+    gap: 10,
+  },
+  cardRowBetween: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 8,
+  },
+  cardTitle: { color: '#f8fafc', fontSize: 14, fontWeight: '800' },
+  cardSub: { color: '#64748b', fontSize: 11.5, lineHeight: 16 },
+  linkAction: { color: '#38bdf8', fontSize: 12, fontWeight: '700' },
 
-  fieldGroup: { gap: 5 },
-  fieldLabel: { fontSize: 10, fontWeight: '800', color: '#475569', letterSpacing: 0.5 },
-  fieldInput: { backgroundColor: '#131826', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, color: '#f8fafc', fontSize: 13, borderWidth: 1, borderColor: '#1e293b' },
-  fieldInputMulti: { minHeight: 100, paddingTop: 10 },
-  jdInput: { minHeight: 140, paddingTop: 12 },
-  notesInput: { minHeight: 110, paddingTop: 10 },
+  fieldGroup: { gap: 4 },
+  fieldLabel: { color: '#64748b', fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
+  twoCol: { flexDirection: 'row', gap: 8 },
+  inlineRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+  input: {
+    backgroundColor: '#131826',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#1e293b',
+    color: '#f8fafc',
+    fontSize: 13,
+    paddingHorizontal: 11,
+    paddingVertical: 9,
+  },
+  textArea: { minHeight: 90, paddingTop: 9 },
 
-  primaryBtn: { backgroundColor: '#00f2fe', borderRadius: 12, paddingVertical: 13, alignItems: 'center', justifyContent: 'center', marginTop: 4 },
+  primaryBtn: {
+    backgroundColor: '#00f2fe',
+    borderRadius: 11,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 2,
+  },
   primaryBtnText: { color: '#040508', fontSize: 13, fontWeight: '900' },
-  secondaryBtn: { backgroundColor: '#131826', borderRadius: 12, paddingVertical: 12, alignItems: 'center', borderWidth: 1, borderColor: 'rgba(0,242,254,0.25)', marginTop: 4 },
-  secondaryBtnText: { color: '#00f2fe', fontSize: 13, fontWeight: '800' },
+  secondaryBtn: {
+    backgroundColor: '#131826',
+    borderWidth: 1,
+    borderColor: 'rgba(0, 242, 254, 0.28)',
+    borderRadius: 11,
+    paddingVertical: 11,
+    paddingHorizontal: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  secondaryBtnText: { color: '#00f2fe', fontSize: 12.5, fontWeight: '800' },
+  microBtn: {
+    backgroundColor: 'rgba(0, 242, 254, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(0, 242, 254, 0.3)',
+    borderRadius: 9,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  microBtnText: { color: '#00f2fe', fontSize: 11.5, fontWeight: '800' },
 
-  statusText: { fontSize: 12, fontWeight: '600', textAlign: 'center' },
+  chipsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
+  repoChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#131826',
+    borderWidth: 1,
+    borderColor: 'rgba(56, 189, 248, 0.32)',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    maxWidth: '100%',
+  },
+  repoChipExcluded: {
+    opacity: 0.5,
+    borderColor: '#1e293b',
+  },
+  repoChipName: { color: '#f8fafc', fontSize: 12, fontWeight: '700', maxWidth: 180 },
+  repoChipNameExcluded: { textDecorationLine: 'line-through', color: '#94a3b8' },
+  repoStars: { color: '#f59e0b', fontSize: 11, fontWeight: '700' },
 
-  badgesRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 },
-  badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, borderWidth: 1 },
-  badgeText: { fontSize: 11, fontWeight: '700' },
+  linkChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#131826',
+    borderWidth: 1,
+    borderColor: 'rgba(0, 242, 254, 0.28)',
+    borderRadius: 14,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+  },
+  linkChipLabel: { color: '#38bdf8', fontSize: 12, fontWeight: '700' },
+  linkChipDel: { color: '#f43f5e', fontSize: 12, fontWeight: '900' },
 
-  reposSection: { borderTopWidth: 1, borderTopColor: '#1e293b', paddingTop: 10 },
-  reposSectionTitle: { fontSize: 11, fontWeight: '800', color: '#f8fafc' },
-  repoChip: { backgroundColor: '#131826', borderRadius: 8, padding: 8, borderWidth: 1, borderColor: '#1e293b', minWidth: 130, maxWidth: 180 },
-  repoChipName: { fontSize: 12, fontWeight: '700', color: '#f8fafc' },
-  repoChipStack: { fontSize: 10, color: '#64748b', marginTop: 2 },
+  emptyMuted: { color: '#64748b', fontSize: 12, lineHeight: 17 },
+  docRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#131826',
+    borderRadius: 10,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: '#1e293b',
+  },
+  docTitle: { color: '#f8fafc', fontSize: 13, fontWeight: '700' },
+  docMeta: { color: '#64748b', fontSize: 11, marginTop: 2 },
+  docViewBtn: {
+    backgroundColor: 'rgba(56, 189, 248, 0.14)',
+    borderRadius: 7,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+  },
+  docViewText: { color: '#38bdf8', fontSize: 11.5, fontWeight: '700' },
+  docDelBtn: {
+    backgroundColor: 'rgba(244, 63, 94, 0.12)',
+    borderRadius: 7,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+  },
+  docDelText: { color: '#f43f5e', fontSize: 11.5, fontWeight: '700' },
 
-  docRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#131826', borderRadius: 10, padding: 10, borderWidth: 1, borderColor: '#1e293b', gap: 10 },
-  docRowTitle: { fontSize: 13, fontWeight: '700', color: '#f8fafc' },
-  docRowSub: { fontSize: 11, color: '#64748b', marginTop: 2 },
-  docRowLink: { fontSize: 11, color: '#00f2fe', marginTop: 2 },
-  uploadBtn: { backgroundColor: 'rgba(0,242,254,0.12)', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7, borderWidth: 1, borderColor: 'rgba(0,242,254,0.25)', alignItems: 'center', justifyContent: 'center', minWidth: 80 },
-  uploadBtnText: { color: '#00f2fe', fontSize: 11.5, fontWeight: '800' },
+  evidenceSummaryBox: {
+    backgroundColor: '#131826',
+    borderRadius: 10,
+    padding: 11,
+    borderWidth: 1,
+    borderColor: '#1e293b',
+    gap: 4,
+  },
+  evidenceLine: { color: '#94a3b8', fontSize: 12 },
+  evidenceVal: { color: '#f8fafc', fontWeight: '700' },
 
-  docTagsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  docTag: { backgroundColor: '#131826', borderRadius: 6, paddingHorizontal: 10, paddingVertical: 5, borderWidth: 1, borderColor: '#1e293b', maxWidth: 180 },
-  docTagText: { fontSize: 11, color: '#f1f5f9', fontWeight: '600' },
+  loadingCard: {
+    backgroundColor: '#0d111b',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(0, 242, 254, 0.2)',
+    alignItems: 'center',
+    paddingVertical: 28,
+    paddingHorizontal: 20,
+    gap: 12,
+  },
+  loadingCardText: { color: '#38bdf8', fontSize: 12.5, textAlign: 'center', lineHeight: 18 },
 
-  notesHint: { backgroundColor: 'rgba(0,242,254,0.06)', borderRadius: 8, padding: 8, borderWidth: 1, borderColor: 'rgba(0,242,254,0.15)' },
-  notesHintText: { fontSize: 11, color: '#38bdf8' },
+  buildHeroRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  buildHeroTitle: { color: '#10b981', fontSize: 15, fontWeight: '900' },
+  buildHeroSub: { color: '#94a3b8', fontSize: 12, marginTop: 2 },
+  buildDeltaText: { fontSize: 11.5, fontWeight: '800', marginTop: 4 },
+  buildActionsRow: { flexDirection: 'row', gap: 8 },
 
-  loadingCard: { backgroundColor: '#0d111b', borderRadius: 16, borderWidth: 1, borderColor: 'rgba(0,242,254,0.12)', alignItems: 'center', paddingVertical: 32, gap: 12 },
-  loadingCardText: { color: '#38bdf8', fontSize: 12, fontWeight: '600', textAlign: 'center', maxWidth: 260 },
+  specWrap: {
+    borderTopWidth: 1,
+    borderTopColor: '#1e293b',
+    paddingTop: 12,
+    gap: 12,
+  },
+  specHeaderBox: {
+    backgroundColor: '#131826',
+    borderRadius: 10,
+    padding: 12,
+    alignItems: 'center',
+    gap: 4,
+  },
+  specName: { color: '#f8fafc', fontSize: 17, fontWeight: '900' },
+  specContact: { color: '#94a3b8', fontSize: 11.5, textAlign: 'center' },
+  specSection: { gap: 6 },
+  specLabel: { color: '#38bdf8', fontSize: 10.5, fontWeight: '900', letterSpacing: 0.7 },
+  specBody: { color: '#cbd5e1', fontSize: 12.5, lineHeight: 18 },
+  specProjectCard: {
+    backgroundColor: '#131826',
+    borderRadius: 10,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: '#1e293b',
+    gap: 4,
+  },
+  specProjectTitle: { color: '#f8fafc', fontSize: 13, fontWeight: '800', flex: 1 },
+  specProjectTime: { color: '#64748b', fontSize: 11 },
+  specStack: { color: '#38bdf8', fontSize: 11, fontWeight: '700' },
+  specBullet: { color: '#cbd5e1', fontSize: 12, lineHeight: 17 },
 
-  resumePreview: { backgroundColor: '#131826', borderRadius: 10, padding: 14, borderWidth: 1, borderColor: '#1e293b', alignItems: 'center' },
-  resumePreviewName: { fontSize: 18, fontWeight: '900', color: '#f8fafc' },
-  resumePreviewTitle: { fontSize: 13, color: '#94a3b8', marginTop: 2 },
-  resumePreviewContact: { fontSize: 11, color: '#64748b', marginTop: 4 },
-  resumeSection: { gap: 6 },
-  resumeSectionTitle: { fontSize: 10, fontWeight: '900', color: '#64748b', letterSpacing: 0.8 },
-  resumeSectionText: { fontSize: 12, color: '#94a3b8', lineHeight: 17 },
-  resumeProjectItem: { backgroundColor: '#131826', borderRadius: 8, padding: 8, borderWidth: 1, borderColor: '#1e293b', gap: 3 },
-  resumeProjectName: { fontSize: 13, fontWeight: '700', color: '#f8fafc' },
-  resumeProjectStack: { fontSize: 11, color: '#64748b' },
-  resumeProjectBullet: { fontSize: 12, color: '#94a3b8' },
-  moreText: { fontSize: 11, color: '#475569', textAlign: 'center', marginTop: 4 },
-  genActionsRow: { flexDirection: 'row', gap: 10 },
-
-  atsHero: { alignItems: 'center', paddingVertical: 8 },
-  atsScoreLabel: { fontSize: 10, fontWeight: '800', color: '#64748b', letterSpacing: 0.5, marginBottom: 4 },
-  atsScoreNum: { fontSize: 56, fontWeight: '900', marginBottom: 6 },
-  atsScoreBadge: { paddingHorizontal: 12, paddingVertical: 4, borderRadius: 8, borderWidth: 1 },
-  atsScoreBadgeText: { fontSize: 12, fontWeight: '800' },
-  atsSection: { gap: 8 },
-  atsSectionTitle: { fontSize: 12, fontWeight: '800', color: '#f8fafc' },
-  pillsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  pill: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 7, borderWidth: 1 },
-  pillText: { fontSize: 11.5, fontWeight: '600' },
-  recItem: { flexDirection: 'row', gap: 8, alignItems: 'flex-start' },
-  recDot: { color: '#64748b', fontSize: 13, marginTop: 1 },
-  recText: { flex: 1, color: '#94a3b8', fontSize: 12, lineHeight: 17 },
-  feedbackBox: { backgroundColor: '#131826', borderRadius: 10, padding: 12, borderWidth: 1, borderColor: 'rgba(0,242,254,0.15)' },
-  feedbackLabel: { fontSize: 11, fontWeight: '800', color: '#00f2fe', marginBottom: 4 },
-  feedbackText: { color: '#94a3b8', fontSize: 12, lineHeight: 17 },
-
-  dimensionRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 4, borderBottomWidth: 1, borderBottomColor: '#1e293b' },
-  dimensionLabel: { fontSize: 12, color: '#94a3b8', fontWeight: '600', flex: 1 },
-  dimensionScore: { fontSize: 13, fontWeight: '800' },
-
-  emptyBox: { alignItems: 'center', paddingVertical: 40 },
-  emptyTitle: { fontSize: 15, fontWeight: '800', color: '#f8fafc', marginBottom: 6 },
-  emptySub: { fontSize: 12, color: '#64748b', textAlign: 'center', maxWidth: 280, lineHeight: 17 },
+  toggleTextAudit: { alignSelf: 'flex-start', paddingVertical: 2 },
+  textCheckBox: {
+    backgroundColor: '#131826',
+    borderRadius: 10,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: '#1e293b',
+    gap: 5,
+  },
+  textCheckScore: { color: '#00f2fe', fontSize: 13, fontWeight: '900' },
+  textCheckIssue: { color: '#fca5a5', fontSize: 12, lineHeight: 17 },
 });

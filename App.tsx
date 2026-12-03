@@ -1,29 +1,61 @@
 import 'react-native-gesture-handler';
-import React, { useEffect, useState } from 'react';
-import { View, ActivityIndicator, StyleSheet, Text, TouchableOpacity } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { NavigationContainer, DefaultTheme } from '@react-navigation/native';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import {
+  createNavigationContainerRef,
+  DefaultTheme,
+  NavigationContainer,
+} from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import * as Linking from 'expo-linking';
+import { ShareIntentProvider, useShareIntentContext } from 'expo-share-intent';
 import { onAuthStateChanged, User } from 'firebase/auth';
+import Svg, { Circle, Line } from 'react-native-svg';
 import { initFirebase } from './src/lib/firebase';
+import {
+  buildShareFingerprint,
+  clearPendingShareUrls,
+  consumePendingShareUrls,
+  extractInstagramReelUrls,
+  persistPendingShareUrls,
+  ShareConsumeBanner,
+} from './src/lib/shareHandler';
 
 import LoginScreen from './src/screens/LoginScreen';
 import SessionsScreen from './src/screens/SessionsScreen';
 import ChatScreen from './src/screens/ChatScreen';
 import HQScreen from './src/screens/HQScreen';
 import MemoryScreen from './src/screens/MemoryScreen';
-import HackathonsScreen from './src/screens/HackathonsScreen';
+import LivePulseScreen from './src/screens/LivePulseScreen';
 import StalkerScreen from './src/screens/StalkerScreen';
 import FileVaultScreen from './src/screens/FileVaultScreen';
-import LivePulseScreen from './src/screens/LivePulseScreen';
 import KeysScreen from './src/screens/KeysScreen';
 import SeoScreen from './src/screens/SeoScreen';
 import ResearchScreen from './src/screens/ResearchScreen';
 import BuilderScreen from './src/screens/BuilderScreen';
 import ResumeScreen from './src/screens/ResumeScreen';
+import ReelWebScreen from './src/screens/ReelWebScreen';
 
 const Stack = createNativeStackNavigator();
+export const navigationRef = createNavigationContainerRef<Record<string, object | undefined>>();
+
+const linking = {
+  prefixes: [Linking.createURL('/'), 'bobmobile://', 'https://bob-jade-tau.vercel.app'],
+  config: {
+    screens: {
+      Sessions: '',
+      ReelWeb: 'reel-web',
+    },
+  },
+};
 
 const DarkTheme = {
   ...DefaultTheme,
@@ -36,13 +68,103 @@ const DarkTheme = {
   },
 };
 
-export default function App() {
+function ShareToastOverlay({
+  banner,
+  onOpenReelWeb,
+  onDismiss,
+  onRetry,
+}: {
+  banner: ShareConsumeBanner | null;
+  onOpenReelWeb: () => void;
+  onDismiss: () => void;
+  onRetry: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+  if (!banner) return null;
+
+  const accent =
+    banner.tone === 'error'
+      ? '#f43f5e'
+      : banner.tone === 'info'
+      ? '#f59e0b'
+      : '#00f2fe';
+
+  return (
+    <View
+      pointerEvents="box-none"
+      style={[styles.toastOuter, { top: insets.top + 8 }]}
+    >
+      <View style={[styles.toastCard, { borderColor: accent }]}>
+        <View style={styles.toastHeader}>
+          <View style={[styles.toastIcon, { backgroundColor: accent + '20' }]}>
+            <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={accent} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+              <Circle cx="12" cy="12" r="3" />
+              <Circle cx="4" cy="6" r="2" />
+              <Circle cx="20" cy="6" r="2" />
+              <Circle cx="4" cy="18" r="2" />
+              <Circle cx="20" cy="18" r="2" />
+              <Line x1="6" y1="7" x2="9.5" y2="10" />
+              <Line x1="18" y1="7" x2="14.5" y2="10" />
+              <Line x1="6" y1="17" x2="9.5" y2="14" />
+              <Line x1="18" y1="17" x2="14.5" y2="14" />
+            </Svg>
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.toastTitle}>{banner.title}</Text>
+            {!!banner.subtitle && (
+              <Text style={styles.toastSub} numberOfLines={2}>
+                {banner.subtitle}
+              </Text>
+            )}
+          </View>
+        </View>
+
+        <View style={styles.toastActions}>
+          {banner.tone === 'error' && banner.urls.length > 0 ? (
+            <TouchableOpacity
+              style={[styles.toastPrimaryBtn, { backgroundColor: accent }]}
+              onPress={onRetry}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.toastPrimaryText}>Retry</Text>
+            </TouchableOpacity>
+          ) : banner.urls.length > 0 ? (
+            <TouchableOpacity
+              style={[styles.toastPrimaryBtn, { backgroundColor: accent }]}
+              onPress={onOpenReelWeb}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.toastPrimaryText}>Open Reel Web</Text>
+            </TouchableOpacity>
+          ) : null}
+          <TouchableOpacity
+            style={styles.toastDismissBtn}
+            onPress={onDismiss}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.toastDismissText}>Dismiss</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+function AppShell() {
   const [ready, setReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [initError, setInitError] = useState('');
-  const unsubscribeRef = React.useRef<(() => void) | null>(null);
+  const [navReady, setNavReady] = useState(false);
+  const [shareBanner, setShareBanner] = useState<ShareConsumeBanner | null>(null);
+  const [pendingSignal, setPendingSignal] = useState(0);
 
-  function initialize() {
+  const unsubscribeRef = useRef<(() => void) | null>(null);
+  const lastFingerprintRef = useRef('');
+  const consumingRef = useRef(false);
+
+  const { hasShareIntent, shareIntent, resetShareIntent } = useShareIntentContext();
+
+  const initialize = useCallback(() => {
     setReady(false);
     setInitError('');
     if (unsubscribeRef.current) {
@@ -61,7 +183,7 @@ export default function App() {
         setInitError(e.message || 'Failed to initialize Firebase');
         setReady(true);
       });
-  }
+  }, []);
 
   useEffect(() => {
     initialize();
@@ -71,16 +193,61 @@ export default function App() {
         unsubscribeRef.current = null;
       }
     };
-  }, []);
+  }, [initialize]);
+
+  // Capture incoming Instagram Reel shares immediately (even before auth resolves)
+  useEffect(() => {
+    if (!hasShareIntent) return;
+    const fp = buildShareFingerprint(shareIntent);
+    if (!fp || fp === lastFingerprintRef.current) return;
+    lastFingerprintRef.current = fp;
+
+    const urls = extractInstagramReelUrls(shareIntent);
+    if (urls.length === 0) {
+      resetShareIntent();
+      setShareBanner({
+        tone: 'info',
+        title: 'Not an Instagram Reel URL',
+        subtitle: 'Share a public Instagram Reel or Post link to add it to Bob Stock Queue.',
+        urls: [],
+      });
+      return;
+    }
+
+    persistPendingShareUrls(urls)
+      .then(() => {
+        resetShareIntent();
+        setPendingSignal((n) => n + 1);
+      })
+      .catch(() => {
+        resetShareIntent();
+      });
+  }, [hasShareIntent, shareIntent, resetShareIntent]);
+
+  // Drain pending shared URLs once user is signed in and NavigationContainer is ready
+  const drainPendingShares = useCallback(async () => {
+    if (!ready || !user || !navReady || consumingRef.current) return;
+    consumingRef.current = true;
+    try {
+      const result = await consumePendingShareUrls();
+      if (result) {
+        setShareBanner(result);
+      }
+    } finally {
+      consumingRef.current = false;
+    }
+  }, [ready, user, navReady]);
+
+  useEffect(() => {
+    drainPendingShares();
+  }, [drainPendingShares, pendingSignal]);
 
   if (!ready) {
     return (
       <View style={styles.center}>
         <StatusBar style="light" />
         <ActivityIndicator size="large" color="#00f2fe" />
-        <Text style={{ color: '#38bdf8', marginTop: 16, fontSize: 13, fontWeight: '600', letterSpacing: 0.5 }}>
-          Igniting Bob Core...
-        </Text>
+        <Text style={styles.bootText}>Igniting Bob Core...</Text>
       </View>
     );
   }
@@ -89,17 +256,9 @@ export default function App() {
     return (
       <View style={[styles.center, { padding: 24 }]}>
         <StatusBar style="light" />
-        <Text style={{ color: '#f43f5e', fontSize: 18, fontWeight: '700', textAlign: 'center', marginBottom: 10 }}>
-          Connection Error
-        </Text>
-        <Text style={{ color: '#94a3b8', fontSize: 13, textAlign: 'center', marginBottom: 20, lineHeight: 18 }}>
-          {initError}
-        </Text>
-        <TouchableOpacity
-          style={styles.retryButton}
-          onPress={initialize}
-          activeOpacity={0.8}
-        >
+        <Text style={styles.errTitle}>Connection Error</Text>
+        <Text style={styles.errBody}>{initError}</Text>
+        <TouchableOpacity style={styles.retryButton} onPress={initialize} activeOpacity={0.8}>
           <Text style={styles.retryText}>Retry Connection</Text>
         </TouchableOpacity>
       </View>
@@ -107,8 +266,13 @@ export default function App() {
   }
 
   return (
-    <SafeAreaProvider>
-      <NavigationContainer theme={DarkTheme}>
+    <View style={{ flex: 1 }}>
+      <NavigationContainer
+        ref={navigationRef}
+        theme={DarkTheme}
+        linking={linking}
+        onReady={() => setNavReady(true)}
+      >
         <StatusBar style="light" />
         <Stack.Navigator
           screenOptions={{
@@ -121,34 +285,22 @@ export default function App() {
         >
           {user ? (
             <>
-              {/* 1. Main Chat Sessions */}
               <Stack.Screen
                 name="Sessions"
                 component={SessionsScreen}
                 options={{ headerShown: false }}
               />
-
-              {/* 2. Active Chat Screen */}
-              <Stack.Screen
-                name="Chat"
-                component={ChatScreen}
-              />
-
-              {/* 3. Bob HQ Dashboard */}
+              <Stack.Screen name="Chat" component={ChatScreen} />
               <Stack.Screen
                 name="HQ"
                 component={HQScreen}
                 options={{ title: '🏠 Bob HQ Dashboard' }}
               />
-
-              {/* 4. Memory Hub */}
               <Stack.Screen
                 name="Memory"
                 component={MemoryScreen}
                 options={{ title: '🧠 Bob Memory Hub' }}
               />
-
-              {/* 5. Hackathon Radar (Live Pulse + Smart Paste) */}
               <Stack.Screen
                 name="LivePulse"
                 component={LivePulseScreen}
@@ -159,55 +311,45 @@ export default function App() {
                 component={LivePulseScreen}
                 options={{ title: '⚡ Hackathon Radar' }}
               />
-
-              {/* 6. Stalker Intelligence */}
               <Stack.Screen
                 name="Stalker"
                 component={StalkerScreen}
                 options={{ title: '🕵️ Developer Radar' }}
               />
-
-              {/* 7. File Vault & Storage */}
               <Stack.Screen
                 name="FileVault"
                 component={FileVaultScreen}
                 options={{ title: '📁 File Vault & Storage' }}
               />
-
-
-              {/* 9. Keys Limit */}
               <Stack.Screen
                 name="Keys"
                 component={KeysScreen}
                 options={{ title: '🔑 Keys Limit Health' }}
               />
-
-              {/* 10. SEO Studio */}
               <Stack.Screen
                 name="Seo"
                 component={SeoScreen}
                 options={{ title: '🔍 SEO Studio' }}
               />
-
-              {/* 11. Deep Research */}
               <Stack.Screen
                 name="Research"
                 component={ResearchScreen}
                 options={{ title: '🔬 Deep Research' }}
               />
-
-              {/* 12. Bob the Builder */}
               <Stack.Screen
                 name="Builder"
                 component={BuilderScreen}
                 options={{ title: '🏗️ Bob the Builder', headerShown: false }}
               />
-
-              {/* 13. Resume Builder */}
               <Stack.Screen
                 name="Resume"
                 component={ResumeScreen}
                 options={{ title: '📄 Resume Builder' }}
+              />
+              <Stack.Screen
+                name="ReelWeb"
+                component={ReelWebScreen}
+                options={{ title: 'Reel Knowledge Web' }}
               />
             </>
           ) : (
@@ -219,7 +361,35 @@ export default function App() {
           )}
         </Stack.Navigator>
       </NavigationContainer>
-    </SafeAreaProvider>
+
+      <ShareToastOverlay
+        banner={shareBanner}
+        onOpenReelWeb={() => {
+          setShareBanner(null);
+          if (navigationRef.isReady() && user) {
+            navigationRef.navigate('ReelWeb', { refreshTs: Date.now() });
+          }
+        }}
+        onDismiss={async () => {
+          setShareBanner(null);
+          await clearPendingShareUrls();
+        }}
+        onRetry={() => {
+          setShareBanner(null);
+          drainPendingShares();
+        }}
+      />
+    </View>
+  );
+}
+
+export default function App() {
+  return (
+    <ShareIntentProvider>
+      <SafeAreaProvider>
+        <AppShell />
+      </SafeAreaProvider>
+    </ShareIntentProvider>
   );
 }
 
@@ -229,6 +399,27 @@ const styles = StyleSheet.create({
     backgroundColor: '#0b0b0f',
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  bootText: {
+    color: '#38bdf8',
+    marginTop: 16,
+    fontSize: 13,
+    fontWeight: '600',
+    letterSpacing: 0.5,
+  },
+  errTitle: {
+    color: '#f43f5e',
+    fontSize: 18,
+    fontWeight: '700',
+    textAlign: 'center',
+    marginBottom: 10,
+  },
+  errBody: {
+    color: '#94a3b8',
+    fontSize: 13,
+    textAlign: 'center',
+    marginBottom: 20,
+    lineHeight: 18,
   },
   retryButton: {
     backgroundColor: '#fff',
@@ -240,5 +431,74 @@ const styles = StyleSheet.create({
     color: '#000',
     fontWeight: '700',
     fontSize: 14,
+  },
+  toastOuter: {
+    position: 'absolute',
+    left: 12,
+    right: 12,
+    zIndex: 999,
+  },
+  toastCard: {
+    backgroundColor: '#0d111b',
+    borderRadius: 16,
+    borderWidth: 1.2,
+    padding: 13,
+    gap: 10,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.45,
+    shadowRadius: 12,
+    elevation: 10,
+  },
+  toastHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  toastIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  toastTitle: {
+    color: '#f8fafc',
+    fontSize: 13.5,
+    fontWeight: '800',
+  },
+  toastSub: {
+    color: '#94a3b8',
+    fontSize: 11.5,
+    marginTop: 2,
+    lineHeight: 16,
+  },
+  toastActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 8,
+  },
+  toastPrimaryBtn: {
+    borderRadius: 9,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
+  toastPrimaryText: {
+    color: '#040508',
+    fontSize: 12,
+    fontWeight: '900',
+  },
+  toastDismissBtn: {
+    backgroundColor: '#131826',
+    borderWidth: 1,
+    borderColor: '#1e293b',
+    borderRadius: 9,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
+  toastDismissText: {
+    color: '#94a3b8',
+    fontSize: 12,
+    fontWeight: '700',
   },
 });

@@ -55,6 +55,19 @@
       "eas": {
         "projectId": "01f60ab6-cf13-44a4-b1bd-f188bf86254a"
       }
-    }
+    },
+    "plugins": [
+      [
+        "expo-share-intent",
+        {
+          "androidIntentFilters": [
+            "text/*"
+          ],
+          "androidMainActivityAttributes": {
+            "android:launchMode": "singleTask"
+          }
+        }
+      ]
+    ]
   }
 }

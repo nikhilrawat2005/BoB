@@ -25,6 +25,31 @@ export async function authedFetch(path: string, options: RequestInit = {}) {
   return res.json();
 }
 
+/**
+ * Shared multipart/form-data request helper with Firebase Bearer auth.
+ * Leaves Content-Type unset so React Native sets the multipart boundary automatically.
+ */
+export async function authedMultipartFetch(path: string, formData: FormData, method: 'POST' | 'PUT' = 'POST') {
+  const auth = getAuth();
+  const user = auth.currentUser;
+  if (!user) throw new Error('You are not logged in. Please sign in to continue.');
+
+  const token = await user.getIdToken();
+  const res = await fetch(`${BACKEND_URL}${path}`, {
+    method,
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+    body: formData,
+  });
+
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(body.error || `Upload failed (${res.status})`);
+  }
+  return body;
+}
+
 // ─────────────────────────────────────────────────────────
 // TYPES
 // ─────────────────────────────────────────────────────────
@@ -748,174 +773,556 @@ export async function refreshKeywordRankings(siteId: string): Promise<any> {
 }
 
 // ─────────────────────────────────────────────────────────
-// RESUME BUILDER
+// RESUME BUILDER (Synced with bob-backend/src/routes/resume.js)
 // ─────────────────────────────────────────────────────────
-export async function getResumeProfiles(): Promise<any[]> {
-  const data = await authedFetch('/api/resume/profiles');
-  return data.profiles || [];
-}
+export type ResumeSmartLink = {
+  label: string;
+  url: string;
+};
 
-export async function getResumeProfile(profileId = 'master'): Promise<any> {
-  const data = await authedFetch(`/api/resume/profile?profileId=${profileId}`);
-  return data.profile || null;
-}
+export type ResumeGitHubProject = {
+  name: string;
+  fullName?: string;
+  description?: string;
+  stars?: number;
+  forks?: number;
+  language?: string;
+  homepage?: string;
+  repoUrl?: string;
+  isExcluded?: boolean;
+  pushedAt?: string;
+};
 
-export async function saveResumeProfile(profile: object, profileId = 'master'): Promise<any> {
-  const data = await authedFetch(`/api/resume/profile?profileId=${profileId}`, {
-    method: 'POST',
-    body: JSON.stringify(profile),
-  });
-  return data.profile || null;
-}
+export type ResumeDocumentRecord = {
+  id: string;
+  title?: string;
+  docType?: string;
+  tier?: number;
+  originalName: string;
+  url?: string;
+  fileHash?: string;
+  sizeBytes?: number;
+  extractedInfo?: any;
+  createdAt?: number;
+};
 
-/** Save github username + smart links + resume notes to profile (no file sync) */
-export async function saveLinksAndNotes(opts: {
+export type ResumeProfile = {
+  userId?: string;
+  profileId: string;
+  candidateName?: string;
+  email?: string;
+  phone?: string;
+  location?: string;
   githubUsername?: string;
-  smartLinks?: { label: string; url: string }[];
   resumeNotes?: string;
-  profileId?: string;
-}): Promise<any> {
-  const profileId = opts.profileId || 'master';
-  return authedFetch(`/api/resume/profile?profileId=${encodeURIComponent(profileId)}`, {
-    method: 'POST',
-    body: JSON.stringify({
-      profileId,
-      githubUsername: opts.githubUsername || null,
-      smartLinks: opts.smartLinks || [],
-      resumeNotes: opts.resumeNotes || '',
-    }),
-  });
+  smartLinks: ResumeSmartLink[];
+  documents: ResumeDocumentRecord[];
+  githubProjects: ResumeGitHubProject[];
+  excludedRepos: string[];
+  updatedAt?: number;
+};
+
+export type ResumeAuditBreakdownItem = {
+  score: number;
+  max: number;
+  deductions?: { points: number; reason: string }[];
+  verdict?: string;
+};
+
+export type ResumeAuditReport = {
+  success?: boolean;
+  filename?: string;
+  pageCount?: number;
+  overallAtsScore: number;
+  targetScore?: number;
+  isAtsCompliant?: boolean;
+  performanceTier: string;
+  scoreBreakdown?: Record<string, ResumeAuditBreakdownItem>;
+  deterministicIssues?: Array<{
+    section?: string;
+    severity?: string;
+    rule?: string;
+    deduction?: number;
+    gap_message?: string;
+    action_fix?: string;
+    detail?: string;
+  }>;
+  positivePoints?: Array<string | { section?: string; badge?: string; detail: string }>;
+  sectionsAudited?: Array<{
+    sectionName: string;
+    status?: string;
+    plusPoints?: string[];
+    mistakesAndGaps?: string[];
+    actionableAdvice?: string;
+  }>;
+  bulletPointAudits?: Array<{
+    originalBullet: string;
+    critique?: string;
+    optimizedRewrite: string;
+  }>;
+  unverifiableMetrics?: Array<{ metric: string; concern: string }>;
+  structureClassificationIssues?: Array<{
+    item: string;
+    currentSection: string;
+    suggestedSection: string;
+    reason: string;
+  }>;
+  missingKeywordsAnalysis?: {
+    detectedDomain?: string;
+    presentKeywords?: string[];
+    recommendedKeywordsToInject?: string[];
+  };
+  executiveSummary?: {
+    oneLineVerdict?: string;
+    top3PrioritiesToReach75Plus?: string[];
+  };
+};
+
+export type ResumeAuditHistoryMeta = {
+  scoreDelta?: number;
+  previousScore?: number | null;
+  previousDate?: string | null;
+  savedAt?: string;
+};
+
+export type ResumeAuditHistoryItem = {
+  id: string;
+  filename?: string;
+  overallAtsScore: number;
+  targetScore?: number;
+  performanceTier?: string;
+  scoreDelta?: number;
+  executiveSummary?: { oneLineVerdict?: string };
+  createdAt?: string;
+  timestamp?: number;
+};
+
+export type ResumeBuildResponse = {
+  success: boolean;
+  filename: string;
+  pdfBase64: string;
+  downloadUrl?: string;
+  report: ResumeAuditReport;
+  resumeSpec: any;
+  historyMeta?: ResumeAuditHistoryMeta | null;
+  history?: ResumeAuditHistoryItem[];
+};
+
+export type ResumeAuditResponse = {
+  success: boolean;
+  report: ResumeAuditReport;
+  historyMeta?: ResumeAuditHistoryMeta | null;
+  history?: ResumeAuditHistoryItem[];
+};
+
+export async function getResumeProfile(profileId = 'master'): Promise<ResumeProfile | null> {
+  const data = await authedFetch(`/api/resume/profile?profileId=${encodeURIComponent(profileId)}`);
+  return data.profile || null;
 }
 
-export async function analyzeResumeATS(jobDescription: string, profileId = 'master'): Promise<any> {
-  return authedFetch('/api/resume/analyze', {
+export async function saveResumeProfile(
+  profile: Partial<ResumeProfile>,
+  profileId = 'master'
+): Promise<ResumeProfile | null> {
+  const data = await authedFetch(`/api/resume/profile?profileId=${encodeURIComponent(profileId)}`, {
     method: 'POST',
-    body: JSON.stringify({ jobDescription, profileId }),
+    body: JSON.stringify({ ...profile, profileId }),
   });
+  return data.profile || null;
 }
 
-export async function buildResume(jobDescription: string, opts?: object): Promise<any> {
-  return authedFetch('/api/resume/build', {
+export async function saveResumeLinks(
+  links: { label?: string; url: string }[],
+  profileId = 'master'
+): Promise<ResumeSmartLink[]> {
+  const data = await authedFetch(`/api/resume/links?profileId=${encodeURIComponent(profileId)}`, {
     method: 'POST',
-    body: JSON.stringify({ jobDescription, ...(opts || {}) }),
+    body: JSON.stringify({ links, profileId }),
   });
+  return data.smartLinks || [];
 }
 
-/**
- * Generate a full ATS resume — uses the web app's correct /api/resume/generate endpoint.
- * Persists all data first (github, links, notes) then generates.
- */
-export async function generateResumeFull(opts: {
-  targetJobDescription?: string;
-  resumeNotes?: string;
-  profileId?: string;
-}): Promise<any> {
-  const profileId = opts.profileId || 'master';
-  return authedFetch(`/api/resume/generate?profileId=${encodeURIComponent(profileId)}`, {
-    method: 'POST',
-    body: JSON.stringify({
-      targetJobDescription: opts.targetJobDescription || '',
-      resumeNotes: opts.resumeNotes || '',
-      profileId,
-    }),
+export async function deleteResumeLink(url: string, profileId = 'master'): Promise<ResumeSmartLink[]> {
+  const data = await authedFetch(`/api/resume/links?profileId=${encodeURIComponent(profileId)}`, {
+    method: 'DELETE',
+    body: JSON.stringify({ url, profileId }),
   });
+  return data.smartLinks || [];
 }
 
-/** Sync smart links (LeetCode, CodeChef, Portfolio, etc.) — same as web's Sync button */
-export async function syncSmartLinks(opts: {
-  links: { label: string; url: string }[];
-  profileId?: string;
-}): Promise<any> {
-  const profileId = opts.profileId || 'master';
-  return authedFetch(`/api/resume/sync/coding?profileId=${encodeURIComponent(profileId)}`, {
-    method: 'POST',
-    body: JSON.stringify({ links: opts.links, profileId }),
-  });
-}
-
-/** Audit the freshly generated resume (no file upload needed) */
-export async function auditGeneratedResume(opts: {
-  resumeData: object;
-  targetJobDescription?: string;
-}): Promise<any> {
-  return authedFetch('/api/resume/analyze-generated', {
-    method: 'POST',
-    body: JSON.stringify({
-      resumeData: opts.resumeData,
-      targetJobDescription: opts.targetJobDescription || '',
-    }),
-  });
-}
-
-export async function syncResumeGitHub(username: string, profileId = 'master'): Promise<any> {
-  return authedFetch('/api/resume/sync/github', {
+export async function syncResumeGitHub(
+  username: string,
+  profileId = 'master'
+): Promise<{ githubUsername: string; repos: ResumeGitHubProject[]; total: number; excludedCount: number }> {
+  return authedFetch(`/api/resume/github/sync?profileId=${encodeURIComponent(profileId)}`, {
     method: 'POST',
     body: JSON.stringify({ username, profileId }),
   });
 }
 
-/**
- * Upload the base resume PDF.
- * Pass a file object with { uri, name, type } (from expo-document-picker).
- */
-export async function uploadBaseResumePDF(
-  file: { uri: string; name: string; mimeType?: string },
+export async function toggleResumeRepo(
+  repoName: string,
+  exclude: boolean,
   profileId = 'master'
-): Promise<any> {
-  const auth = (await import('firebase/auth')).getAuth();
-  const user = auth.currentUser;
-  if (!user) throw new Error('Not logged in');
-  const token = await user.getIdToken();
-
-  const { BACKEND_URL } = await import('./constants');
-  const formData = new FormData();
-  formData.append('file', { uri: file.uri, name: file.name, type: file.mimeType || 'application/pdf' } as any);
-  formData.append('profileId', profileId);
-
-  const res = await fetch(
-    `${BACKEND_URL}/api/resume/upload/base?profileId=${encodeURIComponent(profileId)}`,
-    {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
-      body: formData,
-    }
-  );
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body.error || `Upload failed (${res.status})`);
-  return body;
+): Promise<{
+  repoName: string;
+  isExcluded: boolean;
+  excludedRepos: string[];
+  githubProjects: ResumeGitHubProject[];
+}> {
+  return authedFetch(`/api/resume/github/repo-toggle?profileId=${encodeURIComponent(profileId)}`, {
+    method: 'POST',
+    body: JSON.stringify({ repoName, exclude, profileId }),
+  });
 }
 
-/**
- * Upload certificates/marksheets batch.
- * Pass array of file objects { uri, name, mimeType } from expo-document-picker.
- */
-export async function uploadDocuments(
+export async function resetResumeRepos(
+  profileId = 'master'
+): Promise<{ success: boolean; githubProjects: ResumeGitHubProject[] }> {
+  return authedFetch(`/api/resume/github/reset?profileId=${encodeURIComponent(profileId)}`, {
+    method: 'POST',
+  });
+}
+
+export async function uploadResumeDocuments(
   files: { uri: string; name: string; mimeType?: string }[],
   profileId = 'master'
-): Promise<any> {
-  const auth = (await import('firebase/auth')).getAuth();
-  const user = auth.currentUser;
-  if (!user) throw new Error('Not logged in');
-  const token = await user.getIdToken();
-
-  const { BACKEND_URL } = await import('./constants');
+): Promise<{ success: boolean; added: ResumeDocumentRecord[]; documents: ResumeDocumentRecord[] }> {
   const formData = new FormData();
-  files.forEach(f =>
-    formData.append('files', { uri: f.uri, name: f.name, type: f.mimeType || 'application/pdf' } as any)
-  );
+  files.forEach((f) => {
+    formData.append('files', {
+      uri: f.uri,
+      name: f.name,
+      type: f.mimeType || 'application/pdf',
+    } as any);
+  });
   formData.append('profileId', profileId);
+  return authedMultipartFetch(`/api/resume/document/upload?profileId=${encodeURIComponent(profileId)}`, formData);
+}
 
-  const res = await fetch(
-    `${BACKEND_URL}/api/resume/upload/documents?profileId=${encodeURIComponent(profileId)}`,
-    {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
-      body: formData,
-    }
+export async function deleteResumeDocument(
+  docId: string,
+  profileId = 'master'
+): Promise<{ success: boolean; removedId: string; remaining: number; documents: ResumeDocumentRecord[] }> {
+  return authedFetch(
+    `/api/resume/document/${encodeURIComponent(docId)}?profileId=${encodeURIComponent(profileId)}`,
+    { method: 'DELETE' }
   );
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body.error || `Upload failed (${res.status})`);
-  return body;
+}
+
+export async function buildAutonomousResume(opts: {
+  name?: string;
+  email?: string;
+  phone?: string;
+  location?: string;
+  githubUsername?: string;
+  urls?: string[];
+  documents?: { uri: string; name: string; mimeType?: string }[];
+  profileId?: string;
+}): Promise<ResumeBuildResponse> {
+  const profileId = opts.profileId || 'master';
+  if (opts.documents && opts.documents.length > 0) {
+    const formData = new FormData();
+    if (opts.name) formData.append('name', opts.name);
+    if (opts.email) formData.append('email', opts.email);
+    if (opts.phone) formData.append('phone', opts.phone);
+    if (opts.location) formData.append('location', opts.location);
+    if (opts.githubUsername) formData.append('githubUsername', opts.githubUsername);
+    formData.append('urls', JSON.stringify(opts.urls || []));
+    formData.append('profileId', profileId);
+    opts.documents.forEach((f) => {
+      formData.append('documents', {
+        uri: f.uri,
+        name: f.name,
+        type: f.mimeType || 'application/pdf',
+      } as any);
+    });
+    return authedMultipartFetch(`/api/resume/build?profileId=${encodeURIComponent(profileId)}`, formData);
+  }
+
+  return authedFetch(`/api/resume/build?profileId=${encodeURIComponent(profileId)}`, {
+    method: 'POST',
+    body: JSON.stringify({
+      name: opts.name,
+      email: opts.email,
+      phone: opts.phone,
+      location: opts.location,
+      githubUsername: opts.githubUsername,
+      urls: opts.urls || [],
+      profileId,
+    }),
+  });
+}
+
+export async function auditResumeFile(file: {
+  uri: string;
+  name: string;
+  mimeType?: string;
+}): Promise<ResumeAuditResponse> {
+  const formData = new FormData();
+  formData.append('resume', {
+    uri: file.uri,
+    name: file.name,
+    type: file.mimeType || 'application/pdf',
+  } as any);
+  return authedMultipartFetch('/api/resume/audit', formData);
+}
+
+export async function getResumeAuditHistory(): Promise<ResumeAuditHistoryItem[]> {
+  const data = await authedFetch('/api/resume/history');
+  return data.history || [];
+}
+
+export async function auditResumeText(payload: {
+  text: string;
+  filename?: string;
+  pageCount?: number;
+}): Promise<{
+  success: boolean;
+  deterministicScore: number;
+  deterministicIssues: any[];
+  positivePoints: any[];
+}> {
+  return authedFetch('/api/resume/audit-text', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+// ─────────────────────────────────────────────────────────
+// REEL KNOWLEDGE WEB
+// ─────────────────────────────────────────────────────────
+export type ReelWebCodeSnippet = {
+  label?: string;
+  language?: string;
+  code: string;
+};
+
+export type ReelWebResource = {
+  type?: string;
+  title?: string;
+  url: string;
+  summary?: string;
+  stars?: number;
+  language?: string;
+};
+
+export type ReelWebNode = {
+  id: string;
+  label: string;
+  slug?: string;
+  domain: string;
+  isDomainHub?: boolean;
+  isHub?: boolean;
+  aliases?: string[];
+  summary?: string;
+  keyConcepts?: string[];
+  actionableSteps?: string[];
+  codeSnippets?: ReelWebCodeSnippet[];
+  resources?: ReelWebResource[];
+  sourceIds?: string[];
+  reelCount?: number;
+  studyStatus?: 'new' | 'studying' | 'applied';
+  userNotes?: string;
+  createdAt?: string;
+  updatedAt?: string;
+};
+
+export type ReelWebEdge = {
+  id: string;
+  fromNodeId: string;
+  toNodeId: string;
+  relation: string;
+  reason?: string;
+  weight?: number;
+  updatedAt?: string;
+};
+
+export type ReelWebSource = {
+  id: string;
+  url: string;
+  shortcode?: string;
+  title?: string;
+  author?: string;
+  caption?: string;
+  transcript?: string;
+  frameNotes?: string;
+  summary?: string;
+  keyTakeaways?: string[];
+  codeSnippets?: ReelWebCodeSnippet[];
+  mentionedTools?: string[];
+  externalResources?: ReelWebResource[];
+  linkedNodeIds?: string[];
+  extractMethod?: string;
+  frameCount?: number;
+  mediaDeleted?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+};
+
+export type ReelWebJob = {
+  id: string;
+  jobId?: string;
+  url: string;
+  shortcode?: string;
+  title?: string;
+  status: string;
+  stepMessage?: string;
+  error?: string;
+  linkedNodeIds?: string[];
+  sourceId?: string;
+  skippedDuplicate?: boolean;
+  reason?: 'already_in_queue' | 'already_mapped' | string;
+  fallbackPreview?: { context?: string; thumbnailUrl?: string } | null;
+  createdAt?: string;
+  updatedAt?: string;
+};
+
+export type ReelWebGraphResponse = {
+  nodes: ReelWebNode[];
+  edges: ReelWebEdge[];
+  sources: ReelWebSource[];
+  jobs: ReelWebJob[];
+  stats: {
+    nodesCount: number;
+    edgesCount: number;
+    reelsCount: number;
+    activeJobsCount?: number;
+    domainCounts?: Record<string, number>;
+  };
+};
+
+export type ReelWebNodeNeighbor = {
+  id: string;
+  label: string;
+  domain: string;
+  reelCount?: number;
+  relation: string;
+  direction?: 'in' | 'out';
+  reason?: string;
+};
+
+export type ReelWebNodeDetail = {
+  node: ReelWebNode;
+  neighbors: ReelWebNodeNeighbor[];
+  sources: ReelWebSource[];
+};
+
+const MAX_REEL_MP4_BYTES = 4.5 * 1024 * 1024;
+
+export async function getReelWebGraph(): Promise<ReelWebGraphResponse> {
+  return authedFetch('/api/reel-web/graph');
+}
+
+export async function ingestReelUrls(
+  urls: string | string[],
+  force = false
+): Promise<{ jobs: ReelWebJob[] }> {
+  return authedFetch('/api/reel-web/ingest', {
+    method: 'POST',
+    body: JSON.stringify({ urls, force }),
+  });
+}
+
+export async function uploadReelMp4Fallback(
+  file: { uri: string; name: string; mimeType?: string; size?: number | null },
+  opts: { url?: string; jobId?: string } = {}
+): Promise<any> {
+  if (typeof file.size === 'number' && file.size > MAX_REEL_MP4_BYTES) {
+    throw new Error('MP4 must be <= 4.5 MB for direct upload fallback.');
+  }
+  const formData = new FormData();
+  formData.append('video', {
+    uri: file.uri,
+    name: file.name || 'reel.mp4',
+    type: file.mimeType || 'video/mp4',
+  } as any);
+  if (opts.url) formData.append('url', opts.url);
+  if (opts.jobId) formData.append('jobId', opts.jobId);
+  return authedMultipartFetch('/api/reel-web/upload-fallback', formData);
+}
+
+export async function triggerReelMetadataFallback(jobId: string): Promise<any> {
+  return authedFetch(`/api/reel-web/jobs/${encodeURIComponent(jobId)}/metadata-fallback`, {
+    method: 'POST',
+  });
+}
+
+export async function listReelJobs(): Promise<ReelWebJob[]> {
+  const data = await authedFetch('/api/reel-web/jobs');
+  return data.jobs || [];
+}
+
+export async function pumpReelQueue(): Promise<any> {
+  return authedFetch('/api/reel-web/pump', { method: 'POST' });
+}
+
+export async function deleteReelJob(jobId: string): Promise<{ deleted: boolean; jobId: string }> {
+  return authedFetch(`/api/reel-web/jobs/${encodeURIComponent(jobId)}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function getReelNodeDetail(nodeId: string): Promise<ReelWebNodeDetail> {
+  return authedFetch(`/api/reel-web/nodes/${encodeURIComponent(nodeId)}`);
+}
+
+export async function updateReelNode(
+  nodeId: string,
+  patch: { studyStatus?: 'new' | 'studying' | 'applied'; userNotes?: string; label?: string }
+): Promise<{ node: ReelWebNode }> {
+  return authedFetch(`/api/reel-web/nodes/${encodeURIComponent(nodeId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(patch),
+  });
+}
+
+export async function askReelNode(
+  nodeId: string,
+  question: string
+): Promise<{ answer: string; model?: string }> {
+  return authedFetch(`/api/reel-web/nodes/${encodeURIComponent(nodeId)}/ask`, {
+    method: 'POST',
+    body: JSON.stringify({ question }),
+  });
+}
+
+export async function askAcrossReelWeb(
+  question: string,
+  history: { role: 'user' | 'assistant'; content: string }[] = []
+): Promise<{
+  answer: string;
+  usedNodes: { id: string; label: string; domain: string; reelCount?: number }[];
+  model?: string | null;
+}> {
+  return authedFetch('/api/reel-web/ask-all', {
+    method: 'POST',
+    body: JSON.stringify({ question, history }),
+  });
+}
+
+export async function deleteReelNode(nodeId: string): Promise<{ deleted: boolean; nodeId: string }> {
+  return authedFetch(`/api/reel-web/nodes/${encodeURIComponent(nodeId)}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function resetReelWebGraph(): Promise<{ reset: boolean; sourceIds: string[] }> {
+  return authedFetch('/api/reel-web/reset-graph', { method: 'POST' });
+}
+
+export async function reprocessReelSource(sourceId: string): Promise<any> {
+  return authedFetch(`/api/reel-web/sources/${encodeURIComponent(sourceId)}/reprocess`, {
+    method: 'POST',
+  });
+}
+
+export async function deleteReelSource(
+  sourceId: string
+): Promise<{ deleted: boolean; sourceId: string }> {
+  return authedFetch(`/api/reel-web/sources/${encodeURIComponent(sourceId)}`, {
+    method: 'DELETE',
+  });
 }
 
 // ─────────────────────────────────────────────────────────

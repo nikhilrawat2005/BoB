@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Circle, Line } from 'react-native-svg';
 import { getHQSummary } from '../lib/api';
 import { getCached, setCache } from '../lib/cache';
 
@@ -70,6 +71,13 @@ export default function HQScreen({ route, navigation }: any) {
 
   const hackathons = data?.hackathons || { count: 0, active: 0, participating: 0 };
   const stalking = data?.stalking || { count: 0, ready: 0 };
+  const reelWeb = data?.reelWeb || {
+    nodesCount: 0,
+    edgesCount: 0,
+    reelsCount: 0,
+    processingCount: 0,
+    topNodes: [],
+  };
 
   return (
     <ScrollView
@@ -248,7 +256,64 @@ export default function HQScreen({ route, navigation }: any) {
       ) : (
         /* ═════════════════ BUILDER HQ CARDS ═════════════════ */
         <View style={styles.grid}>
-          {/* 1. SEO Studio */}
+          {/* 1. Reel Knowledge Web */}
+          <TouchableOpacity
+            style={[styles.card, { borderColor: 'rgba(0, 242, 254, 0.35)' }]}
+            activeOpacity={0.8}
+            onPress={() => navigation.navigate('ReelWeb')}
+          >
+            <View style={styles.cardHeader}>
+              <View style={[styles.cardIconWrap, { backgroundColor: 'rgba(0, 242, 254, 0.12)' }]}>
+                <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#00f2fe" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                  <Circle cx="12" cy="12" r="3" />
+                  <Circle cx="4" cy="6" r="2" />
+                  <Circle cx="20" cy="6" r="2" />
+                  <Circle cx="4" cy="18" r="2" />
+                  <Circle cx="20" cy="18" r="2" />
+                  <Line x1="6" y1="7" x2="9.5" y2="10" />
+                  <Line x1="18" y1="7" x2="14.5" y2="10" />
+                  <Line x1="6" y1="17" x2="9.5" y2="14" />
+                  <Line x1="18" y1="17" x2="14.5" y2="14" />
+                </Svg>
+              </View>
+              <View style={styles.cardBadgesRow}>
+                {Number(reelWeb.processingCount) > 0 ? (
+                  <View style={[styles.badgePill, styles.processingBadgePill]}>
+                    <View style={styles.processingDot} />
+                    <Text style={[styles.badgeText, { color: '#00f2fe' }]}>
+                      {reelWeb.processingCount} Processing
+                    </Text>
+                  </View>
+                ) : (
+                  <View style={[styles.badgePill, { backgroundColor: 'rgba(56, 189, 248, 0.14)' }]}>
+                    <Text style={[styles.badgeText, { color: '#38bdf8' }]}>
+                      Mind Map
+                    </Text>
+                  </View>
+                )}
+              </View>
+            </View>
+            <Text style={styles.cardTitle}>Reel Knowledge Web</Text>
+            <Text style={styles.cardDescription}>
+              Turn shared Instagram tech reels into an interconnected Obsidian mind map — voice STT, frame OCR, GitHub repo research & Grand Chat.
+            </Text>
+            <View style={styles.reelStatsRow}>
+              <View style={styles.reelStatPill}>
+                <Text style={styles.reelStatText}>{reelWeb.nodesCount ?? 0} nodes</Text>
+              </View>
+              <View style={styles.reelStatPill}>
+                <Text style={styles.reelStatText}>{reelWeb.edgesCount ?? 0} links</Text>
+              </View>
+              <View style={styles.reelStatPill}>
+                <Text style={styles.reelStatText}>{reelWeb.reelsCount ?? 0} reels</Text>
+              </View>
+            </View>
+            <View style={styles.cardFooter}>
+              <Text style={[styles.cardActionText, { color: '#00f2fe' }]}>Open Reel Web →</Text>
+            </View>
+          </TouchableOpacity>
+
+          {/* 2. SEO Studio */}
           <TouchableOpacity
             style={[styles.card, { borderColor: 'rgba(245, 158, 11, 0.35)' }]}
             activeOpacity={0.8}
@@ -396,6 +461,44 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,
+  },
+  cardBadgesRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  processingBadgePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: 'rgba(0, 242, 254, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(0, 242, 254, 0.45)',
+  },
+  processingDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#00f2fe',
+  },
+  reelStatsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginBottom: 12,
+  },
+  reelStatPill: {
+    backgroundColor: '#131826',
+    borderWidth: 1,
+    borderColor: '#1e293b',
+    borderRadius: 8,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+  },
+  reelStatText: {
+    color: '#94a3b8',
+    fontSize: 11,
+    fontWeight: '700',
   },
   badgeText: { fontSize: 10, fontWeight: '800' },
   cardTitle: { fontSize: 16, fontWeight: '800', color: '#f8fafc', marginBottom: 3 },
