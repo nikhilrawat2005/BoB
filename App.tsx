@@ -24,7 +24,9 @@ import {
   buildShareFingerprint,
   clearPendingShareUrls,
   consumePendingShareUrls,
+  describeRawShareText,
   extractInstagramReelUrls,
+  getPendingShareUrls,
   persistPendingShareUrls,
   ShareConsumeBanner,
 } from './src/lib/shareHandler';
@@ -197,22 +199,36 @@ function AppShell() {
 
   // Capture incoming Instagram Reel shares immediately (even before auth resolves)
   useEffect(() => {
-    if (!hasShareIntent) return;
+    if (!hasShareIntent) {
+      lastFingerprintRef.current = '';
+      return;
+    }
     const fp = buildShareFingerprint(shareIntent);
     if (!fp || fp === lastFingerprintRef.current) return;
     lastFingerprintRef.current = fp;
 
     const urls = extractInstagramReelUrls(shareIntent);
     if (urls.length === 0) {
+      const preview = describeRawShareText(shareIntent);
       resetShareIntent();
       setShareBanner({
         tone: 'info',
         title: 'Not an Instagram Reel URL',
-        subtitle: 'Share a public Instagram Reel or Post link to add it to Bob Stock Queue.',
+        subtitle: preview
+          ? `Received: ${preview}`
+          : 'Share a public Instagram Reel or Post link to add it to Bob Stock Queue.',
         urls: [],
       });
       return;
     }
+
+    // Show immediate optimistic feedback & open ReelWeb if user is already signed in
+    setShareBanner({
+      tone: 'success',
+      title: 'Received Instagram Reel',
+      subtitle: 'Sending straight to Bob Stock Queue...',
+      urls,
+    });
 
     persistPendingShareUrls(urls)
       .then(() => {
@@ -227,11 +243,30 @@ function AppShell() {
   // Drain pending shared URLs once user is signed in and NavigationContainer is ready
   const drainPendingShares = useCallback(async () => {
     if (!ready || !user || !navReady || consumingRef.current) return;
+    const pending = await getPendingShareUrls();
+    if (pending.length === 0) return;
+
     consumingRef.current = true;
     try {
+      // Navigate straight to ReelWeb with optimistic pendingUrls so user sees instant queue state
+      if (navigationRef.isReady()) {
+        navigationRef.navigate('ReelWeb', {
+          fromShare: true,
+          pendingUrls: pending,
+          refreshTs: Date.now(),
+        });
+      }
+
       const result = await consumePendingShareUrls();
       if (result) {
         setShareBanner(result);
+        if (navigationRef.isReady()) {
+          navigationRef.navigate('ReelWeb', {
+            fromShare: true,
+            pendingUrls: [],
+            refreshTs: Date.now(),
+          });
+        }
       }
     } finally {
       consumingRef.current = false;
@@ -241,6 +276,15 @@ function AppShell() {
   useEffect(() => {
     drainPendingShares();
   }, [drainPendingShares, pendingSignal]);
+
+  // Auto-hide non-error confirmation toasts once consumed
+  useEffect(() => {
+    if (!shareBanner || shareBanner.tone === 'error') return;
+    const t = setTimeout(() => {
+      setShareBanner((curr) => (curr === shareBanner ? null : curr));
+    }, 5000);
+    return () => clearTimeout(t);
+  }, [shareBanner]);
 
   if (!ready) {
     return (
@@ -385,7 +429,7 @@ function AppShell() {
 
 export default function App() {
   return (
-    <ShareIntentProvider>
+    <ShareIntentProvider options={{ resetOnBackground: false }}>
       <SafeAreaProvider>
         <AppShell />
       </SafeAreaProvider>

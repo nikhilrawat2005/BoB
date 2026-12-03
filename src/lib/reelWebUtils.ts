@@ -188,8 +188,8 @@ export function computeCosmicGraphLayout(
         const distSq = dx * dx + dy * dy + 0.01;
         if (distSq > 700000) continue;
         const dist = Math.sqrt(distSq);
-        const minDist = a.radius + b.radius + 54;
-        const repulse = ((13500 / distSq) + (dist < minDist ? (minDist - dist) * 0.16 : 0)) * cooling;
+        const minDist = a.radius + b.radius + 64;
+        const repulse = ((16500 / distSq) + (dist < minDist ? (minDist - dist) * 0.18 : 0)) * cooling;
         const fx = (dx / dist) * repulse;
         const fy = (dy / dist) * repulse;
         a.vx -= fx;
@@ -206,7 +206,7 @@ export function computeCosmicGraphLayout(
       const dx = b.x - a.x;
       const dy = b.y - a.y;
       const dist = Math.sqrt(dx * dx + dy * dy) || 1;
-      const targetLen = e.relation === 'part_of' ? 145 : 185;
+      const targetLen = e.relation === 'part_of' ? 165 : 210;
       const force = (dist - targetLen) * 0.032 * cooling;
       const fx = (dx / dist) * force;
       const fy = (dy / dist) * force;

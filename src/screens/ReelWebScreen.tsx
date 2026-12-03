@@ -153,6 +153,31 @@ export default function ReelWebScreen({ route }: any) {
   // Queue state
   const [queueCollapsed, setQueueCollapsed] = useState(false);
   const [busyJobId, setBusyJobId] = useState<string | null>(null);
+  const [optimisticJobs, setOptimisticJobs] = useState<ReelWebJob[]>([]);
+
+  // Reflect incoming direct-share URLs immediately while App.tsx finishes POST /ingest
+  useEffect(() => {
+    const pending: string[] = Array.isArray(route?.params?.pendingUrls)
+      ? route.params.pendingUrls
+      : [];
+    if (pending.length === 0) {
+      setOptimisticJobs([]);
+      return;
+    }
+    const nowIso = new Date().toISOString();
+    setOptimisticJobs(
+      pending.map((url, idx) => ({
+        id: `optimistic_share_${idx}_${url}`,
+        url,
+        shortcode: url.split('/').filter(Boolean).pop() || 'Reel',
+        status: 'queued',
+        stepMessage: 'Captured from Instagram · Queuing with Bob...',
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      }))
+    );
+    setQueueCollapsed(false);
+  }, [route?.params?.pendingUrls, route?.params?.refreshTs]);
 
   // Explorer & Modals
   const [explorerMode, setExplorerMode] = useState<ExplorerMode>('map');
@@ -259,10 +284,29 @@ export default function ReelWebScreen({ route }: any) {
   async function handleIngestUrls() {
     const raw = urlInput.trim();
     if (!raw || submitting) return;
+
+    const tokens = raw.split(/[\s,]+/).filter((t) => /instagram\.com|instagr\.am/i.test(t));
+    const nowIso = new Date().toISOString();
+    if (tokens.length > 0) {
+      setOptimisticJobs(
+        tokens.map((url, idx) => ({
+          id: `optimistic_paste_${idx}_${Date.now()}`,
+          url,
+          shortcode: url.split('/').filter(Boolean).pop() || 'Reel',
+          status: 'queued',
+          stepMessage: 'Sending to Bob Stock Queue...',
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        }))
+      );
+      setQueueCollapsed(false);
+    }
+
     setSubmitting(true);
     try {
       const res = await ingestReelUrls(raw, forceReprocess);
       setUrlInput('');
+      setOptimisticJobs([]);
       clearCache('hq_summary');
       const jobs = res.jobs || [];
       const skipped = jobs.filter((j) => j.skippedDuplicate);
@@ -287,6 +331,7 @@ export default function ReelWebScreen({ route }: any) {
       }
       await loadGraph();
     } catch (err: any) {
+      setOptimisticJobs([]);
       Alert.alert('Queue Error', err.message || 'Could not queue reel(s).');
     } finally {
       setSubmitting(false);
@@ -414,9 +459,15 @@ export default function ReelWebScreen({ route }: any) {
   }
 
   const jobs = graph.jobs || [];
-  const workingCount = jobs.filter((j) => WORKING_REEL_JOB_STATUSES.has(j.status)).length;
-  const queuedCount = jobs.filter((j) => j.status === 'queued').length;
-  const visibleJobs = jobs.slice(0, 20);
+  const mergedJobs = useMemo(() => {
+    if (optimisticJobs.length === 0) return jobs;
+    const serverUrls = new Set(jobs.map((j) => j.url));
+    const pendingOpt = optimisticJobs.filter((o) => !serverUrls.has(o.url));
+    return [...pendingOpt, ...jobs];
+  }, [optimisticJobs, jobs]);
+  const workingCount = mergedJobs.filter((j) => WORKING_REEL_JOB_STATUSES.has(j.status)).length;
+  const queuedCount = mergedJobs.filter((j) => j.status === 'queued').length;
+  const visibleJobs = mergedJobs.slice(0, 20);
 
   const nodesCount = graph.stats?.nodesCount ?? graph.nodes.length;
   const edgesCount = graph.stats?.edgesCount ?? graph.edges.length;
@@ -618,6 +669,7 @@ export default function ReelWebScreen({ route }: any) {
               >
                 {visibleJobs.map((job: ReelWebJob) => {
                   const jobId = job.id || job.jobId || job.url;
+                  const isOptimistic = String(jobId).startsWith('optimistic_');
                   const isDone = job.status === 'done';
                   const isBlocked = job.status === 'needs_mp4_fallback';
                   const isError = job.status === 'error';
@@ -686,58 +738,60 @@ export default function ReelWebScreen({ route }: any) {
                         {isQueuedOnly && queuedCount > 1 ? ` (${queuedCount} in stock)` : ''}
                       </Text>
 
-                      <View style={styles.jobActionsRow}>
-                        {isQueuedOnly && workingCount === 0 && (
-                          <TouchableOpacity
-                            style={styles.jobActionBtn}
-                            onPress={() => handlePumpJob(jobId)}
-                            disabled={isBusy}
-                          >
-                            <Text style={styles.jobActionText}>
-                              {isBusy ? 'Starting...' : 'Start Next Now'}
-                            </Text>
-                          </TouchableOpacity>
-                        )}
-                        {isBlocked && (
-                          <>
+                      {!isOptimistic && (
+                        <View style={styles.jobActionsRow}>
+                          {isQueuedOnly && workingCount === 0 && (
                             <TouchableOpacity
                               style={styles.jobActionBtn}
-                              onPress={() => handlePickMp4({ jobId, url: job.url })}
-                              disabled={uploadingMp4}
-                            >
-                              <Text style={styles.jobActionText}>Drop .mp4</Text>
-                            </TouchableOpacity>
-                            <TouchableOpacity
-                              style={styles.jobActionBtn}
-                              onPress={() => handleMetadataFallback(jobId)}
+                              onPress={() => handlePumpJob(jobId)}
                               disabled={isBusy}
                             >
                               <Text style={styles.jobActionText}>
-                                {isBusy ? 'Analyzing...' : 'Caption Only'}
+                                {isBusy ? 'Starting...' : 'Start Next Now'}
                               </Text>
                             </TouchableOpacity>
-                          </>
-                        )}
-                        {isDone && job.linkedNodeIds?.[0] && (
+                          )}
+                          {isBlocked && (
+                            <>
+                              <TouchableOpacity
+                                style={styles.jobActionBtn}
+                                onPress={() => handlePickMp4({ jobId, url: job.url })}
+                                disabled={uploadingMp4}
+                              >
+                                <Text style={styles.jobActionText}>Drop .mp4</Text>
+                              </TouchableOpacity>
+                              <TouchableOpacity
+                                style={styles.jobActionBtn}
+                                onPress={() => handleMetadataFallback(jobId)}
+                                disabled={isBusy}
+                              >
+                                <Text style={styles.jobActionText}>
+                                  {isBusy ? 'Analyzing...' : 'Caption Only'}
+                                </Text>
+                              </TouchableOpacity>
+                            </>
+                          )}
+                          {isDone && job.linkedNodeIds?.[0] && (
+                            <TouchableOpacity
+                              style={[styles.jobActionBtn, styles.jobActionPrimary]}
+                              onPress={() => {
+                                const nid = job.linkedNodeIds![0];
+                                setSelectedNodeId(nid);
+                                setReaderNodeId(nid);
+                              }}
+                            >
+                              <Text style={styles.jobActionPrimaryText}>Open Node</Text>
+                            </TouchableOpacity>
+                          )}
                           <TouchableOpacity
-                            style={[styles.jobActionBtn, styles.jobActionPrimary]}
-                            onPress={() => {
-                              const nid = job.linkedNodeIds![0];
-                              setSelectedNodeId(nid);
-                              setReaderNodeId(nid);
-                            }}
+                            style={styles.jobDelBtn}
+                            onPress={() => handleDeleteJob(jobId)}
+                            disabled={isBusy}
                           >
-                            <Text style={styles.jobActionPrimaryText}>Open Node</Text>
+                            <Text style={styles.jobDelText}>✕</Text>
                           </TouchableOpacity>
-                        )}
-                        <TouchableOpacity
-                          style={styles.jobDelBtn}
-                          onPress={() => handleDeleteJob(jobId)}
-                          disabled={isBusy}
-                        >
-                          <Text style={styles.jobDelText}>✕</Text>
-                        </TouchableOpacity>
-                      </View>
+                        </View>
+                      )}
                     </View>
                   );
                 })}

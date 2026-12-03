@@ -6,16 +6,18 @@ import { clearCache } from './cache';
 export const PENDING_SHARE_URLS_KEY = '@bob_pending_share_urls';
 
 const INSTAGRAM_REEL_REGEX =
-  /https?:\/\/(?:www\.|m\.)?instagram\.com\/(?:reel|reels|p)\/[A-Za-z0-9_-]+[^\s]*/gi;
+  /https?:\/\/(?:www\.|m\.)?(?:instagram\.com\/(?:reel|reels|p|tv|share(?:\/(?:reel|reels|p|tv))?)\/[A-Za-z0-9_-]+|instagr\.am\/(?:reel|reels|p|tv|share)\/[A-Za-z0-9_-]+)[^\s]*/gi;
 
 export function buildShareFingerprint(intent: ShareIntent | null | undefined): string {
   if (!intent) return '';
-  return `${intent.type || ''}|${intent.webUrl || ''}|${intent.text || ''}`.trim();
+  return `${intent.type || ''}|${intent.webUrl || ''}|${intent.text || ''}|${intent.meta?.title || ''}`.trim();
 }
 
 export function extractInstagramReelUrls(intent: ShareIntent | null | undefined): string[] {
   if (!intent) return [];
-  const combined = [intent.webUrl || '', intent.text || ''].filter(Boolean).join('\n');
+  const combined = [intent.webUrl || '', intent.text || '', intent.meta?.title || '']
+    .filter(Boolean)
+    .join('\n');
   if (!combined.trim()) return [];
 
   const matches = combined.match(INSTAGRAM_REEL_REGEX) || [];
@@ -25,8 +27,10 @@ export function extractInstagramReelUrls(intent: ShareIntent | null | undefined)
   for (const raw of matches) {
     const stripped = raw.trim().replace(/[.,;:!?"')>\]}]+$/g, '');
     if (!stripped) continue;
-    // Deduplicate by shortcode when available so webUrl + text duplicates collapse cleanly
-    const scMatch = stripped.match(/instagram\.com\/(?:reel|reels|p)\/([A-Za-z0-9_-]+)/i);
+    // Deduplicate by shortcode or share token so webUrl + text duplicates collapse cleanly
+    const scMatch = stripped.match(
+      /(?:instagram\.com|instagr\.am)\/(?:share\/(?:reel|reels|p|tv)\/|share\/|reel\/|reels\/|p\/|tv\/)([A-Za-z0-9_-]+)/i
+    );
     const key = scMatch ? scMatch[1].toLowerCase() : stripped.toLowerCase();
     if (!seen.has(key)) {
       seen.add(key);
@@ -34,6 +38,12 @@ export function extractInstagramReelUrls(intent: ShareIntent | null | undefined)
     }
   }
   return cleaned;
+}
+
+export function describeRawShareText(intent: ShareIntent | null | undefined): string {
+  if (!intent) return '';
+  const raw = (intent.webUrl || intent.text || intent.meta?.title || '').trim();
+  return raw.length > 120 ? `${raw.slice(0, 117)}...` : raw;
 }
 
 export async function getPendingShareUrls(): Promise<string[]> {

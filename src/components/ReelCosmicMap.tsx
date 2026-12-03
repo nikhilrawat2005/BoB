@@ -70,31 +70,78 @@ export default function ReelCosmicMap({
   onSelectNode,
   onOpenNodeReader,
 }: Props) {
-  const [size, setSize] = useState({ width: 340, height: 380 });
+  const [size, setSize] = useState({ width: 340, height: 440 });
   const [cam, setCam] = useState<Camera>({ x: 0, y: 0, scale: 1 });
   const camRef = useRef<Camera>(cam);
   const sizeRef = useRef(size);
   const nodesRef = useRef(nodes);
+  const selectedIdRef = useRef(selectedNodeId);
   const onSelectRef = useRef(onSelectNode);
+  const onOpenReaderRef = useRef(onOpenNodeReader);
   const lastFittedCountRef = useRef(-1);
+
+  const worldGroupRef = useRef<any>(null);
+  const starsGroupRef = useRef<any>(null);
 
   camRef.current = cam;
   sizeRef.current = size;
   nodesRef.current = nodes;
+  selectedIdRef.current = selectedNodeId;
   onSelectRef.current = onSelectNode;
+  onOpenReaderRef.current = onOpenNodeReader;
 
-  const panOriginRef = useRef<{ camX: number; camY: number; startX: number; startY: number }>({
-    camX: 0,
-    camY: 0,
-    startX: 0,
-    startY: 0,
+  const gestureRef = useRef<{
+    mode: 'pan' | 'pinch';
+    hadPinch: boolean;
+    startCamX: number;
+    startCamY: number;
+    startGsDx: number;
+    startGsDy: number;
+    startScale: number;
+    startDist: number;
+    pinchWorldX: number;
+    pinchWorldY: number;
+  }>({
+    mode: 'pan',
+    hadPinch: false,
+    startCamX: 0,
+    startCamY: 0,
+    startGsDx: 0,
+    startGsDy: 0,
+    startScale: 1,
+    startDist: 1,
+    pinchWorldX: 0,
+    pinchWorldY: 0,
   });
+
+  const applyCameraNative = React.useCallback((next: Camera) => {
+    camRef.current = next;
+    const { width, height } = sizeRef.current;
+    const tx = width / 2 + next.x * next.scale;
+    const ty = height / 2 + next.y * next.scale;
+    worldGroupRef.current?.setNativeProps?.({
+      matrix: [next.scale, 0, 0, next.scale, tx, ty],
+    });
+    const sx = ((next.x * 0.1 * next.scale) % 36);
+    const sy = ((next.y * 0.1 * next.scale) % 36);
+    starsGroupRef.current?.setNativeProps?.({
+      matrix: [1, 0, 0, 1, sx, sy],
+    });
+  }, []);
+
+  const commitCamera = React.useCallback(
+    (next: Camera) => {
+      applyCameraNative(next);
+      setCam(next);
+    },
+    [applyCameraNative]
+  );
 
   const fitToScreen = React.useCallback(() => {
     const list = nodesRef.current;
     const { width, height } = sizeRef.current;
     if (!list.length || width <= 0 || height <= 0) {
-      setCam({ x: 0, y: 0, scale: 1 });
+      commitCamera({ x: 0, y: 0, scale: 1 });
       return;
     }
     let minX = Infinity;
@@ -107,15 +154,15 @@ export default function ReelCosmicMap({
       if (n.y < minY) minY = n.y;
       if (n.y > maxY) maxY = n.y;
     }
-    const gw = Math.max(180, maxX - minX + 150);
-    const gh = Math.max(180, maxY - minY + 170);
-    const nextScale = Math.min(1.4, Math.max(0.4, Math.min(width / gw, height / gh) * 0.85));
-    setCam({
+    const gw = Math.max(180, maxX - minX + 160);
+    const gh = Math.max(180, maxY - minY + 180);
+    const nextScale = Math.min(1.4, Math.max(0.38, Math.min(width / gw, height / gh) * 0.85));
+    commitCamera({
       scale: nextScale,
       x: -(minX + maxX) / 2,
-      y: -(minY + maxY) / 2 - 14 / nextScale,
+      y: -(minY + maxY) / 2 - 12 / nextScale,
     });
-  }, []);
+  }, [commitCamera]);
 
   useEffect(() => {
     if (nodes.length > 0 && lastFittedCountRef.current !== nodes.length) {
@@ -128,44 +175,123 @@ export default function ReelCosmicMap({
     if (!focusTrigger?.nodeId) return;
     const target = nodesRef.current.find((n) => n.id === focusTrigger.nodeId);
     if (target) {
-      setCam((prev) => ({
+      commitCamera({
         x: -target.x,
         y: -target.y,
-        scale: Math.max(prev.scale, 1.05),
-      }));
+        scale: Math.max(camRef.current.scale, 1.05),
+      });
     }
-  }, [focusTrigger]);
+  }, [focusTrigger, commitCamera]);
 
   const panResponder = useMemo(
     () =>
       PanResponder.create({
         onStartShouldSetPanResponder: () => true,
-        onMoveShouldSetPanResponder: (_, gs) => Math.abs(gs.dx) > 3 || Math.abs(gs.dy) > 3,
-        onPanResponderGrant: (evt) => {
-          panOriginRef.current = {
-            camX: camRef.current.x,
-            camY: camRef.current.y,
-            startX: evt.nativeEvent.locationX,
-            startY: evt.nativeEvent.locationY,
-          };
+        onMoveShouldSetPanResponder: () => true,
+        onPanResponderTerminationRequest: () => false,
+        onPanResponderGrant: (evt, gs) => {
+          const touches = evt.nativeEvent.touches;
+          if (touches && touches.length >= 2) {
+            const dx = touches[1].pageX - touches[0].pageX;
+            const dy = touches[1].pageY - touches[0].pageY;
+            const dist = Math.max(12, Math.hypot(dx, dy));
+            const midX = (touches[0].locationX + touches[1].locationX) / 2;
+            const midY = (touches[0].locationY + touches[1].locationY) / 2;
+            const { width, height } = sizeRef.current;
+            const c = camRef.current;
+            gestureRef.current = {
+              mode: 'pinch',
+              hadPinch: true,
+              startCamX: c.x,
+              startCamY: c.y,
+              startGsDx: gs.dx,
+              startGsDy: gs.dy,
+              startScale: c.scale,
+              startDist: dist,
+              pinchWorldX: (midX - width / 2) / c.scale - c.x,
+              pinchWorldY: (midY - height / 2) / c.scale - c.y,
+            };
+          } else {
+            const c = camRef.current;
+            gestureRef.current = {
+              mode: 'pan',
+              hadPinch: false,
+              startCamX: c.x,
+              startCamY: c.y,
+              startGsDx: gs.dx,
+              startGsDy: gs.dy,
+              startScale: c.scale,
+              startDist: 1,
+              pinchWorldX: 0,
+              pinchWorldY: 0,
+            };
+          }
         },
-        onPanResponderMove: (_, gs) => {
-          const curScale = camRef.current.scale || 1;
-          setCam({
-            scale: curScale,
-            x: panOriginRef.current.camX + gs.dx / curScale,
-            y: panOriginRef.current.camY + gs.dy / curScale,
+        onPanResponderMove: (evt, gs) => {
+          const touches = evt.nativeEvent.touches;
+          if (touches && touches.length >= 2) {
+            const dx = touches[1].pageX - touches[0].pageX;
+            const dy = touches[1].pageY - touches[0].pageY;
+            const dist = Math.max(12, Math.hypot(dx, dy));
+            const midX = (touches[0].locationX + touches[1].locationX) / 2;
+            const midY = (touches[0].locationY + touches[1].locationY) / 2;
+            const { width, height } = sizeRef.current;
+
+            if (gestureRef.current.mode !== 'pinch') {
+              const c = camRef.current;
+              gestureRef.current = {
+                ...gestureRef.current,
+                mode: 'pinch',
+                hadPinch: true,
+                startScale: c.scale,
+                startDist: dist,
+                pinchWorldX: (midX - width / 2) / c.scale - c.x,
+                pinchWorldY: (midY - height / 2) / c.scale - c.y,
+              };
+              return;
+            }
+
+            const rawScale = gestureRef.current.startScale * (dist / gestureRef.current.startDist);
+            const nextScale = Math.min(3.2, Math.max(0.3, rawScale));
+            const nextX = (midX - width / 2) / nextScale - gestureRef.current.pinchWorldX;
+            const nextY = (midY - height / 2) / nextScale - gestureRef.current.pinchWorldY;
+            applyCameraNative({ x: nextX, y: nextY, scale: nextScale });
+            return;
+          }
+
+          if (gestureRef.current.mode === 'pinch') {
+            const c = camRef.current;
+            gestureRef.current = {
+              ...gestureRef.current,
+              mode: 'pan',
+              startCamX: c.x,
+              startCamY: c.y,
+              startGsDx: gs.dx,
+              startGsDy: gs.dy,
+              startScale: c.scale,
+            };
+            return;
+          }
+
+          const s = camRef.current.scale || 1;
+          applyCameraNative({
+            scale: s,
+            x: gestureRef.current.startCamX + (gs.dx - gestureRef.current.startGsDx) / s,
+            y: gestureRef.current.startCamY + (gs.dy - gestureRef.current.startGsDy) / s,
           });
         },
         onPanResponderRelease: (evt, gs) => {
-          if (Math.hypot(gs.dx, gs.dy) < 8) {
+          const hadPinch = gestureRef.current.hadPinch;
+          setCam({ ...camRef.current });
+
+          if (!hadPinch && Math.hypot(gs.dx, gs.dy) < 9) {
             const { width, height } = sizeRef.current;
             const c = camRef.current;
             const lx = evt.nativeEvent.locationX;
             const ly = evt.nativeEvent.locationY;
             const wx = (lx - width / 2) / c.scale - c.x;
             const wy = (ly - height / 2) / c.scale - c.y;
-            const hitPadding = 12 / Math.max(0.5, c.scale);
+            const hitPadding = 14 / Math.max(0.5, c.scale);
             let hit: PositionedNode | null = null;
             for (let i = nodesRef.current.length - 1; i >= 0; i--) {
               const n = nodesRef.current[i];
@@ -175,11 +301,18 @@ export default function ReelCosmicMap({
                 break;
               }
             }
-            onSelectRef.current(hit ? hit.id : null);
+            if (hit && hit.id === selectedIdRef.current) {
+              onOpenReaderRef.current(hit.id);
+            } else {
+              onSelectRef.current(hit ? hit.id : null);
+            }
           }
         },
+        onPanResponderTerminate: () => {
+          setCam({ ...camRef.current });
+        },
       }),
-    []
+    [applyCameraNative]
   );
 
   const nodeMap = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes]);
@@ -245,41 +378,61 @@ export default function ReelCosmicMap({
         />
 
         {/* Twinkling starfield */}
-        {STARS.map((s) => {
-          const sx = ((s.rx * size.width + cam.x * 0.14 * cam.scale) % size.width + size.width) % size.width;
-          const sy = ((s.ry * size.height + cam.y * 0.14 * cam.scale) % size.height + size.height) % size.height;
-          return (
-            <G key={s.id} opacity={s.opacity}>
-              <Circle cx={sx} cy={sy} r={s.r} fill={s.tint} />
-              {s.sparkle && (
-                <>
-                  <Line
-                    x1={sx - s.r * 2.8}
-                    y1={sy}
-                    x2={sx + s.r * 2.8}
-                    y2={sy}
-                    stroke={s.tint}
-                    strokeWidth={0.6}
-                    strokeOpacity={0.45}
-                  />
-                  <Line
-                    x1={sx}
-                    y1={sy - s.r * 2.8}
-                    x2={sx}
-                    y2={sy + s.r * 2.8}
-                    stroke={s.tint}
-                    strokeWidth={0.6}
-                    strokeOpacity={0.45}
-                  />
-                </>
-              )}
-            </G>
-          );
-        })}
-
-        {/* World transform */}
         <G
-          transform={`translate(${size.width / 2}, ${size.height / 2}) scale(${cam.scale}) translate(${cam.x}, ${cam.y})`}
+          ref={starsGroupRef}
+          matrix={[
+            1,
+            0,
+            0,
+            1,
+            (cam.x * 0.1 * cam.scale) % 36,
+            (cam.y * 0.1 * cam.scale) % 36,
+          ]}
+        >
+          {STARS.map((s) => {
+            const sx = s.rx * size.width;
+            const sy = s.ry * size.height;
+            return (
+              <G key={s.id} opacity={s.opacity}>
+                <Circle cx={sx} cy={sy} r={s.r} fill={s.tint} />
+                {s.sparkle && (
+                  <>
+                    <Line
+                      x1={sx - s.r * 2.8}
+                      y1={sy}
+                      x2={sx + s.r * 2.8}
+                      y2={sy}
+                      stroke={s.tint}
+                      strokeWidth={0.6}
+                      strokeOpacity={0.45}
+                    />
+                    <Line
+                      x1={sx}
+                      y1={sy - s.r * 2.8}
+                      x2={sx}
+                      y2={sy + s.r * 2.8}
+                      stroke={s.tint}
+                      strokeWidth={0.6}
+                      strokeOpacity={0.45}
+                    />
+                  </>
+                )}
+              </G>
+            );
+          })}
+        </G>
+
+        {/* World transform (updated directly via native matrix during pan/pinch gestures) */}
+        <G
+          ref={worldGroupRef}
+          matrix={[
+            cam.scale,
+            0,
+            0,
+            cam.scale,
+            size.width / 2 + cam.x * cam.scale,
+            size.height / 2 + cam.y * cam.scale,
+          ]}
         >
           {/* Constellation edges */}
           {edges.map((e) => {
@@ -409,14 +562,20 @@ export default function ReelCosmicMap({
       <View style={styles.controlsCol}>
         <TouchableOpacity
           style={styles.ctrlBtn}
-          onPress={() => setCam((c) => ({ ...c, scale: Math.min(3.2, c.scale * 1.25) }))}
+          onPress={() => {
+            const c = camRef.current;
+            commitCamera({ ...c, scale: Math.min(3.2, c.scale * 1.28) });
+          }}
           activeOpacity={0.8}
         >
           <Text style={styles.ctrlBtnText}>+</Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={styles.ctrlBtn}
-          onPress={() => setCam((c) => ({ ...c, scale: Math.max(0.3, c.scale / 1.25) }))}
+          onPress={() => {
+            const c = camRef.current;
+            commitCamera({ ...c, scale: Math.max(0.3, c.scale / 1.28) });
+          }}
           activeOpacity={0.8}
         >
           <Text style={styles.ctrlBtnText}>−</Text>
@@ -471,7 +630,7 @@ export default function ReelCosmicMap({
 
 const styles = StyleSheet.create({
   stage: {
-    height: 400,
+    height: 440,
     backgroundColor: '#02040a',
     borderRadius: 16,
     borderWidth: 1,
