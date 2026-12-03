@@ -9959,8 +9959,8 @@ function renderReelNodeInspector({ node, neighbors = [], sources = [] }) {
   const body = document.getElementById('rw-insp-body');
   const sections = [];
 
-  // Fallback: collect takeaways from attached sources if node.keyConcepts was empty on older hubs
-  const mergedPoints = (node.keyConcepts && node.keyConcepts.length)
+  // Respect node's curated keyConcepts (do not force source bullets back onto hub/prose nodes)
+  const mergedPoints = Array.isArray(node.keyConcepts)
     ? node.keyConcepts
     : Array.from(new Set(sources.flatMap((s) => s.keyTakeaways || [])));
 

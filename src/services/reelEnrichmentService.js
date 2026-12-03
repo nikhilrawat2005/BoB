@@ -126,8 +126,8 @@ Return STRICT JSON with this schema:
 {
   "title": "Concise 4-8 word descriptive title for this reel",
   "summary": "Clear 2-4 sentence overview of what the reel teaches",
-  "detailedGuide": "Clean structured Markdown grouping ALL points/steps/concepts from caption, voice, and frames under meaningful subheadings (e.g. ### Responsive & Layout, ### SEO & Meta, ### Action Checklist). Never drop items from a numbered list!",
-  "keyTakeaways": ["EVERY concrete point, rule, tip, or checklist item taught in the reel (up to 35 items, preserving every item if the reel lists 10-25 tips!)"],
+  "detailedGuide": "Clean structured Markdown written primarily in natural, easy-to-read explanatory paragraphs under meaningful ### subheadings. Use bullet/numbered lists ONLY when the reel genuinely teaches a multi-item checklist, enumeration, or sequential steps — do NOT turn regular prose into forced bullets.",
+  "keyTakeaways": ["ONLY include crisp standalone checklist items or concrete rules when the reel actually lists distinct tips/steps (empty [] if paragraphs in detailedGuide already tell the whole story cleanly; never repeat sentences already in detailedGuide unless it is a genuine actionable checklist!)"],
   "codeSnippets": [{ "label": "snippet name or command", "language": "bash|js|ts|css|py|json|text", "code": "exact code or command" }],
   "mentionedTools": ["primary tools/libraries/books/frameworks actually taught or used centrally"],
   "searchQueries": ["top 0-3 specific GitHub repos, books, or tools that were central to the reel AND genuinely need lookup (skip famous generic mentions like ChatGPT/Claude/Instagram/Google unless the reel is specifically about a feature/repo of theirs)"]
@@ -135,7 +135,8 @@ Return STRICT JSON with this schema:
 
 Rules:
 - Voice STT often mishears Hinglish/English tech words phonetically (e.g., "chat dab" = ChatDev, "code geeks" = CodeGeeX, "white-coded" = vibe-coded, "ENDB" = .env, "krockbot" = Grok). ALWAYS cross-check Visual Frame OCR & Caption to repair tool/repo spellings!
-- Never emit duplicate or paraphrased items inside keyTakeaways (if both voice and frames list the same 14 items, output each unique item ONCE).
+- Prefer natural, readable paragraphs over unnecessary bullet lists. Only extract numbered checklist items verbatim when the reel actually gives a checklist/list (e.g., 14 security checks or 20 polish items).
+- Never emit duplicate or paraphrased items inside keyTakeaways.
 - Keep searchQueries crisp and properly spelled (e.g. "ChatDev", "CodeGeeX", "DeepSeek V3", "PentAGI").
 - Only include code/commands actually seen in frames or spoken accurately.
 - Do not invent URLs that were not present.

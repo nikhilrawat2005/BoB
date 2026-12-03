@@ -192,11 +192,11 @@ Return STRICT JSON:
       "label": "Specific focused sub-topic/tool taught in this reel (e.g. DeepSeek V3, CodeGeeX, Website Polish Checklist)",
       "domain": "matching category slug",
       "aliases": ["alternate names"],
-      "keyConcepts": ["ONLY takeaways/points specifically about THIS node"],
-      "actionableSteps": ["ONLY practical steps specifically for THIS node"],
+      "keyConcepts": ["ONLY if this node genuinely has a concrete checklist or distinct action rules (leave [] if studyNotes paragraphs already explain it cleanly!)"],
+      "actionableSteps": ["ONLY concrete next steps to try/install/verify (leave [] if none needed)"],
       "codeSnippets": [{ "label": "snippet", "language": "bash|js|py|text", "code": "ONLY code/commands for THIS node" }],
       "relevantResourceUrls": ["ONLY exact URLs from Enriched Repos/Websites that belong to THIS node"],
-      "studyNotes": "1-sentence reel context + deep systematic Markdown study notes strictly about THIS node"
+      "studyNotes": "1-sentence reel context + clear, natural Markdown paragraphs explaining THIS node cleanly (use headings & paragraphs by default; only use bullet lists where genuinely needed)"
     }
   ],
   "edges": [
@@ -297,8 +297,8 @@ ${nextNotes.slice(0, 4000)}
 
 Instructions:
 - Keep ALL valuable facts, checklists, numbers, commands, and tips from BOTH the existing guide and the new reel.
-- Group related points cleanly under ### Markdown subheadings (e.g. ### Responsive & Mobile Fixes, ### SEO & Metadata, ### Performance).
-- Remove only exact duplicates while merging complementary details.
+- Write cleanly in well-structured Markdown paragraphs under ### subheadings by default; use bullet/numbered lists only for genuine checklists or sequential steps.
+- Remove exact or paraphrased duplicates while merging complementary details.
 
 Return JSON: { "mergedSummary": "Updated systematic Markdown Master Study Guide" }`;
 
