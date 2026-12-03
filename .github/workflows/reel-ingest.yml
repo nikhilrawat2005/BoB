@@ -30,6 +30,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      - name: Notify backend runner booted
+        if: always()
+        run: |
+          curl -sS -X POST "${{ github.event.inputs.callbackUrl }}" \
+            -H "Content-Type: application/json" \
+            -H "x-worker-secret: ${{ secrets.REEL_WORKER_SECRET || secrets.TESTER_WORKER_SECRET }}" \
+            -d '{"event":"progress","jobId":"${{ github.event.inputs.jobId }}","userId":"${{ github.event.inputs.userId }}","status":"booting","stepMessage":"GitHub runner allocated — setting up ffmpeg & yt-dlp..."}' || true
+
       - name: Checkout repository
         uses: actions/checkout@v4
 

@@ -83,26 +83,27 @@ async function structureReelExtraction({ url, author, caption, transcript, frame
   const combinedInput = [
     `Reel URL: ${url}`,
     author ? `Creator: @${author}` : '',
-    caption ? `Caption:\n${caption.slice(0, 2000)}` : '',
-    transcript ? `Audio Transcript:\n${transcript.slice(0, 5000)}` : '',
-    frameText ? `Visual Frame OCR & Notes:\n${frameText.slice(0, 6000)}` : '',
+    caption ? `Caption:\n${caption.slice(0, 6000)}` : '',
+    transcript ? `Audio Transcript:\n${transcript.slice(0, 9000)}` : '',
+    frameText ? `Visual Frame OCR & Notes:\n${frameText.slice(0, 9000)}` : '',
   ].filter(Boolean).join('\n\n---\n\n');
 
-  const prompt = `You are a Principal Tech Knowledge Extractor. Analyze this Instagram Tech Reel's caption, spoken transcript (may contain Hinglish + English), and frame OCR notes.
+  const prompt = `You are a Principal Knowledge Extractor. Analyze this Instagram Reel's caption, spoken transcript (may contain Hinglish + English), and frame OCR notes. It could be about software engineering, frontend, backend, AI, resumes, books, productivity, design, or any other learning domain.
 
 Return STRICT JSON with this schema:
 {
-  "title": "Concise 4-8 word technical title for this reel",
-  "summary": "Clear 2-4 sentence technical summary of what the reel teaches",
-  "keyTakeaways": ["actionable takeaway 1", "takeaway 2"],
+  "title": "Concise 4-8 word descriptive title for this reel",
+  "summary": "Clear 2-4 sentence overview of what the reel teaches",
+  "detailedGuide": "Clean structured Markdown grouping ALL points/steps/concepts from caption, voice, and frames under meaningful subheadings (e.g. ### Responsive & Layout, ### SEO & Meta, ### Action Checklist). Never drop items from a numbered list!",
+  "keyTakeaways": ["EVERY concrete point, rule, tip, or checklist item taught in the reel (up to 35 items, preserving every item if the reel lists 10-25 tips!)"],
   "codeSnippets": [{ "label": "snippet name or command", "language": "bash|js|ts|css|py|json|text", "code": "exact code or command" }],
-  "mentionedTools": ["exact tool/library/framework names mentioned"],
-  "searchQueries": ["top 1-3 specific tool/repo/website names that were mentioned WITHOUT a full URL and should be searched on GitHub/Web"]
+  "mentionedTools": ["primary tools/libraries/books/frameworks actually taught or used centrally"],
+  "searchQueries": ["top 0-2 specific GitHub repos, books, or tools that were central to the reel AND genuinely need lookup (skip famous generic mentions like ChatGPT/Claude/Instagram/Google unless the reel is specifically about a feature/repo of theirs)"]
 }
 
 Rules:
+- Extract EVERY numbered tip, bullet, prompt, book title, or step from BOTH caption AND voice AND frames — never summarize a 20-item checklist down to 3 vague lines.
 - Only include code/commands actually seen in frames or spoken accurately.
-- Keep searchQueries short & specific (max 3), e.g. "motion-primitives react", "coolify self host".
 - Do not invent URLs that were not present.
 
 INPUT:
@@ -116,17 +117,18 @@ ${combinedInput}`;
         { role: 'user', content: prompt },
       ],
       temperature: 0.15,
-      max_tokens: 2200,
+      max_tokens: 4000,
     });
     const parsed = parseJsonSafe(res.text);
     if (parsed && parsed.title) {
       return {
         title: String(parsed.title).slice(0, 140),
-        summary: String(parsed.summary || '').slice(0, 1200),
-        keyTakeaways: Array.isArray(parsed.keyTakeaways) ? parsed.keyTakeaways.slice(0, 10).map(String) : [],
-        codeSnippets: Array.isArray(parsed.codeSnippets) ? parsed.codeSnippets.slice(0, 6) : [],
-        mentionedTools: Array.isArray(parsed.mentionedTools) ? parsed.mentionedTools.slice(0, 12).map(String) : [],
-        searchQueries: Array.isArray(parsed.searchQueries) ? parsed.searchQueries.slice(0, 3).map(String) : [],
+        summary: String(parsed.summary || '').slice(0, 1500),
+        detailedGuide: String(parsed.detailedGuide || parsed.summary || '').slice(0, 6000),
+        keyTakeaways: Array.isArray(parsed.keyTakeaways) ? parsed.keyTakeaways.slice(0, 35).map(String) : [],
+        codeSnippets: Array.isArray(parsed.codeSnippets) ? parsed.codeSnippets.slice(0, 10) : [],
+        mentionedTools: Array.isArray(parsed.mentionedTools) ? parsed.mentionedTools.slice(0, 15).map(String) : [],
+        searchQueries: Array.isArray(parsed.searchQueries) ? parsed.searchQueries.slice(0, 2).map(String) : [],
       };
     }
   } catch (err) {
@@ -134,8 +136,9 @@ ${combinedInput}`;
   }
 
   return {
-    title: caption ? caption.slice(0, 80) : 'Tech Reel Insights',
-    summary: (transcript || caption || frameText || 'Extracted reel knowledge').slice(0, 500),
+    title: caption ? caption.slice(0, 80) : 'Reel Insights',
+    summary: (transcript || caption || frameText || 'Extracted reel knowledge').slice(0, 600),
+    detailedGuide: (caption || transcript || frameText || '').slice(0, 3000),
     keyTakeaways: [],
     codeSnippets: [],
     mentionedTools: [],

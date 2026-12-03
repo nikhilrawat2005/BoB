@@ -205,12 +205,9 @@ async function analyzeReelFrames(frames = []) {
 
   if (mediaParts.length === 0) return '';
 
-  const prompt = `Inspect these sequential keyframes from an Instagram Tech Reel.
-Extract ALL valuable visual technical content:
-1. Exact on-screen text overlays, slide headings, and tips.
-2. Any visible code snippets, terminal commands, config files, or package names.
-3. Any GitHub repositories (owner/repo), website URLs, tool names, or UI/architecture diagrams shown.
-Be concise, factual, and preserve exact spelling of repos, URLs, and code.`;
+  const prompt = `Inspect EVERY sequential keyframe from this Instagram Reel carefully.
+Extract ALL valuable visual content — read EVERY slide, numbered tip, heading, code snippet, terminal command, book title, URL, or GitHub repo visible in EVERY single frame.
+If frames show numbered points (e.g. 01, 02, 03 ... 20), list EVERY visible numbered point clearly in clean plain text bullets (do NOT skip frames or leave raw markdown heading artifacts).`;
 
   const res = await geminiPool.callGeminiMultimodal({
     systemPrompt: 'You are a sharp technical OCR and visual code reader.',

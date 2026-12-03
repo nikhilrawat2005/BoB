@@ -12,23 +12,13 @@ const crypto = require('crypto');
 const { db } = require('../config/firebase');
 const { callLLM } = require('./llmService');
 
-const VALID_DOMAINS = new Set([
-  'frontend',
-  'backend',
-  'ai-ml',
-  'devops',
-  'mobile',
-  'design-ui',
-  'security',
-  'tools',
-]);
-
 const VALID_RELATIONS = new Set([
   'part_of',
   'uses',
   'integrates_with',
   'alternative_to',
   'builds_on',
+  'related_to',
 ]);
 
 function slugifyTopic(label) {
@@ -41,17 +31,15 @@ function slugifyTopic(label) {
     .slice(0, 64) || 'topic';
 }
 
+/**
+ * Open dynamic category normalization — NO hardcoded topic limits.
+ * Any natural topic (Frontend, Resume, Books, System Design, Productivity, AI Agents, etc.)
+ * gets a clean canonical slug while preserving user/LLM creativity.
+ */
 function normalizeDomain(domain) {
-  const d = String(domain || '').toLowerCase().trim();
-  if (VALID_DOMAINS.has(d)) return d;
-  if (d.includes('front') || d.includes('react') || d.includes('css') || d.includes('ui')) return 'frontend';
-  if (d.includes('back') || d.includes('api') || d.includes('db') || d.includes('server')) return 'backend';
-  if (d.includes('ai') || d.includes('ml') || d.includes('llm') || d.includes('agent')) return 'ai-ml';
-  if (d.includes('devops') || d.includes('cloud') || d.includes('docker')) return 'devops';
-  if (d.includes('mob') || d.includes('android') || d.includes('ios')) return 'mobile';
-  if (d.includes('design') || d.includes('figma')) return 'design-ui';
-  if (d.includes('sec') || d.includes('auth')) return 'security';
-  return 'tools';
+  const raw = String(domain || '').trim();
+  if (!raw) return 'general';
+  return slugifyTopic(raw).slice(0, 36) || 'general';
 }
 
 function parseJsonSafe(raw) {
@@ -134,8 +122,8 @@ async function planGraphMerge(existingNodes, { structured, externalResources, au
     aliases: (n.aliases || []).slice(0, 5),
   }));
 
-  const prompt = `You are the Knowledge Graph Architect for a developer's Obsidian-style "Reel Web" Mind Map.
-Map this newly ingested Tech Reel into existing nodes whenever they match conceptually (e.g., if "Frontend" or "React" already exists, REUSE its exact existingNodeId!) and create new topic nodes only for distinct new tools/topics. Also link related topics across the graph.
+  const prompt = `You are the Knowledge Graph Architect for an Obsidian-style personal learning "Reel Web" Mind Map.
+Map this newly ingested Reel into existing nodes whenever they match conceptually (e.g., if "Frontend", "Resume", "Books", or "React" already exists, REUSE its exact existingNodeId!). Create new category/topic nodes organically based on whatever the reel is ACTUALLY about — there are NO predefined domains. Any topic (Frontend, Backend, Resume & ATS, Books & Reading, System Design, Marketing, Productivity, AI Agents, etc.) is valid.
 
 EXISTING NODES IN GRAPH:
 ${JSON.stringify(nodeIndex)}
@@ -143,45 +131,49 @@ ${JSON.stringify(nodeIndex)}
 NEW REEL KNOWLEDGE:
 Title: ${structured.title}
 Creator: ${author ? '@' + author : 'unknown'}
-Summary: ${structured.summary}
-Takeaways: ${JSON.stringify(structured.keyTakeaways)}
+Overview: ${structured.summary}
+Detailed Guide: ${String(structured.detailedGuide || '').slice(0, 3000)}
+All Key Takeaways (${(structured.keyTakeaways || []).length}): ${JSON.stringify(structured.keyTakeaways)}
 Tools Mentioned: ${JSON.stringify(structured.mentionedTools)}
 Code Snippets: ${JSON.stringify(structured.codeSnippets)}
 Enriched Repos/Websites: ${JSON.stringify(externalResources.map((r) => ({ title: r.title, url: r.url, summary: r.summary })))}
-Caption Excerpt: ${String(caption || '').slice(0, 400)}
+Caption Excerpt: ${String(caption || '').slice(0, 1200)}
 
 Return STRICT JSON:
 {
   "parentDomainNode": {
     "existingNodeId": "existing id or null",
-    "label": "High-level domain node name e.g. Frontend, Backend, AI Agents, DevOps",
-    "domain": "frontend|backend|ai-ml|devops|mobile|design-ui|security|tools"
+    "label": "Organic primary category hub e.g. Frontend, Resume & Career, Books, AI Agents, Backend",
+    "domain": "clean short category name matching the hub e.g. frontend, resume, books, ai-agents",
+    "studyNotes": "Rich Markdown guide for this hub incorporating this reel's concrete substance (not just a 1-line placeholder)"
   },
   "topicNodes": [
     {
       "existingNodeId": "existing id or null",
-      "label": "Specific topic/tool e.g. React Server Components, GSAP, Three.js",
-      "domain": "frontend|backend|ai-ml|devops|mobile|design-ui|security|tools",
+      "label": "Specific focused sub-topic taught in this reel (e.g. Website Polish Checklist, GSAP, ATS Keywords, Atomic Habits)",
+      "domain": "matching category slug",
       "aliases": ["alternate names"],
-      "keyConcepts": ["concise concept bullets from this reel"],
-      "actionableSteps": ["practical steps to apply this"],
-      "studyNotes": "Markdown explanation of this topic based on this reel (2-4 paragraphs or bullets)"
+      "keyConcepts": ["all concrete takeaways/checklist points relevant to this node (preserve every numbered tip!)"],
+      "actionableSteps": ["practical action steps"],
+      "studyNotes": "Systematic Markdown study guide for this topic organized with ### subheadings and full details from this reel"
     }
   ],
   "edges": [
     {
       "fromLabel": "Source node label",
-      "toLabel": "Target node label (can be parentDomainNode, a topicNode, or an existing node label)",
-      "relation": "part_of|uses|integrates_with|alternative_to|builds_on",
+      "toLabel": "Target node label",
+      "relation": "part_of|uses|integrates_with|alternative_to|builds_on|related_to",
       "reason": "short 3-6 word link reason"
     }
   ]
 }
 
-Rules:
-- Choose 1 parentDomainNode + 1 to 4 specific topicNodes (no bloated node spam).
-- Always connect each topicNode to parentDomainNode with "part_of" AND add cross-edges to existing relevant nodes if applicable.
-- Keep node labels clean & canonical (e.g. "Frontend", "Next.js", "Tailwind CSS", "Docker").`;
+Critical Rules:
+- Do NOT predefine or force tech categories if the reel is about Books, Resumes, Career, Finance, or Design — invent the cleanest natural category.
+- Do NOT create a separate node for a tool merely mentioned in passing (for example, if a reel says "20 things to tell Claude to fix your website", the subject is Website Polish / Frontend QA, NOT Claude!). Only create nodes for topics/tools the reel substantially teaches.
+- Create 1 parentDomainNode + 1 to 3 focused topicNodes (or 0 topicNodes if the reel is purely about the parent node itself).
+- Create AT MOST ONE edge between any pair of nodes (never emit duplicate edges like A->B part_of AND A->B uses).
+- Preserve EVERY concrete takeaway/checklist item across the nodes so nothing gets lost in vague summaries.`;
 
   try {
     const res = await callLLM({
@@ -191,7 +183,7 @@ Rules:
         { role: 'user', content: prompt },
       ],
       temperature: 0.15,
-      max_tokens: 2600,
+      max_tokens: 3800,
     });
     const parsed = parseJsonSafe(res.text);
     if (parsed && parsed.parentDomainNode && Array.isArray(parsed.topicNodes)) {
@@ -202,24 +194,29 @@ Rules:
   }
 
   // Deterministic fallback if LLM JSON fails
-  const fallbackDomain = normalizeDomain(structured.mentionedTools?.[0] || 'tools');
-  const domainTitle = fallbackDomain.charAt(0).toUpperCase() + fallbackDomain.slice(1);
+  const fallbackDomain = normalizeDomain(structured.mentionedTools?.[0] || 'general');
+  const domainTitle = fallbackDomain.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
   return {
-    parentDomainNode: { existingNodeId: null, label: domainTitle, domain: fallbackDomain },
+    parentDomainNode: {
+      existingNodeId: null,
+      label: domainTitle,
+      domain: fallbackDomain,
+      studyNotes: structured.detailedGuide || structured.summary || '',
+    },
     topicNodes: [
       {
         existingNodeId: null,
-        label: structured.title.slice(0, 40) || 'Tech Note',
+        label: structured.title.slice(0, 44) || 'Saved Reel Topic',
         domain: fallbackDomain,
         aliases: structured.mentionedTools || [],
         keyConcepts: structured.keyTakeaways || [],
         actionableSteps: [],
-        studyNotes: structured.summary || '',
+        studyNotes: structured.detailedGuide || structured.summary || '',
       },
     ],
     edges: [
       {
-        fromLabel: structured.title.slice(0, 40) || 'Tech Note',
+        fromLabel: structured.title.slice(0, 44) || 'Saved Reel Topic',
         toLabel: domainTitle,
         relation: 'part_of',
         reason: 'Primary category',
@@ -229,7 +226,8 @@ Rules:
 }
 
 /**
- * Incrementally merge an existing node's study guide with new reel notes without losing history.
+ * Incrementally merge an existing node's study guide with new reel notes systematically.
+ * Keeps structured Markdown subheadings so multi-reel knowledge stays organized and study-ready.
  */
 async function synthesizeMergedNodeSummary(existingNode, incomingNotes, incomingTitle) {
   const prevSummary = String(existingNode.summary || '').trim();
@@ -238,33 +236,39 @@ async function synthesizeMergedNodeSummary(existingNode, incomingNotes, incoming
   if (!nextNotes) return prevSummary;
 
   try {
-    const prompt = `Update this developer study guide by seamlessly merging the NEW REEL INSIGHTS into the EXISTING GUIDE. Preserve all valuable existing knowledge, eliminate duplication, and keep clean structured Markdown.
+    const prompt = `You are maintaining a long-term developer/learner Knowledge Base node.
+Systematically combine the NEW REEL INSIGHTS into the EXISTING MASTER STUDY GUIDE so that as multiple reels accumulate under "${existingNode.label}", everything stays cleanly organized by sub-topic rather than becoming messy or losing earlier points.
 
 TOPIC: ${existingNode.label}
 
-EXISTING GUIDE:
-${prevSummary.slice(0, 3500)}
+EXISTING MASTER STUDY GUIDE:
+${prevSummary.slice(0, 5000)}
 
-NEW INSIGHTS (from reel "${incomingTitle}"):
-${nextNotes.slice(0, 2000)}
+NEW REEL INSIGHTS (from "${incomingTitle}"):
+${nextNotes.slice(0, 4000)}
 
-Return JSON: { "mergedSummary": "Updated clean Markdown study guide" }`;
+Instructions:
+- Keep ALL valuable facts, checklists, numbers, commands, and tips from BOTH the existing guide and the new reel.
+- Group related points cleanly under ### Markdown subheadings (e.g. ### Responsive & Mobile Fixes, ### SEO & Metadata, ### Performance).
+- Remove only exact duplicates while merging complementary details.
+
+Return JSON: { "mergedSummary": "Updated systematic Markdown Master Study Guide" }`;
 
     const res = await callLLM({
       role: 'research',
       messages: [{ role: 'user', content: prompt }],
       temperature: 0.15,
-      max_tokens: 2000,
+      max_tokens: 3200,
     });
     const parsed = parseJsonSafe(res.text);
     if (parsed && parsed.mergedSummary) {
-      return String(parsed.mergedSummary).slice(0, 8000);
+      return String(parsed.mergedSummary).slice(0, 12000);
     }
   } catch (err) {
     console.warn('[reelGraph] synthesizeMergedNodeSummary fallback append:', err.message);
   }
 
-  return `${prevSummary}\n\n### Added from: ${incomingTitle}\n${nextNotes}`.slice(0, 8000);
+  return `${prevSummary}\n\n### ${incomingTitle}\n${nextNotes}`.slice(0, 12000);
 }
 
 /**
@@ -315,12 +319,12 @@ async function mergeReelIntoGraph(userId, rawReel, enrichedData) {
 
   const parentSpec = {
     existingNodeId: plan.parentDomainNode?.existingNodeId || null,
-    label: String(plan.parentDomainNode?.label || 'Tech').trim().slice(0, 60),
-    domain: normalizeDomain(plan.parentDomainNode?.domain),
+    label: String(plan.parentDomainNode?.label || 'General').trim().slice(0, 60),
+    domain: normalizeDomain(plan.parentDomainNode?.domain || plan.parentDomainNode?.label),
     isParentDomain: true,
-    keyConcepts: [],
+    keyConcepts: structured.keyTakeaways || [],
     actionableSteps: [],
-    studyNotes: `Core knowledge hub for **${plan.parentDomainNode?.label || 'Tech'}**. Latest addition: *${structured.title}* — ${structured.summary}`,
+    studyNotes: String(plan.parentDomainNode?.studyNotes || structured.detailedGuide || structured.summary || ''),
   };
   upsertSpecs.push(parentSpec);
 
@@ -332,9 +336,9 @@ async function mergeReelIntoGraph(userId, rawReel, enrichedData) {
       label: String(t.label).trim().slice(0, 64),
       domain: normalizeDomain(t.domain || parentSpec.domain),
       aliases: Array.isArray(t.aliases) ? t.aliases : [],
-      keyConcepts: Array.isArray(t.keyConcepts) ? t.keyConcepts : [],
+      keyConcepts: Array.isArray(t.keyConcepts) && t.keyConcepts.length ? t.keyConcepts : (structured.keyTakeaways || []),
       actionableSteps: Array.isArray(t.actionableSteps) ? t.actionableSteps : [],
-      studyNotes: String(t.studyNotes || structured.summary || ''),
+      studyNotes: String(t.studyNotes || structured.detailedGuide || structured.summary || ''),
       isParentDomain: false,
     });
   }
@@ -349,16 +353,9 @@ async function mergeReelIntoGraph(userId, rawReel, enrichedData) {
     const nodeId = existing ? existing.id : `node_${slug}`;
     const nodeRef = cols.nodes.doc(nodeId);
 
-    let mergedSummary;
-    if (existing) {
-      if (spec.isParentDomain) {
-        mergedSummary = existing.summary || spec.studyNotes;
-      } else {
-        mergedSummary = await synthesizeMergedNodeSummary(existing, spec.studyNotes, structured.title);
-      }
-    } else {
-      mergedSummary = spec.studyNotes || structured.summary;
-    }
+    const mergedSummary = existing
+      ? await synthesizeMergedNodeSummary(existing, spec.studyNotes, structured.title)
+      : (spec.studyNotes || structured.detailedGuide || structured.summary);
 
     const prevSources = Array.isArray(existing?.sourceIds) ? existing.sourceIds : [];
     const nextSources = prevSources.includes(sourceId) ? prevSources : [...prevSources, sourceId];
@@ -368,16 +365,12 @@ async function mergeReelIntoGraph(userId, rawReel, enrichedData) {
       slug,
       domain: existing?.domain || spec.domain,
       isDomainHub: Boolean(existing?.isDomainHub || spec.isParentDomain),
-      aliases: dedupeStrings([...(existing?.aliases || []), ...(spec.aliases || [])], 12),
+      aliases: dedupeStrings([...(existing?.aliases || []), ...(spec.aliases || [])], 14),
       summary: mergedSummary,
-      keyConcepts: dedupeStrings([...(existing?.keyConcepts || []), ...(spec.keyConcepts || []), ...(spec.isParentDomain ? [] : structured.keyTakeaways || [])], 25),
-      actionableSteps: dedupeStrings([...(existing?.actionableSteps || []), ...(spec.actionableSteps || [])], 20),
-      codeSnippets: spec.isParentDomain
-        ? (existing?.codeSnippets || [])
-        : dedupeCodeSnippets(existing?.codeSnippets || [], structured.codeSnippets || [], 16),
-      resources: spec.isParentDomain
-        ? dedupeResources(existing?.resources || [], externalResources.slice(0, 2), 24)
-        : dedupeResources(existing?.resources || [], externalResources, 24),
+      keyConcepts: dedupeStrings([...(existing?.keyConcepts || []), ...(spec.keyConcepts || []), ...(structured.keyTakeaways || [])], 45),
+      actionableSteps: dedupeStrings([...(existing?.actionableSteps || []), ...(spec.actionableSteps || [])], 30),
+      codeSnippets: dedupeCodeSnippets(existing?.codeSnippets || [], structured.codeSnippets || [], 20),
+      resources: dedupeResources(existing?.resources || [], externalResources, 24),
       sourceIds: nextSources,
       reelCount: nextSources.length,
       studyStatus: existing?.studyStatus || 'new',
@@ -393,9 +386,17 @@ async function mergeReelIntoGraph(userId, rawReel, enrichedData) {
     labelToNodeId.set(slug, nodeId);
   }
 
-  // Resolve and upsert edges (with automatic parent link guarantee)
+  // Resolve and upsert edges — strictly max 1 edge per undirected node pair (no duplicate parallel edges)
   const existingEdgesSnap = await cols.edges.get();
-  const existingEdgeMap = new Map(existingEdgesSnap.docs.map((d) => [d.id, d.data()]));
+  const existingEdgeByPair = new Map();
+  existingEdgesSnap.docs.forEach((d) => {
+    const data = d.data();
+    if (!data?.fromNodeId || !data?.toNodeId) return;
+    const pairKey = [data.fromNodeId, data.toNodeId].sort().join('::');
+    if (!existingEdgeByPair.has(pairKey)) {
+      existingEdgeByPair.set(pairKey, { docId: d.id, data });
+    }
+  });
 
   const edgesToApply = [...(plan.edges || [])];
   const parentId = labelToNodeId.get(parentSpec.label.toLowerCase());
@@ -410,26 +411,27 @@ async function mergeReelIntoGraph(userId, rawReel, enrichedData) {
     }
   }
 
-  const seenBatchEdges = new Set();
+  const seenBatchPairs = new Set();
   for (const e of edgesToApply) {
     if (!e || !e.fromLabel || !e.toLabel) continue;
     const fromId = labelToNodeId.get(String(e.fromLabel).toLowerCase()) || labelToNodeId.get(slugifyTopic(e.fromLabel));
     const toId = labelToNodeId.get(String(e.toLabel).toLowerCase()) || labelToNodeId.get(slugifyTopic(e.toLabel)) || parentId;
     if (!fromId || !toId || fromId === toId) continue;
 
-    const relation = VALID_RELATIONS.has(e.relation) ? e.relation : 'integrates_with';
-    const edgeId = `${fromId}__${toId}__${relation}`;
-    if (seenBatchEdges.has(edgeId)) continue;
-    seenBatchEdges.add(edgeId);
+    const pairKey = [fromId, toId].sort().join('::');
+    if (seenBatchPairs.has(pairKey)) continue;
+    seenBatchPairs.add(pairKey);
 
-    const prevEdge = existingEdgeMap.get(edgeId);
+    const existingPair = existingEdgeByPair.get(pairKey);
+    const relation = VALID_RELATIONS.has(e.relation) ? e.relation : 'related_to';
+    const edgeId = existingPair ? existingPair.docId : `${fromId}__${toId}`;
     const edgeRef = cols.edges.doc(edgeId);
     batch.set(edgeRef, {
-      fromNodeId: fromId,
-      toNodeId: toId,
-      relation,
-      reason: String(e.reason || prevEdge?.reason || '').slice(0, 80),
-      weight: (prevEdge?.weight || 0) + 1,
+      fromNodeId: existingPair ? existingPair.data.fromNodeId : fromId,
+      toNodeId: existingPair ? existingPair.data.toNodeId : toId,
+      relation: existingPair ? existingPair.data.relation : relation,
+      reason: String(e.reason || existingPair?.data?.reason || '').slice(0, 80),
+      weight: (existingPair?.data?.weight || 0) + 1,
       updatedAt: now,
     }, { merge: true });
   }
@@ -518,7 +520,7 @@ async function getGraph(userId) {
       nodesCount: nodes.length,
       edgesCount: edges.length,
       reelsCount: sources.length,
-      activeJobsCount: jobs.filter((j) => ['queued', 'downloading', 'transcribing', 'reading_frames', 'cleaning_media', 'enriching', 'merging'].includes(j.status)).length,
+      activeJobsCount: jobs.filter((j) => ['queued', 'booting', 'downloading', 'transcribing', 'reading_frames', 'cleaning_media', 'enriching', 'merging'].includes(j.status)).length,
       domainCounts,
     },
   };
@@ -536,15 +538,16 @@ async function getNodeDetail(userId, nodeId) {
   ]);
 
   const allNodesMap = new Map(nodesSnap.docs.map((d) => [d.id, { id: d.id, label: d.data().label, domain: d.data().domain, reelCount: d.data().reelCount || 0 }]));
-  const neighbors = [];
+  const neighborsMap = new Map();
   for (const eDoc of edgesSnap.docs) {
     const e = eDoc.data();
-    if (e.fromNodeId === nodeId && allNodesMap.has(e.toNodeId)) {
-      neighbors.push({ ...allNodesMap.get(e.toNodeId), relation: e.relation, direction: 'out', reason: e.reason });
-    } else if (e.toNodeId === nodeId && allNodesMap.has(e.fromNodeId)) {
-      neighbors.push({ ...allNodesMap.get(e.fromNodeId), relation: e.relation, direction: 'in', reason: e.reason });
+    if (e.fromNodeId === nodeId && allNodesMap.has(e.toNodeId) && !neighborsMap.has(e.toNodeId)) {
+      neighborsMap.set(e.toNodeId, { ...allNodesMap.get(e.toNodeId), relation: e.relation, direction: 'out', reason: e.reason });
+    } else if (e.toNodeId === nodeId && allNodesMap.has(e.fromNodeId) && !neighborsMap.has(e.fromNodeId)) {
+      neighborsMap.set(e.fromNodeId, { ...allNodesMap.get(e.fromNodeId), relation: e.relation, direction: 'in', reason: e.reason });
     }
   }
+  const neighbors = Array.from(neighborsMap.values());
 
   const sourceDocs = await Promise.all(
     (node.sourceIds || []).slice(0, 20).map((sid) => cols.sources.doc(sid).get().catch(() => null))
@@ -668,7 +671,7 @@ async function getSummaryForHQ(userId) {
     const nodes = nodesSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
     const jobs = jobsSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
     const processingCount = jobs.filter((j) =>
-      ['queued', 'downloading', 'transcribing', 'reading_frames', 'cleaning_media', 'enriching', 'merging'].includes(j.status)
+      ['queued', 'booting', 'downloading', 'transcribing', 'reading_frames', 'cleaning_media', 'enriching', 'merging'].includes(j.status)
     ).length;
 
     const topNodes = [...nodes]

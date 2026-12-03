@@ -8811,16 +8811,65 @@ async function deleteWebsiteTest(testId) {
 // REEL KNOWLEDGE WEB — OBSIDIAN MIND MAP WORKSPACE
 // ═══════════════════════════════════════════════════════════════════════════
 
+const RW_DYNAMIC_PALETTE = [
+  '#00f2fe', '#10b981', '#a855f7', '#f59e0b',
+  '#38bdf8', '#ec4899', '#f43f5e', '#14b8a6',
+  '#84cc16', '#f97316', '#818cf8', '#22d3ee',
+];
+
 const RW_DOMAIN_COLORS = {
   'frontend': '#00f2fe',
   'backend': '#10b981',
   'ai-ml': '#a855f7',
+  'ai-agents': '#a855f7',
   'devops': '#f59e0b',
   'mobile': '#38bdf8',
   'design-ui': '#ec4899',
   'security': '#f43f5e',
   'tools': '#14b8a6',
+  'resume': '#f59e0b',
+  'books': '#84cc16',
 };
+
+function rwDomainColor(domain) {
+  const key = String(domain || 'general').toLowerCase();
+  if (RW_DOMAIN_COLORS[key]) return RW_DOMAIN_COLORS[key];
+  let hash = 0;
+  for (let i = 0; i < key.length; i++) hash = ((hash << 5) - hash) + key.charCodeAt(i);
+  return RW_DYNAMIC_PALETTE[Math.abs(hash) % RW_DYNAMIC_PALETTE.length];
+}
+
+function renderReelDomainPills(nodes = []) {
+  const wrap = document.getElementById('rw-domain-pills');
+  if (!wrap) return;
+
+  const counts = new Map();
+  for (const n of nodes) {
+    const dom = String(n.domain || 'general').toLowerCase();
+    counts.set(dom, (counts.get(dom) || 0) + 1);
+  }
+  const domains = Array.from(counts.keys()).sort();
+  if (rwFilterDomain !== 'all' && !counts.has(rwFilterDomain)) {
+    rwFilterDomain = 'all';
+  }
+
+  const pillsHtml = [
+    `<button type="button" class="rw-domain-pill ${rwFilterDomain === 'all' ? 'active' : ''}" data-domain="all">All (${nodes.length})</button>`,
+    ...domains.map((dom) => {
+      const label = dom.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+      const active = rwFilterDomain === dom ? 'active' : '';
+      return `<button type="button" class="rw-domain-pill ${active}" data-domain="${escHtml(dom)}">${escHtml(label)} (${counts.get(dom)})</button>`;
+    }),
+  ].join('');
+
+  wrap.innerHTML = pillsHtml;
+  wrap.querySelectorAll('.rw-domain-pill').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      rwFilterDomain = btn.dataset.domain || 'all';
+      wrap.querySelectorAll('.rw-domain-pill').forEach((b) => b.classList.toggle('active', b === btn));
+    });
+  });
+}
 
 let rwInitialized = false;
 let rwGraphData = { nodes: [], edges: [], sources: [], jobs: [], stats: {} };
@@ -8833,6 +8882,7 @@ let rwSearchTerm = '';
 let rwPollTimer = null;
 let rwPendingFallbackJob = null;
 let rwNeedsHqRefresh = false;
+let rwLastFittedCount = -1;
 
 // Camera & Physics state
 const rwCam = { x: 0, y: 0, scale: 1 };
@@ -8998,11 +9048,12 @@ async function loadReelWebGraph() {
     document.getElementById('rw-stat-edges').textContent = `${rwGraphData.stats?.edgesCount ?? rwGraphData.edges.length} links`;
     document.getElementById('rw-stat-reels').textContent = `${rwGraphData.stats?.reelsCount ?? rwGraphData.sources.length} reels`;
 
+    renderReelDomainPills(rwGraphData.nodes || []);
     renderReelJobsStrip(rwGraphData.jobs || []);
     syncSimGraph(rwGraphData.nodes || [], rwGraphData.edges || []);
 
     const hasActive = (rwGraphData.jobs || []).some((j) =>
-      ['queued', 'downloading', 'transcribing', 'reading_frames', 'cleaning_media', 'enriching', 'merging'].includes(j.status)
+      ['queued', 'booting', 'downloading', 'transcribing', 'reading_frames', 'cleaning_media', 'enriching', 'merging'].includes(j.status)
     );
     if (hasActive) {
       startReelJobsPolling();
@@ -9025,7 +9076,33 @@ function startReelJobsPolling() {
       return;
     }
     await loadReelWebGraph();
-  }, 4500);
+  }, 2500);
+}
+
+const RW_JOB_STAGES = [
+  { key: 'queued', label: 'Queue', statuses: ['queued', 'booting'] },
+  { key: 'downloading', label: 'Download', statuses: ['downloading'] },
+  { key: 'transcribing', label: 'Voice', statuses: ['transcribing'] },
+  { key: 'reading_frames', label: 'Frames', statuses: ['reading_frames', 'cleaning_media'] },
+  { key: 'enriching', label: 'Research', statuses: ['enriching'] },
+  { key: 'merging', label: 'Mind Map', statuses: ['merging', 'done'] },
+];
+
+function rwStageIndexForStatus(status) {
+  if (status === 'done') return 6;
+  for (let i = 0; i < RW_JOB_STAGES.length; i++) {
+    if (RW_JOB_STAGES[i].statuses.includes(status)) return i;
+  }
+  return 0;
+}
+
+function rwElapsedLabel(createdAt, updatedAt, isDone) {
+  if (!createdAt) return '';
+  const start = new Date(createdAt).getTime();
+  const end = isDone && updatedAt ? new Date(updatedAt).getTime() : Date.now();
+  const sec = Math.max(0, Math.round((end - start) / 1000));
+  if (sec < 60) return `${sec}s`;
+  return `${Math.floor(sec / 60)}m ${sec % 60}s`;
 }
 
 function renderReelJobsStrip(jobs) {
@@ -9044,17 +9121,39 @@ function renderReelJobsStrip(jobs) {
       : (j.status === 'needs_mp4_fallback' ? 'is-blocked' : (j.status === 'error' ? 'is-error' : ''));
     const label = j.title || j.shortcode || j.url;
     const isBlocked = j.status === 'needs_mp4_fallback';
+    const isError = j.status === 'error';
+    const isDone = j.status === 'done';
+    const activeIdx = rwStageIndexForStatus(j.status);
+    const elapsed = rwElapsedLabel(j.createdAt, j.updatedAt, isDone || isError || isBlocked);
+
+    const stepperHtml = (!isBlocked && !isError) ? `
+      <div class="rw-stepper" aria-label="Pipeline stage">
+        ${RW_JOB_STAGES.map((st, idx) => {
+          const stateCls = isDone || idx < activeIdx
+            ? 'is-done'
+            : (idx === activeIdx ? 'is-active' : '');
+          return `
+            <div class="rw-step ${stateCls}">
+              <div class="rw-step-bar"></div>
+              <span class="rw-step-lbl">${st.label}</span>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    ` : '';
+
     return `
       <div class="rw-job-chip ${cls}" data-job-id="${escHtml(j.id || j.jobId)}">
         <div class="rw-job-top">
           <span class="rw-job-code" title="${escHtml(j.url)}">${escHtml(label)}</span>
-          <span class="rw-job-badge">${escHtml(j.status)}</span>
+          <span class="rw-job-badge">${escHtml(j.status)}${elapsed ? ' · ' + elapsed : ''}</span>
         </div>
+        ${stepperHtml}
         <div class="rw-job-msg">${escHtml(j.stepMessage || '')}</div>
         <div class="rw-job-actions">
           ${isBlocked ? `<button type="button" class="rw-job-btn rw-act-mp4" data-job="${escHtml(j.id || j.jobId)}" data-url="${escHtml(j.url)}">Drop .mp4</button>` : ''}
           ${isBlocked ? `<button type="button" class="rw-job-btn rw-act-meta" data-job="${escHtml(j.id || j.jobId)}">Use Caption Only</button>` : ''}
-          ${j.status === 'done' && j.linkedNodeIds?.[0] ? `<button type="button" class="rw-job-btn rw-act-open-node" data-node="${escHtml(j.linkedNodeIds[0])}">Open Node</button>` : ''}
+          ${isDone && j.linkedNodeIds?.[0] ? `<button type="button" class="rw-job-btn rw-act-open-node" data-node="${escHtml(j.linkedNodeIds[0])}">Open Node</button>` : ''}
           <button type="button" class="rw-job-btn rw-act-del-job" data-job="${escHtml(j.id || j.jobId)}" title="Dismiss job">✕</button>
         </div>
       </div>
@@ -9104,23 +9203,35 @@ function syncSimGraph(nodes, edges) {
   rwSimNodes = nodes.map((n, idx) => {
     const old = prevPos.get(n.id);
     const angle = (idx / count) * Math.PI * 2;
-    const spread = 120 + (idx % 5) * 45;
+    const spread = count <= 3 ? 145 : (150 + (idx % 5) * 55);
     return {
       ...n,
       x: old ? old.x : Math.cos(angle) * spread,
       y: old ? old.y : Math.sin(angle) * spread,
       vx: old ? old.vx : 0,
       vy: old ? old.vy : 0,
-      radius: Math.min(26, Math.max(8, (n.isDomainHub ? 14 : 8) + Math.sqrt(n.reelCount || 1) * 3.5)),
+      radius: Math.min(30, Math.max(13, (n.isDomainHub ? 19 : 13) + Math.sqrt(n.reelCount || 1) * 3.5)),
     };
   });
 
   const nodeSet = new Set(rwSimNodes.map((n) => n.id));
-  rwSimEdges = (edges || []).filter((e) => nodeSet.has(e.fromNodeId) && nodeSet.has(e.toNodeId));
+  // Deduplicate parallel edges on canvas too (handles legacy duplicate pairs cleanly)
+  const seenCanvasPairs = new Set();
+  rwSimEdges = (edges || []).filter((e) => {
+    if (!nodeSet.has(e.fromNodeId) || !nodeSet.has(e.toNodeId)) return false;
+    const pk = [e.fromNodeId, e.toNodeId].sort().join('::');
+    if (seenCanvasPairs.has(pk)) return false;
+    seenCanvasPairs.add(pk);
+    return true;
+  });
   rwPhysicsEnergy = 0.9;
 
   if (!rwAnimId) {
     startReelGraphLoop();
+  }
+  if (rwSimNodes.length > 0 && rwLastFittedCount !== rwSimNodes.length) {
+    rwLastFittedCount = rwSimNodes.length;
+    setTimeout(() => fitReelGraphToScreen(), 220);
   }
 }
 
@@ -9140,11 +9251,11 @@ function fitReelGraphToScreen() {
     if (n.y < minY) minY = n.y;
     if (n.y > maxY) maxY = n.y;
   }
-  const gw = Math.max(120, maxX - minX + 140);
-  const gh = Math.max(120, maxY - minY + 140);
-  rwCam.scale = Math.min(1.8, Math.max(0.35, Math.min(w / gw, h / gh) * 0.88));
+  const gw = Math.max(220, maxX - minX + 180);
+  const gh = Math.max(200, maxY - minY + 210);
+  rwCam.scale = Math.min(1.35, Math.max(0.5, Math.min(w / gw, h / gh) * 0.8));
   rwCam.x = -(minX + maxX) / 2;
-  rwCam.y = -(minY + maxY) / 2;
+  rwCam.y = -(minY + maxY) / 2 - 26 / rwCam.scale;
 }
 
 function stepReelPhysics() {
@@ -9159,9 +9270,9 @@ function stepReelPhysics() {
       let dx = b.x - a.x;
       let dy = b.y - a.y;
       let distSq = dx * dx + dy * dy + 0.01;
-      if (distSq > 260000) continue;
+      if (distSq > 360000) continue;
       const dist = Math.sqrt(distSq);
-      const repulse = (3200 / distSq) * rwPhysicsEnergy;
+      const repulse = (7800 / distSq) * rwPhysicsEnergy;
       const fx = (dx / dist) * repulse;
       const fy = (dy / dist) * repulse;
       if (rwDragNode !== a) { a.vx -= fx; a.vy -= fy; }
@@ -9177,8 +9288,8 @@ function stepReelPhysics() {
     const dx = b.x - a.x;
     const dy = b.y - a.y;
     const dist = Math.sqrt(dx * dx + dy * dy) || 1;
-    const targetLen = e.relation === 'part_of' ? 115 : 155;
-    const force = (dist - targetLen) * 0.032 * rwPhysicsEnergy;
+    const targetLen = e.relation === 'part_of' ? 185 : 230;
+    const force = (dist - targetLen) * 0.028 * rwPhysicsEnergy;
     const fx = (dx / dist) * force;
     const fy = (dy / dist) * force;
     if (rwDragNode !== a) { a.vx += fx; a.vy += fy; }
@@ -9269,16 +9380,20 @@ function drawReelGraph() {
     if (isFocused && e.relation) {
       const mx = (a.x + b.x) / 2;
       const my = (a.y + b.y) / 2;
-      ctx.font = `500 ${Math.max(9, 10 / rwCam.scale)}px Inter, sans-serif`;
-      ctx.fillStyle = 'rgba(125, 211, 252, 0.9)';
+      const lbl = e.relation.replace(/_/g, ' ');
+      ctx.font = `500 ${Math.max(9.5, 11 / Math.max(0.8, rwCam.scale))}px Inter, sans-serif`;
       ctx.textAlign = 'center';
-      ctx.fillText(e.relation.replace(/_/g, ' '), mx, my - 4 / rwCam.scale);
+      ctx.fillStyle = 'rgba(4, 5, 8, 0.78)';
+      const tw = ctx.measureText(lbl).width + 8;
+      ctx.fillRect(mx - tw / 2, my - 15 / rwCam.scale, tw, 13 / rwCam.scale);
+      ctx.fillStyle = 'rgba(125, 211, 252, 0.95)';
+      ctx.fillText(lbl, mx, my - 5 / rwCam.scale);
     }
   }
 
   // Draw nodes
   for (const n of rwSimNodes) {
-    const color = RW_DOMAIN_COLORS[n.domain] || '#38bdf8';
+    const color = rwDomainColor(n.domain);
     const matches = nodeMatchesFilter(n);
     const isFocus = n.id === focusId;
     const isNeighbor = !focusId || connectedIds.has(n.id);
@@ -9304,12 +9419,12 @@ function drawReelGraph() {
     ctx.stroke();
 
     // Label
-    if (rwCam.scale > 0.55 || n.isDomainHub || isFocus || isNeighbor && focusId) {
-      const fontSize = Math.max(10, (n.isDomainHub ? 12.5 : 11) / Math.max(0.75, Math.min(1.4, rwCam.scale)));
+    if (rwCam.scale > 0.45 || n.isDomainHub || isFocus || (isNeighbor && focusId)) {
+      const fontSize = Math.max(11, (n.isDomainHub ? 13.5 : 12) / Math.max(0.8, Math.min(1.35, rwCam.scale)));
       ctx.font = `${n.isDomainHub || isFocus ? '600' : '500'} ${fontSize}px Inter, sans-serif`;
       ctx.fillStyle = isFocus ? '#ffffff' : '#e2e8f0';
       ctx.textAlign = 'center';
-      ctx.fillText(n.label, n.x, n.y + n.radius + 14 / Math.max(0.8, rwCam.scale));
+      ctx.fillText(n.label, n.x, n.y + n.radius + 16 / Math.max(0.85, rwCam.scale));
     }
 
     ctx.restore();
@@ -9500,13 +9615,22 @@ async function openReelNodeInspector(nodeId) {
 function renderReelNodeInspector({ node, neighbors = [], sources = [] }) {
   document.getElementById('rw-insp-title').textContent = node.label || 'Node';
   const badge = document.getElementById('rw-insp-domain-badge');
-  badge.textContent = node.domain || 'tools';
-  const color = RW_DOMAIN_COLORS[node.domain] || '#00f2fe';
+  badge.textContent = node.domain || 'general';
+  const color = rwDomainColor(node.domain);
   badge.style.color = color;
   badge.style.background = `${color}22`;
 
+  // Deduplicate neighbors by id in UI too
+  const uniqueNeighbors = [];
+  const seenNb = new Set();
+  for (const nb of neighbors) {
+    if (!nb?.id || seenNb.has(nb.id)) continue;
+    seenNb.add(nb.id);
+    uniqueNeighbors.push(nb);
+  }
+
   document.getElementById('rw-insp-meta').textContent =
-    `${sources.length || node.reelCount || 0} reel(s) · ${(node.resources || []).length} repo/site(s) · ${neighbors.length} link(s)`;
+    `${sources.length || node.reelCount || 0} reel(s) · ${(node.resources || []).length} repo/site(s) · ${uniqueNeighbors.length} link(s)`;
 
   document.querySelectorAll('#rw-insp-status-pills .rw-status-pill').forEach((p) => {
     p.classList.toggle('active', p.dataset.status === (node.studyStatus || 'new'));
@@ -9515,7 +9639,12 @@ function renderReelNodeInspector({ node, neighbors = [], sources = [] }) {
   const body = document.getElementById('rw-insp-body');
   const sections = [];
 
-  // 1. Consolidated Study Guide
+  // Fallback: collect takeaways from attached sources if node.keyConcepts was empty on older hubs
+  const mergedPoints = (node.keyConcepts && node.keyConcepts.length)
+    ? node.keyConcepts
+    : Array.from(new Set(sources.flatMap((s) => s.keyTakeaways || [])));
+
+  // 1. Master Study Guide
   sections.push(`
     <div class="rw-section">
       <div class="rw-section-title">Master Study Guide</div>
@@ -9523,12 +9652,14 @@ function renderReelNodeInspector({ node, neighbors = [], sources = [] }) {
     </div>
   `);
 
-  // 2. Key Concepts & Actionable Steps
-  if ((node.keyConcepts || []).length > 0) {
+  // 2. Main Points & Checklist (directly below Master Study Guide)
+  if (mergedPoints.length > 0) {
     sections.push(`
       <div class="rw-section">
-        <div class="rw-section-title">Key Takeaways</div>
-        <ul class="rw-bullet-list">${node.keyConcepts.map((k) => `<li>${escHtml(k)}</li>`).join('')}</ul>
+        <div class="rw-section-title">Main Points &amp; Checklist (${mergedPoints.length})</div>
+        <ol class="rw-points-list">
+          ${mergedPoints.map((k, idx) => `<li><span class="rw-point-num">${idx + 1}</span><span>${escHtml(k)}</span></li>`).join('')}
+        </ol>
       </div>
     `);
   }
@@ -9577,12 +9708,12 @@ function renderReelNodeInspector({ node, neighbors = [], sources = [] }) {
   }
 
   // 5. Connected Graph Neighbors
-  if (neighbors.length > 0) {
+  if (uniqueNeighbors.length > 0) {
     sections.push(`
       <div class="rw-section">
-        <div class="rw-section-title">Connected Topics (${neighbors.length})</div>
+        <div class="rw-section-title">Connected Topics (${uniqueNeighbors.length})</div>
         <div class="rw-neighbor-pills">
-          ${neighbors.map((nb) => `
+          ${uniqueNeighbors.map((nb) => `
             <button type="button" class="rw-neighbor-pill" data-jump="${escHtml(nb.id)}" title="${escHtml(nb.reason || nb.relation)}">
               ${escHtml(nb.label)} <span style="color:var(--text3);">(${escHtml(nb.relation.replace(/_/g, ' '))})</span>
             </button>
@@ -9605,11 +9736,14 @@ function renderReelNodeInspector({ node, neighbors = [], sources = [] }) {
             </div>
             <div style="font-size:11.5px;color:var(--text3);margin:2px 0 6px;">${s.author ? '@' + escHtml(s.author) + ' · ' : ''}${escHtml(s.extractMethod || 'worker')} · media wiped</div>
             <div style="font-size:12.5px;color:var(--text2);line-height:1.45;">${escHtml(s.summary || '')}</div>
-            ${(s.transcript || s.frameNotes) ? `
+            ${(s.transcript || s.frameNotes || s.caption) ? `
               <details style="margin-top:6px;">
-                <summary style="font-size:11.5px;color:var(--accent);cursor:pointer;">View Transcript &amp; Frame OCR</summary>
-                ${s.transcript ? `<p style="font-size:11.5px;color:var(--text2);margin-top:4px;white-space:pre-wrap;"><strong>Voice:</strong> ${escHtml(s.transcript)}</p>` : ''}
-                ${s.frameNotes ? `<p style="font-size:11.5px;color:var(--text3);margin-top:4px;white-space:pre-wrap;"><strong>Frames OCR:</strong> ${escHtml(s.frameNotes)}</p>` : ''}
+                <summary style="font-size:11.5px;color:var(--accent);cursor:pointer;">View Caption, Voice &amp; Frame OCR</summary>
+                <div class="rw-source-ocr">
+                  ${s.caption ? `<div style="margin-bottom:6px;color:var(--text2);"><strong>Caption:</strong> ${escHtml(s.caption)}</div>` : ''}
+                  ${s.transcript ? `<div style="margin-bottom:6px;color:var(--text2);"><strong>Voice:</strong> ${escHtml(s.transcript)}</div>` : ''}
+                  ${s.frameNotes ? `<div class="rw-study-md"><strong>Frames OCR:</strong>${renderTextContent(s.frameNotes)}</div>` : ''}
+                </div>
               </details>
             ` : ''}
           </div>

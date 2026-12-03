@@ -174,7 +174,7 @@ async function tryEmbedExtraction(shortcode, videoPath) {
   if (ownerMatch) author = decodeHtmlEntities(ownerMatch[1]);
   const capMatch = html.match(/class=["']Caption["'][^>]*>([\s\S]*?)<\/div>/i);
   if (capMatch) {
-    caption = capMatch[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    caption = decodeHtmlEntities(capMatch[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim());
   }
 
   if (!videoUrl) {
@@ -183,6 +183,30 @@ async function tryEmbedExtraction(shortcode, videoPath) {
 
   await downloadBinary(videoUrl, videoPath);
   return { method: 'embed_captioned', author, caption };
+}
+
+/**
+ * Supplement caption/author from public embed HTML if primary method missed caption.
+ */
+async function fetchPublicEmbedMeta(shortcode) {
+  try {
+    const res = await fetch(`https://www.instagram.com/reel/${shortcode}/embed/captioned/`, {
+      headers: {
+        'User-Agent': pickUA(),
+        'Accept-Language': 'en-US,en;q=0.9',
+      },
+    });
+    if (!res.ok) return {};
+    const html = await res.text();
+    const ownerMatch = html.match(/"username"\s*:\s*"([^"]+)"/);
+    const capMatch = html.match(/class=["']Caption["'][^>]*>([\s\S]*?)<\/div>/i);
+    return {
+      author: ownerMatch ? decodeHtmlEntities(ownerMatch[1]) : '',
+      caption: capMatch ? decodeHtmlEntities(capMatch[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()) : '',
+    };
+  } catch {
+    return {};
+  }
 }
 
 /**
@@ -341,52 +365,72 @@ function hammingDistance(a, b) {
 }
 
 /**
- * Extract up to 10 visually distinct keyframes using scene-change detection + interval fallback.
+ * Probe video duration in seconds via ffprobe so interval sampling covers the entire reel.
+ */
+function probeVideoDurationSec(videoPath) {
+  try {
+    const out = execFileSync('ffprobe', [
+      '-v', 'error',
+      '-show_entries', 'format=duration',
+      '-of', 'default=noprint_wrappers=1:nokey=1',
+      videoPath,
+    ], { stdio: 'pipe', timeout: 15000 }).toString().trim();
+    const sec = parseFloat(out);
+    return Number.isFinite(sec) && sec > 0 ? sec : 30;
+  } catch {
+    return 30;
+  }
+}
+
+/**
+ * Extract up to 14 visually distinct keyframes across the full reel using
+ * sensitive scene detection + uniform full-duration sampling + strict dHash dedup.
  */
 async function extractKeyframes(videoPath, framesDir) {
   fs.mkdirSync(framesDir, { recursive: true });
+  const durationSec = probeVideoDurationSec(videoPath);
 
-  // First pass: scene detection (captures slide transitions / screen switches / code overlays)
+  // 1. Sensitive scene detection (0.08 catches text overlay & slide transitions)
   try {
     execFileSync('ffmpeg', [
       '-y', '-i', videoPath,
-      '-vf', "select='gt(scene,0.18)',scale='min(860,iw)':-2",
+      '-vf', "select='gt(scene,0.08)',scale='min(860,iw)':-2",
       '-vsync', 'vfr',
       '-q:v', '5',
-      '-frames:v', '16',
+      '-frames:v', '18',
       path.join(framesDir, 'scene_%03d.jpg'),
     ], { stdio: 'pipe', timeout: 60000 });
   } catch (e) {
     console.warn(`[reelWorker] Scene extraction note: ${e.message}`);
   }
 
-  let files = fs.readdirSync(framesDir).filter((f) => f.endsWith('.jpg')).sort();
-
-  // Fallback / supplement: periodic sampling every 3s if < 4 scene frames found
-  if (files.length < 4) {
-    try {
-      execFileSync('ffmpeg', [
-        '-y', '-i', videoPath,
-        '-vf', "fps=1/3,scale='min(860,iw)':-2",
-        '-q:v', '5',
-        '-frames:v', '10',
-        path.join(framesDir, 'tick_%03d.jpg'),
-      ], { stdio: 'pipe', timeout: 60000 });
-    } catch (e) {
-      console.warn(`[reelWorker] Interval frame extraction note: ${e.message}`);
-    }
-    files = fs.readdirSync(framesDir).filter((f) => f.endsWith('.jpg')).sort();
+  // 2. ALWAYS also sample uniformly across the whole reel (~12 evenly spaced points)
+  // so fast-paced reels with changing text over a steady background never miss slides.
+  const targetInterval = Math.max(1.2, durationSec / 12);
+  const fpsExpr = `fps=1/${targetInterval.toFixed(2)},scale='min(860,iw)':-2`;
+  try {
+    execFileSync('ffmpeg', [
+      '-y', '-i', videoPath,
+      '-vf', fpsExpr,
+      '-q:v', '5',
+      '-frames:v', '14',
+      path.join(framesDir, 'tick_%03d.jpg'),
+    ], { stdio: 'pipe', timeout: 60000 });
+  } catch (e) {
+    console.warn(`[reelWorker] Uniform frame extraction note: ${e.message}`);
   }
 
-  // Deduplicate visually near-identical frames (dHash hamming distance <= 5)
+  const files = fs.readdirSync(framesDir).filter((f) => f.endsWith('.jpg')).sort();
+
+  // Interleave tick & scene frames sorted by filename, deduplicating only near-exact frames (hamming <= 2)
   const kept = [];
   const seenHashes = [];
   for (const fname of files) {
-    if (kept.length >= 10) break;
+    if (kept.length >= 14) break;
     const fpath = path.join(framesDir, fname);
     const hash = await frameFingerprint(fpath).catch(() => fname);
     const isDuplicate = sharp
-      ? seenHashes.some((prev) => hammingDistance(prev, hash) <= 5)
+      ? seenHashes.some((prev) => hammingDistance(prev, hash) <= 2)
       : seenHashes.includes(hash);
     if (!isDuplicate) {
       seenHashes.push(hash);
@@ -427,14 +471,22 @@ async function processVideoFile({ videoPath, workDir, callbackUrl, jobId, userId
   }
 
   // 2. Extract Keyframes & Read Images via Backend Webhook (Gemini Vision / OpenRouter)
-  await reportProgress(callbackUrl, jobId, userId, 'reading_frames', 'Extracting unique keyframes & reading on-screen text/code...');
+  await reportProgress(callbackUrl, jobId, userId, 'reading_frames', 'Sampling keyframes across full reel & running Vision OCR...');
   const framePaths = await extractKeyframes(videoPath, framesDir);
   const frameAnalyses = [];
 
   if (framePaths.length > 0) {
-    // Send in batches of 4 frames to keep webhook payloads tiny (< 400 KB each)
-    const BATCH_SIZE = 4;
+    const BATCH_SIZE = 5;
+    const totalBatches = Math.ceil(framePaths.length / BATCH_SIZE);
     for (let i = 0; i < framePaths.length; i += BATCH_SIZE) {
+      const batchNum = Math.floor(i / BATCH_SIZE) + 1;
+      await reportProgress(
+        callbackUrl,
+        jobId,
+        userId,
+        'reading_frames',
+        `Reading ${framePaths.length} keyframes (batch ${batchNum}/${totalBatches})...`
+      );
       const slice = framePaths.slice(i, i + BATCH_SIZE);
       const framesPayload = slice.map((fp, idx) => ({
         index: i + idx + 1,
@@ -446,7 +498,7 @@ async function processVideoFile({ videoPath, workDir, callbackUrl, jobId, userId
           event: 'analyze_frames',
           jobId,
           userId,
-          batchIndex: Math.floor(i / BATCH_SIZE),
+          batchIndex: batchNum - 1,
           frames: framesPayload,
         });
         if (visRes && visRes.analysis) {
@@ -456,6 +508,13 @@ async function processVideoFile({ videoPath, workDir, callbackUrl, jobId, userId
         console.warn(`[reelWorker] Frame batch ${i} vision warning: ${visErr.message}`);
       }
     }
+  }
+
+  // Ensure caption is captured even if download method only grabbed video URL
+  if (!initialMeta.caption && shortcode) {
+    const extraMeta = await fetchPublicEmbedMeta(shortcode);
+    if (extraMeta.caption) initialMeta.caption = extraMeta.caption;
+    if (!initialMeta.author && extraMeta.author) initialMeta.author = extraMeta.author;
   }
 
   // 3. Delete ALL media files before finalizing
