@@ -475,7 +475,7 @@ async function getGraph(userId) {
     cols.nodes.get(),
     cols.edges.get(),
     cols.sources.orderBy('createdAt', 'desc').limit(100).get().catch(() => cols.sources.get()),
-    cols.jobs.orderBy('createdAt', 'desc').limit(25).get().catch(() => cols.jobs.get()),
+    cols.jobs.get(),
   ]);
 
   const nodes = nodesSnap.docs.map((d) => ({
@@ -488,22 +488,34 @@ async function getGraph(userId) {
     ...d.data(),
   }));
 
-  const sources = sourcesSnap.docs.map((d) => {
-    const data = d.data();
-    return {
-      id: d.id,
-      url: data.url,
-      shortcode: data.shortcode,
-      title: data.title,
-      author: data.author,
-      summary: data.summary,
-      linkedNodeIds: data.linkedNodeIds || [],
-      externalResources: data.externalResources || [],
-      createdAt: data.createdAt,
-    };
-  });
+  const nodeIdSet = new Set(nodes.map((n) => n.id));
+  const sources = sourcesSnap.docs
+    .map((d) => {
+      const data = d.data();
+      return {
+        id: d.id,
+        url: data.url,
+        shortcode: data.shortcode,
+        title: data.title,
+        author: data.author,
+        summary: data.summary,
+        linkedNodeIds: (data.linkedNodeIds || []).filter((nid) => nodeIdSet.has(nid)),
+        externalResources: data.externalResources || [],
+        createdAt: data.createdAt,
+      };
+    })
+    .filter((s) => s.linkedNodeIds.length > 0);
 
+  const activeStatuses = new Set(['booting', 'downloading', 'transcribing', 'reading_frames', 'cleaning_media', 'enriching', 'merging']);
   const jobs = jobsSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  jobs.sort((a, b) => {
+    const rank = (j) => (activeStatuses.has(j.status) ? 0 : (j.status === 'queued' ? 1 : 2));
+    const ra = rank(a);
+    const rb = rank(b);
+    if (ra !== rb) return ra - rb;
+    if (ra === 1) return String(a.createdAt || '').localeCompare(String(b.createdAt || ''));
+    return String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || ''));
+  });
 
   const domainCounts = {};
   for (const n of nodes) {
@@ -618,6 +630,7 @@ async function askNodeQuestion(userId, nodeId, question) {
 
 async function deleteNode(userId, nodeId) {
   const cols = userCols(userId);
+  const nodeSnap = await cols.nodes.doc(nodeId).get();
   const batch = db.batch();
   batch.delete(cols.nodes.doc(nodeId));
 
@@ -628,6 +641,21 @@ async function deleteNode(userId, nodeId) {
       batch.delete(doc.ref);
     }
   });
+
+  // Clean up source references; delete orphaned sources that no longer link to any node
+  const sourceIds = nodeSnap.exists ? (nodeSnap.data()?.sourceIds || []) : [];
+  for (const sid of sourceIds) {
+    const sRef = cols.sources.doc(sid);
+    const sSnap = await sRef.get().catch(() => null);
+    if (sSnap && sSnap.exists) {
+      const remaining = (sSnap.data()?.linkedNodeIds || []).filter((nid) => nid !== nodeId);
+      if (remaining.length === 0) {
+        batch.delete(sRef);
+      } else {
+        batch.update(sRef, { linkedNodeIds: remaining, updatedAt: new Date().toISOString() });
+      }
+    }
+  }
 
   await batch.commit();
   return { deleted: true, nodeId };

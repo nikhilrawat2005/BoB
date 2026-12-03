@@ -90,81 +90,229 @@ async function dispatchGitHubReelWorker({ jobId, userId, reelUrl, callbackUrl, p
   return { ok: false, error: `GitHub dispatch HTTP ${res.status}: ${errText.slice(0, 240)}` };
 }
 
+const ACTIVE_JOB_STATUSES = new Set([
+  'booting',
+  'downloading',
+  'transcribing',
+  'reading_frames',
+  'cleaning_media',
+  'enriching',
+  'merging',
+]);
+
+const STALE_ACTIVE_MS = 12 * 60 * 1000; // 12 min stale worker safety recovery
+
 /**
- * Enqueue one or more public Instagram Reel URLs for processing.
+ * Pumps the Firestore stock queue for a user: ensures at most ONE reel runs
+ * on GitHub Actions at a time, and automatically dispatches the oldest queued reel
+ * whenever the worker is idle (zero GitHub Actions concurrency cancellations).
+ */
+async function pumpReelQueue(userId, fallbackBaseUrl = '') {
+  const col = jobCol(userId);
+  const snap = await col.get();
+  const allJobs = snap.docs
+    .map((d) => ({ id: d.id, ...d.data() }))
+    .sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
+
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  let hasLiveActive = false;
+  let lastFinishedMs = 0;
+
+  for (const j of allJobs) {
+    if (j.status === 'done' || j.status === 'error' || j.status === 'needs_mp4_fallback') {
+      const ts = Date.parse(j.updatedAt || j.createdAt || '');
+      if (Number.isFinite(ts) && ts > lastFinishedMs) lastFinishedMs = ts;
+      continue;
+    }
+    if (ACTIVE_JOB_STATUSES.has(j.status)) {
+      const updatedMs = Date.parse(j.updatedAt || j.createdAt || '');
+      if (Number.isFinite(updatedMs) && (nowMs - updatedMs) > STALE_ACTIVE_MS) {
+        await col.doc(j.id).update({
+          status: 'error',
+          stepMessage: 'Worker timed out (>12m) — stock queue moved to next reel.',
+          error: 'Stale job timeout (>12m)',
+          updatedAt: nowIso,
+        }).catch(() => {});
+      } else {
+        hasLiveActive = true;
+      }
+    }
+  }
+
+  const queuedJobs = allJobs.filter((j) => j.status === 'queued');
+  if (hasLiveActive) {
+    return { dispatched: false, reason: 'worker_busy', queuedCount: queuedJobs.length };
+  }
+  if (queuedJobs.length === 0) {
+    return { dispatched: false, reason: 'queue_empty', queuedCount: 0 };
+  }
+
+  const nextJob = queuedJobs[0];
+  const baseFromEnv = (process.env.PUBLIC_BOB_BASE_URL || '').replace(/\/$/, '');
+  const resolvedCallback = nextJob.callbackUrl
+    || (fallbackBaseUrl ? `${fallbackBaseUrl.replace(/\/$/, '')}/api/reel-web/webhook` : '')
+    || (baseFromEnv ? `${baseFromEnv}/api/reel-web/webhook` : '');
+
+  if (!resolvedCallback) {
+    return { dispatched: false, reason: 'missing_callback_url', queuedCount: queuedJobs.length };
+  }
+
+  // Cooldown 6-10s if previous reel finished very recently (anti-block pacing)
+  const recentlyFinished = lastFinishedMs > 0 && (nowMs - lastFinishedMs) < 15000;
+  const paceDelaySeconds = recentlyFinished ? (6 + Math.floor(Math.random() * 5)) : 0;
+
+  await col.doc(nextJob.id).update({
+    status: 'booting',
+    callbackUrl: resolvedCallback,
+    stepMessage: paceDelaySeconds > 0
+      ? `Dispatching from stock queue (pacing ${paceDelaySeconds}s)...`
+      : 'Dispatching ephemeral media worker from stock...',
+    updatedAt: nowIso,
+  });
+
+  const dispatch = await dispatchGitHubReelWorker({
+    jobId: nextJob.id,
+    userId,
+    reelUrl: nextJob.url,
+    callbackUrl: resolvedCallback,
+    paceDelaySeconds,
+  });
+
+  if (!dispatch.ok) {
+    const meta = await instagramService.getInstagramContext(nextJob.url).catch(() => ({ success: false }));
+    await col.doc(nextJob.id).update({
+      status: 'needs_mp4_fallback',
+      stepMessage: `Worker dispatch unavailable (${dispatch.error}). Drop .mp4 below or use metadata.`,
+      fallbackPreview: meta.success ? { context: meta.context, thumbnailUrl: meta.thumbnailUrl } : null,
+      error: dispatch.error,
+      updatedAt: new Date().toISOString(),
+    });
+    return { dispatched: false, reason: 'dispatch_failed', error: dispatch.error, jobId: nextJob.id, queuedCount: queuedJobs.length - 1 };
+  }
+
+  return { dispatched: true, jobId: nextJob.id, shortcode: nextJob.shortcode, remainingQueued: queuedJobs.length - 1 };
+}
+
+/**
+ * Cron safety net: checks any queued reel jobs across users and advances stuck queues.
+ */
+async function pumpAllUsersQueues() {
+  if (!db) return { ok: false, reason: 'no_db' };
+  const userIds = new Set();
+  const sharedAdmin = process.env.SHARED_ADMIN_ID || 'nikhil_master_workspace';
+  userIds.add(sharedAdmin);
+
+  try {
+    const qSnap = await db.collectionGroup('reelJobs').where('status', '==', 'queued').limit(10).get();
+    qSnap.docs.forEach((d) => {
+      const uid = d.data()?.userId;
+      if (uid) userIds.add(uid);
+    });
+  } catch (_) {}
+
+  const results = [];
+  for (const uid of userIds) {
+    const res = await pumpReelQueue(uid).catch((e) => ({ error: e.message, uid }));
+    results.push({ uid, ...res });
+  }
+  return { ok: true, results };
+}
+
+/**
+ * Enqueue one or more public Instagram Reel URLs into the stock queue (up to 50 per batch).
+ * Only dispatches 1 reel immediately if the worker is idle; the rest wait in Firestore stock
+ * and execute sequentially one-by-one without GitHub Actions cancellations.
  */
 async function enqueueReels(userId, urlsInput, baseUrl, { force = false } = {}) {
   const items = parseReelUrls(urlsInput);
   if (items.length === 0) {
     throw new Error('Koi valid Instagram Reel URL nahi mila (e.g. https://www.instagram.com/reel/...).');
   }
-  if (items.length > 10) {
-    throw new Error('Ek baar me max 10 reels queue kar sakte ho (anti-block safety ke liye).');
+  if (items.length > 50) {
+    throw new Error('Ek baar me max 50 reels stock me daal sakte ho.');
   }
 
   const col = jobCol(userId);
   const sourcesCol = db.collection('users').doc(userId).collection('reelSources');
+  const nodesCol = db.collection('users').doc(userId).collection('reelNodes');
   const callbackUrl = `${baseUrl.replace(/\/$/, '')}/api/reel-web/webhook`;
+
+  const [existingNodesSnap, existingJobsSnap] = await Promise.all([
+    nodesCol.get(),
+    col.get(),
+  ]);
+  const liveNodeIds = new Set(existingNodesSnap.docs.map((d) => d.id));
+  const activeShortcodes = new Set(
+    existingJobsSnap.docs
+      .map((d) => d.data())
+      .filter((j) => j.status === 'queued' || ACTIVE_JOB_STATUSES.has(j.status))
+      .map((j) => j.shortcode)
+  );
+
   const createdJobs = [];
 
   for (let i = 0; i < items.length; i++) {
     const { url, shortcode } = items[i];
     const sourceId = `reel_${shortcode}`;
 
+    if (!force && activeShortcodes.has(shortcode)) {
+      createdJobs.push({
+        skippedDuplicate: true,
+        reason: 'already_in_queue',
+        shortcode,
+        url,
+        title: `${shortcode} (already in stock queue)`,
+      });
+      continue;
+    }
+
     if (!force) {
       const existingSource = await sourcesCol.doc(sourceId).get();
       if (existingSource.exists) {
-        createdJobs.push({
-          skippedDuplicate: true,
-          shortcode,
-          url,
-          sourceId,
-          title: existingSource.data()?.title || 'Already in Mind Map',
-        });
-        continue;
+        const linked = existingSource.data()?.linkedNodeIds || [];
+        const hasLiveNode = linked.some((nid) => liveNodeIds.has(nid));
+        if (hasLiveNode) {
+          createdJobs.push({
+            skippedDuplicate: true,
+            reason: 'already_mapped',
+            shortcode,
+            url,
+            sourceId,
+            title: existingSource.data()?.title || 'Already in Mind Map',
+          });
+          continue;
+        }
+        // Orphaned source (its Mind Map nodes were deleted) -> clean up and allow re-ingestion
+        await sourcesCol.doc(sourceId).delete().catch(() => {});
       }
     }
 
     const jobId = `rj_${shortcode}_${crypto.randomBytes(3).toString('hex')}`;
-    const now = new Date().toISOString();
+    const now = new Date(Date.now() + i).toISOString();
     const jobRecord = {
       jobId,
       userId,
       url,
       shortcode,
+      callbackUrl,
       status: 'queued',
-      stepMessage: i === 0 ? 'Dispatching ephemeral media worker...' : `Queued with anti-block pacing (${i * 8}s)...`,
+      stepMessage: 'Saved in stock queue — waiting turn...',
       mediaDeleted: false,
       createdAt: now,
       updatedAt: now,
     };
 
     await col.doc(jobId).set(jobRecord);
-
-    const paceDelaySeconds = i === 0 ? 0 : (i * 8 + Math.floor(Math.random() * 5));
-    const dispatch = await dispatchGitHubReelWorker({
-      jobId,
-      userId,
-      reelUrl: url,
-      callbackUrl,
-      paceDelaySeconds,
-    });
-
-    if (!dispatch.ok) {
-      // Fallback: grab oEmbed/meta preview and allow MP4 drop or caption-only processing
-      const meta = await instagramService.getInstagramContext(url).catch(() => ({ success: false }));
-      await col.doc(jobId).update({
-        status: 'needs_mp4_fallback',
-        stepMessage: `Worker dispatch unavailable (${dispatch.error}). Drop .mp4 below or analyze metadata.`,
-        fallbackPreview: meta.success ? { context: meta.context, thumbnailUrl: meta.thumbnailUrl } : null,
-        error: dispatch.error,
-        updatedAt: new Date().toISOString(),
-      });
-      jobRecord.status = 'needs_mp4_fallback';
-      jobRecord.error = dispatch.error;
-    }
-
+    activeShortcodes.add(shortcode);
     createdJobs.push(jobRecord);
+  }
+
+  // Kick off the next reel in stock if worker is currently idle
+  const pumpResult = await pumpReelQueue(userId, baseUrl).catch((e) => ({ error: e.message }));
+  if (pumpResult?.dispatched && pumpResult.jobId) {
+    const started = createdJobs.find((j) => j.jobId === pumpResult.jobId);
+    if (started) started.status = 'booting';
   }
 
   return createdJobs;
@@ -262,6 +410,8 @@ async function handleWorkerWebhook(payload) {
   }
 
   if (event === 'download_blocked') {
+    const prevSnap = await ref.get().catch(() => null);
+    const prevCallback = prevSnap?.exists ? prevSnap.data()?.callbackUrl : '';
     const meta = await instagramService.getInstagramContext(payload.url).catch(() => ({ success: false }));
     await ref.set({
       status: 'needs_mp4_fallback',
@@ -270,20 +420,27 @@ async function handleWorkerWebhook(payload) {
       error: Array.isArray(payload.errors) ? payload.errors.join(' | ').slice(0, 600) : 'Download blocked',
       updatedAt: now,
     }, { merge: true });
+    await pumpReelQueue(userId, prevCallback ? prevCallback.replace(/\/api\/reel-web\/webhook$/, '') : '').catch(() => {});
     return { ok: true, status: 'needs_mp4_fallback' };
   }
 
   if (event === 'failed') {
+    const prevSnap = await ref.get().catch(() => null);
+    const prevCallback = prevSnap?.exists ? prevSnap.data()?.callbackUrl : '';
     await ref.set({
       status: 'error',
       stepMessage: 'Reel ingestion failed',
       error: String(payload.error || 'Unknown worker error').slice(0, 800),
       updatedAt: now,
     }, { merge: true });
+    await pumpReelQueue(userId, prevCallback ? prevCallback.replace(/\/api\/reel-web\/webhook$/, '') : '').catch(() => {});
     return { ok: true };
   }
 
   if (event === 'finalize_extraction') {
+    const prevSnap = await ref.get().catch(() => null);
+    const prevCallback = prevSnap?.exists ? prevSnap.data()?.callbackUrl : '';
+
     await ref.set({
       status: 'enriching',
       stepMessage: 'Researching mentioned GitHub repos & websites...',
@@ -317,7 +474,13 @@ async function handleWorkerWebhook(payload) {
       updatedAt: new Date().toISOString(),
     }, { merge: true });
 
-    return { ok: true, sourceId: merged.sourceId, linkedNodeIds: merged.linkedNodeIds };
+    // Chain-dispatch the next reel waiting in stock queue!
+    const nextPump = await pumpReelQueue(
+      userId,
+      prevCallback ? prevCallback.replace(/\/api\/reel-web\/webhook$/, '') : ''
+    ).catch(() => null);
+
+    return { ok: true, sourceId: merged.sourceId, linkedNodeIds: merged.linkedNodeIds, nextPump };
   }
 
   throw new Error(`Unsupported reel webhook event: ${event}`);
@@ -443,10 +606,21 @@ async function processMetadataOnlyFallback(userId, jobId) {
   });
 }
 
-async function listJobs(userId, limit = 25) {
+async function listJobs(userId, limit = 40) {
   const col = jobCol(userId);
-  const snap = await col.orderBy('createdAt', 'desc').limit(limit).get().catch(() => col.get());
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  const snap = await col.get();
+  const all = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+
+  // Keep active & queued stock jobs visible at the top, followed by recent finished jobs
+  const rank = (j) => (ACTIVE_JOB_STATUSES.has(j.status) ? 0 : (j.status === 'queued' ? 1 : 2));
+  all.sort((a, b) => {
+    const ra = rank(a);
+    const rb = rank(b);
+    if (ra !== rb) return ra - rb;
+    if (ra === 1) return String(a.createdAt || '').localeCompare(String(b.createdAt || '')); // FIFO order for queued stock
+    return String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || ''));
+  });
+  return all.slice(0, limit);
 }
 
 async function deleteJob(userId, jobId) {
@@ -456,6 +630,8 @@ async function deleteJob(userId, jobId) {
 
 module.exports = {
   enqueueReels,
+  pumpReelQueue,
+  pumpAllUsersQueues,
   handleWorkerWebhook,
   processUploadedMp4Fallback,
   processMetadataOnlyFallback,

@@ -7,6 +7,7 @@ const builder = require('../services/builderService');
 const knowledge = require('../services/builderKnowledgeService');
 const repo = require('../services/repoService');
 const tasks = require('../services/builderTaskService');
+const reelWeb = require('../services/reelWebService');
 const memory = require('../services/memoryService');
 const memoryManager = require('../services/memoryManager');
 
@@ -389,8 +390,14 @@ router.get('/tasks', requireAuth, async (req, res) => {
 // task by one step, so long jobs finish in the backend without any request open.
 router.post('/tasks/pump', cronAuth, async (req, res) => {
   try {
-    const result = await tasks.processNextTask();
-    res.json(result);
+    const [result, reelQueue] = await Promise.allSettled([
+      tasks.processNextTask(),
+      reelWeb.pumpAllUsersQueues(),
+    ]);
+    res.json({
+      ...(result.status === 'fulfilled' ? result.value : { taskError: result.reason?.message }),
+      reelQueue: reelQueue.status === 'fulfilled' ? reelQueue.value : { error: reelQueue.reason?.message },
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

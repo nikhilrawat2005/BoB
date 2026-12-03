@@ -9017,7 +9017,12 @@ async function submitReelUrls() {
     if (input) input.value = '';
     const skipped = (res.jobs || []).filter((j) => j.skippedDuplicate);
     if (skipped.length && skipped.length === (res.jobs || []).length) {
-      alert(`Already in Mind Map: ${skipped.map((s) => s.title).join(', ')}. Check "Reprocess" to re-run.`);
+      const inQueue = skipped.filter((s) => s.reason === 'already_in_queue');
+      if (inQueue.length === skipped.length) {
+        alert(`Already queued in stock: ${inQueue.map((s) => s.shortcode).join(', ')}`);
+      } else {
+        alert(`Already in Mind Map: ${skipped.map((s) => s.title).join(', ')}. Check "Reprocess" to re-run.`);
+      }
     }
     await loadReelWebGraph();
     startReelJobsPolling();
@@ -9127,7 +9132,12 @@ function rwElapsedLabel(createdAt, updatedAt, isDone) {
 function renderReelJobsStrip(jobs) {
   const strip = document.getElementById('rw-jobs-strip');
   if (!strip) return;
-  const visible = (jobs || []).slice(0, 8);
+  const allJobs = jobs || [];
+  const activeCount = allJobs.filter((j) =>
+    ['booting', 'downloading', 'transcribing', 'reading_frames', 'cleaning_media', 'enriching', 'merging'].includes(j.status)
+  ).length;
+  const queuedCount = allJobs.filter((j) => j.status === 'queued').length;
+  const visible = allJobs.slice(0, 20);
   if (visible.length === 0) {
     strip.classList.add('hidden');
     strip.innerHTML = '';
@@ -9142,6 +9152,7 @@ function renderReelJobsStrip(jobs) {
     const isBlocked = j.status === 'needs_mp4_fallback';
     const isError = j.status === 'error';
     const isDone = j.status === 'done';
+    const isQueuedOnly = j.status === 'queued';
     const activeIdx = rwStageIndexForStatus(j.status);
     const elapsed = rwElapsedLabel(j.createdAt, j.updatedAt, isDone || isError || isBlocked);
 
@@ -9168,8 +9179,9 @@ function renderReelJobsStrip(jobs) {
           <span class="rw-job-badge">${escHtml(j.status)}${elapsed ? ' · ' + elapsed : ''}</span>
         </div>
         ${stepperHtml}
-        <div class="rw-job-msg">${escHtml(j.stepMessage || '')}</div>
+        <div class="rw-job-msg">${escHtml(j.stepMessage || '')}${isQueuedOnly && queuedCount > 1 ? ` (${queuedCount} in stock)` : ''}</div>
         <div class="rw-job-actions">
+          ${isQueuedOnly && activeCount === 0 ? `<button type="button" class="rw-job-btn rw-act-pump">Start Next Now</button>` : ''}
           ${isBlocked ? `<button type="button" class="rw-job-btn rw-act-mp4" data-job="${escHtml(j.id || j.jobId)}" data-url="${escHtml(j.url)}">Drop .mp4</button>` : ''}
           ${isBlocked ? `<button type="button" class="rw-job-btn rw-act-meta" data-job="${escHtml(j.id || j.jobId)}">Use Caption Only</button>` : ''}
           ${isDone && j.linkedNodeIds?.[0] ? `<button type="button" class="rw-job-btn rw-act-open-node" data-node="${escHtml(j.linkedNodeIds[0])}">Open Node</button>` : ''}
@@ -9178,6 +9190,15 @@ function renderReelJobsStrip(jobs) {
       </div>
     `;
   }).join('');
+
+  strip.querySelectorAll('.rw-act-pump').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      btn.textContent = 'Starting...';
+      await apiFetch('/api/reel-web/pump', { method: 'POST' }).catch(() => {});
+      await loadReelWebGraph();
+    });
+  });
 
   strip.querySelectorAll('.rw-act-mp4').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -9206,6 +9227,7 @@ function renderReelJobsStrip(jobs) {
   strip.querySelectorAll('.rw-act-del-job').forEach((btn) => {
     btn.addEventListener('click', async () => {
       await apiFetch(`/api/reel-web/jobs/${encodeURIComponent(btn.dataset.job)}`, { method: 'DELETE' }).catch(() => {});
+      await apiFetch('/api/reel-web/pump', { method: 'POST' }).catch(() => {});
       await loadReelWebGraph();
     });
   });

@@ -100,8 +100,19 @@ router.post('/jobs/:jobId/metadata-fallback', requireAuth, async (req, res) => {
 // GET /api/reel-web/jobs
 router.get('/jobs', requireAuth, async (req, res) => {
   try {
-    const jobs = await reelWeb.listJobs(req.userId, 25);
+    const jobs = await reelWeb.listJobs(req.userId, 40);
     res.json({ jobs });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/reel-web/pump  — manually nudge stock queue if idle
+router.post('/pump', requireAuth, async (req, res) => {
+  try {
+    const baseUrl = getRequestBaseUrl(req);
+    const result = await reelWeb.pumpReelQueue(req.userId, baseUrl);
+    res.json(result);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
