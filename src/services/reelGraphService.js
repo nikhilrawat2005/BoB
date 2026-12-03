@@ -10,7 +10,7 @@
 
 const crypto = require('crypto');
 const { db } = require('../config/firebase');
-const { callLLM } = require('./llmService');
+const { callLLM, strongModelName } = require('./llmService');
 
 const VALID_RELATIONS = new Set([
   'part_of',
@@ -123,7 +123,13 @@ async function planGraphMerge(existingNodes, { structured, externalResources, au
   }));
 
   const prompt = `You are the Knowledge Graph Architect for an Obsidian-style personal learning "Reel Web" Mind Map.
-Map this newly ingested Reel into existing nodes whenever they match conceptually (e.g., if "Frontend", "Resume", "Books", or "React" already exists, REUSE its exact existingNodeId!). Create new category/topic nodes organically based on whatever the reel is ACTUALLY about — there are NO predefined domains. Any topic (Frontend, Backend, Resume & ATS, Books & Reading, System Design, Marketing, Productivity, AI Agents, etc.) is valid.
+Map this newly ingested Reel into existing nodes whenever they match conceptually (e.g., if "Frontend", "Resume", "Books", or "React" already exists, REUSE its exact existingNodeId!). Create new category/topic nodes organically based on whatever the reel is ACTUALLY about — there are NO predefined domains.
+
+CRITICAL DATA ISOLATION RULE:
+If a reel introduces 2 or 3 distinct tools/topics (e.g. "DeepSeek V3", "CodeGeeX", and "ChatDev"), DO NOT copy the same points, code, or links into all 3 nodes!
+Each node must ONLY get:
+1) A brief 1-sentence context of the reel, PLUS
+2) The specific insights, takeaways, steps, code snippets, and GitHub/website URLs that belong EXCLUSIVELY to THAT node!
 
 EXISTING NODES IN GRAPH:
 ${JSON.stringify(nodeIndex)}
@@ -132,7 +138,7 @@ NEW REEL KNOWLEDGE:
 Title: ${structured.title}
 Creator: ${author ? '@' + author : 'unknown'}
 Overview: ${structured.summary}
-Detailed Guide: ${String(structured.detailedGuide || '').slice(0, 3000)}
+Detailed Guide: ${String(structured.detailedGuide || '').slice(0, 3500)}
 All Key Takeaways (${(structured.keyTakeaways || []).length}): ${JSON.stringify(structured.keyTakeaways)}
 Tools Mentioned: ${JSON.stringify(structured.mentionedTools)}
 Code Snippets: ${JSON.stringify(structured.codeSnippets)}
@@ -143,19 +149,23 @@ Return STRICT JSON:
 {
   "parentDomainNode": {
     "existingNodeId": "existing id or null",
-    "label": "Organic primary category hub e.g. Frontend, Resume & Career, Books, AI Agents, Backend",
-    "domain": "clean short category name matching the hub e.g. frontend, resume, books, ai-agents",
-    "studyNotes": "Rich Markdown guide for this hub incorporating this reel's concrete substance (not just a 1-line placeholder)"
+    "label": "Organic primary category hub e.g. Frontend, Resume & Career, Books, AI & Developer Tools",
+    "domain": "clean short category slug e.g. frontend, resume, books, ai-tools",
+    "keyConcepts": ["high-level hub insights (if topicNodes are created, keep hub concise & distinct from child nodes; if topicNodes is empty, put all reel takeaways here)"],
+    "relevantResourceUrls": ["only URLs belonging directly to the hub itself or general reel resources"],
+    "studyNotes": "Concise hub overview + synthesis (if topicNodes exist, summarize how those tools/topics fit together in this domain without duplicating every child node bullet verbatim)"
   },
   "topicNodes": [
     {
       "existingNodeId": "existing id or null",
-      "label": "Specific focused sub-topic taught in this reel (e.g. Website Polish Checklist, GSAP, ATS Keywords, Atomic Habits)",
+      "label": "Specific focused sub-topic/tool taught in this reel (e.g. DeepSeek V3, CodeGeeX, Website Polish Checklist)",
       "domain": "matching category slug",
       "aliases": ["alternate names"],
-      "keyConcepts": ["all concrete takeaways/checklist points relevant to this node (preserve every numbered tip!)"],
-      "actionableSteps": ["practical action steps"],
-      "studyNotes": "Systematic Markdown study guide for this topic organized with ### subheadings and full details from this reel"
+      "keyConcepts": ["ONLY takeaways/points specifically about THIS node"],
+      "actionableSteps": ["ONLY practical steps specifically for THIS node"],
+      "codeSnippets": [{ "label": "snippet", "language": "bash|js|py|text", "code": "ONLY code/commands for THIS node" }],
+      "relevantResourceUrls": ["ONLY exact URLs from Enriched Repos/Websites that belong to THIS node"],
+      "studyNotes": "1-sentence reel context + deep systematic Markdown study notes strictly about THIS node"
     }
   ],
   "edges": [
@@ -169,11 +179,10 @@ Return STRICT JSON:
 }
 
 Critical Rules:
-- Do NOT predefine or force tech categories if the reel is about Books, Resumes, Career, Finance, or Design — invent the cleanest natural category.
-- Do NOT create a separate node for a tool merely mentioned in passing (for example, if a reel says "20 things to tell Claude to fix your website", the subject is Website Polish / Frontend QA, NOT Claude!). Only create nodes for topics/tools the reel substantially teaches.
-- Create 1 parentDomainNode + 1 to 3 focused topicNodes (or 0 topicNodes if the reel is purely about the parent node itself).
-- Create AT MOST ONE edge between any pair of nodes (never emit duplicate edges like A->B part_of AND A->B uses).
-- Preserve EVERY concrete takeaway/checklist item across the nodes so nothing gets lost in vague summaries.`;
+- Strictly isolate each node's content: never put CodeGeeX's repo or takeaways inside DeepSeek V3's node, and vice versa!
+- Create 1 parentDomainNode + 1 to 3 focused topicNodes (or 0 topicNodes if the reel teaches one single cohesive checklist/topic better kept directly on the hub).
+- Do NOT create a separate node for a tool merely mentioned in passing.
+- Create AT MOST ONE edge between any pair of nodes.`;
 
   try {
     const res = await callLLM({
@@ -183,7 +192,7 @@ Critical Rules:
         { role: 'user', content: prompt },
       ],
       temperature: 0.15,
-      max_tokens: 3800,
+      max_tokens: 4200,
     });
     const parsed = parseJsonSafe(res.text);
     if (parsed && parsed.parentDomainNode && Array.isArray(parsed.topicNodes)) {
@@ -201,7 +210,9 @@ Critical Rules:
       existingNodeId: null,
       label: domainTitle,
       domain: fallbackDomain,
-      studyNotes: structured.detailedGuide || structured.summary || '',
+      keyConcepts: [],
+      relevantResourceUrls: [],
+      studyNotes: `Overview of **${structured.title}**: ${structured.summary}`,
     },
     topicNodes: [
       {
@@ -211,6 +222,8 @@ Critical Rules:
         aliases: structured.mentionedTools || [],
         keyConcepts: structured.keyTakeaways || [],
         actionableSteps: [],
+        codeSnippets: structured.codeSnippets || [],
+        relevantResourceUrls: externalResources.map((r) => r.url),
         studyNotes: structured.detailedGuide || structured.summary || '',
       },
     ],
@@ -317,31 +330,61 @@ async function mergeReelIntoGraph(userId, rawReel, enrichedData) {
     labelToNodeId.set(String(n.slug || '').toLowerCase(), n.id);
   }
 
+  const topicList = (plan.topicNodes || []).slice(0, 4).filter((t) => t && t.label && slugifyTopic(t.label) !== slugifyTopic(plan.parentDomainNode?.label || 'General'));
+  const hasChildTopics = topicList.length > 0;
+
   const parentSpec = {
     existingNodeId: plan.parentDomainNode?.existingNodeId || null,
     label: String(plan.parentDomainNode?.label || 'General').trim().slice(0, 60),
     domain: normalizeDomain(plan.parentDomainNode?.domain || plan.parentDomainNode?.label),
     isParentDomain: true,
-    keyConcepts: structured.keyTakeaways || [],
-    actionableSteps: [],
-    studyNotes: String(plan.parentDomainNode?.studyNotes || structured.detailedGuide || structured.summary || ''),
+    aliases: [],
+    keyConcepts: Array.isArray(plan.parentDomainNode?.keyConcepts) && plan.parentDomainNode.keyConcepts.length
+      ? plan.parentDomainNode.keyConcepts
+      : (hasChildTopics ? [] : (structured.keyTakeaways || [])),
+    actionableSteps: hasChildTopics ? [] : (plan.parentDomainNode?.actionableSteps || []),
+    codeSnippets: hasChildTopics ? [] : (structured.codeSnippets || []),
+    relevantResourceUrls: Array.isArray(plan.parentDomainNode?.relevantResourceUrls)
+      ? plan.parentDomainNode.relevantResourceUrls
+      : (hasChildTopics ? [] : externalResources.map((r) => r.url)),
+    studyNotes: String(plan.parentDomainNode?.studyNotes || (hasChildTopics
+      ? `**Reel Overview (${structured.title}):** ${structured.summary}\n\nCovers: ${topicList.map((t) => t.label).join(', ')}.`
+      : (structured.detailedGuide || structured.summary || ''))),
   };
   upsertSpecs.push(parentSpec);
 
-  for (const t of (plan.topicNodes || []).slice(0, 4)) {
-    if (!t || !t.label) continue;
-    if (slugifyTopic(t.label) === slugifyTopic(parentSpec.label)) continue;
+  for (const t of topicList) {
     upsertSpecs.push({
       existingNodeId: t.existingNodeId || null,
       label: String(t.label).trim().slice(0, 64),
       domain: normalizeDomain(t.domain || parentSpec.domain),
       aliases: Array.isArray(t.aliases) ? t.aliases : [],
-      keyConcepts: Array.isArray(t.keyConcepts) && t.keyConcepts.length ? t.keyConcepts : (structured.keyTakeaways || []),
+      keyConcepts: Array.isArray(t.keyConcepts) ? t.keyConcepts : [],
       actionableSteps: Array.isArray(t.actionableSteps) ? t.actionableSteps : [],
-      studyNotes: String(t.studyNotes || structured.detailedGuide || structured.summary || ''),
+      codeSnippets: Array.isArray(t.codeSnippets) ? t.codeSnippets : [],
+      relevantResourceUrls: Array.isArray(t.relevantResourceUrls) ? t.relevantResourceUrls : null,
+      studyNotes: String(t.studyNotes || ''),
       isParentDomain: false,
     });
   }
+
+  // Helper: filter externalResources strictly to what belongs to this specific node
+  const selectNodeResources = (spec) => {
+    if (!externalResources.length) return [];
+    if (Array.isArray(spec.relevantResourceUrls)) {
+      const wanted = new Set(spec.relevantResourceUrls.map((u) => String(u || '').trim().toLowerCase()));
+      return externalResources.filter((r) => wanted.has(String(r.url || '').trim().toLowerCase()));
+    }
+    // Fallback heuristic if LLM omitted relevantResourceUrls: match node label/aliases against resource title/url/summary
+    const needles = [spec.label, ...(spec.aliases || [])]
+      .map((s) => String(s || '').toLowerCase().trim())
+      .filter((s) => s.length >= 3);
+    const matched = externalResources.filter((r) => {
+      const hay = `${r.title || ''} ${r.url || ''} ${r.summary || ''}`.toLowerCase();
+      return needles.some((n) => hay.includes(n));
+    });
+    return matched.length ? matched : (spec.isParentDomain && !hasChildTopics ? externalResources : []);
+  };
 
   const batch = db.batch();
   const linkedNodeIds = [];
@@ -353,12 +396,14 @@ async function mergeReelIntoGraph(userId, rawReel, enrichedData) {
     const nodeId = existing ? existing.id : `node_${slug}`;
     const nodeRef = cols.nodes.doc(nodeId);
 
+    const nodeNoteSeed = spec.studyNotes || (hasChildTopics ? `Part of **${structured.title}**: ${structured.summary}` : (structured.detailedGuide || structured.summary));
     const mergedSummary = existing
-      ? await synthesizeMergedNodeSummary(existing, spec.studyNotes, structured.title)
-      : (spec.studyNotes || structured.detailedGuide || structured.summary);
+      ? await synthesizeMergedNodeSummary(existing, nodeNoteSeed, structured.title)
+      : nodeNoteSeed;
 
     const prevSources = Array.isArray(existing?.sourceIds) ? existing.sourceIds : [];
     const nextSources = prevSources.includes(sourceId) ? prevSources : [...prevSources, sourceId];
+    const nodeResources = selectNodeResources(spec);
 
     const updatedDoc = {
       label: existing?.label || spec.label,
@@ -367,10 +412,10 @@ async function mergeReelIntoGraph(userId, rawReel, enrichedData) {
       isDomainHub: Boolean(existing?.isDomainHub || spec.isParentDomain),
       aliases: dedupeStrings([...(existing?.aliases || []), ...(spec.aliases || [])], 14),
       summary: mergedSummary,
-      keyConcepts: dedupeStrings([...(existing?.keyConcepts || []), ...(spec.keyConcepts || []), ...(structured.keyTakeaways || [])], 45),
+      keyConcepts: dedupeStrings([...(existing?.keyConcepts || []), ...(spec.keyConcepts || [])], 45),
       actionableSteps: dedupeStrings([...(existing?.actionableSteps || []), ...(spec.actionableSteps || [])], 30),
-      codeSnippets: dedupeCodeSnippets(existing?.codeSnippets || [], structured.codeSnippets || [], 20),
-      resources: dedupeResources(existing?.resources || [], externalResources, 24),
+      codeSnippets: dedupeCodeSnippets(existing?.codeSnippets || [], spec.codeSnippets || [], 20),
+      resources: dedupeResources(existing?.resources || [], nodeResources, 24),
       sourceIds: nextSources,
       reelCount: nextSources.length,
       studyStatus: existing?.studyStatus || 'new',
@@ -628,6 +673,159 @@ async function askNodeQuestion(userId, nodeId, question) {
   return { answer: res.text, model: res.model };
 }
 
+/**
+ * Grand Cross-Node Mentor Chat:
+ * Searches across ALL Mind Map nodes, retrieves ONLY the nodes relevant to the user's
+ * problem, and synthesizes a surgical, well-structured solution with exact GitHub repos & links.
+ */
+async function askAcrossGraph(userId, question, history = []) {
+  const cols = userCols(userId);
+  const [nodesSnap, edgesSnap, sourcesSnap] = await Promise.all([
+    cols.nodes.get(),
+    cols.edges.get(),
+    cols.sources.get(),
+  ]);
+
+  const allNodes = nodesSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  if (allNodes.length === 0) {
+    return {
+      answer: 'Abhi tumhare Mind Map me koi nodes nahi hain. Pehle koi Instagram tech reel add karo, phir main sab nodes me se search karke answer dunga!',
+      usedNodes: [],
+      model: null,
+    };
+  }
+
+  const sourcesById = new Map(sourcesSnap.docs.map((d) => [d.id, { id: d.id, ...d.data() }]));
+  const edges = edgesSnap.docs.map((d) => d.data());
+
+  // 1. Lightweight keyword + semantic relevance ranking across all nodes
+  const qTokens = String(question || '')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((t) => t.length >= 2);
+
+  const scored = allNodes.map((n) => {
+    const hay = `${n.label} ${n.domain} ${(n.aliases || []).join(' ')} ${(n.keyConcepts || []).join(' ')} ${(n.resources || []).map((r) => `${r.title} ${r.url}`).join(' ')} ${String(n.summary || '').slice(0, 600)}`.toLowerCase();
+    let score = 0;
+    for (const tok of qTokens) {
+      if (hay.includes(tok)) score += 1;
+      if (String(n.label || '').toLowerCase().includes(tok)) score += 3;
+    }
+    return { node: n, score };
+  });
+  scored.sort((a, b) => b.score - a.score);
+
+  let selectedIds = scored.filter((s) => s.score > 0).slice(0, 6).map((s) => s.node.id);
+
+  // If graph is larger or semantic terms didn't exact-match, use a fast LLM selector over node index
+  if (allNodes.length > 3) {
+    try {
+      const compactIndex = allNodes.slice(0, 120).map((n) => ({
+        id: n.id,
+        label: n.label,
+        domain: n.domain,
+        preview: String(n.summary || '').slice(0, 180),
+        tools: (n.resources || []).map((r) => r.title).slice(0, 4),
+      }));
+      const pickRes = await callLLM({
+        role: 'research',
+        messages: [
+          { role: 'system', content: 'Select only the Mind Map node IDs relevant to the user question. Return strict JSON: { "nodeIds": ["id1", "id2"] }' },
+          { role: 'user', content: `QUESTION: ${question}\n\nMIND MAP NODES:\n${JSON.stringify(compactIndex)}` },
+        ],
+        temperature: 0.05,
+        max_tokens: 400,
+      });
+      const picked = parseJsonSafe(pickRes.text);
+      if (picked && Array.isArray(picked.nodeIds) && picked.nodeIds.length > 0) {
+        const validSet = new Set(allNodes.map((n) => n.id));
+        const llmIds = picked.nodeIds.filter((id) => validSet.has(id));
+        if (llmIds.length > 0) {
+          selectedIds = Array.from(new Set([...llmIds, ...selectedIds])).slice(0, 6);
+        }
+      }
+    } catch (e) {
+      console.warn('[reelGraph] askAcrossGraph node selector fallback:', e.message);
+    }
+  }
+
+  if (selectedIds.length === 0) {
+    selectedIds = scored.slice(0, 5).map((s) => s.node.id);
+  }
+
+  const nodeMap = new Map(allNodes.map((n) => [n.id, n]));
+  const selectedNodes = selectedIds.map((id) => nodeMap.get(id)).filter(Boolean);
+
+  // Build focused context from selected nodes only
+  const contextBlocks = selectedNodes.map((n) => {
+    const linkedEdges = edges
+      .filter((e) => e.fromNodeId === n.id || e.toNodeId === n.id)
+      .map((e) => {
+        const otherId = e.fromNodeId === n.id ? e.toNodeId : e.fromNodeId;
+        const other = nodeMap.get(otherId);
+        return other ? `${other.label} (${e.relation})` : null;
+      })
+      .filter(Boolean);
+
+    const reelLinks = (n.sourceIds || [])
+      .map((sid) => sourcesById.get(sid))
+      .filter(Boolean)
+      .slice(0, 4)
+      .map((s) => `[${s.title || s.shortcode}](${s.url})`);
+
+    return [
+      `=== NODE: ${n.label} (Category: ${n.domain}) ===`,
+      `Summary:\n${String(n.summary || '').slice(0, 2600)}`,
+      n.keyConcepts?.length ? `Key Points:\n- ${n.keyConcepts.slice(0, 20).join('\n- ')}` : '',
+      n.actionableSteps?.length ? `Actionable Steps:\n- ${n.actionableSteps.slice(0, 12).join('\n- ')}` : '',
+      n.codeSnippets?.length ? `Code/Commands:\n${n.codeSnippets.slice(0, 5).map((c) => `${c.label} (${c.language}):\n\`\`\`${c.language}\n${c.code}\n\`\`\``).join('\n')}` : '',
+      n.resources?.length ? `Repos & Websites:\n${n.resources.map((r) => `- [${r.title || r.url}](${r.url})${r.stars ? ` (★ ${r.stars})` : ''}: ${r.summary || ''}`).join('\n')}` : '',
+      linkedEdges.length ? `Connected Topics: ${linkedEdges.join(', ')}` : '',
+      reelLinks.length ? `Source Reels: ${reelLinks.join(' | ')}` : '',
+    ].filter(Boolean).join('\n\n');
+  }).join('\n\n────────────────────────\n\n');
+
+  const trimmedHistory = Array.isArray(history)
+    ? history.slice(-6).filter((m) => m && (m.role === 'user' || m.role === 'assistant') && m.content)
+        .map((m) => ({ role: m.role, content: String(m.content).slice(0, 1200) }))
+    : [];
+
+  const res = await callLLM({
+    role: 'chat',
+    model: strongModelName(),
+    messages: [
+      {
+        role: 'system',
+        content: `You are Bob's Grand Mind-Map Mentor. Master Nikhil is asking a specific question/problem, and you have retrieved ONLY the relevant Mind Map nodes from his saved tech & learning reels.
+
+STRICT RESPONSE RULES:
+1. Answer ONLY what solves the user's specific problem — DO NOT dump unrelated points or full reel transcripts that aren't needed for this question.
+2. Combine knowledge seamlessly across all relevant nodes in clean, structured Markdown (headings, numbered action plan, code/CLI snippets where helpful).
+3. Include exact clickable Markdown links for every relevant GitHub repo, website, and source reel from the retrieved nodes — NEVER invent or guess URLs not present in the context.
+4. Reply in clear, natural Hinglish/English.`,
+      },
+      ...trimmedHistory,
+      {
+        role: 'user',
+        content: `RETRIEVED MIND MAP NODES (${selectedNodes.length}):\n\n${contextBlocks}\n\nUSER PROBLEM / QUESTION:\n${question}`,
+      },
+    ],
+    temperature: 0.25,
+    max_tokens: 3200,
+  });
+
+  return {
+    answer: res.text,
+    usedNodes: selectedNodes.map((n) => ({
+      id: n.id,
+      label: n.label,
+      domain: n.domain,
+      reelCount: n.reelCount || 0,
+    })),
+    model: res.model,
+  };
+}
+
 async function deleteNode(userId, nodeId) {
   const cols = userCols(userId);
   const nodeSnap = await cols.nodes.doc(nodeId).get();
@@ -733,6 +931,7 @@ module.exports = {
   getNodeDetail,
   updateNode,
   askNodeQuestion,
+  askAcrossGraph,
   deleteNode,
   deleteSource,
   getSummaryForHQ,

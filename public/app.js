@@ -8999,6 +8999,120 @@ function setupReelWebBindings() {
       }
     });
   });
+
+  setupGrandChatBindings();
+}
+
+let rwGrandHistory = [];
+
+function setupGrandChatBindings() {
+  const modal = document.getElementById('rw-grand-chat');
+  const openBtn = document.getElementById('rw-grand-chat-open');
+  const closeBtn = document.getElementById('rw-grand-close');
+  const clearBtn = document.getElementById('rw-grand-clear');
+  const sendBtn = document.getElementById('rw-grand-send');
+  const input = document.getElementById('rw-grand-input');
+  const msgs = document.getElementById('rw-grand-messages');
+
+  openBtn?.addEventListener('click', () => {
+    modal?.classList.remove('hidden');
+    setTimeout(() => input?.focus(), 80);
+  });
+
+  closeBtn?.addEventListener('click', () => {
+    modal?.classList.add('hidden');
+  });
+
+  clearBtn?.addEventListener('click', () => {
+    rwGrandHistory = [];
+    const emptyEl = document.getElementById('rw-grand-empty');
+    if (msgs) {
+      Array.from(msgs.querySelectorAll('.rw-grand-msg')).forEach((el) => el.remove());
+      if (emptyEl) emptyEl.classList.remove('hidden');
+    }
+  });
+
+  document.querySelectorAll('.rw-grand-chip').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      if (input) input.value = chip.dataset.q || chip.textContent;
+      sendGrandChatMessage();
+    });
+  });
+
+  sendBtn?.addEventListener('click', sendGrandChatMessage);
+  input?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      sendGrandChatMessage();
+    }
+  });
+}
+
+async function sendGrandChatMessage() {
+  const input = document.getElementById('rw-grand-input');
+  const sendBtn = document.getElementById('rw-grand-send');
+  const msgs = document.getElementById('rw-grand-messages');
+  const emptyEl = document.getElementById('rw-grand-empty');
+  const modal = document.getElementById('rw-grand-chat');
+  const q = String(input?.value || '').trim();
+  if (!q || !msgs) return;
+
+  if (emptyEl) emptyEl.classList.add('hidden');
+  input.value = '';
+  if (sendBtn) sendBtn.disabled = true;
+
+  const userBubble = document.createElement('div');
+  userBubble.className = 'rw-grand-msg is-user';
+  userBubble.textContent = q;
+  msgs.appendChild(userBubble);
+
+  const botBubble = document.createElement('div');
+  botBubble.className = 'rw-grand-msg is-assistant';
+  botBubble.innerHTML = '<span style="color:var(--text3);">Scanning all Mind Map nodes &amp; resources...</span>';
+  msgs.appendChild(botBubble);
+  msgs.scrollTop = msgs.scrollHeight;
+
+  try {
+    const res = await apiFetch('/api/reel-web/ask-all', {
+      method: 'POST',
+      body: JSON.stringify({ question: q, history: rwGrandHistory }),
+    });
+
+    rwGrandHistory.push({ role: 'user', content: q });
+    rwGrandHistory.push({ role: 'assistant', content: res.answer || '' });
+
+    const refs = Array.isArray(res.usedNodes) ? res.usedNodes : [];
+    const refsHtml = refs.length ? `
+      <div class="rw-grand-refs">
+        <span class="rw-grand-ref-lbl">Matched Planets (${refs.length}):</span>
+        ${refs.map((n) => `
+          <button type="button" class="rw-neighbor-pill rw-grand-jump" data-node="${escHtml(n.id)}">
+            ${escHtml(n.label)} <span style="color:var(--text3);">(${escHtml(n.domain)})</span>
+          </button>
+        `).join('')}
+      </div>
+    ` : '';
+
+    botBubble.innerHTML = `<div class="rw-study-md">${renderTextContent(res.answer || 'No response.')}</div>${refsHtml}`;
+
+    botBubble.querySelectorAll('.rw-grand-jump').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        modal?.classList.add('hidden');
+        openReelNodeInspector(btn.dataset.node);
+        const targetSim = rwSimNodes.find((n) => n.id === btn.dataset.node);
+        if (targetSim) {
+          rwCam.x = -targetSim.x;
+          rwCam.y = -targetSim.y;
+          rwCam.scale = Math.max(rwCam.scale, 1.0);
+        }
+      });
+    });
+  } catch (err) {
+    botBubble.innerHTML = `<span style="color:var(--red);">Error: ${escHtml(err.message)}</span>`;
+  } finally {
+    if (sendBtn) sendBtn.disabled = false;
+    msgs.scrollTop = msgs.scrollHeight;
+  }
 }
 
 async function submitReelUrls() {
@@ -9311,9 +9425,9 @@ function stepReelPhysics() {
       let dx = b.x - a.x;
       let dy = b.y - a.y;
       let distSq = dx * dx + dy * dy + 0.01;
-      if (distSq > 480000) continue;
+      if (distSq > 850000) continue;
       const dist = Math.sqrt(distSq);
-      const repulse = (11500 / distSq) * rwPhysicsEnergy;
+      const repulse = (15000 / distSq) * rwPhysicsEnergy;
       const fx = (dx / dist) * repulse;
       const fy = (dy / dist) * repulse;
       if (rwDragNode !== a) { a.vx -= fx; a.vy -= fy; }
@@ -9329,19 +9443,19 @@ function stepReelPhysics() {
     const dx = b.x - a.x;
     const dy = b.y - a.y;
     const dist = Math.sqrt(dx * dx + dy * dy) || 1;
-    const targetLen = e.relation === 'part_of' ? 235 : 270;
-    const force = (dist - targetLen) * 0.026 * rwPhysicsEnergy;
+    const targetLen = e.relation === 'part_of' ? 245 : 285;
+    const force = (dist - targetLen) * 0.025 * rwPhysicsEnergy;
     const fx = (dx / dist) * force;
     const fy = (dy / dist) * force;
     if (rwDragNode !== a) { a.vx += fx; a.vy += fy; }
     if (rwDragNode !== b) { b.vx -= fx; b.vy -= fy; }
   }
 
-  // Gentle center pull + velocity damping
+  // Gentle center pull + velocity damping (keeps clusters apart cleanly)
   for (const n of rwSimNodes) {
     if (rwDragNode === n) continue;
-    n.vx += (-n.x * 0.008) * rwPhysicsEnergy;
-    n.vy += (-n.y * 0.008) * rwPhysicsEnergy;
+    n.vx += (-n.x * 0.0038) * rwPhysicsEnergy;
+    n.vy += (-n.y * 0.0038) * rwPhysicsEnergy;
     n.vx *= 0.84;
     n.vy *= 0.84;
     n.x += n.vx;
@@ -9358,6 +9472,78 @@ function nodeMatchesFilter(n) {
     if (!hay.includes(rwSearchTerm)) return false;
   }
   return true;
+}
+
+let rwStarfield = null;
+
+function ensureRwStarfield() {
+  if (rwStarfield) return rwStarfield;
+  const stars = [];
+  for (let i = 0; i < 230; i++) {
+    const isBright = i < 14;
+    stars.push({
+      rx: Math.random(),
+      ry: Math.random(),
+      size: isBright ? (1.35 + Math.random() * 0.85) : (0.45 + Math.random() * 1.05),
+      depth: 0.08 + Math.random() * 0.25, // parallax factor
+      baseAlpha: isBright ? (0.65 + Math.random() * 0.35) : (0.2 + Math.random() * 0.55),
+      twinkleSpeed: 0.7 + Math.random() * 2.2,
+      phase: Math.random() * Math.PI * 2,
+      tint: i % 5 === 0 ? '200, 235, 255' : '255, 255, 255',
+      sparkle: isBright,
+    });
+  }
+  rwStarfield = stars;
+  return rwStarfield;
+}
+
+function drawOuterSpaceBackdrop(ctx, cw, ch) {
+  // Deep pitch-black void base
+  ctx.fillStyle = '#010206';
+  ctx.fillRect(0, 0, cw, ch);
+
+  // Subtle deep cosmic nebula wisps (very dark, keeps outer space pitch black)
+  const neb1 = ctx.createRadialGradient(cw * 0.24, ch * 0.28, 10, cw * 0.24, ch * 0.28, Math.max(cw, ch) * 0.55);
+  neb1.addColorStop(0, 'rgba(0, 140, 210, 0.055)');
+  neb1.addColorStop(0.5, 'rgba(15, 23, 42, 0.03)');
+  neb1.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = neb1;
+  ctx.fillRect(0, 0, cw, ch);
+
+  const neb2 = ctx.createRadialGradient(cw * 0.78, ch * 0.72, 10, cw * 0.78, ch * 0.72, Math.max(cw, ch) * 0.5);
+  neb2.addColorStop(0, 'rgba(139, 92, 246, 0.05)');
+  neb2.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = neb2;
+  ctx.fillRect(0, 0, cw, ch);
+
+  // Twinkling white starfield with camera parallax
+  const stars = ensureRwStarfield();
+  const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const nowSec = reducedMotion ? 0 : performance.now() / 1000;
+
+  for (const s of stars) {
+    let sx = ((s.rx * cw + rwCam.x * s.depth * rwCam.scale) % cw + cw) % cw;
+    let sy = ((s.ry * ch + rwCam.y * s.depth * rwCam.scale) % ch + ch) % ch;
+    const twinkle = reducedMotion ? 1 : (0.68 + 0.32 * Math.sin(nowSec * s.twinkleSpeed + s.phase));
+    const alpha = Math.min(1, s.baseAlpha * twinkle);
+
+    ctx.fillStyle = `rgba(${s.tint}, ${alpha.toFixed(3)})`;
+    ctx.beginPath();
+    ctx.arc(sx, sy, s.size, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (s.sparkle && alpha > 0.55) {
+      const arm = s.size * 3.1;
+      ctx.strokeStyle = `rgba(${s.tint}, ${(alpha * 0.45).toFixed(3)})`;
+      ctx.lineWidth = 0.7;
+      ctx.beginPath();
+      ctx.moveTo(sx - arm, sy);
+      ctx.lineTo(sx + arm, sy);
+      ctx.moveTo(sx, sy - arm);
+      ctx.lineTo(sx, sy + arm);
+      ctx.stroke();
+    }
+  }
 }
 
 function drawReelGraph() {
@@ -9378,6 +9564,9 @@ function drawReelGraph() {
   ctx.scale(dpr, dpr);
   ctx.clearRect(0, 0, cw, ch);
 
+  // Render deep outer-space backdrop & twinkling stars in screen coordinates
+  drawOuterSpaceBackdrop(ctx, cw, ch);
+
   ctx.translate(cw / 2, ch / 2);
   ctx.scale(rwCam.scale, rwCam.scale);
   ctx.translate(rwCam.x, rwCam.y);
@@ -9394,7 +9583,7 @@ function drawReelGraph() {
 
   const nodeMap = new Map(rwSimNodes.map((n) => [n.id, n]));
 
-  // Draw edges
+  // Draw constellation filaments (edges)
   for (const e of rwSimEdges) {
     const a = nodeMap.get(e.fromNodeId);
     const b = nodeMap.get(e.toNodeId);
@@ -9403,20 +9592,31 @@ function drawReelGraph() {
     const matchB = nodeMatchesFilter(b);
     const isFocused = focusId && (e.fromNodeId === focusId || e.toNodeId === focusId);
 
+    ctx.save();
+    if (isFocused) {
+      const grad = ctx.createLinearGradient(a.x, a.y, b.x, b.y);
+      grad.addColorStop(0, rwDomainColor(a.domain));
+      grad.addColorStop(0.5, '#ffffff');
+      grad.addColorStop(1, rwDomainColor(b.domain));
+      ctx.shadowColor = '#00f2fe';
+      ctx.shadowBlur = 10;
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = Math.min(3.2, 1.5 + (e.weight || 1) * 0.3) / rwCam.scale;
+    } else if (!matchA || !matchB || focusId) {
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+      ctx.lineWidth = 1 / rwCam.scale;
+    } else {
+      const grad = ctx.createLinearGradient(a.x, a.y, b.x, b.y);
+      grad.addColorStop(0, `${rwDomainColor(a.domain)}66`);
+      grad.addColorStop(1, `${rwDomainColor(b.domain)}66`);
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = Math.min(2.2, 1.15 + (e.weight || 1) * 0.2) / rwCam.scale;
+    }
     ctx.beginPath();
     ctx.moveTo(a.x, a.y);
     ctx.lineTo(b.x, b.y);
-    if (isFocused) {
-      ctx.strokeStyle = 'rgba(0, 242, 254, 0.72)';
-      ctx.lineWidth = Math.min(3, 1.3 + (e.weight || 1) * 0.3) / rwCam.scale;
-    } else if (!matchA || !matchB || focusId) {
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.1)';
-      ctx.lineWidth = 1 / rwCam.scale;
-    } else {
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
-      ctx.lineWidth = Math.min(2.2, 1 + (e.weight || 1) * 0.2) / rwCam.scale;
-    }
     ctx.stroke();
+    ctx.restore();
 
     if (isFocused && e.relation) {
       const mx = (a.x + b.x) / 2;
@@ -9424,46 +9624,72 @@ function drawReelGraph() {
       const lbl = e.relation.replace(/_/g, ' ');
       ctx.font = `500 ${Math.max(9.5, 11 / Math.max(0.8, rwCam.scale))}px Inter, sans-serif`;
       ctx.textAlign = 'center';
-      ctx.fillStyle = 'rgba(4, 5, 8, 0.78)';
-      const tw = ctx.measureText(lbl).width + 8;
-      ctx.fillRect(mx - tw / 2, my - 15 / rwCam.scale, tw, 13 / rwCam.scale);
-      ctx.fillStyle = 'rgba(125, 211, 252, 0.95)';
+      ctx.fillStyle = 'rgba(2, 4, 10, 0.85)';
+      const tw = ctx.measureText(lbl).width + 10;
+      ctx.fillRect(mx - tw / 2, my - 15 / rwCam.scale, tw, 14 / rwCam.scale);
+      ctx.fillStyle = '#bae6fd';
       ctx.fillText(lbl, mx, my - 5 / rwCam.scale);
     }
   }
 
-  // Draw nodes
+  // Draw realistic 3D glowing planetary orb nodes
   for (const n of rwSimNodes) {
     const color = rwDomainColor(n.domain);
     const matches = nodeMatchesFilter(n);
     const isFocus = n.id === focusId;
     const isNeighbor = !focusId || connectedIds.has(n.id);
-    const alpha = (!matches || !isNeighbor) ? 0.18 : 1;
+    const alpha = (!matches || !isNeighbor) ? 0.2 : 1;
 
     ctx.save();
     ctx.globalAlpha = alpha;
 
-    if (isFocus || n.isDomainHub) {
+    // 1. Atmospheric cosmic aura halo
+    const auraR = n.radius * (isFocus ? 2.6 : (n.isDomainHub ? 2.2 : 1.85));
+    const aura = ctx.createRadialGradient(n.x, n.y, n.radius * 0.5, n.x, n.y, auraR);
+    aura.addColorStop(0, `${color}${isFocus ? '66' : '44'}`);
+    aura.addColorStop(0.55, `${color}18`);
+    aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(n.x, n.y, auraR, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 2. Tilted planetary ring on Domain Hub planets
+    if (n.isDomainHub) {
+      ctx.save();
+      ctx.translate(n.x, n.y);
+      ctx.rotate(-0.32);
       ctx.beginPath();
-      ctx.arc(n.x, n.y, n.radius + (isFocus ? 7 : 4), 0, Math.PI * 2);
-      ctx.fillStyle = `${color}28`;
-      ctx.fill();
+      ctx.ellipse(0, 0, n.radius * 1.58, n.radius * 0.46, 0, 0, Math.PI * 2);
+      ctx.strokeStyle = `${color}88`;
+      ctx.lineWidth = (isFocus ? 2.0 : 1.3) / rwCam.scale;
+      ctx.stroke();
+      ctx.restore();
     }
+
+    // 3. 3D spherical lighting gradient (specular highlight -> planet hue -> shadowed limb)
+    const hx = n.x - n.radius * 0.34;
+    const hy = n.y - n.radius * 0.34;
+    const sphereGrad = ctx.createRadialGradient(hx, hy, n.radius * 0.08, n.x, n.y, n.radius);
+    sphereGrad.addColorStop(0, '#ffffff');
+    sphereGrad.addColorStop(0.28, color);
+    sphereGrad.addColorStop(0.82, color);
+    sphereGrad.addColorStop(1, '#04060c');
 
     ctx.beginPath();
     ctx.arc(n.x, n.y, n.radius, 0, Math.PI * 2);
-    ctx.fillStyle = color;
+    ctx.fillStyle = sphereGrad;
     ctx.fill();
 
-    ctx.lineWidth = (isFocus ? 2.5 : 1.2) / rwCam.scale;
-    ctx.strokeStyle = isFocus ? '#ffffff' : 'rgba(4, 5, 8, 0.85)';
+    // Rim highlight / selection ring
+    ctx.lineWidth = (isFocus ? 2.2 : 0.9) / rwCam.scale;
+    ctx.strokeStyle = isFocus ? '#ffffff' : `${color}aa`;
     ctx.stroke();
 
-    // Multi-line wrapped label so long topic names never overlap adjacent nodes
+    // 4. Multi-line wrapped label with dark cosmic halo for crisp contrast over stars
     if (rwCam.scale > 0.45 || n.isDomainHub || isFocus || (isNeighbor && focusId)) {
       const fontSize = Math.max(11, (n.isDomainHub ? 13.5 : 12) / Math.max(0.8, Math.min(1.35, rwCam.scale)));
       ctx.font = `${n.isDomainHub || isFocus ? '600' : '500'} ${fontSize}px Inter, sans-serif`;
-      ctx.fillStyle = isFocus ? '#ffffff' : '#e2e8f0';
       ctx.textAlign = 'center';
 
       const words = String(n.label || '').split(/\s+/);
@@ -9478,10 +9704,14 @@ function drawReelGraph() {
         }
       }
       if (cur) lines.push(cur);
-      const startY = n.y + n.radius + 16 / Math.max(0.85, rwCam.scale);
+      const startY = n.y + n.radius + 17 / Math.max(0.85, rwCam.scale);
       const lineStep = fontSize * 1.25;
       lines.slice(0, 2).forEach((ln, idx) => {
         const text = idx === 1 && lines.length > 2 ? ln.slice(0, 17) + '…' : ln;
+        ctx.lineWidth = 3.5 / Math.max(0.8, rwCam.scale);
+        ctx.strokeStyle = 'rgba(1, 2, 6, 0.92)';
+        ctx.strokeText(text, n.x, startY + idx * lineStep);
+        ctx.fillStyle = isFocus ? '#ffffff' : '#e2e8f0';
         ctx.fillText(text, n.x, startY + idx * lineStep);
       });
     }

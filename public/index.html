@@ -14,7 +14,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
   <meta name="theme-color" content="#08090c" />
   <meta name="color-scheme" content="dark" />
-  <link rel="stylesheet" href="style.css?v=5" />
+  <link rel="stylesheet" href="style.css?v=6" />
   <!-- Favicon: Tech Builder Cat -->
   <link rel="icon" type="image/jpeg" href="/favicon.png" />
   <link rel="apple-touch-icon" href="/favicon.png" />
@@ -1058,6 +1058,10 @@
               <span class="rw-stat-pill" id="rw-stat-edges">0 links</span>
               <span class="rw-stat-pill" id="rw-stat-reels">0 reels</span>
               <span class="rw-stat-pill rw-stat-zero" title="Video & audio files are wiped right after knowledge extraction">0 B media stored</span>
+              <button type="button" id="rw-grand-chat-open" class="btn-small rw-btn-grand" title="Grand Chat: Search & solve problems across ALL Mind Map nodes">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 10h8"/><path d="M8 14h4"/></svg>
+                <span>Grand Chat</span>
+              </button>
               <button type="button" id="rw-refresh-btn" class="btn-small rw-btn-icon" title="Refresh Mind Map">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
                 <span>Sync</span>
@@ -1161,6 +1165,45 @@
               </aside>
             </div>
           </div>
+
+          <!-- Full-Pane Grand Mind-Map Chat Overlay -->
+          <div id="rw-grand-chat" class="rw-grand-chat hidden" role="dialog" aria-label="Grand Mind-Map Chat">
+            <div class="rw-grand-head">
+              <div class="rw-grand-title-wrap">
+                <div class="rw-header-icon" aria-hidden="true">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 10h8"/><path d="M8 14h4"/></svg>
+                </div>
+                <div>
+                  <h3>Grand Mind-Map Mentor</h3>
+                  <p>Describe your problem — searches all nodes, links &amp; GitHub repos and returns only what you need</p>
+                </div>
+              </div>
+              <div class="rw-inspector-head-actions">
+                <button type="button" id="rw-grand-clear" class="rw-ctrl-btn" title="Clear conversation">Clear</button>
+                <button type="button" id="rw-grand-close" class="rw-ctrl-btn" title="Back to Space Mind Map">Back to Map ✕</button>
+              </div>
+            </div>
+
+            <div class="rw-grand-messages" id="rw-grand-messages">
+              <div class="rw-grand-empty" id="rw-grand-empty">
+                <h4>Ask anything across your entire Reel Mind Map</h4>
+                <p>Bob automatically scans all saved topic planets, extracts only the matching solution, code snippets, GitHub repos &amp; links — never dumping irrelevant noise.</p>
+                <div class="rw-grand-chips">
+                  <button type="button" class="rw-grand-chip" data-q="Mujhe ek naya project banana hai — security aur frontend polish dono ke liye mere Mind Map me kya-kya tools aur checklists hain?">Security + Frontend launch checklist</button>
+                  <button type="button" class="rw-grand-chip" data-q="Mere Mind Map me jitne bhi AI coding tools aur GitHub repos saved hain unka best comparison aur setup links do">Compare saved AI tools &amp; repos</button>
+                  <button type="button" class="rw-grand-chip" data-q="Mere pending/unread nodes me se sabse high-impact cheezein kaunsi hain jo aaj apply karni chahiye?">Top actionable priorities to apply</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="rw-grand-input-bar">
+              <textarea id="rw-grand-input" rows="2" placeholder="Describe your problem or ask across all Mind Map nodes... (Enter to send, Shift+Enter for new line)"></textarea>
+              <button type="button" id="rw-grand-send" class="rw-ingest-btn">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+                <span>Ask All Nodes</span>
+              </button>
+            </div>
+          </div>
         </section>
 
       </div><!-- /views -->
@@ -1254,6 +1297,6 @@
   <!-- Mermaid for inline roadmaps/diagrams -->
   <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
 
-  <script src="app.js?v=2.0.6"></script>
+  <script src="app.js?v=2.0.7"></script>
 </body>
 </html>

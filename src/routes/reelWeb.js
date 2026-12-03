@@ -160,6 +160,19 @@ router.patch('/nodes/:nodeId', requireAuth, async (req, res) => {
   }
 });
 
+// POST /api/reel-web/ask-all  { question, history? }
+router.post('/ask-all', requireAuth, async (req, res) => {
+  try {
+    const question = String(req.body?.question || '').trim();
+    if (!question) return res.status(400).json({ error: 'Question is required' });
+    const history = Array.isArray(req.body?.history) ? req.body.history : [];
+    const out = await reelGraph.askAcrossGraph(req.userId, question, history);
+    res.json(out);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // POST /api/reel-web/nodes/:nodeId/ask
 router.post('/nodes/:nodeId/ask', requireAuth, async (req, res) => {
   try {

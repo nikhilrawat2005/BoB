@@ -98,7 +98,7 @@ Return STRICT JSON with this schema:
   "keyTakeaways": ["EVERY concrete point, rule, tip, or checklist item taught in the reel (up to 35 items, preserving every item if the reel lists 10-25 tips!)"],
   "codeSnippets": [{ "label": "snippet name or command", "language": "bash|js|ts|css|py|json|text", "code": "exact code or command" }],
   "mentionedTools": ["primary tools/libraries/books/frameworks actually taught or used centrally"],
-  "searchQueries": ["top 0-2 specific GitHub repos, books, or tools that were central to the reel AND genuinely need lookup (skip famous generic mentions like ChatGPT/Claude/Instagram/Google unless the reel is specifically about a feature/repo of theirs)"]
+  "searchQueries": ["top 0-3 specific GitHub repos, books, or tools that were central to the reel AND genuinely need lookup (skip famous generic mentions like ChatGPT/Claude/Instagram/Google unless the reel is specifically about a feature/repo of theirs)"]
 }
 
 Rules:
@@ -128,7 +128,7 @@ ${combinedInput}`;
         keyTakeaways: Array.isArray(parsed.keyTakeaways) ? parsed.keyTakeaways.slice(0, 35).map(String) : [],
         codeSnippets: Array.isArray(parsed.codeSnippets) ? parsed.codeSnippets.slice(0, 10) : [],
         mentionedTools: Array.isArray(parsed.mentionedTools) ? parsed.mentionedTools.slice(0, 15).map(String) : [],
-        searchQueries: Array.isArray(parsed.searchQueries) ? parsed.searchQueries.slice(0, 2).map(String) : [],
+        searchQueries: Array.isArray(parsed.searchQueries) ? parsed.searchQueries.slice(0, 3).map(String) : [],
       };
     }
   } catch (err) {

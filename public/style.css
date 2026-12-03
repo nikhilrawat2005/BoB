@@ -5712,8 +5712,9 @@ body.collab-on .collab-state { color: #fff; background: var(--green); }
   flex: 1;
   min-width: 0;
   position: relative;
-  background: radial-gradient(circle at 50% 45%, #0c1222 0%, #05070c 100%);
-  border: 1px solid var(--border2);
+  background: radial-gradient(ellipse at 50% 45%, #040711 0%, #010205 55%, #000000 100%);
+  border: 1px solid rgba(56, 189, 248, 0.22);
+  box-shadow: inset 0 0 60px rgba(0, 0, 0, 0.95);
   border-radius: 14px;
   overflow: hidden;
 }
@@ -6116,6 +6117,184 @@ body.collab-on .collab-state { color: #fff; background: var(--green); }
   .rw-btn-icon, .rw-ingest-btn, .rw-mp4-btn, .rw-domain-pill, .rw-ctrl-btn, .rw-status-pill {
     transition: none;
   }
+}
+
+/* ── Grand Mind-Map Chat Overlay ───────────────────────────────────── */
+.rw-btn-grand {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  background: linear-gradient(135deg, rgba(var(--accent-rgb), 0.18), rgba(168, 85, 247, 0.2));
+  color: var(--text);
+  border: 1px solid rgba(var(--accent-rgb), 0.45);
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-weight: 600;
+  transition: background 180ms ease, border-color 180ms ease;
+}
+
+.rw-btn-grand:hover {
+  background: linear-gradient(135deg, rgba(var(--accent-rgb), 0.28), rgba(168, 85, 247, 0.3));
+  border-color: var(--accent);
+}
+
+.rw-grand-chat {
+  position: absolute;
+  inset: 78px 0 0 0;
+  z-index: 15;
+  background: rgba(3, 5, 10, 0.97);
+  backdrop-filter: blur(14px);
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--border2);
+}
+
+.rw-grand-chat.hidden { display: none; }
+
+.rw-grand-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(8, 11, 19, 0.9);
+}
+
+.rw-grand-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.rw-grand-title-wrap h3 {
+  font-size: 16px;
+  color: var(--text);
+  margin: 0;
+}
+
+.rw-grand-title-wrap p {
+  font-size: 12px;
+  color: var(--text3);
+  margin: 2px 0 0;
+}
+
+.rw-grand-messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 18px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.rw-grand-empty {
+  max-width: 680px;
+  margin: auto;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 24px;
+}
+
+.rw-grand-empty h4 { font-size: 18px; color: var(--text); }
+.rw-grand-empty p { font-size: 13.5px; color: var(--text2); line-height: 1.5; }
+
+.rw-grand-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.rw-grand-chip {
+  cursor: pointer;
+  background: var(--surface);
+  color: var(--accent-dim);
+  border: 1px solid var(--border2);
+  border-radius: 999px;
+  padding: 7px 14px;
+  font-size: 12.5px;
+  transition: border-color 150ms ease, background 150ms ease;
+}
+
+.rw-grand-chip:hover {
+  border-color: var(--accent);
+  background: rgba(var(--accent-rgb), 0.12);
+}
+
+.rw-grand-msg {
+  max-width: 860px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 12px 16px;
+  border-radius: 12px;
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+
+.rw-grand-msg.is-user {
+  background: rgba(var(--accent2-rgb), 0.14);
+  border: 1px solid rgba(var(--accent2-rgb), 0.35);
+  color: var(--text);
+  align-self: flex-end;
+}
+
+.rw-grand-msg.is-assistant {
+  background: var(--surface);
+  border: 1px solid var(--border2);
+  color: var(--text);
+}
+
+.rw-grand-refs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.rw-grand-ref-lbl {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--text3);
+  margin-right: 4px;
+}
+
+.rw-grand-input-bar {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  padding: 12px 20px 16px;
+  border-top: 1px solid var(--border);
+  background: rgba(8, 11, 19, 0.95);
+}
+
+#view-reel-web .rw-grand-input-bar textarea {
+  flex: 1;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border2);
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: 13.5px;
+  font-family: var(--font-sans);
+  resize: none;
+  min-height: 44px;
+  max-height: 140px;
+}
+
+@media (max-width: 768px) {
+  .rw-grand-chat { inset: 46px 0 0 0; }
+  .rw-grand-messages { padding: 12px; }
+  .rw-grand-input-bar { padding: 10px 12px; }
 }
 
 
