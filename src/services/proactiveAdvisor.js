@@ -45,6 +45,7 @@ ${memoryContext || 'No context available yet.'}`;
       role: 'chat',
       messages: [{ role: 'system', content: prompt }],
       temperature: 0.7,
+      max_tokens: 350,
     });
 
     return text;

@@ -100,7 +100,9 @@ const ACTIVE_JOB_STATUSES = new Set([
   'merging',
 ]);
 
-const STALE_ACTIVE_MS = 12 * 60 * 1000; // 12 min stale worker safety recovery
+const BOOTING_STALE_MS = 4 * 60 * 1000; // 4 min booting recovery (runner cancelled or unreachable)
+const STALE_ACTIVE_MS = 6 * 60 * 1000;  // 6 min stale active stage recovery
+const _autoPumpThrottle = new Map(); // userId -> lastRunMs
 
 /**
  * Pumps the Firestore stock queue for a user: ensures at most ONE reel runs
@@ -127,11 +129,13 @@ async function pumpReelQueue(userId, fallbackBaseUrl = '') {
     }
     if (ACTIVE_JOB_STATUSES.has(j.status)) {
       const updatedMs = Date.parse(j.updatedAt || j.createdAt || '');
-      if (Number.isFinite(updatedMs) && (nowMs - updatedMs) > STALE_ACTIVE_MS) {
+      const staleLimit = j.status === 'booting' ? BOOTING_STALE_MS : STALE_ACTIVE_MS;
+      if (Number.isFinite(updatedMs) && (nowMs - updatedMs) > staleLimit) {
+        const mins = Math.round(staleLimit / 60000);
         await col.doc(j.id).update({
           status: 'error',
-          stepMessage: 'Worker timed out (>12m) — stock queue moved to next reel.',
-          error: 'Stale job timeout (>12m)',
+          stepMessage: `Worker stalled (>${mins}m in ${j.status}) — stock queue moved to next reel.`,
+          error: `Stale job timeout (>${mins}m)`,
           updatedAt: nowIso,
         }).catch(() => {});
       } else {
@@ -426,7 +430,11 @@ async function handleWorkerWebhook(payload) {
 
   if (event === 'failed') {
     const prevSnap = await ref.get().catch(() => null);
-    const prevCallback = prevSnap?.exists ? prevSnap.data()?.callbackUrl : '';
+    const prevData = prevSnap?.exists ? prevSnap.data() : null;
+    const prevCallback = prevData?.callbackUrl || '';
+    if (prevData?.status === 'done') {
+      return { ok: true, preservedDone: true };
+    }
     await ref.set({
       status: 'error',
       stepMessage: 'Reel ingestion failed',
@@ -439,7 +447,18 @@ async function handleWorkerWebhook(payload) {
 
   if (event === 'finalize_extraction') {
     const prevSnap = await ref.get().catch(() => null);
-    const prevCallback = prevSnap?.exists ? prevSnap.data()?.callbackUrl : '';
+    const prevData = prevSnap?.exists ? prevSnap.data() : null;
+    const prevCallback = prevData?.callbackUrl || '';
+    const callbackBase = prevCallback ? prevCallback.replace(/\/api\/reel-web\/webhook$/, '') : '';
+
+    if (prevData?.status === 'done' || prevData?.status === 'merging') {
+      return {
+        ok: true,
+        skippedDuplicateWebhook: true,
+        sourceId: prevData.sourceId || null,
+        linkedNodeIds: prevData.linkedNodeIds || [],
+      };
+    }
 
     await ref.set({
       status: 'enriching',
@@ -448,39 +467,46 @@ async function handleWorkerWebhook(payload) {
       updatedAt: now,
     }, { merge: true });
 
-    const enriched = await reelEnrichment.enrichReelResources({
-      url: payload.url,
-      author: payload.author,
-      caption: payload.caption,
-      transcript: payload.transcript,
-      frameAnalyses: payload.frameAnalyses,
-    });
+    try {
+      const enriched = await reelEnrichment.enrichReelResources({
+        url: payload.url,
+        author: payload.author,
+        caption: payload.caption,
+        transcript: payload.transcript,
+        frameAnalyses: payload.frameAnalyses,
+      });
 
-    await ref.set({
-      status: 'merging',
-      stepMessage: 'Merging knowledge into your Obsidian Mind Map...',
-      updatedAt: new Date().toISOString(),
-    }, { merge: true });
+      await ref.set({
+        status: 'merging',
+        stepMessage: 'Merging knowledge into your Obsidian Mind Map...',
+        updatedAt: new Date().toISOString(),
+      }, { merge: true });
 
-    const merged = await reelGraph.mergeReelIntoGraph(userId, payload, enriched);
+      const merged = await reelGraph.mergeReelIntoGraph(userId, payload, enriched);
 
-    await ref.set({
-      status: 'done',
-      stepMessage: `Added to ${merged.linkedNodeIds.length} Mind Map nodes · Media deleted`,
-      sourceId: merged.sourceId,
-      title: merged.source.title,
-      linkedNodeIds: merged.linkedNodeIds,
-      mediaDeleted: true,
-      updatedAt: new Date().toISOString(),
-    }, { merge: true });
+      await ref.set({
+        status: 'done',
+        stepMessage: `Added to ${merged.linkedNodeIds.length} Mind Map nodes · Media deleted`,
+        sourceId: merged.sourceId,
+        title: merged.source.title,
+        linkedNodeIds: merged.linkedNodeIds,
+        mediaDeleted: true,
+        updatedAt: new Date().toISOString(),
+      }, { merge: true });
 
-    // Chain-dispatch the next reel waiting in stock queue!
-    const nextPump = await pumpReelQueue(
-      userId,
-      prevCallback ? prevCallback.replace(/\/api\/reel-web\/webhook$/, '') : ''
-    ).catch(() => null);
-
-    return { ok: true, sourceId: merged.sourceId, linkedNodeIds: merged.linkedNodeIds, nextPump };
+      const nextPump = await pumpReelQueue(userId, callbackBase).catch(() => null);
+      return { ok: true, sourceId: merged.sourceId, linkedNodeIds: merged.linkedNodeIds, nextPump };
+    } catch (finalizeErr) {
+      await ref.set({
+        status: 'error',
+        stepMessage: 'Enrichment or Mind Map merge failed',
+        error: String(finalizeErr.message || 'Finalize extraction error').slice(0, 800),
+        mediaDeleted: true,
+        updatedAt: new Date().toISOString(),
+      }, { merge: true });
+      await pumpReelQueue(userId, callbackBase).catch(() => {});
+      throw finalizeErr;
+    }
   }
 
   throw new Error(`Unsupported reel webhook event: ${event}`);
@@ -628,10 +654,45 @@ async function deleteJob(userId, jobId) {
   return { deleted: true, jobId };
 }
 
+/**
+ * Throttled self-healing pump invoked when the UI polls /graph:
+ * only runs pumpReelQueue if at least one job is queued with no live active worker,
+ * or if an active job crossed its stale timeout.
+ */
+async function maybeRecoverAndPump(userId, jobs = [], baseUrl = '') {
+  const nowMs = Date.now();
+  const lastMs = _autoPumpThrottle.get(userId) || 0;
+  if ((nowMs - lastMs) < 20000) return null;
+
+  let hasQueued = false;
+  let hasLiveActive = false;
+  let hasStaleActive = false;
+
+  for (const j of jobs || []) {
+    if (j.status === 'queued') hasQueued = true;
+    if (ACTIVE_JOB_STATUSES.has(j.status)) {
+      const updatedMs = Date.parse(j.updatedAt || j.createdAt || '');
+      const staleLimit = j.status === 'booting' ? BOOTING_STALE_MS : STALE_ACTIVE_MS;
+      if (Number.isFinite(updatedMs) && (nowMs - updatedMs) > staleLimit) {
+        hasStaleActive = true;
+      } else {
+        hasLiveActive = true;
+      }
+    }
+  }
+
+  if (hasStaleActive || (hasQueued && !hasLiveActive)) {
+    _autoPumpThrottle.set(userId, nowMs);
+    return await pumpReelQueue(userId, baseUrl).catch(() => null);
+  }
+  return null;
+}
+
 module.exports = {
   enqueueReels,
   pumpReelQueue,
   pumpAllUsersQueues,
+  maybeRecoverAndPump,
   handleWorkerWebhook,
   processUploadedMp4Fallback,
   processMetadataOnlyFallback,

@@ -45,6 +45,15 @@ const SKIP_DOMAINS = [
   'twitter.com',
   'x.com',
   'linkedin.com',
+  'cheaperthandirt.com',
+  'amazon.com',
+  'amazon.in',
+  'ebay.com',
+  'walmart.com',
+  'aliexpress.com',
+  'etsy.com',
+  'temu.com',
+  'flipkart.com',
 ];
 
 function isUsefulExternalUrl(urlStr) {
@@ -73,7 +82,17 @@ function extractQueryTokens(query) {
 function matchesQueryRelevance(queryTokens, textBlob) {
   if (!queryTokens.length) return true;
   const hay = String(textBlob || '').toLowerCase();
-  return queryTokens.some((tok) => hay.includes(tok));
+  let hits = 0;
+  for (const tok of queryTokens) {
+    const escaped = tok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (new RegExp(`\\b${escaped}\\b`, 'i').test(hay)) {
+      hits++;
+    }
+  }
+  if (queryTokens.length >= 2) {
+    return hits >= 2 || (hits === 1 && queryTokens.some((t) => t.length >= 6 && new RegExp(`\\b${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(hay)));
+  }
+  return hits >= 1;
 }
 
 /**
@@ -153,6 +172,7 @@ ${combinedInput}`;
       ],
       temperature: 0.15,
       max_tokens: 4000,
+      timeoutMs: 18000,
     });
     const parsed = parseJsonSafe(res.text);
     if (parsed && parsed.title) {
@@ -199,6 +219,7 @@ Return JSON: { "summary": "...", "tags": ["tag1", "tag2"] }`;
       messages: [{ role: 'user', content: prompt }],
       temperature: 0.1,
       max_tokens: 450,
+      timeoutMs: 10000,
     });
     const parsed = parseJsonSafe(res.text);
     return (parsed && parsed.summary) || scraped.description || (scraped.contentSnippet || '').slice(0, 240);
@@ -229,6 +250,7 @@ Return JSON: { "summary": "2-3 sentence summary of purpose & architecture", "set
       messages: [{ role: 'user', content: prompt }],
       temperature: 0.1,
       max_tokens: 450,
+      timeoutMs: 10000,
     });
     const parsed = parseJsonSafe(res.text);
     return {
@@ -268,8 +290,11 @@ async function enrichReelResources({ caption = '', transcript = '', frameAnalyse
   if (structured.searchQueries.length > 0) {
     const queries = structured.searchQueries.slice(0, 3);
     const searchTasks = queries.map((q) =>
-      webSearchService.searchWeb(`${q} github OR official`, { count: 4 })
-        .then((sr) => ({ query: q, results: sr.results || [] }))
+      Promise.race([
+        webSearchService.searchWeb(`${q} github OR official`, { count: 4 }),
+        new Promise((resolve) => setTimeout(() => resolve({ results: [] }), 5500)),
+      ])
+        .then((sr) => ({ query: q, results: sr?.results || [] }))
         .catch(() => ({ query: q, results: [] }))
     );
     const searchResults = await Promise.all(searchTasks);
@@ -321,22 +346,26 @@ async function enrichReelResources({ caption = '', transcript = '', frameAnalyse
   });
 
   const sitePromises = discoveredSiteCandidates.slice(0, 3).map(async (entry) => {
-    const siteUrl = entry.url || entry;
-    const qTokens = entry.queryTokens || [];
-    await crawlerService.validatePublicUrl(siteUrl);
-    const scraped = await crawlerService.scrapeURL(siteUrl, 7500);
-    const scrapedBlob = `${scraped.title || ''} ${scraped.description || ''} ${(scraped.contentSnippet || '').slice(0, 600)}`;
-    if (qTokens.length > 0 && !matchesQueryRelevance(qTokens, scrapedBlob)) {
-      console.log(`[reelEnrichment] Dropped off-topic site "${scraped.title}" (${siteUrl}) for tokens [${qTokens.join(', ')}]`);
+    try {
+      const siteUrl = entry.url || entry;
+      const qTokens = entry.queryTokens || [];
+      await crawlerService.validatePublicUrl(siteUrl);
+      const scraped = await crawlerService.scrapeURL(siteUrl, 4500);
+      const scrapedBlob = `${scraped.title || ''} ${scraped.description || ''} ${(scraped.contentSnippet || '').slice(0, 600)}`;
+      if (qTokens.length > 0 && !matchesQueryRelevance(qTokens, scrapedBlob)) {
+        console.log(`[reelEnrichment] Dropped off-topic site "${scraped.title}" (${siteUrl}) for tokens [${qTokens.join(', ')}]`);
+        return null;
+      }
+      const summary = await summarizeWebsite(scraped);
+      return {
+        type: 'website',
+        title: scraped.title || new URL(siteUrl).hostname,
+        url: scraped.url,
+        summary,
+      };
+    } catch {
       return null;
     }
-    const summary = await summarizeWebsite(scraped);
-    return {
-      type: 'website',
-      title: scraped.title || new URL(siteUrl).hostname,
-      url: scraped.url,
-      summary,
-    };
   });
 
   const [repoSettled, siteSettled] = await Promise.all([

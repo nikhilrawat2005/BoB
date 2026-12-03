@@ -28,7 +28,7 @@ concurrency:
 jobs:
   ingest-reel:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - name: Notify backend runner booted
         if: always()
@@ -36,7 +36,7 @@ jobs:
           curl -sS -X POST "${{ github.event.inputs.callbackUrl }}" \
             -H "Content-Type: application/json" \
             -H "x-worker-secret: ${{ secrets.REEL_WORKER_SECRET || secrets.TESTER_WORKER_SECRET }}" \
-            -d '{"event":"progress","jobId":"${{ github.event.inputs.jobId }}","userId":"${{ github.event.inputs.userId }}","status":"booting","stepMessage":"GitHub runner allocated — setting up ffmpeg & yt-dlp..."}' || true
+            -d '{"event":"progress","jobId":"${{ github.event.inputs.jobId }}","userId":"${{ github.event.inputs.userId }}","status":"booting","stepMessage":"Runner booted — preparing media tools..."}' || true
 
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -46,25 +46,28 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Install ffmpeg and yt-dlp
+      - name: Ensure ffmpeg and yt-dlp (fast binary setup)
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg python3-pip
-          python3 -m pip install --upgrade --break-system-packages yt-dlp
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg
+          fi
+          if ! command -v yt-dlp >/dev/null 2>&1; then
+            sudo curl -fsSL https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux -o /usr/local/bin/yt-dlp
+            sudo chmod a+rx /usr/local/bin/yt-dlp
+          fi
+
+      - name: Cache worker node_modules
+        uses: actions/cache@v4
+        with:
+          path: src/worker/node_modules
+          key: reel-worker-deps-${{ hashFiles('src/worker/package.json') }}
 
       - name: Install worker dependencies
         working-directory: src/worker
-        run: npm install --omit=dev
-
-      - name: Cache Playwright Chromium
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-chromium-${{ hashFiles('src/worker/package.json') }}
-
-      - name: Install Playwright Chromium
-        working-directory: src/worker
-        run: npx playwright install chromium && sudo npx playwright install-deps chromium
+        run: |
+          if [ ! -d node_modules ]; then
+            npm install --omit=dev
+          fi
 
       - name: Execute Ephemeral Reel Ingestion
         working-directory: src/worker

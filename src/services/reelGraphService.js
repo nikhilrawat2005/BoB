@@ -228,6 +228,7 @@ Critical Rules:
       ],
       temperature: 0.15,
       max_tokens: 4200,
+      timeoutMs: 18000,
     });
     const parsed = parseJsonSafe(res.text);
     if (parsed && parsed.parentDomainNode && Array.isArray(parsed.topicNodes)) {
@@ -307,6 +308,7 @@ Return JSON: { "mergedSummary": "Updated systematic Markdown Master Study Guide"
       messages: [{ role: 'user', content: prompt }],
       temperature: 0.15,
       max_tokens: 3200,
+      timeoutMs: 14000,
     });
     const parsed = parseJsonSafe(res.text);
     if (parsed && parsed.mergedSummary) {
@@ -423,20 +425,29 @@ async function mergeReelIntoGraph(userId, rawReel, enrichedData) {
     return matched.length ? matched : (spec.isParentDomain && !hasChildTopics ? externalResources : []);
   };
 
+  const resolvedSpecs = await Promise.all(
+    upsertSpecs.map(async (spec) => {
+      const existing = resolveTargetNode(spec);
+      const slug = slugifyTopic(spec.label);
+      const nodeId = existing ? existing.id : `node_${slug}`;
+      const nodeNoteSeed =
+        spec.studyNotes ||
+        (hasChildTopics
+          ? `Overview for **${structured.title}**: ${structured.summary}`
+          : (structured.detailedGuide || structured.summary));
+      const mergedSummary = existing
+        ? await synthesizeMergedNodeSummary(existing, nodeNoteSeed, structured.title)
+        : nodeNoteSeed;
+      return { spec, existing, slug, nodeId, mergedSummary };
+    })
+  );
+
   const batch = db.batch();
   const linkedNodeIds = [];
   const affectedNodesForResponse = [];
 
-  for (const spec of upsertSpecs) {
-    const existing = resolveTargetNode(spec);
-    const slug = slugifyTopic(spec.label);
-    const nodeId = existing ? existing.id : `node_${slug}`;
+  for (const { spec, existing, slug, nodeId, mergedSummary } of resolvedSpecs) {
     const nodeRef = cols.nodes.doc(nodeId);
-
-    const nodeNoteSeed = spec.studyNotes || (hasChildTopics ? `Overview for **${structured.title}**: ${structured.summary}` : (structured.detailedGuide || structured.summary));
-    const mergedSummary = existing
-      ? await synthesizeMergedNodeSummary(existing, nodeNoteSeed, structured.title)
-      : nodeNoteSeed;
 
     const prevSources = Array.isArray(existing?.sourceIds) ? existing.sourceIds : [];
     const nextSources = prevSources.includes(sourceId) ? prevSources : [...prevSources, sourceId];

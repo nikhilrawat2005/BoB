@@ -529,6 +529,9 @@ async function callOpenRouterDirect({
   temperature,
   max_tokens,
   persona,
+  pinnedKeyObj = null,
+  timeoutMs = 24000,
+  _retryCount = 0,
 }) {
   await _ensureInit();
   const hasImages = Array.isArray(imageUrls) && imageUrls.length > 0;
@@ -558,16 +561,16 @@ async function callOpenRouterDirect({
     estTokens: estimateTokens(finalMessages),
   });
 
-  // Select key from targeted Key Bag
+  // Select key from targeted Key Bag (or reuse exact pinned key for same-key token reduction)
   const bag = persona === 'builder' ? _builderBag : _bobBag;
-  const keyObj = bag.getKey() || (persona === 'builder' ? _bobBag.getKey() : _builderBag.getKey());
+  const keyObj = pinnedKeyObj || bag.getKey() || (persona === 'builder' ? _bobBag.getKey() : _builderBag.getKey());
 
   if (!keyObj) {
     throw new Error(`All OpenRouter keys for ${persona === 'builder' ? 'Builder' : 'Bob'} are currently in cooldown or rate-limited.`);
   }
 
   const apiKey = keyObj.key;
-  const defaultMax = (role === 'resume' || role === 'research') ? 8192 : 2000;
+  const defaultMax = (role === 'resume' || role === 'research') ? 4096 : 2000;
   const requestedMaxTokens = max_tokens ?? Number(process.env.MAX_TOKENS ?? defaultMax);
   const body = {
     model: selectedModel,
@@ -576,48 +579,76 @@ async function callOpenRouterDirect({
     max_tokens: requestedMaxTokens,
   };
 
-  const res = await fetch(OPENROUTER_URL, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${apiKey}`,
-      'HTTP-Referer': 'https://github.com/nikhilrawat2005/BoB',
-      'X-Title': 'Bob Personal Assistant',
-    },
-    body: JSON.stringify(body),
-  });
-
-  const data = await res.json();
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  let res;
+  let data;
+  try {
+    res = await fetch(OPENROUTER_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${apiKey}`,
+        'HTTP-Referer': 'https://github.com/nikhilrawat2005/BoB',
+        'X-Title': 'Bob Personal Assistant',
+      },
+      body: JSON.stringify(body),
+      signal: ctrl.signal,
+    });
+    data = await res.json();
+  } catch (fetchErr) {
+    clearTimeout(timer);
+    if (fetchErr.name === 'AbortError') {
+      bag.markCooldown(apiKey, 30000, 'OpenRouter timeout');
+      if (_retryCount < 2) {
+        const nextKeyObj = bag.getKey();
+        if (nextKeyObj && nextKeyObj.key !== apiKey) {
+          return callOpenRouterDirect({
+            role, messages, model: selectedModel, imageUrls, userText,
+            temperature, max_tokens, persona, timeoutMs, _retryCount: _retryCount + 1,
+          });
+        }
+      }
+      throw new Error(`OpenRouter request timed out (${Math.round(timeoutMs / 1000)}s)`);
+    }
+    throw fetchErr;
+  }
+  clearTimeout(timer);
 
   if (data.error) {
     const msg = String(data.error.message || '');
-    const isRateLimitOrCredit = res.status === 429 || msg.includes('credits') || msg.includes('afford') || msg.includes('balance') || msg.includes('rate limit') || /requires more credits/.test(msg.toLowerCase());
+    const isRateLimitOrCredit = res.status === 429 || res.status === 402 || msg.includes('credits') || msg.includes('afford') || msg.includes('balance') || msg.includes('rate limit') || /requires more credits/.test(msg.toLowerCase());
 
     if (isRateLimitOrCredit) {
-      // Credit-limited keys (low balance) reject any request whose max_tokens
-      // exceeds the balance's pre-reservation (402 "can only afford N tokens").
-      // Retry with a much smaller budget on the SAME key before quarantine, so
-      // one large request does not burn every key in the pool at once.
-      if (requestedMaxTokens > 1000) {
-        const affordableCap = Math.max((Number((String(data.error.message || '').match(/can only afford\s+(\d+)/i) || [])[1]) || 0), 100);
-        const reduced = Math.min(requestedMaxTokens - 250, Math.max(affordableCap, 250));
+      const affordableMatch = String(data.error.message || '').match(/can only afford\s+(\d+)/i);
+      const affordableCap = affordableMatch ? Number(affordableMatch[1]) : 0;
+
+      // Credit-limited keys (low balance) reject requests whose max_tokens exceeds
+      // remaining credit pre-reservation. Only retry on the SAME pinned key if it
+      // can afford a usable response (>= 400 tokens); otherwise cooldown & rotate.
+      if (!pinnedKeyObj && requestedMaxTokens > 1000 && affordableCap >= 400) {
+        const reduced = Math.min(requestedMaxTokens - 250, Math.max(400, Math.floor(affordableCap * 0.9)));
         if (reduced > 0 && reduced < requestedMaxTokens) {
           console.warn(`[llmService] ${keyObj.keyId} credit-limited — retrying on same key with max_tokens:${reduced}`);
           return callOpenRouterDirect({
             role, messages, model: selectedModel, imageUrls, userText,
-            temperature, max_tokens: reduced, persona,
+            temperature, max_tokens: reduced, persona, pinnedKeyObj: keyObj, timeoutMs, _retryCount,
           });
         }
       }
-      bag.markCooldown(apiKey, 60000, msg);
-      // Auto retry once with next key from queue
-      const nextKeyObj = bag.getKey();
-      if (nextKeyObj && nextKeyObj.key !== apiKey) {
-        console.warn(`[llmService] Retrying with next key from Queue A: ${nextKeyObj.keyId}`);
-        return callOpenRouterDirect({
-          role, messages, model: selectedModel, imageUrls, userText,
-          temperature, max_tokens, persona,
-        });
+
+      const cooldownMs = (res.status === 402 || (affordableCap > 0 && affordableCap < 400)) ? 15 * 60 * 1000 : 60000;
+      bag.markCooldown(apiKey, cooldownMs, msg);
+      // Auto retry with next key from queue (bounded so Vercel 60s maxDuration is respected)
+      if (_retryCount < 3) {
+        const nextKeyObj = bag.getKey();
+        if (nextKeyObj && nextKeyObj.key !== apiKey) {
+          console.warn(`[llmService] Retrying with next key from Queue A: ${nextKeyObj.keyId}`);
+          return callOpenRouterDirect({
+            role, messages, model: selectedModel, imageUrls, userText,
+            temperature, max_tokens, persona, timeoutMs, _retryCount: _retryCount + 1,
+          });
+        }
       }
       const err = new Error('OpenRouter rate limit or credit exhausted: ' + msg);
       err.details = data.error;

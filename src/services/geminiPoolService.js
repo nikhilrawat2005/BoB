@@ -11,11 +11,11 @@ const path = require('path');
  */
 
 const GEMINI_MODELS = [
-  process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
+  ...(process.env.GEMINI_MODEL ? [process.env.GEMINI_MODEL.trim()] : []),
+  'gemini-2.5-flash-lite',
   'gemini-2.5-flash',
-  'gemini-3.8-flash',
   'gemini-flash-latest',
-];
+].filter((m, idx, arr) => m && arr.indexOf(m) === idx);
 const DAILY_LIMIT_PER_KEY = Number(process.env.GEMINI_DAILY_LIMIT_PER_KEY || 1000);
 
 // ── Load Gemini Keys ──────────────────────────────────────────
@@ -265,7 +265,10 @@ async function callGeminiDirect({
             lastError = new Error(errMsg);
             break; // Try next key
           } else {
-            if (errMsg.includes('free tier is not available')) {
+            const isPermanentKeyBlock =
+              res.status === 403 ||
+              /free tier is not available|api key not valid|api_key_invalid|permission_denied|billing|expired/i.test(errMsg);
+            if (isPermanentKeyBlock) {
               markKeyExhausted(keyObj, errMsg);
               lastError = new Error(errMsg);
               break; // Try next key

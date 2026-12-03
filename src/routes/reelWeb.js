@@ -133,6 +133,11 @@ router.delete('/jobs/:jobId', requireAuth, async (req, res) => {
 router.get('/graph', requireAuth, async (req, res) => {
   try {
     const graph = await reelGraph.getGraph(req.userId);
+    const pumpRes = await reelWeb.maybeRecoverAndPump(req.userId, graph.jobs, getRequestBaseUrl(req));
+    if (pumpRes && (pumpRes.dispatched || pumpRes.reason)) {
+      const refreshed = await reelGraph.getGraph(req.userId);
+      return res.json(refreshed);
+    }
     res.json(graph);
   } catch (err) {
     res.status(500).json({ error: err.message });

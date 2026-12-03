@@ -45,7 +45,7 @@ function extractShortcode(url) {
   return m ? m[1] : null;
 }
 
-function postWebhook(callbackUrl, payload, retries = 2) {
+function postWebhook(callbackUrl, payload, retries = 2, timeoutMs = 55000) {
   const attempt = () => new Promise((resolve, reject) => {
     const parsed = new URL(callbackUrl);
     const lib = parsed.protocol === 'https:' ? https : http;
@@ -60,7 +60,7 @@ function postWebhook(callbackUrl, payload, retries = 2) {
           'Content-Length': Buffer.byteLength(body),
           'x-worker-secret': WORKER_SECRET,
         },
-        timeout: 55000,
+        timeout: timeoutMs,
       },
       (res) => {
         let raw = '';
@@ -77,7 +77,7 @@ function postWebhook(callbackUrl, payload, retries = 2) {
 
     req.on('timeout', () => {
       req.destroy();
-      reject(new Error('Webhook request timed out (55s)'));
+      reject(new Error(`Webhook request timed out (${Math.round(timeoutMs / 1000)}s)`));
     });
     req.on('error', reject);
     req.write(body);
@@ -88,7 +88,7 @@ function postWebhook(callbackUrl, payload, retries = 2) {
     if (retries > 0) {
       console.warn(`[reelWorker] Webhook retry (${err.message})`);
       await sleep(1500);
-      return postWebhook(callbackUrl, payload, retries - 1);
+      return postWebhook(callbackUrl, payload, retries - 1, timeoutMs);
     }
     throw err;
   });
@@ -228,7 +228,7 @@ function tryYtDlp(reelUrl, workDir, cookiePath = null) {
   }
   args.push(reelUrl);
 
-  execFileSync('yt-dlp', args, { stdio: 'pipe', timeout: 120000 });
+  execFileSync('yt-dlp', args, { stdio: 'pipe', timeout: 45000 });
 
   const files = fs.readdirSync(workDir);
   const videoFile = files.find((f) => /\.(mp4|mkv|webm|mov)$/i.test(f));
@@ -256,10 +256,23 @@ function tryYtDlp(reelUrl, workDir, cookiePath = null) {
 /**
  * Layer 2b: Playwright embed interception fallback (captures CDN video stream).
  */
+function findSystemChromePath() {
+  const candidates = [
+    process.env.CHROME_PATH,
+    '/usr/bin/google-chrome',
+    '/usr/bin/google-chrome-stable',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+  ].filter(Boolean);
+  return candidates.find((p) => fs.existsSync(p)) || undefined;
+}
+
 async function tryPlaywrightEmbed(shortcode, videoPath) {
   if (!playwright) throw new Error('Playwright not available');
+  const executablePath = findSystemChromePath();
   const browser = await playwright.chromium.launch({
     headless: true,
+    ...(executablePath ? { executablePath } : {}),
     args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'],
   });
   let interceptedVideoUrl = null;
@@ -537,7 +550,7 @@ async function processVideoFile({ videoPath, workDir, callbackUrl, jobId, userId
     transcript,
     frameAnalyses,
     mediaDeleted: true,
-  }, 2);
+  }, 0, 62000);
 
   return finalRes;
 }
@@ -561,8 +574,9 @@ async function main() {
 
   try {
     // Pacing cooldown for batch submissions (reduces datacenter IP burst rate-limits)
+    // Keep status as 'booting' (NOT 'queued') so pumpReelQueue never mistakes this active runner for an idle worker.
     if (delaySeconds > 0) {
-      await reportProgress(callbackUrl, jobId, userId, 'queued', `Anti-block pacing cooldown (${delaySeconds}s)...`);
+      await reportProgress(callbackUrl, jobId, userId, 'booting', `Anti-block pacing cooldown (${delaySeconds}s)...`);
       await sleep(delaySeconds * 1000);
     }
 
