@@ -1271,6 +1271,7 @@ function renderTextContent(text) {
   // Italic *text*
   html = html.replace(/\*(.+?)\*/g, '<em>$1</em>');
   // Headers
+  html = html.replace(/^#### (.+)$/gm, '<h4>$1</h4>');
   html = html.replace(/^### (.+)$/gm, '<h3>$1</h3>');
   html = html.replace(/^## (.+)$/gm, '<h2>$1</h2>');
   html = html.replace(/^# (.+)$/gm, '<h1>$1</h1>');
@@ -8943,9 +8944,27 @@ function setupReelWebBindings() {
   document.getElementById('rw-zoom-fit')?.addEventListener('click', fitReelGraphToScreen);
   document.getElementById('rw-reheat')?.addEventListener('click', () => { rwPhysicsEnergy = 1; });
 
+  document.getElementById('rw-insp-expand')?.addEventListener('click', () => {
+    const grid = document.querySelector('#view-reel-web .rw-workspace-grid');
+    const btn = document.getElementById('rw-insp-expand');
+    if (!grid || !btn) return;
+    const expanded = grid.classList.toggle('is-reader-expanded');
+    btn.classList.toggle('active', expanded);
+    btn.setAttribute('aria-pressed', expanded ? 'true' : 'false');
+    grid.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (!expanded) setTimeout(() => fitReelGraphToScreen(), 150);
+  });
+
   document.getElementById('rw-insp-close')?.addEventListener('click', () => {
     rwSelectedNodeId = null;
     document.getElementById('rw-inspector')?.classList.add('hidden');
+    const grid = document.querySelector('#view-reel-web .rw-workspace-grid');
+    const btn = document.getElementById('rw-insp-expand');
+    if (grid) grid.classList.remove('is-reader-expanded');
+    if (btn) {
+      btn.classList.remove('active');
+      btn.setAttribute('aria-pressed', 'false');
+    }
   });
 
   document.getElementById('rw-insp-delete')?.addEventListener('click', async () => {
@@ -9270,9 +9289,9 @@ function stepReelPhysics() {
       let dx = b.x - a.x;
       let dy = b.y - a.y;
       let distSq = dx * dx + dy * dy + 0.01;
-      if (distSq > 360000) continue;
+      if (distSq > 480000) continue;
       const dist = Math.sqrt(distSq);
-      const repulse = (7800 / distSq) * rwPhysicsEnergy;
+      const repulse = (11500 / distSq) * rwPhysicsEnergy;
       const fx = (dx / dist) * repulse;
       const fy = (dy / dist) * repulse;
       if (rwDragNode !== a) { a.vx -= fx; a.vy -= fy; }
@@ -9288,8 +9307,8 @@ function stepReelPhysics() {
     const dx = b.x - a.x;
     const dy = b.y - a.y;
     const dist = Math.sqrt(dx * dx + dy * dy) || 1;
-    const targetLen = e.relation === 'part_of' ? 185 : 230;
-    const force = (dist - targetLen) * 0.028 * rwPhysicsEnergy;
+    const targetLen = e.relation === 'part_of' ? 235 : 270;
+    const force = (dist - targetLen) * 0.026 * rwPhysicsEnergy;
     const fx = (dx / dist) * force;
     const fy = (dy / dist) * force;
     if (rwDragNode !== a) { a.vx += fx; a.vy += fy; }
@@ -9418,13 +9437,31 @@ function drawReelGraph() {
     ctx.strokeStyle = isFocus ? '#ffffff' : 'rgba(4, 5, 8, 0.85)';
     ctx.stroke();
 
-    // Label
+    // Multi-line wrapped label so long topic names never overlap adjacent nodes
     if (rwCam.scale > 0.45 || n.isDomainHub || isFocus || (isNeighbor && focusId)) {
       const fontSize = Math.max(11, (n.isDomainHub ? 13.5 : 12) / Math.max(0.8, Math.min(1.35, rwCam.scale)));
       ctx.font = `${n.isDomainHub || isFocus ? '600' : '500'} ${fontSize}px Inter, sans-serif`;
       ctx.fillStyle = isFocus ? '#ffffff' : '#e2e8f0';
       ctx.textAlign = 'center';
-      ctx.fillText(n.label, n.x, n.y + n.radius + 16 / Math.max(0.85, rwCam.scale));
+
+      const words = String(n.label || '').split(/\s+/);
+      const lines = [];
+      let cur = '';
+      for (const w of words) {
+        if ((cur + ' ' + w).trim().length > 20 && cur) {
+          lines.push(cur);
+          cur = w;
+        } else {
+          cur = (cur + ' ' + w).trim();
+        }
+      }
+      if (cur) lines.push(cur);
+      const startY = n.y + n.radius + 16 / Math.max(0.85, rwCam.scale);
+      const lineStep = fontSize * 1.25;
+      lines.slice(0, 2).forEach((ln, idx) => {
+        const text = idx === 1 && lines.length > 2 ? ln.slice(0, 17) + '…' : ln;
+        ctx.fillText(text, n.x, startY + idx * lineStep);
+      });
     }
 
     ctx.restore();

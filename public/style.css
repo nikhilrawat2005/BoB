@@ -5405,11 +5405,13 @@ body.collab-on .collab-state { color: #fff; background: var(--green); }
 .rw-body {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 14px 18px 18px;
+  gap: 14px;
+  padding: 14px 18px 16px;
   flex: 1;
   min-height: 0;
-  overflow: hidden;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scroll-behavior: smooth;
 }
 
 .rw-ingest-bar {
@@ -5643,10 +5645,12 @@ body.collab-on .collab-state { color: #fff; background: var(--green); }
   font-size: 10.5px;
   font-weight: 700;
   text-transform: uppercase;
-  padding: 2px 7px;
+  padding: 2px 8px;
   border-radius: 999px;
   background: rgba(var(--accent-rgb), 0.15);
   color: var(--accent);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .rw-job-chip.is-done .rw-job-badge { background: rgba(var(--green-rgb), 0.16); color: var(--green); }
@@ -5681,12 +5685,27 @@ body.collab-on .collab-state { color: #fff; background: var(--green); }
 .rw-job-btn:hover { border-color: var(--accent); }
 
 .rw-workspace-grid {
-  flex: 1;
-  min-height: 420px;
+  flex: 0 0 auto;
+  height: calc(100vh - 190px);
+  min-height: 500px;
   display: flex;
   gap: 12px;
   position: relative;
-  overflow: hidden;
+}
+
+.rw-workspace-grid.is-reader-expanded .rw-graph-stage {
+  display: none;
+}
+
+.rw-workspace-grid.is-reader-expanded .rw-inspector {
+  width: 100%;
+  max-width: 100%;
+}
+
+.rw-btn-expand.active {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: rgba(var(--accent-rgb), 0.16);
 }
 
 .rw-graph-stage {
@@ -5957,10 +5976,16 @@ body.collab-on .collab-state { color: #fff; background: var(--green); }
   color: var(--text);
 }
 
-.rw-study-md h1, .rw-study-md h2, .rw-study-md h3 {
+.rw-study-md h1, .rw-study-md h2, .rw-study-md h3, .rw-study-md h4 {
   font-size: 14.5px;
-  margin: 10px 0 4px;
+  margin: 12px 0 4px;
   color: var(--accent-dim);
+  font-weight: 600;
+}
+
+.rw-study-md h4 {
+  font-size: 13.5px;
+  color: var(--accent);
 }
 
 .rw-study-md ul { padding-left: 18px; margin: 4px 0; }
@@ -6065,11 +6090,19 @@ body.collab-on .collab-state { color: #fff; background: var(--green); }
 }
 
 @media (max-width: 960px) {
-  .rw-workspace-grid { flex-direction: column; }
-  .rw-graph-stage { min-height: 320px; }
+  .rw-workspace-grid {
+    flex-direction: column;
+    height: auto;
+    min-height: 0;
+  }
+  .rw-graph-stage { height: 400px; min-height: 360px; flex: none; }
   .rw-inspector {
     width: 100%;
-    max-height: 55vh;
+    max-height: none;
+    flex: none;
+  }
+  .rw-workspace-grid.is-reader-expanded .rw-inspector {
+    min-height: 72vh;
   }
 }
 
