@@ -35,6 +35,78 @@ function normalizeInstagramUrl(rawUrl) {
   };
 }
 
+/**
+ * Resolves modern Instagram Android share links (instagram.com/share/..., instagr.am/...)
+ * into canonical /reel/<shortcode>/ URLs by inspecting redirects, login `next` params,
+ * and canonical/og:url metadata before parsing.
+ */
+async function resolveInstagramShareUrl(rawUrl) {
+  const trimmed = String(rawUrl || '').trim().replace(/[.,;:!?"')>\]}]+$/g, '');
+  if (!trimmed) return null;
+  if (extractShortcode(trimmed)) return trimmed;
+  if (!/https?:\/\/(?:www\.|m\.)?(?:instagram\.com\/share\/|instagr\.am\/)/i.test(trimmed)) {
+    return null;
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6500);
+  try {
+    const res = await fetch(trimmed, {
+      method: 'GET',
+      redirect: 'follow',
+      signal: controller.signal,
+      headers: {
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+        Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+      },
+    });
+
+    const candidates = [res.url || ''];
+    try {
+      const parsedUrl = new URL(res.url || '');
+      const nextParam = parsedUrl.searchParams.get('next');
+      if (nextParam) candidates.push(decodeURIComponent(nextParam));
+    } catch (_) {}
+
+    for (const cand of candidates) {
+      const sc = extractShortcode(cand);
+      if (sc) return `https://www.instagram.com/reel/${sc}/`;
+    }
+
+    const html = await res.text().catch(() => '');
+    const scFromHtml = extractShortcode(html.slice(0, 40000));
+    if (scFromHtml) {
+      return `https://www.instagram.com/reel/${scFromHtml}/`;
+    }
+  } catch (err) {
+    console.warn(`[reelWebService] Share URL resolve failed for ${trimmed}: ${err.message}`);
+  } finally {
+    clearTimeout(timer);
+  }
+  return null;
+}
+
+async function resolveReelUrlsInput(input) {
+  const rawList = Array.isArray(input)
+    ? input
+    : String(input || '').split(/[\s,]+/);
+
+  const resolved = await Promise.all(
+    rawList.map(async (item) => {
+      const token = String(item || '').trim();
+      if (!token) return null;
+      if (extractShortcode(token)) return token;
+      if (/instagram\.com\/share\/|instagr\.am\//i.test(token)) {
+        return await resolveInstagramShareUrl(token);
+      }
+      return token;
+    })
+  );
+
+  return resolved.filter(Boolean);
+}
+
 function parseReelUrls(input) {
   const rawList = Array.isArray(input)
     ? input
@@ -229,7 +301,8 @@ async function pumpAllUsersQueues() {
  * and execute sequentially one-by-one without GitHub Actions cancellations.
  */
 async function enqueueReels(userId, urlsInput, baseUrl, { force = false } = {}) {
-  const items = parseReelUrls(urlsInput);
+  const resolvedInput = await resolveReelUrlsInput(urlsInput);
+  const items = parseReelUrls(resolvedInput);
   if (items.length === 0) {
     throw new Error('Koi valid Instagram Reel URL nahi mila (e.g. https://www.instagram.com/reel/...).');
   }
