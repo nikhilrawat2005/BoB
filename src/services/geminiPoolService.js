@@ -83,8 +83,66 @@ function checkDailyReset() {
   }
 }
 
+const _customKeyStates = new Map();
+
+function _isKeyUsable(k, now = Date.now()) {
+  if (!k) return false;
+  if (k.status === 'rate_limited' && now > k.rateLimitedUntil) {
+    k.status = 'active';
+  }
+  return k.status === 'active' && k.requestsToday < k.dailyLimit;
+}
+
+// Resolve a per-work Gemini key hint (1-based index, env var name, or raw AIza... key)
+function resolvePreferredGeminiKey(hint) {
+  if (hint === undefined || hint === null || hint === '') return null;
+  const raw = String(hint).trim();
+  if (!raw) return null;
+
+  // 1. Numeric slot (1-based)
+  if (/^\d+$/.test(raw)) {
+    const slot = Number(raw);
+    if (slot >= 1 && _keyStates.length > 0) {
+      const idx = (slot - 1) % _keyStates.length;
+      return _keyStates[idx];
+    }
+    return null;
+  }
+
+  // 2. Env var name (e.g. GEMINI_API_KEY4)
+  if (/^GEMINI_API_KEY\d*$/i.test(raw)) {
+    const val = (process.env[raw.toUpperCase()] || '').trim();
+    if (!val) return null;
+    const found = _keyStates.find((k) => k.key === val);
+    if (found) return found;
+  }
+
+  // 3. Direct key string (match in pool or track in _customKeyStates)
+  const existing = _keyStates.find((k) => k.key === raw);
+  if (existing) return existing;
+
+  if (raw.length > 20) {
+    if (!_customKeyStates.has(raw)) {
+      _customKeyStates.set(raw, {
+        index: 0,
+        key: raw,
+        keySuffix: raw.slice(-4),
+        status: 'active',
+        requestsToday: 0,
+        dailyLimit: DAILY_LIMIT_PER_KEY,
+        lastUsedAt: null,
+        rateLimitedUntil: 0,
+        lastError: null,
+        isCustom: true,
+      });
+    }
+    return _customKeyStates.get(raw);
+  }
+  return null;
+}
+
 // Get the next usable key using round-robin with automatic un-quarantine
-function getNextGeminiKey() {
+function getNextGeminiKey(excludeKeys = null) {
   checkDailyReset();
   if (_keyStates.length === 0) return null;
 
@@ -94,13 +152,9 @@ function getNextGeminiKey() {
   for (let attempt = 0; attempt < total; attempt++) {
     const idx = (_cursor + attempt) % total;
     const k = _keyStates[idx];
+    if (excludeKeys && excludeKeys.has(k.key)) continue;
 
-    // Auto un-quarantine after temporary rate limit period (60s)
-    if (k.status === 'rate_limited' && now > k.rateLimitedUntil) {
-      k.status = 'active';
-    }
-
-    if (k.status === 'active' && k.requestsToday < k.dailyLimit) {
+    if (_isKeyUsable(k, now)) {
       _cursor = (idx + 1) % total;
       return k;
     }
@@ -203,8 +257,11 @@ async function callGeminiDirect({
   max_tokens = 2048,
   jsonMode = true,
   timeoutMs = 45000,
+  preferredKey = null,
 }) {
-  const maxAttempts = _keyStates.length || 1;
+  const preferredObj = resolvePreferredGeminiKey(preferredKey);
+  const maxAttempts = (_keyStates.length || 1) + (preferredObj && preferredObj.isCustom ? 1 : 0);
+  const triedKeys = new Set();
   let lastError = null;
   // Ignore non-Gemini model hints (e.g. OpenRouter slugs like
   // anthropic/claude-sonnet-4) — only try real Gemini model ids.
@@ -212,10 +269,19 @@ async function callGeminiDirect({
   const modelsToTry = requestedModel ? [requestedModel, ...GEMINI_MODELS.filter(m => m !== requestedModel)] : GEMINI_MODELS;
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
-    const keyObj = getNextGeminiKey();
-    if (!keyObj) {
-      throw new Error('All Gemini keys are currently rate-limited or daily quota exhausted.');
+    let keyObj = null;
+    if (attempt === 0 && preferredObj && _isKeyUsable(preferredObj) && !triedKeys.has(preferredObj.key)) {
+      keyObj = preferredObj;
+    } else {
+      keyObj = getNextGeminiKey(triedKeys);
     }
+    if (!keyObj) {
+      if (attempt === 0 && _keyStates.length === 0) {
+        throw new Error('No Gemini keys configured.');
+      }
+      break;
+    }
+    triedKeys.add(keyObj.key);
 
     const { systemInstruction, contents } = formatOpenAiToGemini(messages);
     const requestedMaxTokens = Number(max_tokens) || 4096;
@@ -315,12 +381,12 @@ async function callGeminiDirect({
     }
   }
 
-  throw lastError || new Error('All Gemini keys failed.');
+  throw lastError || new Error('All Gemini keys are currently rate-limited or daily quota exhausted.');
 }
 
 /**
  * Multimodal helper supporting inline images and audio (base64 inlineData).
- * Routes across the Gemini Burst Bag first, with optional OpenRouter image fallback.
+ * Routes across the Gemini Burst Bag first, with optional OpenRouter image/audio fallback.
  */
 async function callGeminiMultimodal({
   systemPrompt = '',
@@ -331,6 +397,7 @@ async function callGeminiMultimodal({
   max_tokens = 4096,
   jsonMode = true,
   timeoutMs = 50000,
+  preferredKey = null,
   openRouterFallbackFn = null,
 } = {}) {
   const userContent = [{ type: 'text', text: prompt }];
@@ -345,7 +412,7 @@ async function callGeminiMultimodal({
   messages.push({ role: 'user', content: userContent });
 
   try {
-    if (_keyStates.length > 0) {
+    if (_keyStates.length > 0 || preferredKey) {
       return await callGeminiDirect({
         messages,
         model,
@@ -353,6 +420,7 @@ async function callGeminiMultimodal({
         max_tokens,
         jsonMode,
         timeoutMs,
+        preferredKey,
       });
     }
   } catch (err) {
@@ -364,8 +432,14 @@ async function callGeminiMultimodal({
     const imageUrls = (mediaParts || [])
       .filter(p => p && String(p.mimeType || '').startsWith('image/') && p.data)
       .map(p => `data:${p.mimeType};base64,${p.data}`);
-    if (imageUrls.length > 0 || (mediaParts || []).length === 0) {
-      return await openRouterFallbackFn({ messages, imageUrls, prompt, systemPrompt });
+    const audioParts = (mediaParts || [])
+      .filter(p => p && String(p.mimeType || '').startsWith('audio/') && p.data)
+      .map(p => ({
+        data: p.data,
+        format: String(p.mimeType || 'audio/mp3').split('/')[1]?.replace('mpeg', 'mp3') || 'mp3',
+      }));
+    if (imageUrls.length > 0 || audioParts.length > 0 || (mediaParts || []).length === 0) {
+      return await openRouterFallbackFn({ messages, imageUrls, audioParts, prompt, systemPrompt });
     }
   }
 
@@ -523,7 +597,7 @@ async function runParallelGemini(
 // ── Master Caller with OpenRouter Fallback ────────────────────
 async function callGeminiWithFallback(opts = {}, openRouterFallbackFn) {
   try {
-    if (_keyStates.length > 0) {
+    if (_keyStates.length > 0 || opts.preferredKey) {
       return await callGeminiDirect(opts);
     }
   } catch (geminiErr) {
@@ -577,6 +651,7 @@ module.exports = {
   runParallelGemini,
   formatOpenAiToGemini,
   getGeminiPoolHealth,
+  resolvePreferredGeminiKey,
   loadGeminiKeys,
   _keyStates,
 };

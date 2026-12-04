@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { requireAuth } = require('../middleware/auth');
 const llm = require('../services/llmService');
+const reelKeyRouter = require('../services/reelKeyRouter');
 
 // GET /api/keys and /api/keys/health — 3-Block Dual-Queue Key Bag Health
 router.get(['/', '/health'], requireAuth, async (req, res) => {
@@ -34,6 +35,7 @@ router.get(['/', '/health'], requireAuth, async (req, res) => {
       builderBag: bags.builderBag || null,
       geminiBag: geminiHealth || bags.geminiBag || null,
       gemini: geminiHealth,
+      reelWorkKeys: reelKeyRouter.getReelWorkKeyMap(),
     });
   } catch (err) {
     res.status(500).json({ error: err.message });

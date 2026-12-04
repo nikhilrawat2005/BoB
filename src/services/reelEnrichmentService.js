@@ -9,7 +9,7 @@
 const repoService = require('./repoService');
 const webSearchService = require('./webSearchService');
 const crawlerService = require('./crawlerService');
-const { callLLM } = require('./llmService');
+const { callReelLLM } = require('./reelKeyRouter');
 
 function parseJsonSafe(raw) {
   if (!raw || typeof raw !== 'string') return null;
@@ -164,7 +164,7 @@ INPUT:
 ${combinedInput}`;
 
   try {
-    const res = await callLLM({
+    const res = await callReelLLM('extract', {
       role: 'research',
       messages: [
         { role: 'system', content: 'Return valid JSON only.' },
@@ -214,7 +214,7 @@ Snippet: ${(scraped.contentSnippet || '').slice(0, 2200)}
 
 Return JSON: { "summary": "...", "tags": ["tag1", "tag2"] }`;
 
-    const res = await callLLM({
+    const res = await callReelLLM('enrich', {
       role: 'research',
       messages: [{ role: 'user', content: prompt }],
       temperature: 0.1,
@@ -245,7 +245,7 @@ Manifest excerpt: ${(pkg?.content || '').slice(0, 800)}
 
 Return JSON: { "summary": "2-3 sentence summary of purpose & architecture", "setupHint": "install/usage command if clear, else empty string" }`;
 
-    const res = await callLLM({
+    const res = await callReelLLM('enrich', {
       role: 'research',
       messages: [{ role: 'user', content: prompt }],
       temperature: 0.1,

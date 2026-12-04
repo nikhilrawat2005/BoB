@@ -10,7 +10,8 @@
 
 const crypto = require('crypto');
 const { db } = require('../config/firebase');
-const { callLLM, strongModelName } = require('./llmService');
+const { strongModelName } = require('./llmService');
+const { callReelLLM } = require('./reelKeyRouter');
 
 const VALID_RELATIONS = new Set([
   'part_of',
@@ -220,7 +221,7 @@ Critical Rules:
 - Create AT MOST ONE edge between any pair of nodes.`;
 
   try {
-    const res = await callLLM({
+    const res = await callReelLLM('plan', {
       role: 'review',
       messages: [
         { role: 'system', content: 'Return valid JSON only.' },
@@ -303,7 +304,7 @@ Instructions:
 
 Return JSON: { "mergedSummary": "Updated systematic Markdown Master Study Guide" }`;
 
-    const res = await callLLM({
+    const res = await callReelLLM('merge', {
       role: 'research',
       messages: [{ role: 'user', content: prompt }],
       temperature: 0.15,
@@ -702,7 +703,7 @@ async function askNodeQuestion(userId, nodeId, question) {
     sources.length ? `SOURCE REELS COUNT: ${sources.length}` : '',
   ].filter(Boolean).join('\n\n');
 
-  const res = await callLLM({
+  const res = await callReelLLM('chat', {
     role: 'chat',
     messages: [
       {
@@ -775,7 +776,7 @@ async function askAcrossGraph(userId, question, history = []) {
         preview: String(n.summary || '').slice(0, 180),
         tools: (n.resources || []).map((r) => r.title).slice(0, 4),
       }));
-      const pickRes = await callLLM({
+      const pickRes = await callReelLLM('chat', {
         role: 'research',
         messages: [
           { role: 'system', content: 'Select only the Mind Map node IDs relevant to the user question. Return strict JSON: { "nodeIds": ["id1", "id2"] }' },
@@ -838,7 +839,7 @@ async function askAcrossGraph(userId, question, history = []) {
         .map((m) => ({ role: m.role, content: String(m.content).slice(0, 1200) }))
     : [];
 
-  const res = await callLLM({
+  const res = await callReelLLM('chat', {
     role: 'chat',
     model: strongModelName(),
     messages: [

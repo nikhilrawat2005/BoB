@@ -10,7 +10,7 @@ const crypto = require('crypto');
 const fetch = require('node-fetch');
 const { db } = require('../config/firebase');
 const geminiPool = require('./geminiPoolService');
-const { callLLMWithVision } = require('./llmService');
+const reelKeyRouter = require('./reelKeyRouter');
 const instagramService = require('./instagramService');
 const reelEnrichment = require('./reelEnrichmentService');
 const reelGraph = require('./reelGraphService');
@@ -396,18 +396,18 @@ async function enqueueReels(userId, urlsInput, baseUrl, { force = false } = {}) 
 }
 
 /**
- * Transcribe compressed MP3/OGG audio using Gemini Multimodal Burst Pool.
+ * Transcribe compressed MP3/OGG audio using dedicated `transcribe` key
+ * (Gemini primary -> OpenRouter Builder key loop input_audio fallback).
  */
 async function transcribeReelAudio(audioBase64, mimeType = 'audio/mp3') {
   if (!audioBase64) return '';
-  const res = await geminiPool.callGeminiMultimodal({
+  const res = await reelKeyRouter.callReelAudio({
     systemPrompt: 'You are a precise speech-to-text transcriber for technical videos (often spoken in Hinglish + English).',
     prompt: 'Transcribe EVERY spoken word accurately. Preserve exact English technical terms, library names, CLI commands, GitHub repo names, and website URLs. Return JSON: { "transcript": "..." }',
-    mediaParts: [{ mimeType, data: audioBase64 }],
-    model: 'gemini-2.5-flash',
+    audioBase64,
+    mimeType,
     temperature: 0.05,
     max_tokens: 3000,
-    jsonMode: true,
   });
 
   try {
@@ -419,7 +419,8 @@ async function transcribeReelAudio(audioBase64, mimeType = 'audio/mp3') {
 }
 
 /**
- * Read visual keyframes using Gemini Vision Burst Pool with OpenRouter Vision fallback.
+ * Read visual keyframes using dedicated `frames` key via OpenRouter Builder Key Loop
+ * (with Gemini Vision Burst Pool fallback).
  */
 async function analyzeReelFrames(frames = []) {
   if (!Array.isArray(frames) || frames.length === 0) return '';
@@ -434,22 +435,13 @@ async function analyzeReelFrames(frames = []) {
 Extract ALL valuable visual content — read EVERY slide, numbered tip, heading, code snippet, terminal command, book title, URL, or GitHub repo visible in EVERY single frame.
 If frames show numbered points (e.g. 01, 02, 03 ... 20), list EVERY visible numbered point clearly in clean plain text bullets (do NOT skip frames or leave raw markdown heading artifacts).`;
 
-  const res = await geminiPool.callGeminiMultimodal({
+  const res = await reelKeyRouter.callReelVision('frames', {
     systemPrompt: 'You are a sharp technical OCR and visual code reader.',
     prompt,
     mediaParts,
-    model: 'gemini-2.5-flash',
     temperature: 0.1,
     max_tokens: 2500,
     jsonMode: false,
-    openRouterFallbackFn: async ({ imageUrls }) => {
-      return callLLMWithVision({
-        messages: [{ role: 'user', content: prompt }],
-        imageUrls,
-        temperature: 0.1,
-        max_tokens: 2500,
-      });
-    },
   });
 
   return res.text || '';
@@ -623,6 +615,7 @@ async function processUploadedMp4Fallback(userId, { buffer, mimeType = 'video/mp
       max_tokens: 4000,
       jsonMode: true,
       timeoutMs: 55000,
+      preferredKey: reelKeyRouter.getWorkConfig('transcribe').geminiHint,
     });
 
     let transcript = '';
@@ -682,8 +675,8 @@ async function processMetadataOnlyFallback(userId, jobId) {
   let thumbNotes = '';
   if (igMeta.thumbnailUrl) {
     try {
-      const vis = await callLLMWithVision({
-        messages: [{ role: 'user', content: 'Read all text, code, repo names, and tools shown on this Instagram Reel thumbnail.' }],
+      const vis = await reelKeyRouter.callReelVision('frames', {
+        prompt: 'Read all text, code, repo names, and tools shown on this Instagram Reel thumbnail.',
         imageUrls: [igMeta.thumbnailUrl],
         max_tokens: 1200,
       });

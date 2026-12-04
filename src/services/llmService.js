@@ -122,15 +122,12 @@ class DualQueueKeyBag {
     console.log(`[llmService] Daily reset completed for ${this.name} Key Bag.`);
   }
 
-  getKey() {
-    this.checkDailyReset();
-    const now = Date.now();
-
-    // 1. Check if any keys in Queue B (cooldown) have recovered
+  _recoverCooldowns(now = Date.now()) {
     for (let i = this.queueB.length - 1; i >= 0; i--) {
       const k = this.queueB[i];
       if (k.status === 'cooldown' && now > k.cooldownUntil) {
         k.status = 'active';
+        k.cooldownUntil = 0;
         this.queueB.splice(i, 1);
         if (!this.queueA.some(x => x.key === k.key)) {
           this.queueA.push(k);
@@ -138,25 +135,69 @@ class DualQueueKeyBag {
       }
     }
 
-    // 2. If Queue A is empty, try to recover any ready keys from Queue B
     if (this.queueA.length === 0 && this.queueB.length > 0) {
       const ready = this.queueB.filter(k => now > k.cooldownUntil);
       if (ready.length > 0) {
+        for (const r of ready) {
+          r.status = 'active';
+          r.cooldownUntil = 0;
+        }
         this.queueA = ready;
         this.queueB = this.queueB.filter(k => now <= k.cooldownUntil);
       }
     }
+  }
+
+  getKey(excludeKeys = null) {
+    this.checkDailyReset();
+    this._recoverCooldowns(Date.now());
 
     if (this.queueA.length === 0) return null;
 
-    this.cursor = this.cursor % this.queueA.length;
-    const chosen = this.queueA[this.cursor];
-    this.cursor = (this.cursor + 1) % this.queueA.length;
-    return chosen;
+    const total = this.queueA.length;
+    for (let i = 0; i < total; i++) {
+      const idx = (this.cursor + i) % total;
+      const chosen = this.queueA[idx];
+      if (excludeKeys && excludeKeys.has(chosen.key)) continue;
+      this.cursor = (idx + 1) % total;
+      return chosen;
+    }
+    return null;
+  }
+
+  resolvePreferredKey(hint, excludeKeys = null, { allowCooldown = false } = {}) {
+    if (hint === undefined || hint === null || hint === '') return null;
+    this.checkDailyReset();
+    this._recoverCooldowns(Date.now());
+
+    const raw = String(hint).trim();
+    if (!raw) return null;
+
+    let match = null;
+    if (/^\d+$/.test(raw) && this.keys.length > 0) {
+      const slot = Number(raw);
+      if (slot >= 1) match = this.keys[(slot - 1) % this.keys.length];
+    } else if (/^(?:OPENROUTER_API_KEY\d*|BUILDER_API_KEY\d*|BOB_API_KEY\d*)$/i.test(raw)) {
+      const envVal = (process.env[raw.toUpperCase()] || '').trim();
+      if (envVal) {
+        match = this.keys.find(k => k.key === envVal) || _getCustomKeyObj(envVal, raw.toUpperCase());
+      }
+    } else {
+      const upper = raw.toUpperCase();
+      match = this.keys.find(k => k.key === raw || k.keyId.toUpperCase() === upper);
+      if (!match && raw.startsWith('sk-')) {
+        match = _getCustomKeyObj(raw, 'CUSTOM');
+      }
+    }
+
+    if (!match) return null;
+    if (excludeKeys && excludeKeys.has(match.key)) return null;
+    if (!allowCooldown && match.status === 'cooldown' && Date.now() <= match.cooldownUntil) return null;
+    return match;
   }
 
   markCooldown(keyStr, durationMs = 60000, reason = '') {
-    const target = this.keys.find(k => k.key === keyStr);
+    const target = this.keys.find(k => k.key === keyStr) || _customKeys.get(keyStr);
     if (!target) return;
     target.status = 'cooldown';
     target.cooldownUntil = Date.now() + durationMs;
@@ -167,24 +208,31 @@ class DualQueueKeyBag {
     if (aIdx !== -1) {
       this.queueA.splice(aIdx, 1);
     }
-    if (!this.queueB.some(k => k.key === keyStr)) {
+    if (!this.queueB.some(k => k.key === keyStr) && this.keys.includes(target)) {
       this.queueB.push(target);
     }
+    _persistKey(target.keyId, {
+      last4: target.last4,
+      status: 'cooldown',
+      cooldownUntil: target.cooldownUntil,
+      lastError: String(reason || '').slice(0, 200),
+    });
     console.warn(`[llmService] ${this.name} Key ...${target.last4} moved to Queue B (cooldown ${durationMs/1000}s): ${reason}`);
   }
 
   recordUsage(keyStr, tokens) {
-    const target = this.keys.find(k => k.key === keyStr);
-    if (!target || !tokens) return;
-    target.tokens += tokens;
+    const target = this.keys.find(k => k.key === keyStr) || _customKeys.get(keyStr);
+    if (!target) return;
+    if (tokens) target.tokens += tokens;
     target.lastUsed = Date.now();
     // NOTE: Token count is tracked for display ONLY.
     // Keys NEVER move to Queue B based on token count.
-    // Only a live 429 / rate-limit response triggers markCooldown().
+    // Only a live 429 / rate-limit / credit failure moves a key to Queue B.
     _persistKey(target.keyId, {
       last4: target.last4,
       tokens: target.tokens,
       status: target.status,
+      cooldownUntil: target.cooldownUntil || 0,
       lastBalance: target.lastBalance,
       lastUsed: target.lastUsed,
     });
@@ -238,6 +286,26 @@ const _builderPoolKeys = [
 
 console.log(`[llmService] Key split → Bob=${_bobPoolKeys.length} keys | Builder=${_builderPoolKeys.length} keys (${_builderKeys.length} dedicated + ${_builderHalf.length} shared)`);
 
+const _customKeys = new Map();
+function _getCustomKeyObj(rawKey, label = 'CUSTOM') {
+  if (_customKeys.has(rawKey)) return _customKeys.get(rawKey);
+  const obj = {
+    key: rawKey,
+    keyId: `${label}_${rawKey.slice(-4)}`,
+    last4: rawKey.slice(-4),
+    role: 'CUSTOM',
+    status: 'active',
+    tokens: 0,
+    lastBalance: 0,
+    lastUsed: 0,
+    lastCheck: 0,
+    cooldownUntil: 0,
+    lastError: null,
+  };
+  _customKeys.set(rawKey, obj);
+  return obj;
+}
+
 // Instantiate Bob Bag and Builder Bag
 const _bobBag     = new DualQueueKeyBag('BOB',     _bobPoolKeys);
 const _builderBag = new DualQueueKeyBag('BUILDER', _builderPoolKeys.length ? _builderPoolKeys : _bobPoolKeys);
@@ -256,16 +324,26 @@ async function _loadState() {
   if (!db) { _stateLoaded = true; return; }
   try {
     const snap = await db.collection('keyStates').get();
-    const all = [..._bobBag.keys, ..._builderBag.keys];
+    const bags = [_bobBag, _builderBag];
+    const now = Date.now();
     snap.forEach(doc => {
       const docId = doc.id;
       const d = doc.data() || {};
-      const target = all.find(k => k.keyId === docId || k.last4 === d.last4);
-      if (target) {
+      for (const bag of bags) {
+        const target = bag.keys.find(k => k.keyId === docId || (d.last4 && k.last4 === d.last4));
+        if (!target) continue;
         if (d.tokens != null) target.tokens = d.tokens;
         if (d.lastBalance != null) target.lastBalance = d.lastBalance;
         if (d.lastUsed != null) target.lastUsed = d.lastUsed;
         if (d.lastCheck != null) target.lastCheck = d.lastCheck;
+        if (d.status === 'cooldown' && d.cooldownUntil && now < Number(d.cooldownUntil)) {
+          target.status = 'cooldown';
+          target.cooldownUntil = Number(d.cooldownUntil);
+          target.lastError = d.lastError || target.lastError;
+          const aIdx = bag.queueA.findIndex(q => q.key === target.key);
+          if (aIdx !== -1) bag.queueA.splice(aIdx, 1);
+          if (!bag.queueB.some(q => q.key === target.key)) bag.queueB.push(target);
+        }
       }
     });
   } catch (e) {
@@ -360,9 +438,10 @@ async function resetKeyHealth() {
     k.status = 'active';
     k.lastBalance = 0;
     k.cooldownUntil = 0;
+    k.lastError = null;
     if (db) {
       await db.collection('keyStates').doc(k.keyId).set(
-        { last4: k.last4, tokens: 0, status: 'healthy', lastBalance: 0, lastUsed: 0, lastCheck: 0 },
+        { last4: k.last4, tokens: 0, status: 'healthy', cooldownUntil: 0, lastError: null, lastBalance: 0, lastUsed: 0, lastCheck: 0 },
         { merge: true }
       ).catch(() => {});
     }
@@ -525,28 +604,45 @@ async function callOpenRouterDirect({
   messages,
   model,
   imageUrls = [],
+  audioParts = [],
   userText,
   temperature,
   max_tokens,
   persona,
+  preferredKey = null,
   pinnedKeyObj = null,
   timeoutMs = 24000,
-  _retryCount = 0,
+  totalBudgetMs,
 }) {
   await _ensureInit();
   const hasImages = Array.isArray(imageUrls) && imageUrls.length > 0;
+  const hasAudio = Array.isArray(audioParts) && audioParts.length > 0;
   let finalMessages = Array.isArray(messages) ? messages : [];
 
-  if (hasImages) {
+  if (hasImages || hasAudio) {
     let text = userText;
     if (text == null) {
       const lastUser = [...finalMessages].reverse().find((m) => m.role === 'user');
-      text = lastUser && typeof lastUser.content === 'string' ? lastUser.content : '';
+      if (lastUser && typeof lastUser.content === 'string') {
+        text = lastUser.content;
+      } else if (lastUser && Array.isArray(lastUser.content)) {
+        text = lastUser.content.filter((p) => p && p.type === 'text').map((p) => p.text || '').join('\n');
+      } else {
+        text = '';
+      }
     }
-    const userContent = [
-      { type: 'text', text },
-      ...imageUrls.map((url) => ({ type: 'image_url', image_url: { url } })),
-    ];
+    const userContent = [{ type: 'text', text }];
+    for (const url of imageUrls || []) {
+      userContent.push({ type: 'image_url', image_url: { url } });
+    }
+    for (const audio of audioParts || []) {
+      if (audio && audio.data) {
+        userContent.push({
+          type: 'input_audio',
+          input_audio: { data: audio.data, format: audio.format || 'mp3' },
+        });
+      }
+    }
     finalMessages = [...finalMessages];
     const last = finalMessages[finalMessages.length - 1];
     if (last && last.role === 'user') finalMessages.pop();
@@ -561,137 +657,171 @@ async function callOpenRouterDirect({
     estTokens: estimateTokens(finalMessages),
   });
 
-  // Select key from targeted Key Bag (or reuse exact pinned key for same-key token reduction)
-  const bag = persona === 'builder' ? _builderBag : _bobBag;
-  const keyObj = pinnedKeyObj || bag.getKey() || (persona === 'builder' ? _bobBag.getKey() : _builderBag.getKey());
+  const primaryBag = persona === 'builder' ? _builderBag : _bobBag;
+  const fallbackBag = persona === 'builder' ? _bobBag : _builderBag;
+  const ownerBagFor = (apiKey) => {
+    if (_builderBag.keys.some((k) => k.key === apiKey)) return _builderBag;
+    if (_bobBag.keys.some((k) => k.key === apiKey)) return _bobBag;
+    return primaryBag;
+  };
 
-  if (!keyObj) {
-    throw new Error(`All OpenRouter keys for ${persona === 'builder' ? 'Builder' : 'Bob'} are currently in cooldown or rate-limited.`);
-  }
-
-  const apiKey = keyObj.key;
   const defaultMax = (role === 'resume' || role === 'research') ? 4096 : 2000;
-  const requestedMaxTokens = max_tokens ?? Number(process.env.MAX_TOKENS ?? defaultMax);
-  const body = {
-    model: selectedModel,
-    messages: finalMessages,
-    temperature: temperature ?? Number(process.env.TEMPERATURE ?? 0.2),
-    max_tokens: requestedMaxTokens,
-  };
+  const baseMaxTokens = max_tokens ?? Number(process.env.MAX_TOKENS ?? defaultMax);
+  const resolvedTemp = temperature ?? Number(process.env.TEMPERATURE ?? 0.2);
 
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-  let res;
-  let data;
-  try {
-    res = await fetch(OPENROUTER_URL, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${apiKey}`,
-        'HTTP-Referer': 'https://github.com/nikhilrawat2005/BoB',
-        'X-Title': 'Bob Personal Assistant',
-      },
-      body: JSON.stringify(body),
-      signal: ctrl.signal,
-    });
-    data = await res.json();
-  } catch (fetchErr) {
-    clearTimeout(timer);
-    if (fetchErr.name === 'AbortError') {
-      bag.markCooldown(apiKey, 30000, 'OpenRouter timeout');
-      if (_retryCount < 2) {
-        const nextKeyObj = bag.getKey();
-        if (nextKeyObj && nextKeyObj.key !== apiKey) {
-          return callOpenRouterDirect({
-            role, messages, model: selectedModel, imageUrls, userText,
-            temperature, max_tokens, persona, timeoutMs, _retryCount: _retryCount + 1,
-          });
-        }
-      }
-      throw new Error(`OpenRouter request timed out (${Math.round(timeoutMs / 1000)}s)`);
-    }
-    throw fetchErr;
-  }
-  clearTimeout(timer);
+  const triedKeys = new Set();
+  const maxAttempts = Math.max(4, Math.min(20, _allVisibleKeys().length + 2));
+  const budgetMs = Number(totalBudgetMs) || Math.max(timeoutMs + 12000, 40000);
+  const startedAt = Date.now();
+  let lastError = null;
 
-  if (data.error) {
-    const msg = String(data.error.message || '');
-    const isRateLimitOrCredit = res.status === 429 || res.status === 402 || msg.includes('credits') || msg.includes('afford') || msg.includes('balance') || msg.includes('rate limit') || /requires more credits/.test(msg.toLowerCase());
-
-    if (isRateLimitOrCredit) {
-      const affordableMatch = String(data.error.message || '').match(/can only afford\s+(\d+)/i);
-      const affordableCap = affordableMatch ? Number(affordableMatch[1]) : 0;
-
-      // Credit-limited keys (low balance) reject requests whose max_tokens exceeds
-      // remaining credit pre-reservation. Only retry on the SAME pinned key if it
-      // can afford a usable response (>= 400 tokens); otherwise cooldown & rotate.
-      if (!pinnedKeyObj && requestedMaxTokens > 1000 && affordableCap >= 400) {
-        const reduced = Math.min(requestedMaxTokens - 250, Math.max(400, Math.floor(affordableCap * 0.9)));
-        if (reduced > 0 && reduced < requestedMaxTokens) {
-          console.warn(`[llmService] ${keyObj.keyId} credit-limited — retrying on same key with max_tokens:${reduced}`);
-          return callOpenRouterDirect({
-            role, messages, model: selectedModel, imageUrls, userText,
-            temperature, max_tokens: reduced, persona, pinnedKeyObj: keyObj, timeoutMs, _retryCount,
-          });
-        }
-      }
-
-      const cooldownMs = (res.status === 402 || (affordableCap > 0 && affordableCap < 400)) ? 15 * 60 * 1000 : 60000;
-      bag.markCooldown(apiKey, cooldownMs, msg);
-      // Auto retry with next key from queue (bounded so Vercel 60s maxDuration is respected)
-      if (_retryCount < 3) {
-        const nextKeyObj = bag.getKey();
-        if (nextKeyObj && nextKeyObj.key !== apiKey) {
-          console.warn(`[llmService] Retrying with next key from Queue A: ${nextKeyObj.keyId}`);
-          return callOpenRouterDirect({
-            role, messages, model: selectedModel, imageUrls, userText,
-            temperature, max_tokens, persona, timeoutMs, _retryCount: _retryCount + 1,
-          });
-        }
-      }
-      const err = new Error('OpenRouter rate limit or credit exhausted: ' + msg);
-      err.details = data.error;
-      throw err;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    if (attempt > 0 && (Date.now() - startedAt) >= budgetMs) {
+      break;
     }
 
-    if ((msg.includes('max_tokens')) && requestedMaxTokens > 1000) {
-      return callOpenRouterDirect({
-        role, messages, model: selectedModel, imageUrls, userText,
-        temperature, max_tokens: 1500, persona,
-      });
+    let keyObj = null;
+    if (attempt === 0 && pinnedKeyObj && !triedKeys.has(pinnedKeyObj.key)) {
+      keyObj = pinnedKeyObj;
+    } else if (attempt === 0 && preferredKey) {
+      keyObj = primaryBag.resolvePreferredKey(preferredKey, triedKeys)
+        || fallbackBag.resolvePreferredKey(preferredKey, triedKeys);
+    }
+    if (!keyObj) {
+      keyObj = primaryBag.getKey(triedKeys) || fallbackBag.getKey(triedKeys);
     }
 
-    const err = new Error(msg || 'OpenRouter error');
-    err.details = data.error;
-    throw err;
+    if (!keyObj) {
+      break;
+    }
+
+    const apiKey = keyObj.key;
+    const ownerBag = ownerBagFor(apiKey);
+    triedKeys.add(apiKey);
+
+    let activeMaxTokens = baseMaxTokens;
+    let sameKeyRetries = 0;
+
+    while (sameKeyRetries < 2) {
+      const remainingMs = Math.max(4000, Math.min(timeoutMs, budgetMs - (Date.now() - startedAt)));
+      const body = {
+        model: selectedModel,
+        messages: finalMessages,
+        temperature: resolvedTemp,
+        max_tokens: activeMaxTokens,
+      };
+
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), remainingMs);
+      let res;
+      let data;
+      try {
+        res = await fetch(OPENROUTER_URL, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${apiKey}`,
+            'HTTP-Referer': 'https://github.com/nikhilrawat2005/BoB',
+            'X-Title': 'Bob Personal Assistant',
+          },
+          body: JSON.stringify(body),
+          signal: ctrl.signal,
+        });
+        try {
+          data = await res.json();
+        } catch (jsonErr) {
+          const rawTxt = await res.text().catch(() => '');
+          data = { error: { message: `Non-JSON OpenRouter HTTP ${res.status}: ${String(rawTxt).slice(0, 160)}` } };
+        }
+      } catch (fetchErr) {
+        clearTimeout(timer);
+        if (fetchErr.name === 'AbortError') {
+          ownerBag.markCooldown(apiKey, 30000, 'OpenRouter timeout');
+          lastError = new Error(`OpenRouter request timed out (${Math.round(remainingMs / 1000)}s)`);
+          break; // rotate to next key
+        }
+        ownerBag.markCooldown(apiKey, 15000, fetchErr.message);
+        lastError = fetchErr;
+        break;
+      }
+      clearTimeout(timer);
+
+      if (data.error || !res.ok) {
+        const msg = String((data.error && data.error.message) || `HTTP ${res.status}`);
+        const lower = msg.toLowerCase();
+        const isAuthBlock = res.status === 401 || res.status === 403 || /invalid api key|user not found|disabled|revoked/.test(lower);
+        const isRateLimitOrCredit = res.status === 429 || res.status === 402 || lower.includes('credits') || lower.includes('afford') || lower.includes('balance') || lower.includes('rate limit') || /requires more credits/.test(lower);
+
+        if (isAuthBlock) {
+          ownerBag.markCooldown(apiKey, 15 * 60 * 1000, msg);
+          lastError = new Error(`OpenRouter key rejected (${keyObj.keyId}): ${msg}`);
+          break; // rotate to next key
+        }
+
+        if (isRateLimitOrCredit) {
+          const affordableMatch = msg.match(/can only afford\s+(\d+)/i);
+          const affordableCap = affordableMatch ? Number(affordableMatch[1]) : 0;
+
+          if (sameKeyRetries === 0 && activeMaxTokens > 1000 && affordableCap >= 400) {
+            const reduced = Math.min(activeMaxTokens - 250, Math.max(400, Math.floor(affordableCap * 0.9)));
+            if (reduced > 0 && reduced < activeMaxTokens) {
+              console.warn(`[llmService] ${keyObj.keyId} credit-limited — retrying on same key with max_tokens:${reduced}`);
+              activeMaxTokens = reduced;
+              sameKeyRetries++;
+              continue;
+            }
+          }
+
+          const cooldownMs = (res.status === 402 || (affordableCap > 0 && affordableCap < 400)) ? 15 * 60 * 1000 : 60000;
+          ownerBag.markCooldown(apiKey, cooldownMs, msg);
+          lastError = new Error('OpenRouter rate limit or credit exhausted: ' + msg);
+          if (data.error) lastError.details = data.error;
+          break; // rotate to next key in the loop
+        }
+
+        if (lower.includes('max_tokens') && activeMaxTokens > 1000 && sameKeyRetries === 0) {
+          activeMaxTokens = 1500;
+          sameKeyRetries++;
+          continue;
+        }
+
+        const err = new Error(msg || 'OpenRouter error');
+        err.details = data.error;
+        throw err;
+      }
+
+      if (!data.choices || !data.choices.length || !data.choices[0].message) {
+        ownerBag.markCooldown(apiKey, 30000, 'OpenRouter empty choices');
+        lastError = new Error('OpenRouter returned an empty response');
+        break;
+      }
+
+      const usedTokens = (data.usage && Number(data.usage.total_tokens)) || 0;
+      ownerBag.recordUsage(apiKey, usedTokens);
+
+      const rawContent = data.choices[0].message.content;
+      let text = rawContent;
+      if (Array.isArray(rawContent)) {
+        text = rawContent.map((part) => {
+          if (typeof part === 'string') return part;
+          if (part && typeof part.text === 'string') return part.text;
+          return '';
+        }).join('').trim();
+      }
+
+      return {
+        text,
+        model: selectedModel,
+        usage: data.usage || null,
+        routing: why,
+        provider: 'openrouter',
+        keyId: keyObj.keyId,
+        bagName: ownerBag.name,
+      };
+    }
   }
 
-  if (!data.choices || !data.choices.length || !data.choices[0].message) {
-    throw new Error('OpenRouter returned an empty response');
-  }
-
-  const usedTokens = (data.usage && Number(data.usage.total_tokens)) || 0;
-  bag.recordUsage(apiKey, usedTokens);
-
-  const rawContent = data.choices[0].message.content;
-  let text = rawContent;
-  if (Array.isArray(rawContent)) {
-    text = rawContent.map((part) => {
-      if (typeof part === 'string') return part;
-      if (part && typeof part.text === 'string') return part.text;
-      return '';
-    }).join('').trim();
-  }
-
-  return {
-    text,
-    model: selectedModel,
-    usage: data.usage || null,
-    routing: why,
-    provider: 'openrouter',
-    keyId: keyObj.keyId,
-  };
+  throw lastError || new Error(`All OpenRouter keys for ${persona === 'builder' ? 'Builder' : 'Bob'} are currently in cooldown or rate-limited.`);
 }
 
 async function callLLM(opts = {}) {
@@ -738,10 +868,18 @@ async function callLLMParallel(tasks = [], { role = 'seo', persona, concurrencyP
   return Promise.all(tasks.map((task) => callOpenRouterDirect({ role, persona, ...task })));
 }
 
+function resolvePreferredOpenRouterKey(persona = 'builder', hint = null, opts = {}) {
+  const primaryBag = persona === 'builder' ? _builderBag : _bobBag;
+  const fallbackBag = persona === 'builder' ? _bobBag : _builderBag;
+  return primaryBag.resolvePreferredKey(hint, null, opts) || fallbackBag.resolvePreferredKey(hint, null, opts);
+}
+
 module.exports = {
   callLLM,
   callLLMParallel,
   callLLMWithVision,
+  callOpenRouterDirect,
+  resolvePreferredOpenRouterKey,
   MODEL_ROLES,
   MODEL_CAPS,
   DEAD_MODELS,

@@ -5,6 +5,7 @@ const { requireAuth } = require('../middleware/auth');
 const reelWeb = require('../services/reelWebService');
 const reelGraph = require('../services/reelGraphService');
 const reelEnrichment = require('../services/reelEnrichmentService');
+const reelKeyRouter = require('../services/reelKeyRouter');
 
 const WORKER_SECRET = process.env.REEL_WORKER_SECRET || process.env.TESTER_WORKER_SECRET || '';
 
@@ -93,6 +94,18 @@ router.post('/jobs/:jobId/metadata-fallback', requireAuth, async (req, res) => {
   try {
     const result = await reelWeb.processMetadataOnlyFallback(req.userId, req.params.jobId);
     res.json(result);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET /api/reel-web/keys — Inspect per-work dedicated key allocation (masked)
+router.get('/keys', requireAuth, (req, res) => {
+  try {
+    res.json({
+      builderOpenRouterEnabled: reelKeyRouter.isBuilderOpenRouterEnabled(),
+      works: reelKeyRouter.getReelWorkKeyMap(),
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
