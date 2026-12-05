@@ -10,8 +10,17 @@ const path = require('path');
  * seamless OpenRouter fallback if all Gemini keys are busy/exhausted.
  */
 
+const DEAD_GEMINI_MODELS = new Set([
+  'gemma-4-27b-it', // invalid slug; live Gemini API serves gemma-4-26b-a4b-it / gemma-4-31b-it
+  'gemini-2.0-flash-001',
+  'gemini-2.0-flash',
+]);
+
+const envGeminiModel = (process.env.GEMINI_MODEL || '').trim();
 const GEMINI_MODELS = [
-  ...(process.env.GEMINI_MODEL ? [process.env.GEMINI_MODEL.trim()] : []),
+  ...(envGeminiModel && !DEAD_GEMINI_MODELS.has(envGeminiModel) ? [envGeminiModel] : []),
+  'gemini-3.1-flash-lite',
+  'gemini-3.8-flash',
   'gemini-2.5-flash-lite',
   'gemini-2.5-flash',
   'gemini-flash-latest',
@@ -257,18 +266,25 @@ async function callGeminiDirect({
   max_tokens = 2048,
   jsonMode = true,
   timeoutMs = 45000,
+  totalBudgetMs = 0,
   preferredKey = null,
 }) {
   const preferredObj = resolvePreferredGeminiKey(preferredKey);
   const maxAttempts = (_keyStates.length || 1) + (preferredObj && preferredObj.isCustom ? 1 : 0);
   const triedKeys = new Set();
+  const startedAt = Date.now();
+  const budgetMs = Number(totalBudgetMs) > 0 ? Number(totalBudgetMs) : 0;
   let lastError = null;
   // Ignore non-Gemini model hints (e.g. OpenRouter slugs like
-  // anthropic/claude-sonnet-4) — only try real Gemini model ids.
-  const requestedModel = (model && /^gemini/i.test(String(model))) ? model : null;
+  // anthropic/claude-sonnet-5.5) — only try real Gemini model ids.
+  const rawModel = model ? String(model).trim().replace(/^google\//i, '') : '';
+  const requestedModel = (rawModel && /^gemini/i.test(rawModel) && !DEAD_GEMINI_MODELS.has(rawModel)) ? rawModel : null;
   const modelsToTry = requestedModel ? [requestedModel, ...GEMINI_MODELS.filter(m => m !== requestedModel)] : GEMINI_MODELS;
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    if (attempt > 0 && budgetMs > 0 && (Date.now() - startedAt) >= budgetMs) {
+      break;
+    }
     let keyObj = null;
     if (attempt === 0 && preferredObj && _isKeyUsable(preferredObj) && !triedKeys.has(preferredObj.key)) {
       keyObj = preferredObj;
@@ -299,9 +315,15 @@ async function callGeminiDirect({
     if (systemInstruction) body.systemInstruction = systemInstruction;
 
     for (const activeModel of modelsToTry) {
+      if (budgetMs > 0 && (Date.now() - startedAt) >= budgetMs) {
+        break;
+      }
+      const perCallTimeout = budgetMs > 0
+        ? Math.max(5000, Math.min(timeoutMs, budgetMs - (Date.now() - startedAt)))
+        : timeoutMs;
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${activeModel}:generateContent?key=${keyObj.key}`;
       const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+      const timer = setTimeout(() => ctrl.abort(), perCallTimeout);
 
       try {
         keyObj.lastUsedAt = Date.now();
@@ -392,7 +414,7 @@ async function callGeminiMultimodal({
   systemPrompt = '',
   prompt = '',
   mediaParts = [],
-  model = 'gemini-2.5-flash',
+  model = 'gemini-3.8-flash',
   temperature = 0.1,
   max_tokens = 4096,
   jsonMode = true,
@@ -481,7 +503,8 @@ async function runParallelGemini(
   };
 
   const callWithKey = async (keyObj, task) => {
-    const requestedModel = (model && /^gemini/i.test(String(model))) ? model : null;
+    const rawTaskModel = model ? String(model).trim().replace(/^google\//i, '') : '';
+    const requestedModel = (rawTaskModel && /^gemini/i.test(rawTaskModel) && !DEAD_GEMINI_MODELS.has(rawTaskModel)) ? rawTaskModel : null;
     const modelsToTry = requestedModel ? [requestedModel, ...GEMINI_MODELS.filter(m => m !== requestedModel)] : GEMINI_MODELS;
     const { systemInstruction, contents } = formatOpenAiToGemini(task.messages || []);
     const requestedMaxTokens = Number(task.max_tokens) || Number(max_tokens) || 4096;

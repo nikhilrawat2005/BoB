@@ -252,7 +252,7 @@ function buildReportPdfSpec(testRecord) {
         `- 4-Layer Discovery: DOM Mega-menus + Sitemap/Robots + JS Bundle Router Extraction + SPA Interactive Tabs.\n` +
         `- Two-Tier Exploration: Tier 1 Deep Audit + Tier 2 Fast Sweep.\n` +
         `- Accessibility & Forensics: @axe-core/playwright WCAG 2.1 AA audits + silent 200 API error / stack-trace forensics.\n` +
-        `- Visual AI Triage: OpenRouter Vision AI (google/gemini-2.5-flash) and Deep Synthesis (anthropic/claude-sonnet-4).`
+        `- Visual AI Triage: OpenRouter Vision AI (google/gemini-3.8-flash) and Deep Synthesis (${llmService.strongModelName()}).`
     }
   ];
 
@@ -946,7 +946,7 @@ Respond ONLY with a JSON object in this exact format:
         console.log(`[websiteTester] Running Phase 4 Task 1: OpenRouter Vision on ${selectedShotUrls.length} screenshots...`);
         const visionRes = await llmService.callLLMWithVision({
           role: 'vision',
-          model: 'google/gemini-2.5-flash',
+          model: 'google/gemini-3.8-flash',
           persona: 'builder',
           messages: [
             {

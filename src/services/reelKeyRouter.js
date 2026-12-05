@@ -141,7 +141,8 @@ async function callReelLLM(work, opts = {}) {
         temperature,
         max_tokens,
         jsonMode,
-        timeoutMs: Math.min(timeoutMs, 18000),
+        timeoutMs: Math.min(Math.max(timeoutMs, 22000), 25000),
+        totalBudgetMs: 30000,
         preferredKey: cfg.geminiHint,
       });
     }
@@ -210,7 +211,7 @@ async function callReelVision(work = 'frames', {
         systemPrompt,
         prompt,
         mediaParts,
-        model: 'gemini-2.5-flash',
+        model: 'gemini-3.8-flash',
         temperature,
         max_tokens,
         jsonMode,
@@ -224,7 +225,7 @@ async function callReelVision(work = 'frames', {
     systemPrompt,
     prompt,
     mediaParts,
-    model: 'gemini-2.5-flash',
+    model: 'gemini-3.8-flash',
     temperature,
     max_tokens,
     jsonMode,
@@ -254,13 +255,18 @@ async function callReelAudio({
   if (systemPrompt) audioMessages.push({ role: 'system', content: systemPrompt });
   audioMessages.push({ role: 'user', content: prompt });
 
+  const envAudioModel = (process.env.REEL_AUDIO_OPENROUTER_MODEL || '').trim();
+  const audioOrModel = (!envAudioModel || /gemini-2\.5-flash$/i.test(envAudioModel))
+    ? 'google/gemini-3.8-flash'
+    : envAudioModel;
+
   const openRouterAudio = () => callOpenRouterDirect({
     role: 'vision',
     persona: 'builder',
     preferredKey: cfg.openRouterHint,
     messages: audioMessages,
     audioParts: [{ data: audioBase64, format }],
-    model: process.env.REEL_AUDIO_OPENROUTER_MODEL || 'google/gemini-2.5-flash',
+    model: audioOrModel,
     temperature,
     max_tokens,
     timeoutMs: Math.min(timeoutMs, 30000),
@@ -280,7 +286,7 @@ async function callReelAudio({
     systemPrompt,
     prompt,
     mediaParts: [{ mimeType, data: audioBase64 }],
-    model: 'gemini-2.5-flash',
+    model: 'gemini-3.8-flash',
     temperature,
     max_tokens,
     jsonMode: true,

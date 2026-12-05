@@ -313,8 +313,16 @@ const _builderBag = new DualQueueKeyBag('BUILDER', _builderPoolKeys.length ? _bu
 async function _persistKey(keyId, data) {
   const db = _firestore();
   if (!db || !keyId) return;
-  try { await db.collection('keyStates').doc(keyId).set(data, { merge: true }); }
-  catch (e) { console.warn('[llmService] keyState persist failed:', e.message); }
+  try {
+    await Promise.race([
+      db.collection('keyStates').doc(keyId).set(data, { merge: true }),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('persist timeout (4s)')), 4000)),
+    ]);
+  } catch (e) {
+    if (!String(e.message || '').includes('DEADLINE_EXCEEDED')) {
+      console.warn('[llmService] keyState persist failed:', e.message);
+    }
+  }
 }
 
 let _stateLoaded = false;
@@ -364,6 +372,7 @@ async function checkKeyHealth(cacheMs = 60000) {
   await _ensureInit();
   const allBags = [_bobBag, _builderBag];
   const results = [];
+  const persistPromises = [];
   const now = Date.now();
 
   for (const bag of allBags) {
@@ -395,7 +404,9 @@ async function checkKeyHealth(cacheMs = 60000) {
         // Balance and token data are updated for display only.
         // Only a live 429 during callOpenRouterDirect() moves a key to Queue B.
 
-        _persistKey(keyObj.keyId, { last4: keyObj.last4, status: keyObj.status, lastCheck: now, lastBalance: balance, lastUsed: used, tokens: keyObj.tokens });
+        persistPromises.push(
+          _persistKey(keyObj.keyId, { last4: keyObj.last4, status: keyObj.status, lastCheck: now, lastBalance: balance, lastUsed: used, tokens: keyObj.tokens })
+        );
         results.push({
           keyId: keyObj.keyId,
           role: bag.name,
@@ -420,6 +431,9 @@ async function checkKeyHealth(cacheMs = 60000) {
         });
       }
     }
+  }
+  if (persistPromises.length > 0) {
+    await Promise.allSettled(persistPromises);
   }
   return results;
 }
@@ -452,41 +466,57 @@ async function resetKeyHealth() {
 // ---------------------------------------------------------------------------
 // Model Roles & Capabilities
 // ---------------------------------------------------------------------------
-const MODEL_ROLES = {
-  chat:     process.env.CHAT_MODEL     || 'google/gemini-2.5-flash-lite',
-  builder:  process.env.BUILDER_MODEL  || 'google/gemini-2.5-flash',
-  vision:   process.env.VISION_MODEL   || 'google/gemini-2.5-flash',
-  fast:     process.env.FAST_MODEL     || 'google/gemini-2.5-flash-lite',
-  research: process.env.RESEARCH_MODEL || 'google/gemini-2.5-flash',
-  seo:      process.env.SEO_MODEL      || 'google/gemini-2.5-flash',
-  review:   process.env.REVIEW_MODEL   || 'google/gemini-2.5-flash',
-  resume:   process.env.RESUME_MODEL   || 'google/gemini-2.5-flash',
-  repoAnalysis: process.env.REPO_MODEL || 'google/gemini-2.5-flash',
-};
-
-const FALLBACK_MODEL = process.env.FALLBACK_MODEL || 'google/gemini-2.5-flash-lite';
-
-const MODEL_CAPS = {
-  'google/gemini-2.5-flash-lite': { vision: true,  ctx: 1000000, costIn: 0.10, costOut: 0.40,  tier: 1 },
-  'google/gemini-2.5-flash':      { vision: true,  ctx: 1000000, costIn: 0.30, costOut: 2.50,  tier: 2 },
-  'deepseek/deepseek-chat-v3':    { vision: false, ctx:  163840, costIn: 0.26, costOut: 1.03,  tier: 1 },
-  'deepseek/deepseek-chat':       { vision: false, ctx:  163840, costIn: 0.26, costOut: 1.03,  tier: 1 },
-  'openai/gpt-4o':                { vision: true,  ctx:  128000, costIn: 2.50, costOut: 10.00, tier: 3 },
-  'anthropic/claude-sonnet-4':    { vision: true,  ctx: 1000000, costIn: 3.00, costOut: 15.00, tier: 3 },
-};
-
 const DEAD_MODELS = new Set([
   'google/gemini-2.0-flash-001',
+  'google/gemini-2.5-flash',
+  'anthropic/claude-sonnet-4',
+  'deepseek/deepseek-chat-v3',
 ]);
 
-const STRONG_MODEL_DEFAULT = 'anthropic/claude-sonnet-4';
+function _liveRoleModel(envVal, fallbackSlug) {
+  let m = String(envVal || '').trim();
+  if (!m) return fallbackSlug;
+  if (/^gemini-/i.test(m)) m = `google/${m}`;
+  if (DEAD_MODELS.has(m)) return fallbackSlug;
+  return m;
+}
+
+const MODEL_ROLES = {
+  chat:         _liveRoleModel(process.env.CHAT_MODEL,     'google/gemini-2.5-flash-lite'),
+  builder:      _liveRoleModel(process.env.BUILDER_MODEL,  'deepseek/deepseek-v4.1-flash'),
+  vision:       _liveRoleModel(process.env.VISION_MODEL,   'google/gemini-3.1-flash-lite'),
+  fast:         _liveRoleModel(process.env.FAST_MODEL,     'google/gemini-2.5-flash-lite'),
+  research:     _liveRoleModel(process.env.RESEARCH_MODEL, 'google/gemini-3.1-flash-lite'),
+  seo:          _liveRoleModel(process.env.SEO_MODEL,      'google/gemini-3.8-flash'),
+  review:       _liveRoleModel(process.env.REVIEW_MODEL,   'google/gemini-3.8-flash'),
+  resume:       _liveRoleModel(process.env.RESUME_MODEL,   'google/gemini-3.8-flash'),
+  repoAnalysis: _liveRoleModel(process.env.REPO_MODEL,     'google/gemini-3.8-flash'),
+};
+
+const FALLBACK_MODEL = _liveRoleModel(process.env.FALLBACK_MODEL, 'google/gemini-2.5-flash-lite');
+
+const MODEL_CAPS = {
+  'google/gemini-2.5-flash-lite': { vision: true,  ctx: 1048576, costIn: 0.10, costOut: 0.40,  tier: 1 },
+  'google/gemini-3.1-flash-lite': { vision: true,  ctx: 1048576, costIn: 0.25, costOut: 1.50,  tier: 1 },
+  'google/gemini-3.8-flash':      { vision: true,  ctx: 1048576, costIn: 0.83, costOut: 4.13,  tier: 2 },
+  'google/gemini-4-hydrogen':     { vision: true,  ctx: 1048576, costIn: 1.50, costOut: 7.50,  tier: 3 },
+  'deepseek/deepseek-v4.1-flash': { vision: true,  ctx: 1048576, costIn: 0.05, costOut: 0.48,  tier: 1 },
+  'deepseek/deepseek-chat':       { vision: false, ctx:  163840, costIn: 0.26, costOut: 1.03,  tier: 1 },
+  'anthropic/claude-haiku-5.5':   { vision: true,  ctx: 1000000, costIn: 0.10, costOut: 0.50,  tier: 1 },
+  'anthropic/claude-sonnet-5.5':  { vision: true,  ctx: 1000000, costIn: 2.00, costOut: 10.00, tier: 3 },
+  'openai/gpt-4o':                { vision: true,  ctx:  128000, costIn: 2.50, costOut: 10.00, tier: 3 },
+};
+
+const STRONG_MODEL_DEFAULT = 'anthropic/claude-sonnet-5.5';
 
 // Shared "strong lane" selector: the best frontier model reachable via the
 // OpenRouter key bags. Used where quality matters more than cost/speed while
 // keeping small structured extraction on the Gemini pool for key-load balance.
 function strongModelName() {
   const m = String(process.env.STRONG_MODEL || STRONG_MODEL_DEFAULT).trim();
-  return (DEAD_MODELS.has(m) || /gemini-2\.0-flash|gemini-2\.5/i.test(m)) ? STRONG_MODEL_DEFAULT : m;
+  return (DEAD_MODELS.has(m) || /gemini-2\.0-flash|gemini-2\.5-flash$|claude-sonnet-4|deepseek-chat-v3/i.test(m))
+    ? STRONG_MODEL_DEFAULT
+    : m;
 }
 
 function _capsFor(model) {
@@ -674,6 +704,7 @@ async function callOpenRouterDirect({
   const budgetMs = Number(totalBudgetMs) || Math.max(timeoutMs + 12000, 40000);
   const startedAt = Date.now();
   let lastError = null;
+  let activeModel = selectedModel;
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     if (attempt > 0 && (Date.now() - startedAt) >= budgetMs) {
@@ -705,7 +736,7 @@ async function callOpenRouterDirect({
     while (sameKeyRetries < 2) {
       const remainingMs = Math.max(4000, Math.min(timeoutMs, budgetMs - (Date.now() - startedAt)));
       const body = {
-        model: selectedModel,
+        model: activeModel,
         messages: finalMessages,
         temperature: resolvedTemp,
         max_tokens: activeMaxTokens,
@@ -785,6 +816,16 @@ async function callOpenRouterDirect({
           continue;
         }
 
+        const isDeadModel = res.status === 404
+          || /no longer available|no provider serves|not a valid model|unknown model|model.*not found/i.test(lower);
+        if (isDeadModel && activeModel !== FALLBACK_MODEL && !DEAD_MODELS.has(FALLBACK_MODEL)) {
+          DEAD_MODELS.add(activeModel);
+          console.warn(`[llmService] Model ${activeModel} unavailable on OpenRouter (${msg}) -> falling back to ${FALLBACK_MODEL}`);
+          activeModel = FALLBACK_MODEL;
+          sameKeyRetries++;
+          continue;
+        }
+
         const err = new Error(msg || 'OpenRouter error');
         err.details = data.error;
         throw err;
@@ -811,7 +852,7 @@ async function callOpenRouterDirect({
 
       return {
         text,
-        model: selectedModel,
+        model: activeModel,
         usage: data.usage || null,
         routing: why,
         provider: 'openrouter',

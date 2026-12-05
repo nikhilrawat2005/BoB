@@ -119,7 +119,7 @@ Bob uses a strict dual-brain architecture designed to keep personal life context
 **Crawl:** sitemap-seeded BFS (12 parallel fetches, 9s each) → every discovered page up to a wall-clock deadline (90s new / 110s re-audit, memory-guarded at 10K pages). Cheerio on-page audit: title/meta/H1, word count, dup detection, thin-content & orphan detection.
 **Honest blocked sites:** non-200 homepage → `siteAccessible:false`, zero-fabricated score, no LLM pass, deterministic "fix access first" note. Never scores a 403 page or invents CWV numbers.
 **Scoring:** `round((technical + onpage + content + links)/4)`, each capped at 100; mobile PageSpeed + broken-link probe.
-**Parallel LLM diagnostics** (`callLLMParallel` → `geminiPoolService.runParallelGemini`): one task per issue category (load-balanced, `concurrencyPerKey=2`), ≤6 merged recommendations; 3-panelist action plan (Executive/Sprint/Architecture → 95/100 target); per-key in-flight + 60s quarantine on 429, model-try chain (`gemma-4-26b-a4b-it` → `gemini-3.6-flash` → `gemini-2.5-flash`), OpenRouter fallback.
+**Parallel LLM diagnostics** (`callLLMParallel` → `geminiPoolService.runParallelGemini`): one task per issue category (load-balanced, `concurrencyPerKey=2`), ≤6 merged recommendations; 3-panelist action plan (Executive/Sprint/Architecture → 95/100 target); per-key in-flight + 60s quarantine on 429, model-try chain (`gemini-3.1-flash-lite` → `gemini-3.8-flash` → `gemini-2.5-flash-lite` → `gemini-2.5-flash`), OpenRouter fallback.
 **Pump:** `POST /api/seo/pump` runs `processDueReAudits(3)` concurrently, 30-min stall guard, per-site `history{score, delta, at}`.
 **Outputs:** action plan, deployable fix plan, self-contained HTML report (incl. crawl line), isolated audit-aware chat.
 

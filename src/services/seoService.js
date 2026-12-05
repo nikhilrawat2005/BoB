@@ -683,7 +683,7 @@ async function analyzeWithLLM(domain, url, audit) {
     })
     .filter(Boolean);
   try {
-    const results = await callLLMParallel(tasks, { role: 'seo', persona: 'builder', concurrencyPerKey: 2, model: 'gemini-3.6-flash' });
+    const results = await callLLMParallel(tasks, { role: 'seo', persona: 'builder', concurrencyPerKey: 2, model: 'gemini-3.8-flash' });
     const parsed = [];
     for (const r of results) {
       if (!r || !r.text) continue;
@@ -712,7 +712,7 @@ async function analyzeWithLLM(domain, url, audit) {
       { role: 'user', content: JSON.stringify({ domain, url, score: audit.score, breakdown: audit.breakdown, issues: audit.issues.map((i) => `${i.severity}:${i.category}: ${i.text}`).slice(0, 12) }) },
     ];
     try {
-      const fb = await callLLMParallel([{ messages, temperature: 0.3, max_tokens: 900 }], { role: 'seo', persona: 'builder', concurrencyPerKey: 2, model: 'gemini-3.6-flash' });
+      const fb = await callLLMParallel([{ messages, temperature: 0.3, max_tokens: 900 }], { role: 'seo', persona: 'builder', concurrencyPerKey: 2, model: 'gemini-3.8-flash' });
       const parsed = (fb[0] && fb[0].text) ? parseLooseSeoJson(fb[0].text) : null;
       if (!parsed) throw new Error('fallback LLM returned empty text');
       return {
@@ -1499,7 +1499,7 @@ One single crisp, bold, executable action.`,
         max_tokens: 500,
       },
     ];
-    const panelResults = await callLLMParallel(panelTasks, { role: 'seo', persona: 'builder', concurrencyPerKey: 2, model: 'gemini-3.6-flash' });
+    const panelResults = await callLLMParallel(panelTasks, { role: 'seo', persona: 'builder', concurrencyPerKey: 2, model: 'gemini-3.8-flash' });
     const text = panelResults.map((r) => (r && r.text ? r.text.trim() : '')).filter(Boolean).join('\n\n');
 
     const sid = await ensureChatSession(userId, site);
@@ -1574,7 +1574,7 @@ Your primary role:
       { role: 'system', content: systemPrompt },
       ...recent.filter((m) => m.role === 'user' || m.role === 'assistant').map((m) => ({ role: m.role, content: m.content })),
     ],
-  }], { role: 'seo', persona: 'builder', concurrencyPerKey: 2, model: 'gemini-3.6-flash' });
+  }], { role: 'seo', persona: 'builder', concurrencyPerKey: 2, model: 'gemini-3.8-flash' });
   const text = (fb[0] && fb[0].text) || '';
   const model = fb[0] && fb[0].model;
 

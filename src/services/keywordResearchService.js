@@ -312,13 +312,13 @@ async function withTimeout(promise, label, ms = 20000) {
   }
 }
 
-// Guard against stale SEO_MODEL values (e.g. gemini-2.0-flash was retired);
+// Guard against stale SEO_MODEL values (e.g. gemini-2.0-flash / gemini-2.5-flash were retired);
 // fall back to the current flash model the rest of the SEO pipeline uses.
 function seoModel() {
   const m = process.env.SEO_MODEL;
-  if (!m) return 'gemini-3.6-flash';
-  const dead = /gemini-2\.0-flash|gemini-2\.5/i.test(m) || (DEAD_MODELS && DEAD_MODELS.has(m));
-  return dead ? 'gemini-3.6-flash' : m;
+  if (!m) return 'gemini-3.8-flash';
+  const dead = /gemini-2\.0-flash|gemini-2\.5-flash$/i.test(m) || (DEAD_MODELS && DEAD_MODELS.has(m));
+  return dead ? 'gemini-3.8-flash' : m;
 }
 
 // Dual-lane model routing for SEO LLM work (mixed pool):
@@ -330,9 +330,9 @@ function seoModel() {
 //                 fallback) used for lightweight structured extraction.
 function strongSeoModel() {
   const m = process.env.SEO_STRONG_MODEL;
-  if (!m) return 'anthropic/claude-sonnet-4';
-  const dead = /gemini-2\.0-flash|gemini-2\.5/i.test(m) || (DEAD_MODELS && DEAD_MODELS.has(m));
-  return dead ? 'anthropic/claude-sonnet-4' : m;
+  if (!m) return 'anthropic/claude-sonnet-5.5';
+  const dead = /gemini-2\.0-flash|gemini-2\.5-flash$|claude-sonnet-4|deepseek-chat-v3/i.test(m) || (DEAD_MODELS && DEAD_MODELS.has(m));
+  return dead ? 'anthropic/claude-sonnet-5.5' : m;
 }
 
 // Run one LLM task on the strong OpenRouter lane. If that lane is disabled or

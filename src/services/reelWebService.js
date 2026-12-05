@@ -610,7 +610,7 @@ async function processUploadedMp4Fallback(userId, { buffer, mimeType = 'video/mp
   "frameNotes": "all on-screen text, code snippets, terminal commands, GitHub repos, and URLs seen across frames"
 }`,
       mediaParts: [{ mimeType, data: videoBase64 }],
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.8-flash',
       temperature: 0.1,
       max_tokens: 4000,
       jsonMode: true,
