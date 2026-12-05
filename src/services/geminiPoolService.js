@@ -14,16 +14,17 @@ const DEAD_GEMINI_MODELS = new Set([
   'gemma-4-27b-it', // invalid slug; live Gemini API serves gemma-4-26b-a4b-it / gemma-4-31b-it
   'gemini-2.0-flash-001',
   'gemini-2.0-flash',
+  'gemini-2.5-flash-lite', // 404: no longer available to new users; use gemini-3.5-flash-lite
 ]);
 
 const envGeminiModel = (process.env.GEMINI_MODEL || '').trim();
 const GEMINI_MODELS = [
   ...(envGeminiModel && !DEAD_GEMINI_MODELS.has(envGeminiModel) ? [envGeminiModel] : []),
+  'gemini-3.5-flash-lite',
   'gemini-3.1-flash-lite',
+  'gemini-flash-lite-latest',
   'gemini-3.8-flash',
-  'gemini-2.5-flash-lite',
   'gemini-2.5-flash',
-  'gemini-flash-latest',
 ].filter((m, idx, arr) => m && arr.indexOf(m) === idx);
 const DAILY_LIMIT_PER_KEY = Number(process.env.GEMINI_DAILY_LIMIT_PER_KEY || 1000);
 
