@@ -51,6 +51,29 @@ function extractJobGoalKeywords(jobGoal = '', extraText = '') {
   return Array.from(new Set(tokens)).slice(0, 40);
 }
 
+function isHostingPreviewUrl(urlStr = '') {
+  const low = String(urlStr || '').toLowerCase();
+  return !low || /(vercel\.app|netlify\.app|onrender\.com|herokuapp\.com|github\.com)/i.test(low);
+}
+
+function findCustomDomainOverride(repoOrName, urlCandidates = []) {
+  if (!Array.isArray(urlCandidates) || urlCandidates.length === 0) return '';
+  const nameRaw = typeof repoOrName === 'string' ? repoOrName : (repoOrName && repoOrName.name) || '';
+  const nameNorm = normalizeKey(nameRaw);
+  if (!nameNorm || nameNorm.length < 3) return '';
+  for (const u of urlCandidates) {
+    if (!u || !/^https?:\/\//i.test(u) || isHostingPreviewUrl(u)) continue;
+    try {
+      const host = new URL(u).hostname.replace(/^www\./i, '').toLowerCase();
+      const hostBase = normalizeKey(host.split('.')[0] || '');
+      if (hostBase && (hostBase.includes(nameNorm) || nameNorm.includes(hostBase))) {
+        return u.trim();
+      }
+    } catch {}
+  }
+  return '';
+}
+
 function cleanCompanyNameFromUrl(urlStr) {
   try {
     const host = new URL(urlStr).hostname.replace(/^www\./i, '').toLowerCase();
@@ -168,6 +191,7 @@ async function parseMasterDirectives({
   freelanceProjects = [],
   excludedRepos = [],
   rawRepos = [],
+  urls = [],
   jobGoal = ''
 } = {}) {
   const result = {
@@ -192,25 +216,52 @@ async function parseMasterDirectives({
     if (!cleanName && !cleanUrl) return;
     const norm = normalizeKey(cleanName);
     const urlHost = cleanUrl ? cleanUrl.toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/\/.*$/, '') : '';
-    const existing = result.freelanceEntries.find(e =>
-      (norm && (normalizeKey(e.name) === norm || normalizeKey(e.company) === norm)) ||
-      (urlHost && e.liveUrl && e.liveUrl.toLowerCase().includes(urlHost))
-    );
+    const matchedRepo = entry.repo || matchRepoByUrlOrName(cleanName, rawRepos, cleanUrl);
+    const matchedRepoNorm = matchedRepo ? normalizeKey(matchedRepo.name) : '';
+
+    const existing = result.freelanceEntries.find(e => {
+      const eNorm = normalizeKey(e.name);
+      const eCompNorm = normalizeKey(e.company);
+      const eRepoNorm = e.repo ? normalizeKey(e.repo.name) : '';
+      if (norm && (eNorm === norm || eCompNorm === norm)) return true;
+      if (matchedRepoNorm && (eRepoNorm === matchedRepoNorm || eNorm === matchedRepoNorm)) return true;
+      if (norm && norm.length >= 4 && (eNorm.includes(norm) || norm.includes(eNorm))) return true;
+      if (urlHost && e.liveUrl && e.liveUrl.toLowerCase().includes(urlHost)) return true;
+      return false;
+    });
+
     if (existing) {
-      if (cleanUrl && !existing.liveUrl) existing.liveUrl = cleanUrl;
+      // Explicit / custom domain URL ALWAYS overrides empty or preview (*.vercel.app) URLs
+      if (cleanUrl && (!existing.liveUrl || !isHostingPreviewUrl(cleanUrl) || isHostingPreviewUrl(existing.liveUrl))) {
+        existing.liveUrl = cleanUrl;
+      }
+      const cleanCompCandidate = entry.company && !/\.(com|in|org|net|io|co|app|dev|ai)\b/i.test(entry.company)
+        ? entry.company
+        : (cleanUrl && !isHostingPreviewUrl(cleanUrl) ? cleanCompanyNameFromUrl(cleanUrl) : entry.company);
+      if (cleanCompCandidate && (cleanCompCandidate.length > (existing.company || '').length || existing.company === (existing.repo && existing.repo.name) || /[-_]/.test(existing.company || ''))) {
+        existing.company = cleanCompCandidate;
+      }
       if (entry.dates && !existing.dates) existing.dates = entry.dates;
       if (entry.role && existing.role === 'Freelance Software Developer') existing.role = entry.role;
       if (entry.details && !existing.details) existing.details = entry.details;
+      if (matchedRepo && !existing.repo) existing.repo = matchedRepo;
       return;
     }
-    const matchedRepo = entry.repo || matchRepoByUrlOrName(cleanName, rawRepos, cleanUrl);
+
+    const repoHomepage = (matchedRepo && matchedRepo.homepage) || '';
+    const customFromUrls = matchedRepo ? findCustomDomainOverride(matchedRepo, urls) : '';
+    const resolvedUrl = cleanUrl || customFromUrls || repoHomepage || '';
+    const resolvedCompany = entry.company ||
+      (resolvedUrl && !isHostingPreviewUrl(resolvedUrl) ? cleanCompanyNameFromUrl(resolvedUrl) : '') ||
+      cleanName.replace(/[-_]/g, ' ');
+
     result.freelanceEntries.push({
       name: cleanName,
       role: entry.role || 'Freelance Full-Stack Developer',
-      company: entry.company || (cleanUrl ? cleanCompanyNameFromUrl(cleanUrl) : cleanName.replace(/[-_]/g, ' ')),
+      company: resolvedCompany,
       dates: entry.dates || '',
       details: entry.details || '',
-      liveUrl: cleanUrl || (matchedRepo && matchedRepo.homepage) || '',
+      liveUrl: resolvedUrl,
       repo: matchedRepo
     });
   };
@@ -218,9 +269,11 @@ async function parseMasterDirectives({
   // 1. Structured UI selections (highest precedence)
   for (const fn of (freelanceProjects || [])) {
     const repo = matchRepoByName(fn, rawRepos);
+    const customOverride = findCustomDomainOverride(repo || fn, urls);
     addFreelanceEntry({
       name: repo ? repo.name : fn,
-      company: repo ? repo.name.replace(/[-_]/g, ' ') : fn,
+      company: (customOverride && cleanCompanyNameFromUrl(customOverride)) || (repo ? repo.name.replace(/[-_]/g, ' ') : fn),
+      liveUrl: customOverride || (repo && repo.homepage) || '',
       repo
     });
   }
@@ -940,6 +993,7 @@ module.exports = {
   synthesizeProjectBullets,
   synthesizeFreelanceExperience,
   parseMasterDirectives,
+  findCustomDomainOverride,
   extractJobGoalKeywords,
   matchRepoByName,
   classifyRepoDomain

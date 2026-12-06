@@ -4,6 +4,7 @@ const {
   synthesizeProjectBullets,
   synthesizeFreelanceExperience,
   parseMasterDirectives,
+  findCustomDomainOverride,
   extractJobGoalKeywords
 } = require('./resumeSelectionEngine');
 const { compileVerifiedAtsPdf } = require('./resumePdfCompiler');
@@ -418,6 +419,7 @@ async function buildAutonomousResume(input = {}) {
     freelanceProjects,
     excludedRepos,
     rawRepos,
+    urls: allUrls,
     jobGoal
   });
 
@@ -481,6 +483,8 @@ async function buildAutonomousResume(input = {}) {
 
   const projects = [];
   for (let i = 0; i < Math.min(3, chosenRepos.length); i++) {
+    const customDomain = findCustomDomainOverride(chosenRepos[i], allUrls);
+    if (customDomain) chosenRepos[i].liveUrl = customDomain;
     const proj = await synthesizeProjectBullets(chosenRepos[i], i, accumulatedConcepts, usedVerbs, {
       jobGoal,
       customInstructions: directives.focusNotes
