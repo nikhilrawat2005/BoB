@@ -481,20 +481,37 @@ router.post('/build', upload.array('documents', 10), async (req, res) => {
       ? String(req.body.jobGoal || '').trim()
       : String(storedProfile?.jobGoal || '').trim();
 
-    // Persist preferences if sent on build so they stick across sessions
-    if (userId && (req.body.customInstructions !== undefined || req.body.jobGoal !== undefined || req.body.repoPlacements !== undefined)) {
+    // Persist profile fields, links & preferences sent on build so they stick in Firestore across reloads
+    if (userId) {
       try {
-        storedProfile = await resumeStoreService.saveResumePreferences(
-          userId,
-          {
-            ...(req.body.customInstructions !== undefined ? { customInstructions } : {}),
-            ...(req.body.jobGoal !== undefined ? { jobGoal } : {}),
-            ...(req.body.repoPlacements !== undefined ? { repoPlacements } : {})
-          },
-          profileId
-        );
+        const profileUpdates = {};
+        if (req.body.name !== undefined) profileUpdates.candidateName = name;
+        if (req.body.email !== undefined) profileUpdates.email = email;
+        if (req.body.phone !== undefined) profileUpdates.phone = phone;
+        if (req.body.location !== undefined) profileUpdates.location = location;
+        if (req.body.githubUsername !== undefined) profileUpdates.githubUsername = githubUsername;
+        if (req.body.urls !== undefined && Array.isArray(parsedUrls)) {
+          profileUpdates.smartLinks = parsedUrls.map(u => ({
+            label: resumeStoreService.autolabelLink(u),
+            url: u
+          }));
+        }
+        if (Object.keys(profileUpdates).length > 0) {
+          storedProfile = await resumeStoreService.saveResumeProfile(userId, profileUpdates, profileId);
+        }
+        if (req.body.customInstructions !== undefined || req.body.jobGoal !== undefined || req.body.repoPlacements !== undefined) {
+          storedProfile = await resumeStoreService.saveResumePreferences(
+            userId,
+            {
+              ...(req.body.customInstructions !== undefined ? { customInstructions } : {}),
+              ...(req.body.jobGoal !== undefined ? { jobGoal } : {}),
+              ...(req.body.repoPlacements !== undefined ? { repoPlacements } : {})
+            },
+            profileId
+          );
+        }
       } catch (e) {
-        console.warn('[ResumeRoute] Preferences save warning:', e.message);
+        console.warn('[ResumeRoute] Profile/Preferences save warning:', e.message);
       }
     }
 

@@ -69,12 +69,14 @@ async function getResumeProfile(userId, profileId = DEFAULT_PROFILE_ID) {
 
   if (documentsRepaired) {
     console.log(`[resumeStoreService] Auto-repaired ${repairedDocs.length} stored documents for ${userId}. Persisting back to Firestore...`);
-    docRef.set({
-      documents: repairedDocs,
-      updatedAt: Date.now()
-    }, { merge: true }).catch(err => {
+    try {
+      await docRef.set({
+        documents: repairedDocs,
+        updatedAt: Date.now()
+      }, { merge: true });
+    } catch (err) {
       console.warn('[resumeStoreService] Error saving auto-repaired docs:', err.message);
-    });
+    }
   }
 
   const repoPlacements = (data.repoPlacements && typeof data.repoPlacements === 'object' && !Array.isArray(data.repoPlacements))
