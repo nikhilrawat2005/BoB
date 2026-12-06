@@ -238,46 +238,7 @@ async function compileResumePdf(resumeData, options = {}) {
         doc.y += 1.5 * scale;
       }
 
-      // ── 2. EDUCATION SECTION (Strict Single-Column Dual-Row Flow) ──
-      if (Array.isArray(education) && education.length > 0) {
-        renderSectionHeading('Education');
-        
-        education.forEach((edu) => {
-          const degreeName = sanitizeAscii(edu.degree || 'Degree');
-          const boardName = edu.boardOrUniversity ? ` (${sanitizeAscii(edu.boardOrUniversity)})` : '';
-          const leftDegreeText = `${degreeName}${boardName}`;
-          const yearStr = sanitizeAscii(String(edu.year || edu.graduation_year || ''));
-
-          // Row 1: Degree + Board (Left), Year (Right)
-          renderDualRow(leftDegreeText, yearStr, {
-            isBold: true,
-            fontSize: fontBodySize,
-            leftColor: '#111827',
-            rightColor: '#111827',
-            spacingAfter: 1.2 * scale
-          });
-
-          // Row 2: Institution (Left), Score/CGPA (Right)
-          const instText = sanitizeAscii(edu.institution || '');
-          let scoreDisplay = '';
-          if (edu.score) {
-            let scoreClean = String(edu.score).replace(/CGPA:\s*/gi, '').replace(/CGPA/gi, '').trim();
-            if (scoreClean) {
-              scoreDisplay = scoreClean.includes('%') ? scoreClean : `CGPA: ${scoreClean.includes('/10') ? scoreClean : `${scoreClean}/10`}`;
-            }
-          }
-
-          renderDualRow(instText, scoreDisplay, {
-            isBold: false,
-            fontSize: fontSubSize,
-            leftColor: '#374151',
-            rightColor: '#111827',
-            spacingAfter: 2.2 * scale
-          });
-        });
-      }
-
-      // ── 3. TECHNICAL SKILLS SECTION (Strict Clean Inline Labels) ──
+      // ── 2. TECHNICAL SKILLS SECTION (Strict Clean Inline Labels) ──
       renderSectionHeading('Technical Skills');
       const skillGroups = [
         { label: 'Languages', items: technicalSkills.languages || ['Python', 'TypeScript', 'JavaScript', 'C++', 'SQL', 'HTML/CSS'] },
@@ -428,6 +389,45 @@ async function compileResumePdf(resumeData, options = {}) {
             });
           });
         }
+      }
+
+      // ── 7. EDUCATION SECTION (Placed below Certifications so Skills/Projects/Experience lead) ──
+      if (Array.isArray(education) && education.length > 0) {
+        renderSectionHeading('Education');
+
+        education.forEach((edu) => {
+          const degreeName = sanitizeAscii(edu.degree || 'Degree');
+          const boardName = edu.boardOrUniversity ? ` (${sanitizeAscii(edu.boardOrUniversity)})` : '';
+          const leftDegreeText = `${degreeName}${boardName}`;
+          const yearStr = sanitizeAscii(String(edu.year || edu.graduation_year || ''));
+
+          // Row 1: Degree + Board (Left), Year (Right)
+          renderDualRow(leftDegreeText, yearStr, {
+            isBold: true,
+            fontSize: fontBodySize,
+            leftColor: '#111827',
+            rightColor: '#111827',
+            spacingAfter: 1.2 * scale
+          });
+
+          // Row 2: Institution (Left), Score/CGPA (Right)
+          const instText = sanitizeAscii(edu.institution || '');
+          let scoreDisplay = '';
+          if (edu.score) {
+            let scoreClean = String(edu.score).replace(/CGPA:\s*/gi, '').replace(/CGPA/gi, '').trim();
+            if (scoreClean) {
+              scoreDisplay = scoreClean.includes('%') ? scoreClean : `CGPA: ${scoreClean.includes('/10') ? scoreClean : `${scoreClean}/10`}`;
+            }
+          }
+
+          renderDualRow(instText, scoreDisplay, {
+            isBold: false,
+            fontSize: fontSubSize,
+            leftColor: '#374151',
+            rightColor: '#111827',
+            spacingAfter: 2.2 * scale
+          });
+        });
       }
 
       doc.end();
