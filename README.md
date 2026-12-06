@@ -24,6 +24,16 @@ Personal Companion • Memory Hub • File Vault • AI Resume/ATS Engine • CT
 
 ---
 
+## ⚡ Engineering & Resume Highlights (TL;DR)
+
+- **Core Stack**: `Node.js`, `Express`, `Firebase (Auth + Firestore)`, `Cloudinary`, `Playwright`, `@axe-core/playwright`, `OpenRouter LLM`, `Google Gemini`, `PDFKit`, `Cheerio`, `yt-dlp`, `ffmpeg`, `GitHub Actions`, `Docker`, `Vercel`
+- **Dual-Brain AI Orchestration & 3-Block Key Bags**: Isolated **Bob** and **Bob the Builder** personas backed by dual-queue OpenRouter bags (`Bob` + `Builder`, Queue A Active ⇄ Queue B Cooldown) and a 30-key **Gemini Burst Pool** with capability-aware model routing (`resolveModel()`), 5-pillar Memory Hub, and SHA-256 deduplicated Cloudinary File Vault.
+- **Autonomous Playwright Website QA Tester**: 6-phase real Chromium audit pipeline running on 16 GB GitHub Actions runners (with stateless Render Docker fallback), combining `mail.tm` OTP/credential auth, desktop & mobile WebP capture, `@axe-core/playwright` WCAG 2.1 AA audits, dead-button/form-fuzzing forensics, Vision AI triage, and on-demand PDF bug reports.
+- **Reel Knowledge Web (Zero-Retained-Media Mind Map)**: Ephemeral `yt-dlp` + `ffmpeg` Instagram Reel ingestion (including `/share/` & `instagr.am` links) with 7-stage per-work key routing (`reelKeyRouter`), Audio STT + Frame Vision OCR, GitHub/website enrichment, and incremental Obsidian-style Firestore Knowledge Graph Q&A.
+- **1-Page ATS Resume Builder & Cap-Free SEO Engine**: Multi-source GitHub + OCR credential ingestion with Google X-Y-Z bullet synthesis, strict 1-page PDFKit layout, and deterministic self-healing audit alongside a parallel BFS SEO crawler, Google Ads/GSC keyword tracker, and safe Self-Edit engine.
+
+---
+
 ## 🧭 Dual-Brain Overview: Bob vs. Bob the Builder
 
 | Dimension | 🤖 **Bob** (Personal Engineering Companion) | 🏗️ **Bob the Builder** (CTO, Architect & QA/SEO Suite) |

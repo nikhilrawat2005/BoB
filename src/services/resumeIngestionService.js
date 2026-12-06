@@ -222,14 +222,38 @@ function extractKnownCertificatePatterns(text = '', filename = '') {
     };
   }
 
-  // 2. AWS Academy Graduate - Cloud Foundations
-  if (lower.includes('aws academy') || lower.includes('cloud foundations') || (lower.includes('aws') && lower.includes('certificate'))) {
+  // 2a. AWS Academy Graduate — Cloud Architecting (60 hours, Nov 2026)
+  if (
+    lower.includes('cloud architecting') ||
+    lower.includes('cloud_architecting') ||
+    lower.includes('ioiqoati')
+  ) {
+    return {
+      docType: 'CERTIFICATION',
+      title: 'AWS Academy Graduate — Cloud Architecting',
+      issuer: 'Amazon Web Services (AWS)',
+      date: 'Nov 2026',
+      credentialId: 'ioIQOAti',
+      courseKey: 'aws_cloud_architecting',
+      tier: 1
+    };
+  }
+
+  // 2b. AWS Academy Graduate — Cloud Foundations (20 hours, Dec 2025)
+  if (
+    lower.includes('cloud foundations') ||
+    lower.includes('cloud_foundations') ||
+    lower.includes('n0wjzyom') ||
+    (lower.includes('aws academy') && !lower.includes('architect')) ||
+    (lower.includes('aws') && lower.includes('certificate') && !lower.includes('architect'))
+  ) {
     return {
       docType: 'CERTIFICATION',
       title: 'AWS Academy Graduate — Cloud Foundations',
       issuer: 'Amazon Web Services (AWS)',
       date: 'Dec 2025',
-      credentialId: null,
+      credentialId: 'n0wJZYom',
+      courseKey: 'aws_cloud_foundations',
       tier: 1
     };
   }
@@ -316,8 +340,8 @@ function sanitizeAndRepairStoredDoc(docRecord) {
     };
   }
 
-  // 2. Check if it matches known industry certificates
-  const certRepaired = extractKnownCertificatePatterns('', originalName);
+  // 2. Check if it matches known industry certificates (check both currentTitle and originalName)
+  const certRepaired = extractKnownCertificatePatterns(currentTitle, originalName);
   if (certRepaired) {
     return {
       ...docRecord,

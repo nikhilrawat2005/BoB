@@ -20,6 +20,21 @@ function normalizeKey(str) {
 }
 
 /**
+ * Cleanly extract high-signal README sections for resume bullet synthesis.
+ * Strips shields/badge markdown lines so real architecture & metrics sit inside the LLM context window.
+ */
+function extractReadmeHighlights(readme = '', maxChars = 5500) {
+  if (!readme || typeof readme !== 'string') return '';
+  const cleaned = readme
+    .split(/\r?\n/)
+    .filter(line => !/^\s*\[!\[.*img\.shields\.io/i.test(line))
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  return cleaned.slice(0, maxChars);
+}
+
+/**
  * Extract high-signal technical & role keywords from Job Goal / JD / Itinerary text.
  */
 function extractJobGoalKeywords(jobGoal = '', extraText = '') {
@@ -597,7 +612,7 @@ Live URL: ${repo.liveUrl || 'None'}
 ${verifiedSeed ? `Verified Reference Facts:\n${verifiedSeed.bullets.join('\n')}` : ''}
 README Context (excerpt):
 """
-${(repo.readme || repo.description || '').slice(0, 3500)}
+${extractReadmeHighlights(repo.readme || repo.description || '', 5500)}
 """
 
 FORBIDDEN REPEATED CONCEPTS (already covered in earlier projects — do NOT repeat these themes, libraries, or features):

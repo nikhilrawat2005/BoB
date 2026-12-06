@@ -342,10 +342,12 @@ async function buildAutonomousResume(input = {}) {
     const titleLower = (cert.title || '').toLowerCase();
     const courseKey = cert.courseKey ||
       (titleLower.includes('exploratory data analysis') ? 'nasscom_eda' :
-      (titleLower.includes('aws') ? 'aws_foundations' :
+      (titleLower.includes('cloud architecting') ? 'aws_cloud_architecting' :
+      (titleLower.includes('cloud foundations') ? 'aws_cloud_foundations' :
+      (titleLower.includes('aws') ? 'aws_' + titleLower.replace(/[^a-z0-9]+/g, '_').slice(0, 32) :
       (titleLower.includes('deloitte') ? 'deloitte_sim' :
       (titleLower.includes('prompt engineering') ? 'prompt_eng' :
-      (titleLower.includes('vicodathon') ? 'vicodathon' : titleLower)))));
+      (titleLower.includes('vicodathon') ? 'vicodathon' : titleLower)))))));
 
     if (seenCourseKeys.has(courseKey)) {
       // If we see another entry for same courseKey, keep assessment over participation
@@ -360,14 +362,15 @@ async function buildAutonomousResume(input = {}) {
     deduplicatedCerts.push({ ...cert, courseKey });
   }
 
-  // Rank certificates by institutional weight
+  // Rank certificates by institutional weight (keep both AWS Cloud Architecting & Cloud Foundations distinct)
   const getCertRank = (c) => {
     const t = (c.title || '').toLowerCase();
-    if (t.includes('aws academy')) return 1;
-    if (t.includes('exploratory data analysis')) return 2;
-    if (t.includes('deloitte')) return 3;
-    if (t.includes('prompt engineering')) return 4;
-    if (t.includes('vicodathon')) return 5;
+    if (t.includes('cloud architecting')) return 1;
+    if (t.includes('cloud foundations') || t.includes('aws academy')) return 2;
+    if (t.includes('exploratory data analysis')) return 3;
+    if (t.includes('deloitte')) return 4;
+    if (t.includes('prompt engineering')) return 5;
+    if (t.includes('vicodathon')) return 6;
     return 10;
   };
 
