@@ -697,8 +697,8 @@ If unparseable, return {"docType": "OTHER"}`;
           branch: parsed.branch || '',
           institution: parsed.institution || 'ABES Engineering College, Ghaziabad',
           boardOrUniversity: parsed.board_or_university || 'AKTU',
-          score: cleanScore || '8.0/10',
-          year: parsed.year || parsed.graduation_year || '2026'
+          score: cleanScore || '',
+          year: parsed.year || parsed.graduation_year || '2024 - 2028'
         };
       } else if (parsed.docType === 'CERTIFICATION') {
         let title = parsed.official_course_or_award_title;
@@ -758,7 +758,7 @@ If unparseable, return {"docType": "OTHER"}`;
       degree: 'B.Tech in Computer Science and Engineering',
       institution: 'ABES Engineering College, Ghaziabad',
       boardOrUniversity: 'AKTU',
-      score: '8.0/10',
+      score: '',
       year: '2024 - 2028'
     };
   }

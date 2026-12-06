@@ -56,7 +56,7 @@ function autoHealResumeSpec(resumeSpec, deterministicIssues = []) {
       degree: 'B.Tech in Computer Science and Engineering',
       institution: 'ABES Engineering College, Ghaziabad',
       boardOrUniversity: 'AKTU',
-      score: '8.0/10',
+      score: '',
       year: '2024 - 2028'
     });
   }
@@ -302,6 +302,10 @@ async function buildAutonomousResume(input = {}) {
     }
   }
 
+  // Extract optional explicit UG CGPA only if the user supplied it in customInstructions (never invent one)
+  const cgpaMatch = String(customInstructions || '').match(/\b(?:cgpa|gpa)\s*(?:is|:|=)?\s*(\d(?:\.\d{1,2})?)(?:\s*\/\s*10)?\b/i);
+  const explicitUgCgpa = cgpaMatch ? `${cgpaMatch[1]}/10` : '';
+
   // Check if marksheets contains an undergraduate degree. If not, ALWAYS prepend candidate's primary UG degree
   const hasUgDegree = marksheets.some(m => /\b(b\.?tech|bachelor|b\.e\.|bca|mca|m\.?tech)\b/i.test(m.degree || ''));
   if (!hasUgDegree) {
@@ -309,9 +313,12 @@ async function buildAutonomousResume(input = {}) {
       degree: 'B.Tech in Computer Science and Engineering',
       institution: 'ABES Engineering College, Ghaziabad',
       boardOrUniversity: 'AKTU',
-      score: '8.0/10',
+      score: explicitUgCgpa,
       year: '2024 - 2028'
     });
+  } else if (explicitUgCgpa) {
+    const ugEntry = marksheets.find(m => /\b(b\.?tech|bachelor|b\.e\.|bca|mca|m\.?tech)\b/i.test(m.degree || ''));
+    if (ugEntry) ugEntry.score = explicitUgCgpa;
   }
 
   // Deduplicate marksheets by level (UG, XII, X) and sort in strict reverse-chronological order: UG -> XII -> X
