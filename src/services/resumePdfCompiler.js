@@ -362,8 +362,31 @@ async function compileResumePdf(resumeData, options = {}) {
             fontSize: fontBodySize,
             leftColor: '#111827',
             rightColor: '#4b5563',
-            spacingAfter: 1.2 * scale
+            spacingAfter: exp.liveUrl ? 0.8 * scale : 1.2 * scale
           });
+
+          if (exp.liveUrl) {
+            const rawExpUrl = String(exp.liveUrl).replace(/^https?:\/\//, '').replace(/\/+$/, '');
+            const cleanExpUrl = sanitizeAscii(rawExpUrl);
+            const safeExpUrl = String(exp.liveUrl).startsWith('http') ? String(exp.liveUrl) : `https://${exp.liveUrl}`;
+            const expMetaY = doc.y;
+
+            doc.font('Helvetica-Bold').fontSize(fontSubSize);
+            const expUrlWidth = doc.widthOfString(cleanExpUrl);
+
+            doc.fillColor('#1d4ed8').text(cleanExpUrl, margin, expMetaY, { lineBreak: false });
+            doc.link(margin, expMetaY, expUrlWidth, fontSubSize + 2, safeExpUrl);
+
+            const expStackStr = Array.isArray(exp.techStack) && exp.techStack.length
+              ? `  |  ${sanitizeAscii(exp.techStack.slice(0, 5).join(', '))}`
+              : '';
+            if (expStackStr) {
+              const sepX = margin + expUrlWidth;
+              doc.font('Helvetica').fontSize(fontSubSize).fillColor('#4b5563')
+                .text(expStackStr, sepX, expMetaY, { width: contentWidth - expUrlWidth, lineBreak: false, ellipsis: true });
+            }
+            doc.y = expMetaY + fontSubSize + (1.5 * scale);
+          }
 
           const bullets = Array.isArray(exp.bullets) ? exp.bullets : [];
           bullets.forEach(b => {

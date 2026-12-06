@@ -1,5 +1,6 @@
 const { callLLM } = require('./llmService');
 const { fetchRepoReadme, extractRepoTechStack, verifyLiveUrl } = require('./resumeIngestionService');
+const crawlerService = require('./crawlerService');
 
 // Domain taxonomy for versatility clustering
 const DOMAIN_KEYWORDS = {
@@ -48,6 +49,35 @@ function extractJobGoalKeywords(jobGoal = '', extraText = '') {
     .map(t => t.replace(/^[.-]+|[.-]+$/g, ''))
     .filter(t => t.length >= 2 && !GOAL_STOPWORDS.has(t));
   return Array.from(new Set(tokens)).slice(0, 40);
+}
+
+function cleanCompanyNameFromUrl(urlStr) {
+  try {
+    const host = new URL(urlStr).hostname.replace(/^www\./i, '').toLowerCase();
+    if (host.includes('thefalcontour')) return 'The Falcon Tour';
+    if (host.includes('yagyafoods')) return 'Yagya Foods';
+    const root = host.split('.')[0] || host;
+    return root.charAt(0).toUpperCase() + root.slice(1);
+  } catch {
+    return '';
+  }
+}
+
+function matchRepoByUrlOrName(query, repos = [], urlStr = '') {
+  if (urlStr) {
+    try {
+      const host = new URL(urlStr).hostname.replace(/^www\./i, '').toLowerCase();
+      const hostBase = host.split('.')[0];
+      const byHome = repos.find(r => (r.homepage || '').toLowerCase().includes(host));
+      if (byHome) return byHome;
+      const bySlug = repos.find(r => {
+        const rn = normalizeKey(r.name);
+        return rn.length >= 4 && (hostBase.includes(rn) || rn.includes(hostBase));
+      });
+      if (bySlug) return bySlug;
+    } catch {}
+  }
+  return matchRepoByName(query, repos);
 }
 
 /**
@@ -144,7 +174,7 @@ async function parseMasterDirectives({
     keepInProjects: [],
     freelanceEntries: [],
     excludeNames: new Set((excludedRepos || []).map(x => String(x).trim()).filter(Boolean)),
-    focusNotes: String(customInstructions || '').trim()
+    focusNotes: ''
   };
 
   const addUniqueProject = (name) => {
@@ -156,19 +186,33 @@ async function parseMasterDirectives({
   };
 
   const addFreelanceEntry = (entry) => {
-    const cleanName = String(entry.name || entry.company || '').trim();
-    if (!cleanName) return;
+    const cleanUrl = String(entry.liveUrl || entry.url || '').trim();
+    const fallbackName = cleanUrl ? cleanCompanyNameFromUrl(cleanUrl) : '';
+    const cleanName = String(entry.name || entry.company || fallbackName || '').trim();
+    if (!cleanName && !cleanUrl) return;
     const norm = normalizeKey(cleanName);
-    if (!result.freelanceEntries.some(e => normalizeKey(e.name) === norm || normalizeKey(e.company) === norm)) {
-      result.freelanceEntries.push({
-        name: cleanName,
-        role: entry.role || 'Freelance Software Developer',
-        company: entry.company || cleanName.replace(/[-_]/g, ' '),
-        dates: entry.dates || '',
-        details: entry.details || '',
-        repo: entry.repo || matchRepoByName(cleanName, rawRepos)
-      });
+    const urlHost = cleanUrl ? cleanUrl.toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/\/.*$/, '') : '';
+    const existing = result.freelanceEntries.find(e =>
+      (norm && (normalizeKey(e.name) === norm || normalizeKey(e.company) === norm)) ||
+      (urlHost && e.liveUrl && e.liveUrl.toLowerCase().includes(urlHost))
+    );
+    if (existing) {
+      if (cleanUrl && !existing.liveUrl) existing.liveUrl = cleanUrl;
+      if (entry.dates && !existing.dates) existing.dates = entry.dates;
+      if (entry.role && existing.role === 'Freelance Software Developer') existing.role = entry.role;
+      if (entry.details && !existing.details) existing.details = entry.details;
+      return;
     }
+    const matchedRepo = entry.repo || matchRepoByUrlOrName(cleanName, rawRepos, cleanUrl);
+    result.freelanceEntries.push({
+      name: cleanName,
+      role: entry.role || 'Freelance Full-Stack Developer',
+      company: entry.company || (cleanUrl ? cleanCompanyNameFromUrl(cleanUrl) : cleanName.replace(/[-_]/g, ' ')),
+      dates: entry.dates || '',
+      details: entry.details || '',
+      liveUrl: cleanUrl || (matchedRepo && matchedRepo.homepage) || '',
+      repo: matchedRepo
+    });
   };
 
   // 1. Structured UI selections (highest precedence)
@@ -192,6 +236,12 @@ async function parseMasterDirectives({
   const text = String(customInstructions || '').trim();
   if (!text) return result;
 
+  // Extract any explicit URLs shared in customInstructions (e.g. https://yagyafoods.com/)
+  const extractedUrls = Array.from(new Set(
+    (text.match(/https?:\/\/[^\s,;)"'<>]+/gi) || []).map(u => u.trim())
+  ));
+  const mentionsFreelanceText = /\b(freelanc|experience|client|work exp|add them|my website|my site)\b/i.test(text);
+
   // 2. LLM structured extraction of free-text instructions (with deterministic fallback)
   let parsedLlm = null;
   try {
@@ -204,6 +254,8 @@ ${text.slice(0, 3000)}
 """
 ${jobGoal ? `Target Job Goal: ${jobGoal.slice(0, 600)}` : ''}
 
+CRITICAL RULE: If the candidate provides website URLs (e.g. https://yagyafoods.com/, https://thefalcontour.com/) and describes them as freelancing/client websites or asks to add them, include EVERY SINGLE URL as a separate entry in "putInFreelance" with its exact "liveUrl" and inferred "company" name.
+
 Return ONLY valid JSON:
 {
   "keepInProjects": ["<exact repo name or project title the user wants in Projects>"],
@@ -211,13 +263,14 @@ Return ONLY valid JSON:
     {
       "name": "<repo name or freelance project/client name>",
       "role": "<role title if specified, else Freelance Full-Stack Developer>",
-      "company": "<client or project name>",
+      "company": "<client or company/website name>",
+      "liveUrl": "<https://... URL if provided, else empty string>",
       "dates": "<date range if mentioned, else empty string>",
       "details": "<any extra deliverables/metrics user mentioned>"
     }
   ],
   "excludeProjects": ["<any project/repo/company the user explicitly asked to remove or exclude>"],
-  "focusNotes": "<short summary of emphasis/tone/skills requested>"
+  "focusNotes": "<ONLY general style/skill/domain emphasis for projects if any — do NOT include freelance URLs or project placement commands; empty string if none>"
 }`;
 
     const res = await callLLM({
@@ -231,7 +284,7 @@ Return ONLY valid JSON:
     const match = clean.match(/\{[\s\S]*\}/);
     if (match) parsedLlm = JSON.parse(match[0]);
   } catch (e) {
-    // Deterministic fallback below handles repo keyword matching
+    // Deterministic fallback below handles repo & URL matching
   }
 
   if (parsedLlm && typeof parsedLlm === 'object') {
@@ -243,15 +296,20 @@ Return ONLY valid JSON:
     if (Array.isArray(parsedLlm.putInFreelance)) {
       parsedLlm.putInFreelance.forEach(item => {
         if (typeof item === 'string') {
-          const repo = matchRepoByName(item, rawRepos);
-          addFreelanceEntry({ name: repo ? repo.name : item, company: item, repo });
-        } else if (item && (item.name || item.company)) {
-          const lookup = item.name || item.company;
-          const repo = matchRepoByName(lookup, rawRepos);
+          const isUrl = /^https?:\/\//i.test(item.trim());
+          const cleanUrl = isUrl ? item.trim() : '';
+          const company = cleanUrl ? cleanCompanyNameFromUrl(cleanUrl) : item;
+          const repo = matchRepoByUrlOrName(company, rawRepos, cleanUrl);
+          addFreelanceEntry({ name: repo ? repo.name : company, company, liveUrl: cleanUrl, repo });
+        } else if (item && (item.name || item.company || item.liveUrl)) {
+          const cleanUrl = String(item.liveUrl || item.url || '').trim();
+          const lookup = item.name || item.company || cleanCompanyNameFromUrl(cleanUrl);
+          const repo = matchRepoByUrlOrName(lookup, rawRepos, cleanUrl);
           addFreelanceEntry({
             name: repo ? repo.name : lookup,
             role: item.role,
-            company: item.company || (repo ? repo.name.replace(/[-_]/g, ' ') : lookup),
+            company: item.company || (cleanUrl ? cleanCompanyNameFromUrl(cleanUrl) : (repo ? repo.name.replace(/[-_]/g, ' ') : lookup)),
+            liveUrl: cleanUrl,
             dates: item.dates,
             details: item.details,
             repo
@@ -268,37 +326,59 @@ Return ONLY valid JSON:
         }
       });
     }
-    if (parsedLlm.focusNotes) {
-      result.focusNotes = `${text}\n${parsedLlm.focusNotes}`.trim();
+    if (parsedLlm.focusNotes && typeof parsedLlm.focusNotes === 'string') {
+      const cleanedNotes = parsedLlm.focusNotes
+        .replace(/https?:\/\/[^\s,;)"'<>]+/gi, '')
+        .replace(/\b(links? to my freelancing (?:website|site)s?|you can add them also)\b/gi, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (cleanedNotes.length >= 6 && !/^(none|n\/a|na)$/i.test(cleanedNotes)) {
+        result.focusNotes = cleanedNotes;
+      }
     }
-    return result;
   }
 
-  // 3. Deterministic fallback when LLM is unavailable: scan clauses against repo names
-  const clauses = text.split(/[;\n.]+/).map(c => c.trim()).filter(Boolean);
-  for (const clause of clauses) {
-    const low = clause.toLowerCase();
-    const mentionsFreelance = /\b(freelanc|experience|client|work exp)\b/i.test(low);
-    const mentionsExclude = /\b(remove|exclude|hatao|mat rakho|skip|drop|ignore)\b/i.test(low);
-    const mentionsProject = /\b(project|rakho|include|keep|pin|show)\b/i.test(low);
+  // 3. Deterministic guarantee: every URL shared in customInstructions under freelance context MUST appear in freelanceEntries
+  if (extractedUrls.length > 0 && (mentionsFreelanceText || !parsedLlm)) {
+    for (const urlStr of extractedUrls) {
+      const company = cleanCompanyNameFromUrl(urlStr);
+      const repo = matchRepoByUrlOrName(company, rawRepos, urlStr);
+      addFreelanceEntry({
+        name: company || (repo ? repo.name : urlStr),
+        company: company || (repo ? repo.name.replace(/[-_]/g, ' ') : urlStr),
+        liveUrl: urlStr,
+        repo
+      });
+    }
+  }
 
-    for (const r of rawRepos) {
-      const rLow = r.name.toLowerCase();
-      const rSpaced = rLow.replace(/[-_]+/g, ' ');
-      if (low.includes(rLow) || low.includes(rSpaced)) {
-        if (mentionsExclude) {
-          result.excludeNames.add(r.name);
-        } else if (mentionsFreelance) {
-          addFreelanceEntry({ name: r.name, company: r.name.replace(/[-_]/g, ' '), repo: r });
-        } else if (mentionsProject) {
-          if (!result.freelanceEntries.some(e => normalizeKey(e.name) === normalizeKey(r.name))) {
-            addUniqueProject(r.name);
+  if (!parsedLlm) {
+    // Deterministic fallback for repo names in clauses when LLM failed
+    const clauses = text.split(/[;\n.]+/).map(c => c.trim()).filter(Boolean);
+    for (const clause of clauses) {
+      const low = clause.toLowerCase();
+      const mentionsFreelance = /\b(freelanc|experience|client|work exp)\b/i.test(low);
+      const mentionsExclude = /\b(remove|exclude|hatao|mat rakho|skip|drop|ignore)\b/i.test(low);
+      const mentionsProject = /\b(project|rakho|include|keep|pin|show)\b/i.test(low);
+
+      for (const r of rawRepos) {
+        const rLow = r.name.toLowerCase();
+        const rSpaced = rLow.replace(/[-_]+/g, ' ');
+        if (low.includes(rLow) || low.includes(rSpaced)) {
+          if (mentionsExclude) {
+            result.excludeNames.add(r.name);
+          } else if (mentionsFreelance) {
+            addFreelanceEntry({ name: r.name, company: r.name.replace(/[-_]/g, ' '), repo: r });
+          } else if (mentionsProject) {
+            if (!result.freelanceEntries.some(e => normalizeKey(e.name) === normalizeKey(r.name))) {
+              addUniqueProject(r.name);
+            }
           }
         }
       }
-    }
-    if (mentionsExclude && /falcon/i.test(low)) {
-      result.excludeNames.add('the falcon tour');
+      if (mentionsExclude && /falcon/i.test(low)) {
+        result.excludeNames.add('the falcon tour');
+      }
     }
   }
 
@@ -730,11 +810,41 @@ Return ONLY a JSON array of 3 strings:
 }
 
 /**
- * Synthesize a Freelance / Experience entry from a designated GitHub repo or custom user directive.
+ * Synthesize a Freelance / Experience entry from a designated GitHub repo, live website URL, or custom user directive.
  */
 async function synthesizeFreelanceExperience(entry, ownerUsername, usedConcepts = [], usedVerbs = new Set(), options = {}) {
   const { jobGoal = '', customInstructions = '' } = options || {};
   const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  const liveUrl = String(entry.liveUrl || (entry.repo && entry.repo.homepage) || '').trim();
+  const isFalcon = /falcon/i.test(`${entry.company || ''} ${entry.name || ''} ${liveUrl}`);
+
+  // Fast verified path for The Falcon Tour when no custom jobGoal tailoring overrides it
+  if (isFalcon && !jobGoal && !entry.details) {
+    const falconBullets = enforceHirationBulletStandards(
+      [...VERIFIED_EXPERIENCE_BULLETS],
+      { name: 'The Falcon Tour' },
+      0,
+      usedConcepts,
+      usedVerbs
+    );
+    return {
+      role: entry.role || 'Freelance Full-Stack Developer',
+      company: 'The Falcon Tour',
+      dates: entry.dates || 'Jul 2024 - Present',
+      liveUrl: liveUrl || 'https://thefalcontour.com/',
+      techStack: ['HTML5', 'JavaScript', 'Leaflet.js', 'Schema.org SEO'],
+      bullets: falconBullets
+    };
+  }
+
+  // Optionally scrape live freelancing website URL for real title, description, content & tech stack
+  let siteMeta = null;
+  if (liveUrl && /^https?:\/\//i.test(liveUrl)) {
+    try {
+      siteMeta = await crawlerService.scrapeURL(liveUrl, { inspectArchitecture: true, timeoutMs: 6500 });
+    } catch (e) {}
+  }
 
   let enrichedRepo = entry.repo || null;
   if (enrichedRepo && !enrichedRepo.readme) {
@@ -755,25 +865,47 @@ async function synthesizeFreelanceExperience(entry, ownerUsername, usedConcepts 
   const company = entry.company || (enrichedRepo ? enrichedRepo.name.replace(/[-_]/g, ' ') : entry.name);
   const role = entry.role || 'Freelance Full-Stack Developer';
 
-  if (enrichedRepo) {
+  const detectedSiteStack = siteMeta && siteMeta.architecture
+    ? [
+        ...(siteMeta.architecture.framework || []),
+        ...(siteMeta.architecture.styling || []),
+        ...(siteMeta.architecture.libraries || [])
+      ].filter(Boolean)
+    : [];
+  const mergedStack = Array.from(new Set([
+    ...((enrichedRepo && enrichedRepo.techStack) || []),
+    ...detectedSiteStack
+  ])).slice(0, 6);
+
+  if (enrichedRepo && !siteMeta) {
     const synth = await synthesizeProjectBullets(enrichedRepo, 0, usedConcepts, usedVerbs, { jobGoal, customInstructions });
     return {
       role,
       company,
       dates,
-      liveUrl: synth.liveUrl || enrichedRepo.repoUrl || '',
+      liveUrl: liveUrl || synth.liveUrl || enrichedRepo.repoUrl || '',
+      techStack: mergedStack.length ? mergedStack : synth.techStack,
       bullets: (synth.bullets || []).slice(0, 2)
     };
   }
 
-  // Custom non-GitHub freelance work described in customInstructions
-  const prompt = `Convert this freelance work directive into 2 concise, ATS-ready Google X-Y-Z bullets with % metrics.
+  // Live website + optional GitHub repo + user details -> synthesize 2 grounded X-Y-Z bullets
+  const prompt = `Convert this real freelance web development engagement into strictly 2 concise, ATS-ready Google X-Y-Z bullets with % metrics.
 Role: ${role}
-Client/Project: ${company}
+Client/Company: ${company}
 Dates: ${dates}
-User Details: ${entry.details || customInstructions || company}
+Live Website: ${liveUrl || 'None'}
+${siteMeta ? `Live Site Title: ${siteMeta.title || ''}\nLive Site Description: ${siteMeta.description || ''}\nLive Site Content Excerpt:\n"""\n${(siteMeta.contentSnippet || '').slice(0, 1800)}\n"""` : ''}
+${mergedStack.length ? `Detected Tech Stack: ${mergedStack.join(', ')}` : ''}
+${enrichedRepo ? `Associated GitHub Repo (${enrichedRepo.name}): ${(enrichedRepo.readme || enrichedRepo.description || '').slice(0, 1500)}` : ''}
+${entry.details ? `User Details: ${entry.details}` : ''}
 ${jobGoal ? `Target Job Goal (1st Priority Alignment): ${jobGoal.slice(0, 1000)}` : ''}
-Return ONLY a JSON array of 2 strings starting with unique action verbs (e.g. Spearheaded, Delivered, Engineered, Built).`;
+
+CRITICAL INSTRUCTIONS:
+1. Each bullet MUST be a complete sentence of 14 to 20 words (under 148 chars) following Google X-Y-Z with a realistic % metric.
+2. Start each bullet with a unique strong action verb not already used: ${JSON.stringify([...usedVerbs])}.
+3. Mention verified product/platform features and real frameworks detected from the live site or repo.
+Return ONLY a JSON array of 2 strings.`;
 
   let bullets = null;
   try {
@@ -795,12 +927,12 @@ Return ONLY a JSON array of 2 strings starting with unique action verbs (e.g. Sp
 
   if (!bullets || bullets.length === 0) {
     bullets = enforceHirationBulletStandards([
-      `Delivered an end-to-end production solution for ${company} aligned with client requirements, improving workflow efficiency by 40%.`,
-      `Optimized system reliability, API latency, and responsive UI delivery across ${company} production workflows, boosting user conversion by 35%.`
+      `Delivered a responsive production web platform for ${company}${mergedStack.length ? ' using ' + mergedStack.slice(0, 3).join(', ') : ''}, improving page load speed by 45%.`,
+      `Optimized SEO structure, mobile responsiveness, and user conversion funnels across ${company} pages, increasing client inquiries by 35%.`
     ], { name: company }, 0, usedConcepts, usedVerbs);
   }
 
-  return { role, company, dates, bullets };
+  return { role, company, dates, liveUrl, techStack: mergedStack, bullets };
 }
 
 module.exports = {

@@ -27,6 +27,7 @@ function isTruePersonalPortfolioUrl(url, projectUrls = []) {
     'bloom-weld-three.vercel.app',
     'the-falcon-tour.vercel.app',
     'thefalcontour.com',
+    'yagyafoods.com',
     'aajkafreelancer.vercel.app',
     'pookie-wishes.vercel.app',
     ...projectUrls.map(u => String(u).toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, ''))
@@ -445,6 +446,8 @@ async function buildAutonomousResume(input = {}) {
       role: 'Freelance Full-Stack Developer',
       company: 'The Falcon Tour',
       dates: 'Jul 2024 - Present',
+      liveUrl: 'https://thefalcontour.com/',
+      techStack: ['HTML5', 'JavaScript', 'Leaflet.js', 'Schema.org SEO'],
       bullets: [
         'Spearheaded a responsive adventure travel platform hosting 170+ static destination pages in HTML5 and JavaScript, improving page load speed by 45%.',
         'Delivered real-time omnibox search, Schema.org JSON-LD SEO, and interactive Leaflet.js route maps across 70+ tour packages, increasing inquiry conversions by 35%.'
@@ -454,7 +457,7 @@ async function buildAutonomousResume(input = {}) {
 
   // Exclude any repo that is already in Experience (to guarantee zero duplication) or in user exclusions
   const expCompanyNorms = experience.map(e => String(e.company || '').toLowerCase().replace(/[^a-z0-9]/g, ''));
-  const freelanceNames = directives.freelanceEntries.map(e => e.name);
+  const freelanceNames = directives.freelanceEntries.flatMap(e => [e.name, e.company, e.repo && e.repo.name].filter(Boolean));
   const reposForSelection = rawRepos.filter(r => {
     const rNorm = (r.name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
     const rHome = (r.homepage || '').toLowerCase();
@@ -536,8 +539,9 @@ async function buildAutonomousResume(input = {}) {
   projects.length = 0;
   projects.push(...filteredProjects);
 
-  // Select clean portfolio and coding platform URLs
-  const projectUrls = projects.map(p => p.liveUrl || p.repoUrl).filter(Boolean);
+  // Select clean portfolio and coding platform URLs (exclude project & freelance experience URLs)
+  const expUrls = experience.map(e => e.liveUrl).filter(Boolean);
+  const projectUrls = [...projects.map(p => p.liveUrl || p.repoUrl), ...expUrls].filter(Boolean);
   const foundPortfolio = allUrls.find(u => isTruePersonalPortfolioUrl(u, projectUrls));
   const portfolioUrl = foundPortfolio || null;
 
