@@ -46,6 +46,9 @@ async function getResumeProfile(userId, profileId = DEFAULT_PROFILE_ID) {
       documents: [], // Array of { id, title, docType, originalName, url, fileHash, tier, extractedInfo, createdAt }
       githubProjects: [], // All synced repositories from GitHub
       excludedRepos: [], // List of repo names excluded from resume
+      repoPlacements: {}, // Map of repoName -> 'auto' | 'project' | 'freelance' | 'excluded'
+      customInstructions: '', // Optional master directives (project & freelance placement, priority notes)
+      jobGoal: '', // Optional target job role / JD / hiring itinerary (1st priority when set)
       updatedAt: Date.now()
     };
     await docRef.set(defaultData, { merge: true });
@@ -74,13 +77,29 @@ async function getResumeProfile(userId, profileId = DEFAULT_PROFILE_ID) {
     });
   }
 
+  const repoPlacements = (data.repoPlacements && typeof data.repoPlacements === 'object' && !Array.isArray(data.repoPlacements))
+    ? data.repoPlacements
+    : {};
+  const excludedSet = new Set(Array.isArray(data.excludedRepos) ? data.excludedRepos : []);
+  const githubProjects = (Array.isArray(data.githubProjects) ? data.githubProjects : []).map(r => {
+    const placement = repoPlacements[r.name] || (excludedSet.has(r.name) || r.isExcluded ? 'excluded' : 'auto');
+    return {
+      ...r,
+      placement,
+      isExcluded: placement === 'excluded'
+    };
+  });
+
   return {
     ...data,
     profileId: cleanProfileId(profileId),
     smartLinks: Array.isArray(data.smartLinks) ? data.smartLinks : [],
     documents: repairedDocs,
-    githubProjects: Array.isArray(data.githubProjects) ? data.githubProjects : [],
-    excludedRepos: Array.isArray(data.excludedRepos) ? data.excludedRepos : []
+    githubProjects,
+    excludedRepos: Array.isArray(data.excludedRepos) ? data.excludedRepos : [],
+    repoPlacements,
+    customInstructions: typeof data.customInstructions === 'string' ? data.customInstructions : '',
+    jobGoal: typeof data.jobGoal === 'string' ? data.jobGoal : ''
   };
 }
 
@@ -230,22 +249,27 @@ async function syncGitHubRepos(userId, githubUsername, profileId = DEFAULT_PROFI
 
   const repos = await fetchUserRepositories(cleanUser);
 
-  // Preserve existing excluded list
+  // Preserve existing excluded & placement map
   const profile = await getResumeProfile(userId, profileId);
   const excludedSet = new Set(profile.excludedRepos || []);
+  const repoPlacements = { ...(profile.repoPlacements || {}) };
 
-  const repoRecords = repos.map(r => ({
-    name: r.name,
-    fullName: r.fullName,
-    description: r.description || '',
-    stars: r.stars || 0,
-    forks: r.forks || 0,
-    language: r.language || '',
-    homepage: r.homepage || '',
-    repoUrl: r.repoUrl || `https://github.com/${r.fullName}`,
-    isExcluded: excludedSet.has(r.name),
-    pushedAt: r.pushedAt || ''
-  }));
+  const repoRecords = repos.map(r => {
+    const placement = repoPlacements[r.name] || (excludedSet.has(r.name) ? 'excluded' : 'auto');
+    return {
+      name: r.name,
+      fullName: r.fullName,
+      description: r.description || '',
+      stars: r.stars || 0,
+      forks: r.forks || 0,
+      language: r.language || '',
+      homepage: r.homepage || '',
+      repoUrl: r.repoUrl || `https://github.com/${r.fullName}`,
+      placement,
+      isExcluded: placement === 'excluded',
+      pushedAt: r.pushedAt || ''
+    };
+  });
 
   await getProfileDocRef(userId, profileId).update({
     githubUsername: cleanUser,
@@ -262,26 +286,38 @@ async function syncGitHubRepos(userId, githubUsername, profileId = DEFAULT_PROFI
 }
 
 /**
- * 8. Toggle / Exclude or Include a GitHub repo from resume
+ * 8. Set explicit placement mode for a GitHub repo ('auto' | 'project' | 'freelance' | 'excluded')
  */
-async function toggleRepoExclusion(userId, repoName, exclude = true, profileId = DEFAULT_PROFILE_ID) {
+async function setRepoPlacement(userId, repoName, placement = 'auto', profileId = DEFAULT_PROFILE_ID) {
   if (!userId) throw new Error('User ID required');
-  const profile = await getResumeProfile(userId, profileId);
-  let excluded = new Set(profile.excludedRepos || []);
+  const VALID_PLACEMENTS = new Set(['auto', 'project', 'freelance', 'excluded']);
+  const cleanPlacement = VALID_PLACEMENTS.has(placement) ? placement : 'auto';
 
-  if (exclude) {
-    excluded.add(repoName);
-  } else {
+  const profile = await getResumeProfile(userId, profileId);
+  const repoPlacements = { ...(profile.repoPlacements || {}) };
+  const excluded = new Set(profile.excludedRepos || []);
+
+  if (cleanPlacement === 'auto') {
+    delete repoPlacements[repoName];
     excluded.delete(repoName);
+  } else {
+    repoPlacements[repoName] = cleanPlacement;
+    if (cleanPlacement === 'excluded') excluded.add(repoName);
+    else excluded.delete(repoName);
   }
 
   const updatedExcluded = Array.from(excluded);
-  const updatedProjects = (profile.githubProjects || []).map(r => ({
-    ...r,
-    isExcluded: excluded.has(r.name)
-  }));
+  const updatedProjects = (profile.githubProjects || []).map(r => {
+    const p = repoPlacements[r.name] || (excluded.has(r.name) ? 'excluded' : 'auto');
+    return {
+      ...r,
+      placement: p,
+      isExcluded: p === 'excluded'
+    };
+  });
 
   await getProfileDocRef(userId, profileId).update({
+    repoPlacements,
     excludedRepos: updatedExcluded,
     githubProjects: updatedProjects,
     updatedAt: Date.now()
@@ -289,30 +325,77 @@ async function toggleRepoExclusion(userId, repoName, exclude = true, profileId =
 
   return {
     repoName,
-    isExcluded: exclude,
+    placement: cleanPlacement,
+    repoPlacements,
     excludedRepos: updatedExcluded,
     githubProjects: updatedProjects
   };
 }
 
 /**
- * 9. Reset all repo exclusions
+ * 8b. Toggle / Exclude or Include a GitHub repo from resume (compat wrapper)
+ */
+async function toggleRepoExclusion(userId, repoName, exclude = true, profileId = DEFAULT_PROFILE_ID) {
+  return await setRepoPlacement(userId, repoName, exclude ? 'excluded' : 'auto', profileId);
+}
+
+/**
+ * 9. Reset all repo exclusions (restores excluded repos back to 'auto')
  */
 async function resetRepoExclusions(userId, profileId = DEFAULT_PROFILE_ID) {
   if (!userId) throw new Error('User ID required');
   const profile = await getResumeProfile(userId, profileId);
-  const updatedProjects = (profile.githubProjects || []).map(r => ({
-    ...r,
-    isExcluded: false
-  }));
+  const repoPlacements = { ...(profile.repoPlacements || {}) };
+  for (const [k, v] of Object.entries(repoPlacements)) {
+    if (v === 'excluded') delete repoPlacements[k];
+  }
+  const updatedProjects = (profile.githubProjects || []).map(r => {
+    const p = repoPlacements[r.name] || 'auto';
+    return {
+      ...r,
+      placement: p,
+      isExcluded: false
+    };
+  });
 
   await getProfileDocRef(userId, profileId).update({
     excludedRepos: [],
+    repoPlacements,
     githubProjects: updatedProjects,
     updatedAt: Date.now()
   });
 
-  return { success: true, githubProjects: updatedProjects };
+  return { success: true, githubProjects: updatedProjects, repoPlacements };
+}
+
+/**
+ * 10. Save optional First-Priority Preferences (customInstructions, jobGoal, repoPlacements)
+ */
+async function saveResumePreferences(userId, prefs = {}, profileId = DEFAULT_PROFILE_ID) {
+  if (!userId) throw new Error('User ID required');
+  const update = { updatedAt: Date.now() };
+  if (prefs.customInstructions !== undefined) {
+    update.customInstructions = String(prefs.customInstructions || '').slice(0, 6000);
+  }
+  if (prefs.jobGoal !== undefined) {
+    update.jobGoal = String(prefs.jobGoal || '').slice(0, 8000);
+  }
+  if (prefs.repoPlacements && typeof prefs.repoPlacements === 'object' && !Array.isArray(prefs.repoPlacements)) {
+    const VALID = new Set(['auto', 'project', 'freelance', 'excluded']);
+    const cleanMap = {};
+    const excluded = [];
+    for (const [repoName, mode] of Object.entries(prefs.repoPlacements)) {
+      if (VALID.has(mode) && mode !== 'auto') {
+        cleanMap[repoName] = mode;
+        if (mode === 'excluded') excluded.push(repoName);
+      }
+    }
+    update.repoPlacements = cleanMap;
+    update.excludedRepos = excluded;
+  }
+
+  await getProfileDocRef(userId, profileId).set(update, { merge: true });
+  return await getResumeProfile(userId, profileId);
 }
 
 /**
@@ -343,7 +426,9 @@ module.exports = {
   saveSmartLinks,
   removeSmartLink,
   syncGitHubRepos,
+  setRepoPlacement,
   toggleRepoExclusion,
   resetRepoExclusions,
+  saveResumePreferences,
   autolabelLink
 };

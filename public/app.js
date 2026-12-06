@@ -7455,6 +7455,15 @@ function renderResumeProfileUI(profile) {
   if (phoneInput && profile.phone) phoneInput.value = profile.phone;
   if (githubInput && profile.githubUsername) githubInput.value = profile.githubUsername;
 
+  const customInstrInput = document.getElementById('builder-custom-instructions-input');
+  const jobGoalInput = document.getElementById('builder-job-goal-input');
+  if (customInstrInput && typeof profile.customInstructions === 'string') {
+    customInstrInput.value = profile.customInstructions;
+  }
+  if (jobGoalInput && typeof profile.jobGoal === 'string') {
+    jobGoalInput.value = profile.jobGoal;
+  }
+
   // 2. Render Smart Links Chips & textarea
   const links = Array.isArray(profile.smartLinks) ? profile.smartLinks : [];
   if (urlsInput && links.length > 0) {
@@ -7483,14 +7492,25 @@ function renderResumeProfileUI(profile) {
     }
   }
 
-  // 3. Render Synced Repositories with Toggle Chips
+  // 3. Render Synced Repositories with 4-Mode Placement Pills (Auto / Project / Freelance / Excluded)
   const repos = Array.isArray(profile.githubProjects) ? profile.githubProjects : [];
+  const placements = (profile.repoPlacements && typeof profile.repoPlacements === 'object') ? profile.repoPlacements : {};
   const reposCountEl = document.getElementById('builder-repos-count');
   const reposListEl = document.getElementById('builder-repos-list');
 
+  const getRepoMode = (r) => {
+    const m = r.placement || placements[r.name] || (r.isExcluded ? 'excluded' : 'auto');
+    return ['auto', 'project', 'freelance', 'excluded'].includes(m) ? m : 'auto';
+  };
+
   if (reposCountEl) {
-    const activeCount = repos.filter(r => !r.isExcluded).length;
-    reposCountEl.textContent = `${activeCount} / ${repos.length} included`;
+    const pinnedCnt = repos.filter(r => getRepoMode(r) === 'project').length;
+    const freelanceCnt = repos.filter(r => getRepoMode(r) === 'freelance').length;
+    const activeCount = repos.filter(r => getRepoMode(r) !== 'excluded').length;
+    const tags = [];
+    if (pinnedCnt) tags.push(`${pinnedCnt} pinned`);
+    if (freelanceCnt) tags.push(`${freelanceCnt} freelance`);
+    reposCountEl.textContent = `${activeCount}/${repos.length} active${tags.length ? ' · ' + tags.join(' · ') : ''}`;
   }
 
   if (reposListEl) {
@@ -7498,24 +7518,34 @@ function renderResumeProfileUI(profile) {
       reposListEl.innerHTML = '<div class="curation-empty-text">No repos synced yet. Click "Fetch Repos".</div>';
     } else {
       reposListEl.innerHTML = repos.map(r => {
-        const isEx = Boolean(r.isExcluded);
+        const mode = getRepoMode(r);
         const name = r.name || r.title || 'repo';
-        const stars = r.stars ? ` ⭐${r.stars}` : '';
-        const icon = isEx ? '➕' : '✕';
+        const stars = r.stars ? `⭐${r.stars}` : '';
         return `
-          <div class="repo-toggle-chip ${isEx ? 'excluded' : ''}" data-repo="${escHtml(name)}" data-excluded="${isEx}" title="${isEx ? 'Click to INCLUDE in resume' : 'Click to EXCLUDE from resume'}">
-            <span>${escHtml(name)}</span>
-            <span class="chip-stars">${stars}</span>
-            <span class="chip-remove">${icon}</span>
+          <div class="repo-placement-card mode-${mode}" data-repo="${escHtml(name)}">
+            <div class="repo-placement-name">
+              <span>${escHtml(name)}</span>
+              ${stars ? `<span class="chip-stars">${stars}</span>` : ''}
+            </div>
+            <div class="repo-mode-pills">
+              <button type="button" class="repo-mode-pill ${mode === 'auto' ? 'active' : ''}" data-mode="auto" title="Smart auto selection">Auto</button>
+              <button type="button" class="repo-mode-pill ${mode === 'project' ? 'active' : ''}" data-mode="project" title="1st priority: keep in Projects">📌 Project</button>
+              <button type="button" class="repo-mode-pill ${mode === 'freelance' ? 'active' : ''}" data-mode="freelance" title="1st priority: put in Freelancing Experience">💼 Freelance</button>
+              <button type="button" class="repo-mode-pill ${mode === 'excluded' ? 'active' : ''}" data-mode="excluded" title="Exclude from resume">✕</button>
+            </div>
           </div>
         `;
       }).join('');
 
-      reposListEl.querySelectorAll('.repo-toggle-chip').forEach(chip => {
-        chip.addEventListener('click', async () => {
-          const repoName = chip.getAttribute('data-repo');
-          const isCurrentlyExcluded = chip.getAttribute('data-excluded') === 'true';
-          await toggleRepoStatus(repoName, !isCurrentlyExcluded);
+      reposListEl.querySelectorAll('.repo-mode-pill').forEach(btn => {
+        btn.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          const card = btn.closest('.repo-placement-card');
+          const repoName = card?.getAttribute('data-repo');
+          const mode = btn.getAttribute('data-mode');
+          if (repoName && mode) {
+            await setRepoPlacementMode(repoName, mode);
+          }
         });
       });
     }
@@ -7613,7 +7643,7 @@ async function deleteVaultDocument(docId) {
   }
 }
 
-async function toggleRepoStatus(repoName, exclude) {
+async function setRepoPlacementMode(repoName, placement) {
   try {
     let token = idToken;
     if (!token && currentUser) {
@@ -7622,18 +7652,22 @@ async function toggleRepoStatus(repoName, exclude) {
     const headers = { 'Content-Type': 'application/json' };
     if (token) headers['Authorization'] = 'Bearer ' + token;
 
-    const res = await fetch('/api/resume/github/repo-toggle', {
+    const res = await fetch('/api/resume/github/repo-placement', {
       method: 'POST',
       headers,
-      body: JSON.stringify({ repoName, exclude })
+      body: JSON.stringify({ repoName, placement })
     });
     const data = await res.json();
     if (data && data.success) {
       await loadResumeProfileStore();
     }
   } catch (err) {
-    alert('Failed to update repo: ' + err.message);
+    alert('Failed to update repo placement: ' + err.message);
   }
+}
+
+async function toggleRepoStatus(repoName, exclude) {
+  return setRepoPlacementMode(repoName, exclude ? 'excluded' : 'auto');
 }
 
 function initResumeAuditWorkspace() {
@@ -7659,8 +7693,41 @@ function initResumeAuditWorkspace() {
   const syncGhBtn = document.getElementById('builder-sync-github-btn');
   const resetReposBtn = document.getElementById('builder-reset-repos-btn');
   const saveLinksBtn = document.getElementById('builder-save-links-btn');
+  const savePrioritiesBtn = document.getElementById('builder-save-priorities-btn');
   const docsUploadTrigger = document.getElementById('builder-docs-upload-trigger');
   const docsInput = document.getElementById('builder-docs-input');
+
+  // Save Optional First-Priority Directives (Custom Instructions & Job Goal)
+  if (savePrioritiesBtn) {
+    savePrioritiesBtn.addEventListener('click', async () => {
+      const customInstructions = (document.getElementById('builder-custom-instructions-input')?.value || '').trim();
+      const jobGoal = (document.getElementById('builder-job-goal-input')?.value || '').trim();
+      savePrioritiesBtn.disabled = true;
+      savePrioritiesBtn.textContent = 'Saving…';
+      try {
+        let token = idToken;
+        if (!token && currentUser) {
+          try { token = await currentUser.getIdToken(); } catch (e) {}
+        }
+        const headers = { 'Content-Type': 'application/json' };
+        if (token) headers['Authorization'] = 'Bearer ' + token;
+
+        const res = await fetch('/api/resume/preferences', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ customInstructions, jobGoal })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.error || 'Failed to save priorities');
+        alert('✅ Priorities & Job Goal saved! They will be used as 1st priority.');
+      } catch (err) {
+        alert('Error saving priorities: ' + err.message);
+      } finally {
+        savePrioritiesBtn.disabled = false;
+        savePrioritiesBtn.textContent = '💾 Save Priorities';
+      }
+    });
+  }
 
   // Sync GitHub Repos button
   if (syncGhBtn) {
@@ -7822,6 +7889,8 @@ function initResumeAuditWorkspace() {
       const phone = (document.getElementById('builder-phone-input')?.value || '').trim();
       const githubUsername = (document.getElementById('builder-github-input')?.value || '').trim();
       const rawUrls = (document.getElementById('builder-urls-input')?.value || '').trim();
+      const customInstructions = (document.getElementById('builder-custom-instructions-input')?.value || '').trim();
+      const jobGoal = (document.getElementById('builder-job-goal-input')?.value || '').trim();
       const docsInput = document.getElementById('builder-docs-input');
 
       const loadingState = document.getElementById('builder-loading-state');
@@ -7837,6 +7906,8 @@ function initResumeAuditWorkspace() {
         formData.append('email', email);
         formData.append('phone', phone);
         formData.append('githubUsername', githubUsername);
+        formData.append('customInstructions', customInstructions);
+        formData.append('jobGoal', jobGoal);
 
         const urlsArray = rawUrls.split(/[\n,]+/).map(u => u.trim()).filter(Boolean);
         formData.append('urls', JSON.stringify(urlsArray));
@@ -7960,6 +8031,8 @@ async function handleResumeUpload(file) {
   try {
     const formData = new FormData();
     formData.append('resume', file);
+    const auditJobGoal = (document.getElementById('resume-audit-job-goal-input')?.value || '').trim();
+    if (auditJobGoal) formData.append('jobGoal', auditJobGoal);
 
     let token = idToken;
     if (!token && currentUser) {

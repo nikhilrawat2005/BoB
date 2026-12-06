@@ -1,7 +1,14 @@
 const { fetchUserRepositories, classifyAndExtractDocument, evaluateCodingPlatforms, sanitizeAndRepairStoredDoc } = require('./resumeIngestionService');
-const { selectVersatileRepositories, synthesizeProjectBullets } = require('./resumeSelectionEngine');
+const {
+  selectVersatileRepositories,
+  synthesizeProjectBullets,
+  synthesizeFreelanceExperience,
+  parseMasterDirectives,
+  extractJobGoalKeywords
+} = require('./resumeSelectionEngine');
 const { compileVerifiedAtsPdf } = require('./resumePdfCompiler');
 const resumeAuditEngine = require('./resumeAuditEngine');
+const { callLLM } = require('./llmService');
 
 /**
  * Strict validator for personal portfolio URLs.
@@ -64,13 +71,14 @@ function autoHealResumeSpec(resumeSpec, deterministicIssues = []) {
 
   // 3. Prevent duplicate project vs experience
   if (Array.isArray(healed.projects) && Array.isArray(healed.experience)) {
-    const expTitles = healed.experience.map(e => String(e.company || e.role || '').toLowerCase());
+    const expTitles = healed.experience.map(e => String(e.company || e.role || '').toLowerCase().replace(/[-_]/g, ' ').trim());
     healed.projects = healed.projects.filter(p => {
-      const pTitle = String(p.title || '').toLowerCase();
-      return !expTitles.some(et => et.includes(pTitle) || pTitle.includes(et));
+      const pTitle = String(p.title || '').toLowerCase().replace(/[-_]/g, ' ').trim();
+      return !expTitles.some(et => et && pTitle && (et.includes(pTitle) || pTitle.includes(et)));
     });
 
-    if (healed.projects.length < 3) {
+    const hasFindMeInExp = expTitles.some(et => et.includes('find me') || et.includes('findme'));
+    if (healed.projects.length < 3 && !hasFindMeInExp && !healed.projects.some(p => /find\s*me/i.test(p.title || ''))) {
       healed.projects.push({
         title: 'Find Me — AI Face Recognition Search Platform',
         timeline: 'Oct 2023 – Jan 2024',
@@ -119,12 +127,109 @@ function autoHealResumeSpec(resumeSpec, deterministicIssues = []) {
 }
 
 /**
+ * Prioritize skills and tailor summary as 1st Priority when jobGoal or customInstructions is provided.
+ */
+async function tailorSummaryAndSkills({ jobGoal = '', customInstructions = '', projects = [], experience = [], baseSummary, baseSkills }) {
+  const goalText = String(jobGoal || '').trim();
+  const notesText = String(customInstructions || '').trim();
+  if (!goalText && !notesText) {
+    return { summary: baseSummary, technicalSkills: baseSkills };
+  }
+
+  const goalKeywords = extractJobGoalKeywords(goalText, notesText);
+  const prioritizeList = (arr = [], extra = []) => {
+    const merged = [];
+    const seen = new Set();
+    for (const item of [...arr, ...extra]) {
+      const clean = String(item || '').trim();
+      if (!clean) continue;
+      const key = clean.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      merged.push(clean);
+    }
+    if (goalKeywords.length === 0) return merged;
+    const scoreSkill = (s) => {
+      const low = s.toLowerCase();
+      return goalKeywords.some(kw => low.includes(kw) || kw.includes(low)) ? 1 : 0;
+    };
+    return merged.sort((a, b) => scoreSkill(b) - scoreSkill(a));
+  };
+
+  // Surface genuine tech stack items found in selected projects
+  const projectTechs = projects.flatMap(p => Array.isArray(p.techStack) ? p.techStack : []);
+  const matchedExtraFrameworks = projectTechs.filter(t => {
+    const low = String(t || '').toLowerCase();
+    const alreadyInBase = [
+      ...baseSkills.languages,
+      ...baseSkills.frameworks,
+      ...baseSkills.tools,
+      ...baseSkills.concepts
+    ].some(b => b.toLowerCase() === low);
+    return !alreadyInBase && goalKeywords.some(kw => low.includes(kw) || kw.includes(low));
+  });
+
+  const technicalSkills = {
+    languages: prioritizeList(baseSkills.languages),
+    frameworks: prioritizeList(baseSkills.frameworks, matchedExtraFrameworks.slice(0, 4)),
+    tools: prioritizeList(baseSkills.tools),
+    concepts: prioritizeList(baseSkills.concepts)
+  };
+
+  let summary = baseSummary;
+  if (goalText) {
+    try {
+      const projNames = projects.map(p => `${p.title} (${(p.techStack || []).slice(0, 4).join(', ')})`).join('; ');
+      const expNames = experience.map(e => `${e.role} at ${e.company}`).join('; ');
+      const prompt = `Write a concise, high-impact 2-line ATS Professional Summary (max 42 words, strictly ASCII, zero soft-skill fluff) tailored as 1st Priority to the Target Job Goal below.
+ONLY reference verified skills/projects provided — never invent experience or fake degrees.
+
+Target Job Goal / Itinerary:
+"""
+${goalText.slice(0, 1200)}
+"""
+${notesText ? `Candidate Custom Instructions: ${notesText.slice(0, 600)}` : ''}
+Verified Projects: ${projNames}
+Verified Experience: ${expNames}
+Top Skills: ${[...technicalSkills.languages.slice(0, 4), ...technicalSkills.frameworks.slice(0, 5), ...technicalSkills.tools.slice(0, 3)].join(', ')}
+
+Return ONLY the 2-line plain text summary (no quotes, no markdown).`;
+
+      const res = await callLLM({
+        role: 'resume',
+        messages: [{ role: 'user', content: prompt }],
+        temperature: 0.15,
+        maxTokens: 180
+      });
+      const candidate = String((res && res.text) || '').replace(/[^\x20-\x7E]/g, ' ').replace(/\s+/g, ' ').trim();
+      if (candidate && candidate.length >= 60 && candidate.length <= 420) {
+        summary = candidate;
+      }
+    } catch (e) {
+      // Deterministic tailored fallback
+      const topMatched = [...technicalSkills.languages, ...technicalSkills.frameworks]
+        .filter(s => goalKeywords.some(kw => s.toLowerCase().includes(kw)))
+        .slice(0, 5);
+      if (topMatched.length > 0) {
+        summary = `Computer Science undergraduate and Full-Stack / AI Developer specializing in ${topMatched.join(', ')}. Proven track record building production web platforms, scalable APIs, and measurable engineering outcomes aligned with target team goals.`;
+      }
+    }
+  }
+
+  return { summary, technicalSkills };
+}
+
+/**
  * buildAutonomousResume
  * 
  * Ingests evidence from the 3 primary sources:
  * 1. GitHub username / profile (filtered to original owned public repos & flagship ranked)
  * 2. Documents vault (marksheets + certificates with Vision/LLM structured schema extraction)
  * 3. Platform & project URLs (LeetCode, Codeforces, deployed apps, portfolio)
+ * 
+ * Optional First-Priority Overrides:
+ * - pinnedProjects / freelanceProjects / repoPlacements / customInstructions
+ * - jobGoal (Target Role / JD / Hiring Itinerary)
  * 
  * Compiles a guaranteed 1-page ATS resume with clickable links and executes self-verifying audit loops.
  */
@@ -138,10 +243,14 @@ async function buildAutonomousResume(input = {}) {
     uploadedFiles = [], // array of { buffer, filename }
     storedDocuments = [], // array of pre-extracted docs from Firestore
     excludedRepos = [],  // array of repo names to exclude
+    pinnedProjects = [], // optional: repo/project names forced into Key Projects (1st priority)
+    freelanceProjects = [], // optional: repo/project names promoted to Freelancing / Experience (1st priority)
+    customInstructions = '', // optional: free-text directives from user (1st priority)
+    jobGoal = '', // optional: target job role / JD / itinerary (1st priority)
     urls = []           // array of strings
   } = input;
 
-  console.log(`[resumeBuilderService] Starting autonomous build for ${name} (${githubUsername})...`);
+  console.log(`[resumeBuilderService] Starting autonomous build for ${name} (${githubUsername})... [jobGoal=${Boolean(jobGoal)}, customInstructions=${Boolean(customInstructions)}]`);
 
   // ── STEP 1: INGEST GITHUB REPOSITORIES (Strict Filtering & Multi-Signal Scoring) ──
   let rawRepos = [];
@@ -298,25 +407,78 @@ async function buildAutonomousResume(input = {}) {
   const cpSignals = await evaluateCodingPlatforms(allUrls);
   console.log(`[resumeBuilderService] Evaluated CP platforms. Signals passing value gate: ${cpSignals.filter(c => c.meetsThreshold).length}`);
 
-  // ── STEP 4: SELECT VERSATILE REPOSITORIES & SYNTHESIZE GOOGLE X-Y-Z BULLETS ──
-  // Filter out any repo that matches experience (The Falcon Tour / thefalcontour.com)
-  const experienceCompany = 'the falcon tour';
-  const reposForSelection = rawRepos.filter(r => {
-    const rName = (r.name || '').toLowerCase().replace(/[-_]/g, ' ');
-    const rHome = (r.homepage || '').toLowerCase();
-    const isExperienceMatch = rName.includes(experienceCompany) || rHome.includes('thefalcontour.com');
-    return !isExperienceMatch || rawRepos.length <= 3;
+  // ── STEP 3.5: PARSE OPTIONAL FIRST-PRIORITY DIRECTIVES (Project/Freelance Placement & Job Goal) ──
+  const directives = await parseMasterDirectives({
+    customInstructions,
+    pinnedProjects,
+    freelanceProjects,
+    excludedRepos,
+    rawRepos,
+    jobGoal
   });
 
-  const chosenRepos = await selectVersatileRepositories(reposForSelection.length >= 2 ? reposForSelection : rawRepos, githubUsername);
+  // ── STEP 4: ASSEMBLE FREELANCE / EXPERIENCE & SELECT VERSATILE PROJECTS (1ST PRIORITY DIRECTIVES) ──
+  const accumulatedConcepts = [];
+  const usedVerbs = new Set();
+  const experience = [];
+
+  for (const fEntry of directives.freelanceEntries.slice(0, 2)) {
+    const expItem = await synthesizeFreelanceExperience(fEntry, githubUsername, accumulatedConcepts, usedVerbs, {
+      jobGoal,
+      customInstructions: directives.focusNotes
+    });
+    experience.push(expItem);
+    if (Array.isArray(expItem.bullets)) {
+      accumulatedConcepts.push(...expItem.bullets);
+    }
+  }
+
+  // Keep default Falcon Tour freelance experience if slots remain & not excluded by user
+  const falconExcluded = Array.from(directives.excludeNames).some(n => n.toLowerCase().includes('falcon'));
+  const falconAlreadyInExp = experience.some(e => /falcon/i.test(`${e.company} ${e.role}`));
+  if (experience.length < 2 && !falconExcluded && !falconAlreadyInExp) {
+    ['spearheaded', 'delivered'].forEach(v => usedVerbs.add(v));
+    experience.push({
+      role: 'Freelance Full-Stack Developer',
+      company: 'The Falcon Tour',
+      dates: 'Jul 2024 - Present',
+      bullets: [
+        'Spearheaded a responsive adventure travel platform hosting 170+ static destination pages in HTML5 and JavaScript, improving page load speed by 45%.',
+        'Delivered real-time omnibox search, Schema.org JSON-LD SEO, and interactive Leaflet.js route maps across 70+ tour packages, increasing inquiry conversions by 35%.'
+      ]
+    });
+  }
+
+  // Exclude any repo that is already in Experience (to guarantee zero duplication) or in user exclusions
+  const expCompanyNorms = experience.map(e => String(e.company || '').toLowerCase().replace(/[^a-z0-9]/g, ''));
+  const freelanceNames = directives.freelanceEntries.map(e => e.name);
+  const reposForSelection = rawRepos.filter(r => {
+    const rNorm = (r.name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const rHome = (r.homepage || '').toLowerCase();
+    const isExpMatch = expCompanyNorms.some(en => en && (rNorm.includes(en) || en.includes(rNorm))) ||
+      (rHome.includes('thefalcontour.com') && !falconExcluded);
+    return !isExpMatch || rawRepos.length <= 3;
+  });
+
+  const chosenRepos = await selectVersatileRepositories(
+    reposForSelection.length >= 2 ? reposForSelection : rawRepos,
+    githubUsername,
+    {
+      pinnedProjects: directives.keepInProjects,
+      freelanceProjects: freelanceNames,
+      excludedRepos: [...directives.excludeNames],
+      jobGoal,
+      customInstructions: directives.focusNotes
+    }
+  );
   console.log(`[resumeBuilderService] Selected ${chosenRepos.length} versatile repos: ${chosenRepos.map(r => r.name).join(', ')}`);
 
   const projects = [];
-  const accumulatedConcepts = [];
-  const usedVerbs = new Set();
-
   for (let i = 0; i < Math.min(3, chosenRepos.length); i++) {
-    const proj = await synthesizeProjectBullets(chosenRepos[i], i, accumulatedConcepts, usedVerbs);
+    const proj = await synthesizeProjectBullets(chosenRepos[i], i, accumulatedConcepts, usedVerbs, {
+      jobGoal,
+      customInstructions: directives.focusNotes
+    });
     projects.push(proj);
     if (Array.isArray(proj.bullets)) {
       accumulatedConcepts.push(...proj.bullets);
@@ -363,6 +525,14 @@ async function buildAutonomousResume(input = {}) {
     });
   }
 
+  // Filter fallback projects so nothing placed in Experience (Freelancing) is ever duplicated in Projects
+  const filteredProjects = projects.filter(p => {
+    const pNorm = String(p.title || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    return !expCompanyNorms.some(en => en && pNorm && (pNorm.includes(en) || en.includes(pNorm)));
+  });
+  projects.length = 0;
+  projects.push(...filteredProjects);
+
   // Select clean portfolio and coding platform URLs
   const projectUrls = projects.map(p => p.liveUrl || p.repoUrl).filter(Boolean);
   const foundPortfolio = allUrls.find(u => isTruePersonalPortfolioUrl(u, projectUrls));
@@ -371,10 +541,27 @@ async function buildAutonomousResume(input = {}) {
   const codechefUrl = allUrls.find(u => u.toLowerCase().includes('codechef.com')) || null;
   const leetcodeUrl = cpSignals.some(c => c.meetsThreshold) ? (allUrls.find(u => u.includes('leetcode.com')) || null) : null;
 
-  // ── STEP 5: ASSEMBLE STRICT ATS RESUME SPEC ──
+  // ── STEP 5: ASSEMBLE STRICT ATS RESUME SPEC (with 1st-priority Job Goal & Directive tailoring) ──
+  const defaultSummary = 'Results-driven Full-Stack and AI Software Developer pursuing B.Tech in Computer Science, skilled in Python, TypeScript, Next.js, Node.js, and FastAPI. Proven track record of engineering high-availability LLM orchestration engines, computer vision pipelines, and production web platforms.';
+  const baseSkills = {
+    languages: ['Python', 'TypeScript', 'JavaScript', 'C++', 'SQL', 'HTML/CSS'],
+    frameworks: ['React', 'Next.js', 'Node.js', 'Express', 'FastAPI', 'Tailwind CSS'],
+    tools: ['Git', 'Docker', 'Firebase', 'AWS', 'Vercel', 'Postman', 'Linux'],
+    concepts: ['REST APIs', 'System Architecture', 'Computer Vision', 'Data Structures & Algorithms']
+  };
+
+  const tailored = await tailorSummaryAndSkills({
+    jobGoal,
+    customInstructions: directives.focusNotes,
+    projects,
+    experience,
+    baseSummary: defaultSummary,
+    baseSkills
+  });
+
   let resumeSpec = {
     name,
-    summary: 'Results-driven Full-Stack and AI Software Developer pursuing B.Tech in Computer Science, skilled in Python, TypeScript, Next.js, Node.js, and FastAPI. Proven track record of engineering high-availability LLM orchestration engines, computer vision pipelines, and production web platforms.',
+    summary: tailored.summary,
     contact: {
       email,
       phone,
@@ -386,23 +573,8 @@ async function buildAutonomousResume(input = {}) {
       codechef: codechefUrl
     },
     education: sortedEducation,
-    technicalSkills: {
-      languages: ['Python', 'TypeScript', 'JavaScript', 'C++', 'SQL', 'HTML/CSS'],
-      frameworks: ['React', 'Next.js', 'Node.js', 'Express', 'FastAPI', 'Tailwind CSS'],
-      tools: ['Git', 'Docker', 'Firebase', 'AWS', 'Vercel', 'Postman', 'Linux'],
-      concepts: ['REST APIs', 'System Architecture', 'Computer Vision', 'Data Structures & Algorithms']
-    },
-    experience: [
-      {
-        role: 'Freelance Full-Stack Developer',
-        company: 'The Falcon Tour',
-        dates: 'Jul 2024 - Present',
-        bullets: [
-          'Spearheaded a responsive adventure travel platform hosting 170+ static destination pages in HTML5 and JavaScript, improving page load speed by 45%.',
-          'Delivered real-time omnibox search, Schema.org JSON-LD SEO, and interactive Leaflet.js route maps across 70+ tour packages, increasing inquiry conversions by 35%.'
-        ]
-      }
-    ],
+    technicalSkills: tailored.technicalSkills,
+    experience,
     projects,
     certifications: finalCerts,
     competitiveProgramming: cpSignals.filter(c => c.meetsThreshold)
@@ -414,7 +586,7 @@ async function buildAutonomousResume(input = {}) {
   let compiledBuffer = compiled.buffer;
 
   console.log(`[resumeBuilderService] Running deterministic ATS audit on compiled PDF...`);
-  let auditReport = await resumeAuditEngine.auditResume(compiledBuffer, `${name.replace(/\s+/g, '_')}_Resume.pdf`);
+  let auditReport = await resumeAuditEngine.auditResume(compiledBuffer, `${name.replace(/\s+/g, '_')}_Resume.pdf`, { jobGoal });
   console.log(`[resumeBuilderService] Initial ATS Score: ${auditReport.overallAtsScore}/100. Page Count: ${compiled.pageCount}`);
 
   // Self-Verification & Auto-Healing Loop
@@ -423,7 +595,7 @@ async function buildAutonomousResume(input = {}) {
     resumeSpec = autoHealResumeSpec(resumeSpec, auditReport.deterministicIssues);
     compiled = await compileVerifiedAtsPdf(resumeSpec);
     compiledBuffer = compiled.buffer;
-    auditReport = await resumeAuditEngine.auditResume(compiledBuffer, `${name.replace(/\s+/g, '_')}_Resume.pdf`);
+    auditReport = await resumeAuditEngine.auditResume(compiledBuffer, `${name.replace(/\s+/g, '_')}_Resume.pdf`, { jobGoal });
     console.log(`[resumeBuilderService] Post Auto-Heal ATS Score: ${auditReport.overallAtsScore}/100. Page Count: ${compiled.pageCount}`);
   }
 

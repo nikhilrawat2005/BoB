@@ -58,6 +58,9 @@ All personal productivity, career, research, and daily assistant modules live un
   - Processes uploaded credentials, marksheets, and certificates (`POST /api/resume/document/upload`, `/upload/documents`) and stores persistent smart links (`POST/DELETE /api/resume/links`) and developer platform stats (LeetCode, Codeforces, HackerRank, DEV.to).
 - **Selection, Google X-Y-Z Bullets & 1-Page PDFKit Compiler**:
   - Selects top non-overlapping projects across technical domains, generates quantified **Google X-Y-Z** bullets with unique starting action verbs, and compiles a **strict 1-page single-column ATS PDF** with hanging-indent bullets and clickable URI annotations.
+- **Optional First-Priority Directives & Job Goal Tailoring**:
+  - **Project & Freelancing Placement**: Pin specific repos to **Key Projects**, promote selected repos or custom client work directly into **Freelancing / Experience** (`POST /api/resume/github/repo-placement`), or supply free-text directives (`POST /api/resume/preferences` — `customInstructions`).
+  - **Job Goal / Hiring Itinerary**: Optionally provide a target role, JD, or interview itinerary (`jobGoal`) — treated as **1st priority** to boost matching repos, reorder skills, tailor summary & X-Y-Z bullets, and check JD keyword alignment during audits.
 - **Audit & Self-Healing**:
   - Upload a resume PDF/DOCX (`POST /api/resume/audit`) or audit raw text (`POST /api/resume/audit-text`) against institutional & ATS rules, build end-to-end (`POST /api/resume/build`), view build history (`GET /api/resume/history`), and download the compiled PDF (`GET /api/resume/download-generated`, `POST /api/resume/download-pdf-direct`).
 

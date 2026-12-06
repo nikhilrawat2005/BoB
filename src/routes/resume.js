@@ -212,6 +212,50 @@ router.post('/github/repo-toggle', express.json(), async (req, res) => {
 });
 
 /**
+ * POST /api/resume/github/repo-placement
+ * Set explicit placement mode ('auto' | 'project' | 'freelance' | 'excluded') for a repo
+ */
+router.post('/github/repo-placement', express.json(), async (req, res) => {
+  try {
+    const userId = await getUserIdFromRequest(req);
+    const profileId = req.query.profileId || req.body.profileId || 'master';
+    const { repoName, placement } = req.body || {};
+
+    if (!repoName) {
+      return res.status(400).json({ success: false, error: 'Repository name required.' });
+    }
+
+    const result = await resumeStoreService.setRepoPlacement(userId, repoName, placement || 'auto', profileId);
+    return res.json({ success: true, ...result });
+  } catch (error) {
+    console.error('[ResumeRoute] Error setting repo placement:', error);
+    return res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+/**
+ * POST /api/resume/preferences
+ * Save optional First-Priority directives: customInstructions, jobGoal, repoPlacements
+ */
+router.post('/preferences', express.json(), async (req, res) => {
+  try {
+    const userId = await getUserIdFromRequest(req);
+    const profileId = req.query.profileId || req.body.profileId || 'master';
+    const { customInstructions, jobGoal, repoPlacements } = req.body || {};
+
+    const profile = await resumeStoreService.saveResumePreferences(
+      userId,
+      { customInstructions, jobGoal, repoPlacements },
+      profileId
+    );
+    return res.json({ success: true, profile });
+  } catch (error) {
+    console.error('[ResumeRoute] Error saving resume preferences:', error);
+    return res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+/**
  * POST /api/resume/github/reset
  * Reset all repository exclusions
  */
@@ -323,7 +367,8 @@ router.post('/audit', upload.single('resume'), async (req, res) => {
     }
 
     const filename = req.file.originalname || 'resume.pdf';
-    const auditReport = await resumeAuditEngine.auditResume(req.file.buffer, filename);
+    const jobGoal = typeof req.body?.jobGoal === 'string' ? req.body.jobGoal.trim() : '';
+    const auditReport = await resumeAuditEngine.auditResume(req.file.buffer, filename, { jobGoal });
 
     // Save to user audit memory history
     const userId = await getUserIdFromRequest(req);
@@ -415,6 +460,67 @@ router.post('/build', upload.array('documents', 10), async (req, res) => {
       storedProfile = await resumeStoreService.getResumeProfile(userId, profileId);
     }
 
+    // Parse optional first-priority directives (request body overrides stored profile when explicitly supplied)
+    let repoPlacements = storedProfile?.repoPlacements || {};
+    if (req.body.repoPlacements !== undefined) {
+      try {
+        const parsed = typeof req.body.repoPlacements === 'string'
+          ? JSON.parse(req.body.repoPlacements)
+          : req.body.repoPlacements;
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          repoPlacements = parsed;
+        }
+      } catch (e) {}
+    }
+
+    const customInstructions = req.body.customInstructions !== undefined
+      ? String(req.body.customInstructions || '').trim()
+      : String(storedProfile?.customInstructions || '').trim();
+
+    const jobGoal = req.body.jobGoal !== undefined
+      ? String(req.body.jobGoal || '').trim()
+      : String(storedProfile?.jobGoal || '').trim();
+
+    // Persist preferences if sent on build so they stick across sessions
+    if (userId && (req.body.customInstructions !== undefined || req.body.jobGoal !== undefined || req.body.repoPlacements !== undefined)) {
+      try {
+        storedProfile = await resumeStoreService.saveResumePreferences(
+          userId,
+          {
+            ...(req.body.customInstructions !== undefined ? { customInstructions } : {}),
+            ...(req.body.jobGoal !== undefined ? { jobGoal } : {}),
+            ...(req.body.repoPlacements !== undefined ? { repoPlacements } : {})
+          },
+          profileId
+        );
+      } catch (e) {
+        console.warn('[ResumeRoute] Preferences save warning:', e.message);
+      }
+    }
+
+    const parseNameList = (val) => {
+      if (!val) return [];
+      if (Array.isArray(val)) return val.map(v => String(v).trim()).filter(Boolean);
+      try {
+        const p = JSON.parse(val);
+        if (Array.isArray(p)) return p.map(v => String(v).trim()).filter(Boolean);
+      } catch {}
+      return String(val).split(/[\n,]+/).map(v => v.trim()).filter(Boolean);
+    };
+
+    const pinnedProjects = [
+      ...Object.entries(repoPlacements).filter(([, m]) => m === 'project').map(([k]) => k),
+      ...parseNameList(req.body.pinnedProjects)
+    ];
+    const freelanceProjects = [
+      ...Object.entries(repoPlacements).filter(([, m]) => m === 'freelance').map(([k]) => k),
+      ...parseNameList(req.body.freelanceProjects)
+    ];
+    const excludedRepos = Array.from(new Set([
+      ...(storedProfile?.excludedRepos || []),
+      ...Object.entries(repoPlacements).filter(([, m]) => m === 'excluded').map(([k]) => k)
+    ]));
+
     const buildResult = await resumeBuilderService.buildAutonomousResume({
       name,
       email,
@@ -423,7 +529,12 @@ router.post('/build', upload.array('documents', 10), async (req, res) => {
       githubUsername,
       uploadedFiles,
       storedDocuments: storedProfile?.documents || [],
-      excludedRepos: storedProfile?.excludedRepos || [],
+      excludedRepos,
+      pinnedProjects,
+      freelanceProjects,
+      repoPlacements,
+      customInstructions,
+      jobGoal,
       urls: parsedUrls
     });
 

@@ -688,6 +688,10 @@
                 </div>
                 <button type="button" id="resume-hero-btn" class="btn-small btn-accent">Select PDF / DOCX</button>
               </div>
+              <div class="audit-job-goal-wrap">
+                <label for="resume-audit-job-goal-input" class="builder-field-label" style="margin-bottom:4px;">🎯 Optional: Target Job Goal / Itinerary (checks JD keyword alignment)</label>
+                <textarea id="resume-audit-job-goal-input" class="builder-textarea" rows="2" placeholder="Optional: Paste target role, job description, or hiring itinerary here..."></textarea>
+              </div>
               <div id="resume-loading-state" class="resume-loading-state hidden">
                 <div class="spinner"></div>
                 <span id="resume-loading-text">Extracting document structure & evaluating institutional compliance…</span>
@@ -722,13 +726,13 @@
                     </div>
                     <input type="text" id="builder-github-input" class="builder-text-input" value="nikhilrawat2005" placeholder="e.g. nikhilrawat2005" />
 
-                    <!-- Live GitHub Repos Selection & Curation Area -->
+                    <!-- Live GitHub Repos Selection & Placement Area -->
                     <div id="builder-repos-curation-box" class="builder-curation-box">
                       <div class="curation-box-header">
                         <span class="curation-box-title">📦 Synced GitHub Repositories (<span id="builder-repos-count">0</span>)</span>
-                        <button type="button" id="builder-reset-repos-btn" class="btn-text-action" title="Restore all repos into resume">Restore All</button>
+                        <button type="button" id="builder-reset-repos-btn" class="btn-text-action" title="Restore excluded repos back to Auto">Restore Excluded</button>
                       </div>
-                      <p class="curation-box-sub">Click on any repo badge to exclude or include it in your ATS resume.</p>
+                      <p class="curation-box-sub">Choose each repo's placement: <strong>Auto</strong> (smart), <strong>📌 Project</strong> (1st priority in Projects), <strong>💼 Freelance</strong> (moves to Experience), or <strong>✕</strong> (exclude).</p>
                       <div id="builder-repos-list" class="builder-repos-list">
                         <div class="curation-empty-text">No repos synced yet. Click "Fetch Repos".</div>
                       </div>
@@ -758,6 +762,28 @@
                     </div>
                     <div id="builder-docs-vault-list" class="builder-docs-vault-list">
                       <div class="curation-empty-text">No documents in vault yet. Click "+ Upload Doc(s)" to add turn-by-turn.</div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Optional First-Priority Directives & Job Goal Section -->
+                <div class="builder-priority-section">
+                  <div class="builder-priority-header">
+                    <div class="builder-priority-title-row">
+                      <h4 class="builder-card-title" style="margin:0;">🎯 Optional First-Priority Directives &amp; Job Goal</h4>
+                      <span class="priority-badge-pill">1st Priority when filled</span>
+                    </div>
+                    <button type="button" id="builder-save-priorities-btn" class="btn-micro-sync">💾 Save Priorities</button>
+                  </div>
+                  <p class="curation-box-sub" style="margin-bottom:10px;">Both fields below are optional. Whenever provided, Bob treats them as <strong>1st Priority</strong> over automatic selection and tailors projects, freelancing experience, skills, and X-Y-Z bullets around them.</p>
+                  <div class="builder-priority-grid">
+                    <div class="builder-priority-col">
+                      <label for="builder-custom-instructions-input" class="builder-field-label">📌 Your Project &amp; Freelance Instructions (Optional)</label>
+                      <textarea id="builder-custom-instructions-input" class="builder-textarea" rows="3" placeholder="Example: BoB aur Find-Me ko Projects me rakho. Bloom ko Freelancing Experience me dalo as Freelance AI Engineer (May 2026 - Aug 2026). Backend APIs highlight karo."></textarea>
+                    </div>
+                    <div class="builder-priority-col">
+                      <label for="builder-job-goal-input" class="builder-field-label">🎯 Job Goal / Target JD / Hiring Itinerary (Optional)</label>
+                      <textarea id="builder-job-goal-input" class="builder-textarea" rows="3" placeholder="Example: Backend Engineer Intern — Focus: Node.js, Express, REST APIs, Redis/PostgreSQL caching, LLM orchestration, high availability &amp; system design."></textarea>
                     </div>
                   </div>
                 </div>

@@ -872,8 +872,9 @@ function formatTopPriority(issue) {
 /**
  * Deep AI Semantic Audit via Bob's LLM Service (OpenRouter)
  */
-async function auditWithAISemantic(rawText, deterministicResult) {
+async function auditWithAISemantic(rawText, deterministicResult, options = {}) {
   const detectedKw = (deterministicResult.detectedKeywords || []).slice(0, 20);
+  const jobGoal = String(options.jobGoal || '').trim();
 
   const systemPrompt = [
     'You are a strict, evidence-based Resume Auditor for engineering institutions.',
@@ -898,6 +899,14 @@ async function auditWithAISemantic(rawText, deterministicResult) {
     `DETERMINISTIC SCORE: ${deterministicResult.rawScore}/100`,
     `DETERMINISTIC ISSUES: ${JSON.stringify(deterministicResult.issues.map(i => `[${i.rule}] ${i.gap_message} -> ${i.action_fix}`))}`,
     `KEYWORDS DETECTED: ${JSON.stringify(detectedKw)}`,
+    ...(jobGoal ? [
+      '',
+      'TARGET JOB GOAL / HIRING ITINERARY (1st Priority Alignment Check):',
+      '"""',
+      jobGoal.slice(0, 2000),
+      '"""',
+      'Compare the resume against this Target Job Goal. In missingKeywordsAnalysis.recommendedKeywordsToInject, prioritize missing or under-emphasized keywords/skills from the Job Goal that fit the candidate\'s real background, and reflect alignment in executiveSummary.oneLineVerdict.'
+    ] : []),
     '',
     'Return STRICT JSON ONLY — schema:',
     '{',
@@ -998,7 +1007,7 @@ async function auditWithAISemantic(rawText, deterministicResult) {
 /**
  * Main Audit Pipeline
  */
-async function auditResume(buffer, originalFilename = 'resume.pdf') {
+async function auditResume(buffer, originalFilename = 'resume.pdf', options = {}) {
   if (!buffer || buffer.length === 0) {
     throw new Error('No resume file buffer provided for audit.');
   }
@@ -1021,7 +1030,7 @@ async function auditResume(buffer, originalFilename = 'resume.pdf') {
   const deterministicResult = analyzeDeterministicRules(rawText, metadata);
 
   // 3. AI Semantic Pass
-  const aiAudit = await auditWithAISemantic(rawText, deterministicResult);
+  const aiAudit = await auditWithAISemantic(rawText, deterministicResult, options);
 
   // 4. Score Calculation
   const overallAtsScore = deterministicResult.rawScore;

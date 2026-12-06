@@ -9,6 +9,285 @@ const DOMAIN_KEYWORDS = {
   'Systems, Automation & Tools': ['crawler', 'scraper', 'bot', 'cron', 'redis', 'docker', 'ci/cd', 'automation', 'cli', 'iot', 'arduino']
 };
 
+const GOAL_STOPWORDS = new Set([
+  'the','and','for','with','that','this','from','your','you','are','will','have','has','was','were','into',
+  'about','using','work','role','team','job','goal','itinerary','skills','experience','projects','project',
+  'looking','candidate','strong','good','knowledge','must','should','preferred','required','build','develop'
+]);
+
+function normalizeKey(str) {
+  return String(str || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+/**
+ * Extract high-signal technical & role keywords from Job Goal / JD / Itinerary text.
+ */
+function extractJobGoalKeywords(jobGoal = '', extraText = '') {
+  const combined = `${jobGoal || ''} ${extraText || ''}`.toLowerCase();
+  if (!combined.trim()) return [];
+  const tokens = combined
+    .replace(/[^a-z0-9.+#/\s-]/g, ' ')
+    .split(/\s+/)
+    .map(t => t.replace(/^[.-]+|[.-]+$/g, ''))
+    .filter(t => t.length >= 2 && !GOAL_STOPWORDS.has(t));
+  return Array.from(new Set(tokens)).slice(0, 40);
+}
+
+/**
+ * Match a user-supplied project/repo label against fetched GitHub repositories.
+ */
+function matchRepoByName(query, repos = []) {
+  const qNorm = normalizeKey(query);
+  if (!qNorm) return null;
+  let exact = repos.find(r => normalizeKey(r.name) === qNorm || normalizeKey(r.fullName) === qNorm);
+  if (exact) return exact;
+  return repos.find(r => {
+    const rNorm = normalizeKey(r.name);
+    return rNorm.length >= 3 && (rNorm.includes(qNorm) || qNorm.includes(rNorm));
+  }) || null;
+}
+
+/**
+ * Enrich a single GitHub repository with README, verified live URL, tech stack, domain, and score.
+ */
+async function enrichRepository(r, cleanOwner, jobKeywords = []) {
+  let readme = '';
+  try {
+    readme = await fetchRepoReadme(cleanOwner || (r.fullName ? r.fullName.split('/')[0] : ''), r.name);
+  } catch (e) {}
+
+  let liveCheck = { verified: false, url: r.homepage };
+  if (r.homepage && typeof r.homepage === 'string' && r.homepage.startsWith('http')) {
+    liveCheck = await verifyLiveUrl(r.homepage);
+  }
+
+  let liveScore = 0;
+  if (liveCheck.verified || (r.homepage && (r.homepage.includes('vercel.app') || r.homepage.includes('http')))) {
+    liveScore = 40;
+  }
+
+  const readmeLen = (readme || '').length;
+  let readmeScore = 0;
+  if (readmeLen > 1500) readmeScore = 30;
+  else if (readmeLen > 500) readmeScore = 15;
+
+  const repoSizeKb = r.size || 0;
+  let sizeScore = 0;
+  if (repoSizeKb > 500) sizeScore = 20;
+  else if (repoSizeKb > 100) sizeScore = 10;
+
+  let starScore = 0;
+  if (r.stars > 0) starScore = Math.min(10, r.stars * 2.5);
+
+  const techStack = await extractRepoTechStack(cleanOwner || (r.fullName ? r.fullName.split('/')[0] : ''), r.name, r.language);
+  const domain = classifyRepoDomain(r.name, r.description, readme);
+
+  // First-Priority Job Goal / Itinerary Relevance Boost (up to +45 pts)
+  let jobRelevanceScore = 0;
+  if (jobKeywords.length > 0) {
+    const haystack = `${r.name} ${r.description || ''} ${r.language || ''} ${techStack.join(' ')} ${readme.slice(0, 3500)}`.toLowerCase();
+    let hits = 0;
+    for (const kw of jobKeywords) {
+      if (haystack.includes(kw)) hits++;
+    }
+    jobRelevanceScore = Math.min(45, hits * 7);
+  }
+
+  const totalScore = liveScore + readmeScore + sizeScore + starScore + jobRelevanceScore;
+
+  return {
+    ...r,
+    readme,
+    techStack,
+    liveUrl: liveCheck.verified ? liveCheck.url : (r.homepage || ''),
+    hasLiveDemo: Boolean(liveScore > 0),
+    domain,
+    jobRelevanceScore,
+    score: totalScore
+  };
+}
+
+/**
+ * Parse Master User Directives (structured UI placements + optional free-text customInstructions).
+ * Guarantees First Priority when provided:
+ *  - keepInProjects: repo/project names to force into Key Projects
+ *  - freelanceEntries: [{ name, repo, role, company, dates, details }] to place into Experience (Freelancing)
+ *  - excludeNames: project/company names to exclude (e.g. if user excludes default Falcon Tour)
+ *  - focusNotes: extra tailoring instructions
+ */
+async function parseMasterDirectives({
+  customInstructions = '',
+  pinnedProjects = [],
+  freelanceProjects = [],
+  excludedRepos = [],
+  rawRepos = [],
+  jobGoal = ''
+} = {}) {
+  const result = {
+    keepInProjects: [],
+    freelanceEntries: [],
+    excludeNames: new Set((excludedRepos || []).map(x => String(x).trim()).filter(Boolean)),
+    focusNotes: String(customInstructions || '').trim()
+  };
+
+  const addUniqueProject = (name) => {
+    const clean = String(name || '').trim();
+    if (!clean) return;
+    if (!result.keepInProjects.some(p => normalizeKey(p) === normalizeKey(clean))) {
+      result.keepInProjects.push(clean);
+    }
+  };
+
+  const addFreelanceEntry = (entry) => {
+    const cleanName = String(entry.name || entry.company || '').trim();
+    if (!cleanName) return;
+    const norm = normalizeKey(cleanName);
+    if (!result.freelanceEntries.some(e => normalizeKey(e.name) === norm || normalizeKey(e.company) === norm)) {
+      result.freelanceEntries.push({
+        name: cleanName,
+        role: entry.role || 'Freelance Software Developer',
+        company: entry.company || cleanName.replace(/[-_]/g, ' '),
+        dates: entry.dates || '',
+        details: entry.details || '',
+        repo: entry.repo || matchRepoByName(cleanName, rawRepos)
+      });
+    }
+  };
+
+  // 1. Structured UI selections (highest precedence)
+  for (const fn of (freelanceProjects || [])) {
+    const repo = matchRepoByName(fn, rawRepos);
+    addFreelanceEntry({
+      name: repo ? repo.name : fn,
+      company: repo ? repo.name.replace(/[-_]/g, ' ') : fn,
+      repo
+    });
+  }
+  for (const pn of (pinnedProjects || [])) {
+    const repo = matchRepoByName(pn, rawRepos);
+    const resolvedName = repo ? repo.name : pn;
+    // Never allow duplicate in Projects if already marked for Freelancing
+    if (!result.freelanceEntries.some(e => normalizeKey(e.name) === normalizeKey(resolvedName))) {
+      addUniqueProject(resolvedName);
+    }
+  }
+
+  const text = String(customInstructions || '').trim();
+  if (!text) return result;
+
+  // 2. LLM structured extraction of free-text instructions (with deterministic fallback)
+  let parsedLlm = null;
+  try {
+    const repoNames = rawRepos.map(r => r.name).slice(0, 30);
+    const prompt = `Extract structured resume placement directives from the candidate's custom instructions.
+Available GitHub repositories: ${JSON.stringify(repoNames)}
+Candidate Instructions:
+"""
+${text.slice(0, 3000)}
+"""
+${jobGoal ? `Target Job Goal: ${jobGoal.slice(0, 600)}` : ''}
+
+Return ONLY valid JSON:
+{
+  "keepInProjects": ["<exact repo name or project title the user wants in Projects>"],
+  "putInFreelance": [
+    {
+      "name": "<repo name or freelance project/client name>",
+      "role": "<role title if specified, else Freelance Full-Stack Developer>",
+      "company": "<client or project name>",
+      "dates": "<date range if mentioned, else empty string>",
+      "details": "<any extra deliverables/metrics user mentioned>"
+    }
+  ],
+  "excludeProjects": ["<any project/repo/company the user explicitly asked to remove or exclude>"],
+  "focusNotes": "<short summary of emphasis/tone/skills requested>"
+}`;
+
+    const res = await callLLM({
+      role: 'resume',
+      messages: [{ role: 'user', content: prompt }],
+      temperature: 0.05,
+      maxTokens: 900
+    });
+    const raw = (res && res.text) ? res.text : String(res || '');
+    const clean = raw.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/```\s*$/i, '').trim();
+    const match = clean.match(/\{[\s\S]*\}/);
+    if (match) parsedLlm = JSON.parse(match[0]);
+  } catch (e) {
+    // Deterministic fallback below handles repo keyword matching
+  }
+
+  if (parsedLlm && typeof parsedLlm === 'object') {
+    if (Array.isArray(parsedLlm.excludeProjects)) {
+      parsedLlm.excludeProjects.forEach(x => {
+        if (x && String(x).trim()) result.excludeNames.add(String(x).trim());
+      });
+    }
+    if (Array.isArray(parsedLlm.putInFreelance)) {
+      parsedLlm.putInFreelance.forEach(item => {
+        if (typeof item === 'string') {
+          const repo = matchRepoByName(item, rawRepos);
+          addFreelanceEntry({ name: repo ? repo.name : item, company: item, repo });
+        } else if (item && (item.name || item.company)) {
+          const lookup = item.name || item.company;
+          const repo = matchRepoByName(lookup, rawRepos);
+          addFreelanceEntry({
+            name: repo ? repo.name : lookup,
+            role: item.role,
+            company: item.company || (repo ? repo.name.replace(/[-_]/g, ' ') : lookup),
+            dates: item.dates,
+            details: item.details,
+            repo
+          });
+        }
+      });
+    }
+    if (Array.isArray(parsedLlm.keepInProjects)) {
+      parsedLlm.keepInProjects.forEach(p => {
+        const repo = matchRepoByName(p, rawRepos);
+        const resolved = repo ? repo.name : p;
+        if (!result.freelanceEntries.some(e => normalizeKey(e.name) === normalizeKey(resolved))) {
+          addUniqueProject(resolved);
+        }
+      });
+    }
+    if (parsedLlm.focusNotes) {
+      result.focusNotes = `${text}\n${parsedLlm.focusNotes}`.trim();
+    }
+    return result;
+  }
+
+  // 3. Deterministic fallback when LLM is unavailable: scan clauses against repo names
+  const clauses = text.split(/[;\n.]+/).map(c => c.trim()).filter(Boolean);
+  for (const clause of clauses) {
+    const low = clause.toLowerCase();
+    const mentionsFreelance = /\b(freelanc|experience|client|work exp)\b/i.test(low);
+    const mentionsExclude = /\b(remove|exclude|hatao|mat rakho|skip|drop|ignore)\b/i.test(low);
+    const mentionsProject = /\b(project|rakho|include|keep|pin|show)\b/i.test(low);
+
+    for (const r of rawRepos) {
+      const rLow = r.name.toLowerCase();
+      const rSpaced = rLow.replace(/[-_]+/g, ' ');
+      if (low.includes(rLow) || low.includes(rSpaced)) {
+        if (mentionsExclude) {
+          result.excludeNames.add(r.name);
+        } else if (mentionsFreelance) {
+          addFreelanceEntry({ name: r.name, company: r.name.replace(/[-_]/g, ' '), repo: r });
+        } else if (mentionsProject) {
+          if (!result.freelanceEntries.some(e => normalizeKey(e.name) === normalizeKey(r.name))) {
+            addUniqueProject(r.name);
+          }
+        }
+      }
+    }
+    if (mentionsExclude && /falcon/i.test(low)) {
+      result.excludeNames.add('the falcon tour');
+    }
+  }
+
+  return result;
+}
+
 /**
  * Determine technical domain of a repo based on name, description, and readme
  */
@@ -55,95 +334,66 @@ function calculateRepoOverlap(repoA, repoB) {
  *
  * In addition, extracts full tech stack (5-6 actual frameworks from package.json/requirements/readme).
  */
-async function selectVersatileRepositories(repos, ownerUsername) {
+async function selectVersatileRepositories(repos, ownerUsername, options = {}) {
   if (!Array.isArray(repos) || repos.length === 0) return [];
 
-  // Filter out any fork or profile readme that might have slipped through
+  const {
+    pinnedProjects = [],
+    freelanceProjects = [],
+    excludedRepos = [],
+    jobGoal = '',
+    customInstructions = ''
+  } = options || {};
+
   const cleanOwner = (ownerUsername || '').toLowerCase();
+  const excludedNorms = new Set((excludedRepos || []).map(normalizeKey));
+  const freelanceNorms = new Set((freelanceProjects || []).map(normalizeKey));
+
   const eligible = repos.filter(r => {
     if (r.fork) return false;
     if (cleanOwner && r.name.toLowerCase() === cleanOwner) return false;
     if (r.size === 0) return false;
+    const rn = normalizeKey(r.name);
+    if (excludedNorms.has(rn) || freelanceNorms.has(rn)) return false;
     return true;
   });
 
-  console.log(`[resumeSelectionEngine] Evaluating ${eligible.length} repositories for flagship ranking...`);
+  const jobKeywords = extractJobGoalKeywords(jobGoal, customInstructions);
+  console.log(`[resumeSelectionEngine] Evaluating ${eligible.length} repositories (job keywords: ${jobKeywords.length}, pinned: ${pinnedProjects.length})...`);
 
-  // Enumerate & score all eligible repositories
-  const enriched = await Promise.all(eligible.map(async (r) => {
-    let readme = '';
-    try {
-      readme = await fetchRepoReadme(cleanOwner || r.fullName.split('/')[0], r.name);
-    } catch (e) {}
+  const enriched = await Promise.all(
+    eligible.map(r => enrichRepository(r, cleanOwner, jobKeywords))
+  );
 
-    // Check live deployment URL
-    let liveCheck = { verified: false, url: r.homepage };
-    if (r.homepage && typeof r.homepage === 'string' && r.homepage.startsWith('http')) {
-      liveCheck = await verifyLiveUrl(r.homepage);
-    }
-
-    // 1. Scoring Component: Live deployment (+40 pts)
-    let liveScore = 0;
-    if (liveCheck.verified || (r.homepage && (r.homepage.includes('vercel.app') || r.homepage.includes('http')))) {
-      liveScore = 40;
-    }
-
-    // 2. Scoring Component: Rich README depth > 1500 chars (+30 pts)
-    const readmeLen = (readme || '').length;
-    let readmeScore = 0;
-    if (readmeLen > 1500) {
-      readmeScore = 30;
-    } else if (readmeLen > 500) {
-      readmeScore = 15;
-    }
-
-    // 3. Scoring Component: Codebase size & depth > 500 KB (+20 pts)
-    const repoSizeKb = r.size || 0;
-    let sizeScore = 0;
-    if (repoSizeKb > 500) {
-      sizeScore = 20;
-    } else if (repoSizeKb > 100) {
-      sizeScore = 10;
-    }
-
-    // 4. Scoring Component: Stars / engagement (+10 pts)
-    let starScore = 0;
-    if (r.stars > 0) {
-      starScore = Math.min(10, r.stars * 2.5);
-    }
-
-    const totalScore = liveScore + readmeScore + sizeScore + starScore;
-
-    // Full tech stack extraction (5-6 actual frameworks/tools)
-    const techStack = await extractRepoTechStack(cleanOwner || r.fullName.split('/')[0], r.name, r.language);
-    const domain = classifyRepoDomain(r.name, r.description, readme);
-
-    return {
-      ...r,
-      readme,
-      techStack,
-      liveUrl: liveCheck.verified ? liveCheck.url : (r.homepage || ''),
-      hasLiveDemo: Boolean(liveScore > 0),
-      domain,
-      score: totalScore
-    };
-  }));
-
-  // Sort descending by multi-signal score
+  // Sort descending by multi-signal score (includes Job Goal relevance boost)
   enriched.sort((a, b) => b.score - a.score);
 
   console.log('[resumeSelectionEngine] Flagship Repo Scores:');
   enriched.slice(0, 8).forEach(r => {
-    console.log(` - ${r.name}: ${r.score} pts (Live: ${r.hasLiveDemo ? 'Yes' : 'No'}, README: ${r.readme.length} chars, Size: ${r.size}KB, Stars: ${r.stars}) [Stack: ${r.techStack.join(', ')}]`);
+    console.log(` - ${r.name}: ${r.score} pts (JobBoost: +${r.jobRelevanceScore}, Live: ${r.hasLiveDemo ? 'Yes' : 'No'}, README: ${r.readme.length} chars, Size: ${r.size}KB, Stars: ${r.stars}) [Stack: ${r.techStack.join(', ')}]`);
   });
 
-  // Pick top 3-4 versatile repositories spanning distinct technical domains
+  // Pick top 3 versatile repositories: FIRST PRIORITY goes to user-pinned Projects
   const selected = [];
   const coveredDomains = new Set();
 
-  // Pass 1: Iterate through enriched (sorted by score descending) and pick top repo from each distinct domain
+  for (const pinName of (pinnedProjects || [])) {
+    if (selected.length >= 3) break;
+    const pinNorm = normalizeKey(pinName);
+    const match = enriched.find(c =>
+      !selected.some(s => s.name === c.name) &&
+      (normalizeKey(c.name) === pinNorm || normalizeKey(c.name).includes(pinNorm) || pinNorm.includes(normalizeKey(c.name)))
+    );
+    if (match) {
+      selected.push({ ...match, isPinnedByUser: true });
+      coveredDomains.add(match.domain);
+    }
+  }
+
+  // Pass 1: Pick highest-scoring repos from distinct remaining domains
   for (const candidate of enriched) {
     if (selected.length >= 3) break;
+    if (selected.some(s => s.name === candidate.name)) continue;
     if (coveredDomains.has(candidate.domain)) continue;
     const hasHighOverlap = selected.some(sel => calculateRepoOverlap(sel, candidate) > 0.35);
     if (hasHighOverlap) continue;
@@ -152,7 +402,7 @@ async function selectVersatileRepositories(repos, ownerUsername) {
     coveredDomains.add(candidate.domain);
   }
 
-  // Pass 2: If selected.length < 3, fill remaining slots with highest-scoring unselected repos with <= 0.35 overlap
+  // Pass 2: Fill remaining slots with highest-scoring unselected repos with <= 0.35 overlap
   if (selected.length < 3) {
     for (const candidate of enriched) {
       if (selected.length >= 3) break;
@@ -165,7 +415,7 @@ async function selectVersatileRepositories(repos, ownerUsername) {
     }
   }
 
-  // Pass 3: If still < 3, fill any remaining slots
+  // Pass 3: Fill any remaining slots
   if (selected.length < 3) {
     for (const candidate of enriched) {
       if (selected.length >= 3) break;
@@ -271,63 +521,78 @@ function enforceHirationBulletStandards(bullets, repo, index = 0, usedConcepts =
 /**
  * Synthesize Google X-Y-Z Action Bullets for a repository with guaranteed distinct metrics
  */
-async function synthesizeProjectBullets(repo, index = 0, usedConcepts = [], usedVerbs = new Set()) {
+async function synthesizeProjectBullets(repo, index = 0, usedConcepts = [], usedVerbs = new Set(), options = {}) {
+  const { jobGoal = '', customInstructions = '' } = options || {};
+  const hasPriorityTailoring = Boolean((jobGoal && jobGoal.trim()) || (customInstructions && customInstructions.trim()));
+
   const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   let startD = repo.createdAt ? new Date(repo.createdAt) : new Date(Date.now() - 180 * 86400000);
   let endD = repo.pushedAt ? new Date(repo.pushedAt) : new Date();
 
-  // Normalize project timelines so if created and pushed in same month, format cleanly
   let timelineStr = `${monthNames[startD.getMonth()]} ${startD.getFullYear()} – ${monthNames[endD.getMonth()]} ${endD.getFullYear()}`;
   if (startD.getMonth() === endD.getMonth() && startD.getFullYear() === endD.getFullYear()) {
     timelineStr = `${monthNames[startD.getMonth()]} ${startD.getFullYear()}`;
   }
 
-  // Normalize nameKey and check VERIFIED_PROJECT_BULLETS BEFORE calling callLLM
+  // Fast verified path when no Job Goal / Custom Instructions tailoring is active
   const nameKey = (repo.name || '').toLowerCase().replace(/[-_\s]+/g, '');
+  let verifiedSeed = null;
   if (nameKey === 'bob' || nameKey.includes('bob')) {
-    ['engineered', 'architected', 'developed'].forEach(v => usedVerbs.add(v));
-    return {
+    verifiedSeed = {
       title: 'BoB — Autonomous AI Companion & Engineering System',
-      timeline: timelineStr,
       liveUrl: repo.liveUrl || 'https://bob-jade-tau.vercel.app',
-      repoUrl: repo.repoUrl || `https://github.com/nikhilrawat2005/BoB`,
+      repoUrl: repo.repoUrl || 'https://github.com/nikhilrawat2005/BoB',
       techStack: repo.techStack && repo.techStack.length ? repo.techStack : ['Node.js', 'Express', 'Firebase Admin', 'OpenRouter LLM', 'Cheerio'],
-      bullets: [...VERIFIED_PROJECT_BULLETS.bob]
+      bullets: [...VERIFIED_PROJECT_BULLETS.bob],
+      verbs: ['engineered', 'architected', 'developed']
     };
-  }
-
-  if (nameKey === 'findme' || nameKey.includes('findme')) {
-    ['built', 'optimized', 'automated'].forEach(v => usedVerbs.add(v));
-    return {
+  } else if (nameKey === 'findme' || nameKey.includes('findme')) {
+    verifiedSeed = {
       title: 'Find Me — AI Face Recognition Search Platform',
-      timeline: timelineStr,
       liveUrl: repo.liveUrl || repo.repoUrl,
-      repoUrl: repo.repoUrl || `https://github.com/nikhilrawat2005/Find-Me`,
+      repoUrl: repo.repoUrl || 'https://github.com/nikhilrawat2005/Find-Me',
       techStack: repo.techStack && repo.techStack.length ? repo.techStack : ['Python', 'FastAPI', 'InsightFace', 'FAISS', 'OpenCV'],
-      bullets: [...VERIFIED_PROJECT_BULLETS.findme]
+      bullets: [...VERIFIED_PROJECT_BULLETS.findme],
+      verbs: ['built', 'optimized', 'automated']
+    };
+  } else if (nameKey === 'bloom' || nameKey.includes('bloom')) {
+    verifiedSeed = {
+      title: 'Bloom — AI-Powered Opportunity Platform',
+      liveUrl: repo.liveUrl || 'https://bloom-weld-three.vercel.app',
+      repoUrl: repo.repoUrl || 'https://github.com/nikhilrawat2005/Bloom',
+      techStack: repo.techStack && repo.techStack.length ? repo.techStack : ['Next.js', 'TypeScript', 'Firebase', 'Tailwind CSS', 'Groq AI'],
+      bullets: [...VERIFIED_PROJECT_BULLETS.bloom],
+      verbs: ['designed', 'implemented', 'accelerated']
     };
   }
 
-  if (nameKey === 'bloom' || nameKey.includes('bloom')) {
-    ['designed', 'implemented', 'accelerated'].forEach(v => usedVerbs.add(v));
+  if (verifiedSeed && !hasPriorityTailoring) {
+    verifiedSeed.verbs.forEach(v => usedVerbs.add(v));
     return {
-      title: 'Bloom — AI-Powered Opportunity Platform',
+      title: verifiedSeed.title,
       timeline: timelineStr,
-      liveUrl: repo.liveUrl || 'https://bloom-weld-three.vercel.app',
-      repoUrl: repo.repoUrl || `https://github.com/nikhilrawat2005/Bloom`,
-      techStack: repo.techStack && repo.techStack.length ? repo.techStack : ['Next.js', 'TypeScript', 'Firebase', 'Tailwind CSS', 'Groq AI'],
-      bullets: [...VERIFIED_PROJECT_BULLETS.bloom]
+      liveUrl: verifiedSeed.liveUrl,
+      repoUrl: verifiedSeed.repoUrl,
+      techStack: verifiedSeed.techStack,
+      bullets: verifiedSeed.bullets
     };
   }
+
+  const priorityGuidanceBlock = hasPriorityTailoring ? `
+FIRST-PRIORITY TAILORING DIRECTIVES (Must drive angle, vocabulary, and emphasis while staying 100% factual to repo evidence):
+${jobGoal ? `- TARGET JOB GOAL / HIRING ITINERARY:\n"""\n${jobGoal.slice(0, 1500)}\n"""` : ''}
+${customInstructions ? `- CANDIDATE CUSTOM INSTRUCTIONS:\n"""\n${customInstructions.slice(0, 1000)}\n"""` : ''}
+` : '';
 
   const prompt = `You are a Principal Resume Architect for Tier-1 Tech Hiring.
 Convert this real GitHub repository evidence into strictly 3 high-impact, professional resume bullets.
-
+${priorityGuidanceBlock}
 REPOSITORY:
 Name: ${repo.name}
-Description: ${repo.description}
+Description: ${repo.description || ''}
 Detected Tech Stack: ${(repo.techStack || []).join(', ')}
 Live URL: ${repo.liveUrl || 'None'}
+${verifiedSeed ? `Verified Reference Facts:\n${verifiedSeed.bullets.join('\n')}` : ''}
 README Context (excerpt):
 """
 ${(repo.readme || repo.description || '').slice(0, 3500)}
@@ -338,8 +603,8 @@ ${JSON.stringify(usedConcepts)}
 
 CRITICAL INSTRUCTIONS:
 1. Generate strictly 3 bullets following Google's X-Y-Z formula: "Accomplished [X] as measured by [Y]% by doing [Z]".
-2. Begin every bullet with a strong action verb (Engineered, Architected, Optimized, Implemented, Streamlined, Integrated).
-3. Mention explicit frameworks, tools, or libraries used from the detected tech stack.
+2. Begin every bullet with a strong unique action verb (Engineered, Architected, Optimized, Implemented, Streamlined, Integrated, Developed, Built, Designed, Accelerated, Spearheaded, Delivered).
+3. Mention explicit frameworks, tools, or libraries from the repo's real stack — prioritizing those relevant to the Target Job Goal if provided.
 4. Include realistic quantifiable percentage metrics (e.g. 99.9% uptime, 40% payload reduction, 65% sorting time reduction).
 5. Ensure bullet text is strictly ASCII; never include corrupted or unprintable characters.
 
@@ -363,17 +628,29 @@ Return ONLY a JSON array of 3 strings:
         let rawBullets = parsed.slice(0, 3);
         const enforcedBullets = enforceHirationBulletStandards(rawBullets, repo, index, usedConcepts, usedVerbs);
         return {
-          title: repo.name.replace(/[-_]/g, ' '),
+          title: verifiedSeed ? verifiedSeed.title : repo.name.replace(/[-_]/g, ' '),
           timeline: timelineStr,
-          liveUrl: repo.liveUrl,
-          repoUrl: repo.repoUrl,
-          techStack: repo.techStack || (repo.language ? [repo.language, 'Node.js', 'REST API'] : ['Full-Stack', 'APIs']),
+          liveUrl: (verifiedSeed && verifiedSeed.liveUrl) || repo.liveUrl,
+          repoUrl: (verifiedSeed && verifiedSeed.repoUrl) || repo.repoUrl,
+          techStack: (verifiedSeed && verifiedSeed.techStack) || repo.techStack || (repo.language ? [repo.language, 'Node.js', 'REST API'] : ['Full-Stack', 'APIs']),
           bullets: enforcedBullets
         };
       }
     }
   } catch (err) {
     // fallback
+  }
+
+  if (verifiedSeed) {
+    verifiedSeed.verbs.forEach(v => usedVerbs.add(v));
+    return {
+      title: verifiedSeed.title,
+      timeline: timelineStr,
+      liveUrl: verifiedSeed.liveUrl,
+      repoUrl: verifiedSeed.repoUrl,
+      techStack: verifiedSeed.techStack,
+      bullets: verifiedSeed.bullets
+    };
   }
 
   // Deterministic, domain-tailored metrics fallback (guaranteed zero lexical duplication)
@@ -421,8 +698,86 @@ Return ONLY a JSON array of 3 strings:
   };
 }
 
+/**
+ * Synthesize a Freelance / Experience entry from a designated GitHub repo or custom user directive.
+ */
+async function synthesizeFreelanceExperience(entry, ownerUsername, usedConcepts = [], usedVerbs = new Set(), options = {}) {
+  const { jobGoal = '', customInstructions = '' } = options || {};
+  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  let enrichedRepo = entry.repo || null;
+  if (enrichedRepo && !enrichedRepo.readme) {
+    const jobKeywords = extractJobGoalKeywords(jobGoal, customInstructions);
+    enrichedRepo = await enrichRepository(enrichedRepo, (ownerUsername || '').toLowerCase(), jobKeywords);
+  }
+
+  let dates = entry.dates;
+  if (!dates && enrichedRepo) {
+    const s = enrichedRepo.createdAt ? new Date(enrichedRepo.createdAt) : new Date(Date.now() - 150 * 86400000);
+    const e = enrichedRepo.pushedAt ? new Date(enrichedRepo.pushedAt) : new Date();
+    dates = (s.getMonth() === e.getMonth() && s.getFullYear() === e.getFullYear())
+      ? `${monthNames[s.getMonth()]} ${s.getFullYear()}`
+      : `${monthNames[s.getMonth()]} ${s.getFullYear()} - ${monthNames[e.getMonth()]} ${e.getFullYear()}`;
+  }
+  if (!dates) dates = '2025 - Present';
+
+  const company = entry.company || (enrichedRepo ? enrichedRepo.name.replace(/[-_]/g, ' ') : entry.name);
+  const role = entry.role || 'Freelance Full-Stack Developer';
+
+  if (enrichedRepo) {
+    const synth = await synthesizeProjectBullets(enrichedRepo, 0, usedConcepts, usedVerbs, { jobGoal, customInstructions });
+    return {
+      role,
+      company,
+      dates,
+      liveUrl: synth.liveUrl || enrichedRepo.repoUrl || '',
+      bullets: (synth.bullets || []).slice(0, 2)
+    };
+  }
+
+  // Custom non-GitHub freelance work described in customInstructions
+  const prompt = `Convert this freelance work directive into 2 concise, ATS-ready Google X-Y-Z bullets with % metrics.
+Role: ${role}
+Client/Project: ${company}
+Dates: ${dates}
+User Details: ${entry.details || customInstructions || company}
+${jobGoal ? `Target Job Goal (1st Priority Alignment): ${jobGoal.slice(0, 1000)}` : ''}
+Return ONLY a JSON array of 2 strings starting with unique action verbs (e.g. Spearheaded, Delivered, Engineered, Built).`;
+
+  let bullets = null;
+  try {
+    const res = await callLLM({
+      role: 'resume',
+      messages: [{ role: 'user', content: prompt }],
+      temperature: 0.1,
+      maxTokens: 600
+    });
+    const raw = (res && res.text) ? res.text : String(res || '');
+    const m = raw.replace(/```json|```/gi, '').match(/\[[\s\S]*\]/);
+    if (m) {
+      const parsed = JSON.parse(m[0]);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        bullets = enforceHirationBulletStandards(parsed.slice(0, 2), { name: company }, 0, usedConcepts, usedVerbs);
+      }
+    }
+  } catch (e) {}
+
+  if (!bullets || bullets.length === 0) {
+    bullets = enforceHirationBulletStandards([
+      `Delivered an end-to-end production solution for ${company} aligned with client requirements, improving workflow efficiency by 40%.`,
+      `Optimized system reliability, API latency, and responsive UI delivery across ${company} production workflows, boosting user conversion by 35%.`
+    ], { name: company }, 0, usedConcepts, usedVerbs);
+  }
+
+  return { role, company, dates, bullets };
+}
+
 module.exports = {
   selectVersatileRepositories,
   synthesizeProjectBullets,
+  synthesizeFreelanceExperience,
+  parseMasterDirectives,
+  extractJobGoalKeywords,
+  matchRepoByName,
   classifyRepoDomain
 };
