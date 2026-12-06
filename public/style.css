@@ -3832,10 +3832,13 @@ body.collab-on .collab-state { color: #fff; background: var(--green); }
    RESUME AUDIT & INSTITUTIONAL BUILDER WORKSPACE
    ═══════════════════════════════════════════════════════ */
 .resume-view-body {
+  width: 100%;
+  box-sizing: border-box;
   padding: 24px;
   max-width: 1100px;
   margin: 0 auto;
   overflow-y: auto;
+  overflow-x: hidden;
   display: flex;
   flex-direction: column;
   gap: 24px;
@@ -4370,11 +4373,17 @@ body.collab-on .collab-state { color: #fff; background: var(--green); }
 
 /* Autonomous Builder Styles */
 .resume-builder-panel {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 16px;
 }
 .builder-inputs-card {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   background: var(--surface1, #18191c);
   border: 1px solid var(--border1, #2b2d31);
   border-radius: 16px;
@@ -4419,16 +4428,19 @@ body.collab-on .collab-state { color: #fff; background: var(--green); }
 }
 .builder-form-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 20px;
+  width: 100%;
+  min-width: 0;
 }
-@media (max-width: 768px) {
-  .builder-form-grid { grid-template-columns: 1fr; }
+@media (max-width: 1024px) {
+  .builder-form-grid { grid-template-columns: minmax(0, 1fr); }
 }
 .builder-form-col {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-width: 0;
 }
 .builder-field-label {
   font-size: 11px;
@@ -4439,6 +4451,9 @@ body.collab-on .collab-state { color: #fff; background: var(--green); }
   margin-top: 4px;
 }
 .builder-text-input, .builder-textarea, .builder-file-input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   background: var(--surface2, #232428);
   border: 1px solid var(--border1, #2b2d31);
   border-radius: 8px;
@@ -4454,9 +4469,12 @@ body.collab-on .collab-state { color: #fff; background: var(--green); }
 .builder-inline-inputs {
   display: flex;
   gap: 8px;
+  width: 100%;
+  min-width: 0;
 }
 .builder-inline-inputs input {
-  flex: 1;
+  flex: 1 1 0;
+  min-width: 0;
 }
 
 /* Success Bar */
@@ -4521,9 +4539,16 @@ body.collab-on .collab-state { color: #fff; background: var(--green); }
   justify-content: space-between;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
   margin-top: 4px;
+  min-width: 0;
+}
+.builder-github-sync-header > *, .builder-links-manager-header > *, .builder-vault-header > * {
+  min-width: 0;
 }
 .btn-micro-sync {
+  flex-shrink: 0;
+  white-space: nowrap;
   background: rgba(56, 189, 248, 0.12);
   color: #38bdf8;
   border: 1px solid rgba(56, 189, 248, 0.3);
@@ -4555,6 +4580,9 @@ body.collab-on .collab-state { color: #fff; background: var(--green); }
   line-height: 1.35;
 }
 .builder-curation-box {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   background: rgba(0, 0, 0, 0.25);
   border: 1px solid var(--border1, #2b2d31);
   border-radius: 10px;
@@ -4590,15 +4618,16 @@ body.collab-on .collab-state { color: #fff; background: var(--green); }
 }
 .repo-placement-card {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 7px 10px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 7px;
+  padding: 8px 10px;
   border-radius: 8px;
   font-size: 12px;
   background: rgba(56, 189, 248, 0.06);
   border: 1px solid rgba(56, 189, 248, 0.22);
   transition: background-color 0.18s ease, border-color 0.18s ease;
+  min-width: 0;
 }
 .repo-placement-card.mode-project {
   background: rgba(16, 185, 129, 0.1);
@@ -4616,25 +4645,32 @@ body.collab-on .collab-state { color: #fff; background: var(--green); }
 .repo-placement-name {
   display: flex;
   align-items: center;
-  gap: 6px;
+  justify-content: space-between;
+  gap: 8px;
   min-width: 0;
   font-weight: 600;
   color: #e2e8f0;
+}
+.repo-placement-name > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
 }
 .repo-placement-card.mode-excluded .repo-placement-name > span:first-child {
   text-decoration: line-through;
   color: #94a3b8;
 }
 .repo-placement-name .chip-stars {
-  font-size: 10px;
+  font-size: 10.5px;
   color: #fbbf24;
   flex-shrink: 0;
 }
 .repo-mode-pills {
-  display: inline-flex;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
-  flex-shrink: 0;
+  gap: 5px;
+  width: 100%;
 }
 .repo-mode-pill {
   border: 1px solid rgba(255, 255, 255, 0.12);
@@ -4672,6 +4708,9 @@ body.collab-on .collab-state { color: #fff; background: var(--green); }
   color: #fca5a5;
 }
 .builder-priority-section {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   margin-top: 6px;
   padding: 14px 16px;
   border-radius: 12px;
@@ -4710,6 +4749,7 @@ body.collab-on .collab-state { color: #fff; background: var(--green); }
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
 }
 .audit-job-goal-wrap {
   margin-top: 12px;
@@ -4769,11 +4809,15 @@ body.collab-on .collab-state { color: #fff; background: var(--green); }
 
 /* Documents Vault List */
 .builder-docs-vault-list {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 6px;
   max-height: 200px;
   overflow-y: auto;
+  overflow-x: hidden;
   margin-top: 6px;
   background: rgba(0, 0, 0, 0.2);
   border: 1px solid var(--border1, #2b2d31);
@@ -4789,13 +4833,15 @@ body.collab-on .collab-state { color: #fff; background: var(--green); }
   border: 1px solid var(--border1, #2b2d31);
   border-radius: 7px;
   gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
 }
 .vault-doc-left {
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
-  flex: 1;
+  flex: 1 1 180px;
 }
 .vault-doc-icon {
   font-size: 16px;
@@ -4805,6 +4851,7 @@ body.collab-on .collab-state { color: #fff; background: var(--green); }
   display: flex;
   flex-direction: column;
   min-width: 0;
+  flex: 1;
 }
 .vault-doc-title {
   font-size: 12px;
@@ -4817,6 +4864,9 @@ body.collab-on .collab-state { color: #fff; background: var(--green); }
 .vault-doc-meta {
   font-size: 10.5px;
   color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .vault-doc-badge {
   font-size: 10px;
