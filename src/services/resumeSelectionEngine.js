@@ -511,22 +511,33 @@ function enforceHirationBulletStandards(bullets, repo, index = 0, usedConcepts =
     }
     clean = words.join(' ');
 
-    // Ensure every single bullet contains a % metric (/\b\d+(\.\d+)?%/)
-    if (!/\b\d+(\.\d+)?%/.test(clean)) {
-      clean = clean.replace(/\.?$/, index % 2 === 0 ? ', reducing processing latency by 40%.' : ', improving operational efficiency by 35%.');
+    // Normalize double prepositions if any
+    clean = clean.replace(/\bby\s+by\b/gi, 'by').replace(/\s{2,}/g, ' ').trim();
+
+    // Trim cleanly ONLY if bullet is excessively long (> 25 words or > 175 chars)
+    let wordList = clean.split(/\s+/);
+    if (wordList.length > 25 || clean.length > 175) {
+      const capped = wordList.slice(0, 24).join(' ');
+      // Prefer ending at a clean clause boundary if one exists past word 12 with a % metric
+      const lastComma = capped.lastIndexOf(',');
+      if (lastComma > 55 && /\b\d+(\.\d+)?%/.test(capped.slice(0, lastComma))) {
+        clean = capped.slice(0, lastComma).trim();
+      } else {
+        clean = capped;
+      }
+      // Strip dangling trailing words/connectors so we never leave "while serving." or "by"
+      const DANGLING_END_RE = /[\s,;-]+(?:by|for|across|while|with|using|featuring|leveraging|implementing|including|and|or|of|in|to|as|at|on|from|the|a|an|serving|robust|custom-)$/i;
+      while (DANGLING_END_RE.test(clean) && clean.split(/\s+/).length > 10) {
+        clean = clean.replace(DANGLING_END_RE, '').trim();
+      }
+      clean = clean.replace(/[,\s;-]+$/, '');
     }
 
-    // Keep bullet concise (15 to 22 words, max 155 characters)
-    let wordList = clean.split(/\s+/);
-    if (wordList.length > 22 || clean.length > 155) {
-      if (wordList.length > 21) {
-        wordList = wordList.slice(0, 21);
-        clean = wordList.join(' ');
-        if (!/\b\d+(\.\d+)?%/.test(clean)) {
-          clean += ' by 40%';
-        }
-        clean = clean.replace(/[,\s]+$/, '') + '.';
-      }
+    // Ensure every single bullet contains a % metric (/\b\d+(\.\d+)?%/) as a complete clause
+    if (!/\b\d+(\.\d+)?%/.test(clean)) {
+      clean = clean.replace(/[.!?]+$/, '') + (index % 2 === 0 ? ', reducing processing latency by 40%.' : ', improving operational efficiency by 35%.');
+    } else if (!/[.!?]$/.test(clean)) {
+      clean += '.';
     }
 
     processed.push(clean);
@@ -622,10 +633,11 @@ ${JSON.stringify(usedConcepts)}
 
 CRITICAL INSTRUCTIONS:
 1. Generate strictly 3 bullets following Google's X-Y-Z formula: "Accomplished [X] as measured by [Y]% by doing [Z]".
-2. Begin every bullet with a strong unique action verb (Engineered, Architected, Optimized, Implemented, Streamlined, Integrated, Developed, Built, Designed, Accelerated, Spearheaded, Delivered).
-3. Mention explicit frameworks, tools, or libraries from the repo's real stack — prioritizing those relevant to the Target Job Goal if provided.
-4. Include realistic quantifiable percentage metrics (e.g. 99.9% uptime, 40% payload reduction, 65% sorting time reduction).
-5. Ensure bullet text is strictly ASCII; never include corrupted or unprintable characters.
+2. Each bullet MUST be a complete, grammatical sentence of 14 to 20 words (STRICTLY under 148 characters) — never trail off mid-clause.
+3. Begin every bullet with a strong unique action verb (Engineered, Architected, Optimized, Implemented, Streamlined, Integrated, Developed, Built, Designed, Accelerated, Spearheaded, Delivered).
+4. Mention explicit frameworks, tools, or libraries from the repo's real stack — prioritizing those relevant to the Target Job Goal if provided.
+5. Include realistic quantifiable percentage metrics (e.g. 99.9% uptime, 40% payload reduction, 65% sorting time reduction).
+6. Ensure bullet text is strictly ASCII; never include corrupted or unprintable characters.
 
 Return ONLY a JSON array of 3 strings:
 ["Bullet 1...", "Bullet 2...", "Bullet 3..."]`;
