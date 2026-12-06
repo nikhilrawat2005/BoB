@@ -19,11 +19,13 @@ function normalizeKey(str) {
   return String(str || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
+const README_MAX_CHARS = 31665; // Current BoB README (31,165 chars) + 500 buffer
+
 /**
  * Cleanly extract high-signal README sections for resume bullet synthesis.
  * Strips shields/badge markdown lines so real architecture & metrics sit inside the LLM context window.
  */
-function extractReadmeHighlights(readme = '', maxChars = 5500) {
+function extractReadmeHighlights(readme = '', maxChars = README_MAX_CHARS) {
   if (!readme || typeof readme !== 'string') return '';
   const cleaned = readme
     .split(/\r?\n/)
@@ -100,7 +102,7 @@ async function enrichRepository(r, cleanOwner, jobKeywords = []) {
   // First-Priority Job Goal / Itinerary Relevance Boost (up to +45 pts)
   let jobRelevanceScore = 0;
   if (jobKeywords.length > 0) {
-    const haystack = `${r.name} ${r.description || ''} ${r.language || ''} ${techStack.join(' ')} ${readme.slice(0, 3500)}`.toLowerCase();
+    const haystack = `${r.name} ${r.description || ''} ${r.language || ''} ${techStack.join(' ')} ${readme.slice(0, README_MAX_CHARS)}`.toLowerCase();
     let hits = 0;
     for (const kw of jobKeywords) {
       if (haystack.includes(kw)) hits++;
@@ -612,7 +614,7 @@ Live URL: ${repo.liveUrl || 'None'}
 ${verifiedSeed ? `Verified Reference Facts:\n${verifiedSeed.bullets.join('\n')}` : ''}
 README Context (excerpt):
 """
-${extractReadmeHighlights(repo.readme || repo.description || '', 5500)}
+${extractReadmeHighlights(repo.readme || repo.description || '', README_MAX_CHARS)}
 """
 
 FORBIDDEN REPEATED CONCEPTS (already covered in earlier projects — do NOT repeat these themes, libraries, or features):
