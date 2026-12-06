@@ -426,8 +426,12 @@ async function extractRepoTechStack(owner, repo, fallbackLanguage = '') {
           'pg': 'PostgreSQL',
           'mongodb': 'MongoDB',
           'firebase': 'Firebase',
+          'firebase-admin': 'Firebase',
           'supabase': 'Supabase',
           '@supabase/supabase-js': 'Supabase',
+          'playwright': 'Playwright',
+          '@axe-core/playwright': 'Playwright',
+          'cloudinary': 'Cloudinary',
           'socket.io': 'Socket.io',
           'socket.io-client': 'Socket.io',
           'leaflet': 'Leaflet.js',
@@ -435,9 +439,8 @@ async function extractRepoTechStack(owner, repo, fallbackLanguage = '') {
         };
 
         const tier2Map = {
-          'cheerio': 'Cheerio',
           'pdfkit': 'PDFKit',
-          'firebase-admin': 'Firebase Admin',
+          'cheerio': 'Cheerio',
           'mongoose': 'Mongoose',
           'prisma': 'Prisma',
           '@prisma/client': 'Prisma',
@@ -493,6 +496,8 @@ async function extractRepoTechStack(owner, repo, fallbackLanguage = '') {
       ['react', 'React'],
       ['node.js', 'Node.js'],
       ['express', 'Express'],
+      ['playwright', 'Playwright'],
+      ['cloudinary', 'Cloudinary'],
       ['fastapi', 'FastAPI'],
       ['tailwind', 'Tailwind CSS'],
       ['insightface', 'InsightFace'],
@@ -511,7 +516,7 @@ async function extractRepoTechStack(owner, repo, fallbackLanguage = '') {
     ];
 
     for (const [kw, label] of commonTier1Keywords) {
-      if (rLower.includes(kw) && tier1Stack.size < 6) {
+      if (rLower.includes(kw) && tier1Stack.size < 7) {
         tier1Stack.add(label);
       }
     }
@@ -521,13 +526,13 @@ async function extractRepoTechStack(owner, repo, fallbackLanguage = '') {
       ['gemini', 'Gemini AI'],
       ['groq', 'Groq AI'],
       ['openai', 'OpenAI API'],
-      ['vercel', 'Vercel'],
+      ['pdfkit', 'PDFKit'],
       ['docker', 'Docker'],
       ['cheerio', 'Cheerio'],
-      ['pdfkit', 'PDFKit']
+      ['vercel', 'Vercel']
     ];
     for (const [kw, label] of commonTier2Keywords) {
-      if (rLower.includes(kw) && (tier1Stack.size + tier2Stack.size) < 6) {
+      if (rLower.includes(kw) && (tier1Stack.size + tier2Stack.size) < 8) {
         tier2Stack.add(label);
       }
     }

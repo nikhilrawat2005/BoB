@@ -489,14 +489,14 @@ async function buildAutonomousResume(input = {}) {
   if (projects.length === 0) {
     projects.push({
       title: 'BoB — Autonomous AI Companion & Engineering System',
-      timeline: 'Aug 2026 – Nov 2026',
+      timeline: 'Aug 2026 – Dec 2026',
       liveUrl: 'https://bob-jade-tau.vercel.app',
       repoUrl: `https://github.com/${githubUsername}/BoB`,
-      techStack: ['Node.js', 'Express', 'Firebase Admin', 'OpenRouter LLM', 'Cheerio'],
+      techStack: ['Node.js', 'Express', 'Firebase', 'Playwright', 'OpenRouter LLM', 'Gemini AI'],
       bullets: [
-        'Engineered an AI orchestration backend in Node.js, Express, and Firebase across 11 OpenRouter keys, achieving 99.9% service uptime.',
-        'Architected a Firestore memory bank and Cloudinary vault with SHA-256 deduplication across 500+ documents, reducing storage overhead by 40%.',
-        'Developed a parallel BFS SEO crawler and self-edit engine using Cheerio, auditing 100+ web pages and cutting diagnostic time by 60%.'
+        'Engineered a dual-brain Node.js/Express AI backend with 3-block OpenRouter/Gemini key bags and Firestore/Cloudinary vault, achieving 99.9% uptime.',
+        'Architected an autonomous Playwright QA tester and ephemeral ffmpeg/yt-dlp Reel Knowledge Web via GitHub Actions, cutting manual auditing by 75%.',
+        'Developed a 1-page PDFKit ATS resume engine with X-Y-Z synthesis and a parallel BFS SEO/keyword crawler, accelerating diagnostics by 65%.'
       ]
     });
     projects.push({
