@@ -336,7 +336,25 @@ async function main() {
       siteMeta = extractRepoMetadata(repoDir, path.join(compDir, 'assets', 'site'));
     } else {
       try {
-        runCmd('npx', ['--yes', 'hyperframes@0.10.20', 'capture', TARGET_URL, '--json', '--out', captureDir], workDir, 180000);
+        runCmd(
+          'npx',
+          [
+            '--yes',
+            'hyperframes@0.10.20',
+            'capture',
+            TARGET_URL,
+            '--output',
+            captureDir,
+            '--skip-vision',
+            '--max-screenshots',
+            '6',
+            '--timeout',
+            '60000',
+            '--json',
+          ],
+          workDir,
+          180000
+        );
       } catch (capErr) {
         console.warn('[bragWorker] capture warning:', capErr.message);
       }

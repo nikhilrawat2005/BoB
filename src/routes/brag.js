@@ -3,7 +3,12 @@ const router = express.Router();
 const { requireAuth } = require('../middleware/auth');
 const bragService = require('../services/bragService');
 
-const WORKER_SECRET = process.env.BRAG_WORKER_SECRET || process.env.TESTER_WORKER_SECRET || '';
+const ALLOWED_WORKER_SECRETS = [
+  process.env.BRAG_WORKER_SECRET,
+  process.env.TESTER_WORKER_SECRET,
+]
+  .map((s) => String(s || '').trim())
+  .filter(Boolean);
 
 function getRequestBaseUrl(req) {
   if (process.env.PUBLIC_BOB_BASE_URL) {
@@ -20,9 +25,9 @@ function getRequestBaseUrl(req) {
  */
 router.post('/webhook', async (req, res) => {
   try {
-    if (WORKER_SECRET) {
-      const incoming = req.headers['x-worker-secret'];
-      if (!incoming || incoming !== WORKER_SECRET) {
+    if (ALLOWED_WORKER_SECRETS.length > 0) {
+      const incoming = String(req.headers['x-worker-secret'] || '').trim();
+      if (!incoming || !ALLOWED_WORKER_SECRETS.includes(incoming)) {
         return res.status(401).json({ error: 'Unauthorized: invalid worker secret' });
       }
     }
