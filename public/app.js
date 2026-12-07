@@ -4188,16 +4188,19 @@ async function loadHQSummary() {
 
     let webTests = {};
     let reelWeb = {};
+    let bragVideos = {};
     try {
       const hqUrl = rwNeedsHqRefresh ? '/api/hq/summary?fresh=true' : '/api/hq/summary';
       rwNeedsHqRefresh = false;
       const data = await apiFetch(hqUrl);
       webTests = data?.cards?.websiteTests || {};
       reelWeb = data?.cards?.reelWeb || {};
+      bragVideos = data?.cards?.bragVideos || {};
     } catch {}
 
     const webTestsMeta = `completed ${webTests.completed || 0} · running ${webTests.running || 0}`;
     const reelWebMeta = `${reelWeb.nodesCount || 0} nodes · ${reelWeb.reelsCount || 0} reels · ${reelWeb.edgesCount || 0} links`;
+    const bragMeta = `completed ${bragVideos.completed || 0} · running ${bragVideos.running || 0}`;
 
     const builderCards = [
       hqCard({
@@ -4243,6 +4246,23 @@ async function loadHQSummary() {
         meta: 'website audit · score · fix recommendations',
         items: [],
         action: 'Open SEO Workspace'
+      }),
+      hqCard({
+        id: 'brag-video',
+        icon: '🎬',
+        title: 'Launch Video (/brag)',
+        color: (bragVideos.running || 0) > 0 ? 'amber' : 'green',
+        badge: 'Hyperframes',
+        meta: bragMeta,
+        items: (bragVideos.items || []).slice(0, 3).map(v => ({
+          text: v.url,
+          sub: `${v.tone || 'cinematic'} · ${v.format || 'landscape'} · ${v.status}`,
+          dot: v.status === 'done' ? 'green' : (v.status === 'running' || v.status === 'queued' ? 'amber' : 'grey')
+        })).concat(bragVideos.items?.length ? [] : [
+          { text: 'Website / GitHub Repo → 20s MP4', sub: 'All 7 tones + Hyperframes render', dot: 'green' },
+          { text: '16GB Cloud Worker + Storage', sub: 'Supabase / Cloudinary + Share Copy', dot: 'green' }
+        ]),
+        action: 'Open Video Studio'
       }),
     ];
 
@@ -4312,6 +4332,7 @@ function openHqCard(id) {
   if (id === 'resume') { showView('resume'); initResumeAuditWorkspace(); return; }
   if (id === 'website-tester') { showView('website-tester'); initWebsiteTesterWorkspace(); return; }
   if (id === 'reel-web') { showView('reel-web'); initReelWebWorkspace(); return; }
+  if (id === 'brag-video') { showView('brag-video'); initBragWorkspace(); return; }
   if (id === 'seo') { showView('seo'); loadSeoSites(); return; }
   if (id === 'routines') { showView('routines'); loadRoutines(); return; }
   if (id === 'live') { showView('live'); loadLive(); return; }
@@ -10430,3 +10451,276 @@ function renderReelNodeInspector({ node, neighbors = [], sources = [] }) {
 }
 
 
+
+// ═════════════════════════════════════════════════════════════════════════════
+// LAUNCH VIDEO STUDIO (/brag) — BUILDER HQ WORKSPACE
+// ═════════════════════════════════════════════════════════════════════════════
+let bragWorkspaceBound = false;
+let bragCurrentJobId = null;
+let bragPollTimer = null;
+let bragJobsCache = [];
+
+function initBragWorkspace() {
+  if (!bragWorkspaceBound) {
+    bragWorkspaceBound = true;
+    document.getElementById('brag-run-btn')?.addEventListener('click', startBragGeneration);
+    document.getElementById('brag-refresh-btn')?.addEventListener('click', () => loadBragJobs(true));
+    document.getElementById('brag-url-input')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        startBragGeneration();
+      }
+    });
+    document.getElementById('brag-copy-share-btn')?.addEventListener('click', async () => {
+      const shareText = document.getElementById('brag-share-copy')?.textContent || '';
+      const credits = document.getElementById('brag-credits-line')?.textContent || '';
+      const combined = credits ? `${shareText}\n\n${credits}` : shareText;
+      await navigator.clipboard?.writeText(combined.trim()).catch(() => {});
+      const btn = document.getElementById('brag-copy-share-btn');
+      if (btn) {
+        btn.textContent = '✓ Copied';
+        setTimeout(() => { btn.textContent = '📋 Copy Share Copy + Credit'; }, 1600);
+      }
+    });
+    document.getElementById('brag-rerun-btn')?.addEventListener('click', rerunCurrentBragJob);
+    document.getElementById('brag-delete-btn')?.addEventListener('click', deleteCurrentBragJob);
+  }
+  loadBragJobs(false);
+}
+
+async function startBragGeneration() {
+  const urlInput = document.getElementById('brag-url-input');
+  const runBtn = document.getElementById('brag-run-btn');
+  const url = String(urlInput?.value || '').trim();
+  if (!url) {
+    alert('Please enter a website URL or public GitHub repo URL.');
+    return;
+  }
+
+  const tone = document.getElementById('brag-tone-select')?.value || 'cinematic';
+  const format = document.getElementById('brag-format-select')?.value || 'landscape';
+  const duration = Number(document.getElementById('brag-duration-input')?.value || 20);
+  const customTone = String(document.getElementById('brag-custom-tone')?.value || '').trim();
+  const noMusic = Boolean(document.getElementById('brag-no-music')?.checked);
+  const noSfx = Boolean(document.getElementById('brag-no-sfx')?.checked);
+
+  if (runBtn) {
+    runBtn.disabled = true;
+    runBtn.textContent = 'Starting...';
+  }
+
+  try {
+    const job = await apiFetch('/api/brag', {
+      method: 'POST',
+      body: JSON.stringify({ url, tone, customTone, format, duration, noMusic, noSfx }),
+    });
+    bragCurrentJobId = job.jobId;
+    renderBragProgress(job);
+    await loadBragJobs(false);
+    startBragPolling(job.jobId);
+  } catch (err) {
+    alert('Failed to start launch video: ' + err.message);
+  } finally {
+    if (runBtn) {
+      runBtn.disabled = false;
+      runBtn.innerHTML = '<span>🎬 Generate Launch Video</span>';
+    }
+  }
+}
+
+async function loadBragJobs(keepSelection = true) {
+  const listEl = document.getElementById('brag-history-list');
+  if (!listEl) return;
+
+  try {
+    const data = await apiFetch('/api/brag?limit=20');
+    bragJobsCache = Array.isArray(data?.jobs) ? data.jobs : [];
+
+    if (bragJobsCache.length === 0) {
+      listEl.innerHTML = '<div class="empty-msg">No launch videos yet.</div>';
+      document.getElementById('brag-detail-empty')?.classList.remove('hidden');
+      document.getElementById('brag-detail-content')?.classList.add('hidden');
+      return;
+    }
+
+    listEl.innerHTML = bragJobsCache.map((j) => {
+      const active = j.jobId === bragCurrentJobId ? ' active' : '';
+      const dotClass = j.status === 'done' ? 'green' : (j.status === 'failed' ? 'red' : 'amber');
+      return `
+        <button type="button" class="brag-history-item${active}" data-brag-id="${escHtml(j.jobId)}">
+          <div class="brag-history-top">
+            <span class="dot ${dotClass}"></span>
+            <span class="brag-history-url">${escHtml(j.url)}</span>
+          </div>
+          <div class="brag-history-meta">${escHtml(j.tone || 'cinematic')} · ${escHtml(j.format || 'landscape')} · ${escHtml(j.status)}</div>
+        </button>
+      `;
+    }).join('');
+
+    listEl.querySelectorAll('[data-brag-id]').forEach((btn) => {
+      btn.addEventListener('click', () => selectBragJob(btn.dataset.bragId));
+    });
+
+    const targetId = (keepSelection && bragCurrentJobId && bragJobsCache.some((j) => j.jobId === bragCurrentJobId))
+      ? bragCurrentJobId
+      : (bragCurrentJobId || bragJobsCache[0].jobId);
+
+    const targetJob = bragJobsCache.find((j) => j.jobId === targetId) || bragJobsCache[0];
+    if (targetJob) {
+      renderBragDetail(targetJob);
+      if (targetJob.status === 'running' || targetJob.status === 'queued') {
+        startBragPolling(targetJob.jobId);
+      }
+    }
+  } catch (err) {
+    listEl.innerHTML = `<div class="empty-msg">Error: ${escHtml(err.message)}</div>`;
+  }
+}
+
+async function selectBragJob(jobId) {
+  bragCurrentJobId = jobId;
+  document.querySelectorAll('.brag-history-item').forEach((el) => {
+    el.classList.toggle('active', el.dataset.bragId === jobId);
+  });
+  try {
+    const job = await apiFetch(`/api/brag/${encodeURIComponent(jobId)}`);
+    renderBragDetail(job);
+    if (job.status === 'running' || job.status === 'queued') {
+      startBragPolling(jobId);
+    } else {
+      stopBragPolling();
+    }
+  } catch (err) {
+    alert(err.message);
+  }
+}
+
+function renderBragProgress(job) {
+  const box = document.getElementById('brag-progress-box');
+  const label = document.getElementById('brag-progress-label');
+  const pctEl = document.getElementById('brag-progress-pct');
+  const fill = document.getElementById('brag-progress-fill');
+  if (!box) return;
+
+  if (!job || (job.status !== 'running' && job.status !== 'queued')) {
+    box.classList.add('hidden');
+    return;
+  }
+
+  box.classList.remove('hidden');
+  const done = Number(job.progress?.done || 0);
+  const total = Math.max(1, Number(job.progress?.total || 5));
+  const pct = Math.min(95, Math.round((done / total) * 100));
+  if (label) label.textContent = job.progress?.label || 'Processing...';
+  if (pctEl) pctEl.textContent = `${pct}%`;
+  if (fill) fill.style.width = `${pct}%`;
+}
+
+function renderBragDetail(job) {
+  if (!job) return;
+  bragCurrentJobId = job.jobId;
+  renderBragProgress(job);
+
+  const emptyEl = document.getElementById('brag-detail-empty');
+  const contentEl = document.getElementById('brag-detail-content');
+  if (emptyEl) emptyEl.classList.add('hidden');
+  if (contentEl) contentEl.classList.remove('hidden');
+
+  const titleEl = document.getElementById('brag-detail-title');
+  const metaEl = document.getElementById('brag-detail-meta');
+  const player = document.getElementById('brag-video-player');
+  const dlBtn = document.getElementById('brag-download-btn');
+  const shareEl = document.getElementById('brag-share-copy');
+  const creditsEl = document.getElementById('brag-credits-line');
+  const planEl = document.getElementById('brag-plan-pre');
+
+  if (titleEl) titleEl.textContent = job.url;
+  const sizeMb = job.sizeBytes ? `${(job.sizeBytes / (1024 * 1024)).toFixed(2)} MB · ` : '';
+  const storeTag = job.storageProvider ? `${job.storageProvider} · ` : '';
+  if (metaEl) {
+    metaEl.textContent = `${job.tone || 'cinematic'} · ${job.format || 'landscape'} · ${job.durationSec || 20}s · ${sizeMb}${storeTag}Status: ${job.status}${job.error ? ' (' + job.error + ')' : ''}`;
+  }
+
+  if (player) {
+    if (job.videoUrl) {
+      if (player.getAttribute('src') !== job.videoUrl) {
+        player.src = job.videoUrl;
+      }
+      if (job.posterUrl) player.poster = job.posterUrl;
+      player.classList.remove('hidden');
+    } else {
+      player.removeAttribute('src');
+      player.classList.add('hidden');
+    }
+  }
+
+  if (dlBtn) {
+    if (job.videoUrl) {
+      dlBtn.href = job.videoUrl;
+      dlBtn.classList.remove('hidden');
+    } else {
+      dlBtn.classList.add('hidden');
+    }
+  }
+
+  if (shareEl) shareEl.textContent = job.shareCopy || (job.status === 'failed' ? `Error: ${job.error || 'Failed'}` : 'Share copy will appear once composed...');
+  if (creditsEl) creditsEl.textContent = job.creditsLine || 'Music: Sascha Ende, ende.app (CC BY 4.0) · SFX: Kenney (CC0)';
+  if (planEl) planEl.textContent = job.planMd || 'Storyboard will appear once composed...';
+}
+
+function startBragPolling(jobId) {
+  stopBragPolling();
+  bragPollTimer = setInterval(async () => {
+    const view = document.getElementById('view-brag-video');
+    if (!view || !view.classList.contains('active')) {
+      stopBragPolling();
+      return;
+    }
+    try {
+      const job = await apiFetch(`/api/brag/${encodeURIComponent(jobId)}`);
+      if (job.jobId === bragCurrentJobId) {
+        renderBragDetail(job);
+      }
+      if (job.status === 'done' || job.status === 'failed') {
+        stopBragPolling();
+        loadBragJobs(true);
+      }
+    } catch (_) {}
+  }, 5000);
+}
+
+function stopBragPolling() {
+  if (bragPollTimer) {
+    clearInterval(bragPollTimer);
+    bragPollTimer = null;
+  }
+}
+
+async function rerunCurrentBragJob() {
+  if (!bragCurrentJobId) return;
+  try {
+    const job = await apiFetch(`/api/brag/${encodeURIComponent(bragCurrentJobId)}/rerun`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+    bragCurrentJobId = job.jobId;
+    renderBragProgress(job);
+    await loadBragJobs(true);
+    startBragPolling(job.jobId);
+  } catch (err) {
+    alert('Re-run failed: ' + err.message);
+  }
+}
+
+async function deleteCurrentBragJob() {
+  if (!bragCurrentJobId) return;
+  if (!confirm('Delete this launch video job?')) return;
+  try {
+    await apiFetch(`/api/brag/${encodeURIComponent(bragCurrentJobId)}`, { method: 'DELETE' });
+    bragCurrentJobId = null;
+    stopBragPolling();
+    await loadBragJobs(false);
+  } catch (err) {
+    alert('Delete failed: ' + err.message);
+  }
+}

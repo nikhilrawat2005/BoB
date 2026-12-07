@@ -1275,6 +1275,127 @@
           </div>
         </section>
 
+        <!-- Builder HQ: Launch Video (/brag) Studio -->
+        <section class="view" id="view-brag-video">
+          <div class="view-header">
+            <div>
+              <h2 class="view-title">🎬 Launch Video Studio (/brag)</h2>
+              <p class="view-sub">Website / GitHub Repo → AI Storyboard → 16GB Cloud Hyperframes Render → MP4 + Share Copy</p>
+            </div>
+            <div class="view-header-actions">
+              <button class="view-close icon-btn" title="Close (back to chat)">✕</button>
+            </div>
+          </div>
+
+          <div class="view-body tester-view-body">
+            <!-- URL + Generate Bar -->
+            <div class="tester-input-bar brag-input-bar">
+              <input type="url" id="brag-url-input" class="tester-input" placeholder="https://your-site.com or https://github.com/user/repo" />
+              <button id="brag-run-btn" class="btn-accent tester-run-btn">
+                <span>🎬 Generate Launch Video</span>
+              </button>
+            </div>
+
+            <!-- Options Grid (All 7 Tones + Format + Duration + Audio) -->
+            <div class="brag-options-card">
+              <div class="brag-options-grid">
+                <div class="brag-field">
+                  <label for="brag-tone-select">Tone Preset</label>
+                  <select id="brag-tone-select" class="form-control">
+                    <option value="cinematic" selected>cinematic — Dramatic, trailer-scale</option>
+                    <option value="default">default — Playful, clean, postable</option>
+                    <option value="polished">polished — Serious, elegant</option>
+                    <option value="app-store">app-store — Smooth feature cards</option>
+                    <option value="yc-parody">yc-parody — Deadpan startup energy</option>
+                    <option value="chaotic">chaotic — Fast, loud, aggressive</option>
+                    <option value="deadpan">deadpan — Calm, dry, understated</option>
+                  </select>
+                </div>
+                <div class="brag-field">
+                  <label for="brag-format-select">Format</label>
+                  <select id="brag-format-select" class="form-control">
+                    <option value="landscape" selected>Landscape (1920×1080)</option>
+                    <option value="vertical">Vertical (1080×1920 · Reels/Shorts)</option>
+                    <option value="square">Square (1080×1080)</option>
+                  </select>
+                </div>
+                <div class="brag-field">
+                  <label for="brag-duration-input">Duration (15–25s)</label>
+                  <input type="number" id="brag-duration-input" class="form-control" min="15" max="25" value="20" />
+                </div>
+                <div class="brag-field">
+                  <label for="brag-custom-tone">Custom Direction (optional)</label>
+                  <input type="text" id="brag-custom-tone" class="form-control" placeholder="e.g. warm heritage launch film" />
+                </div>
+              </div>
+              <div class="brag-toggles-row">
+                <label class="brag-check"><input type="checkbox" id="brag-no-music" /> Mute Music (--no-music)</label>
+                <label class="brag-check"><input type="checkbox" id="brag-no-sfx" /> Mute SFX (--no-sfx)</label>
+                <span class="brag-credit-hint">Bundled music: ende.app (CC BY 4.0) · SFX: Kenney (CC0)</span>
+              </div>
+            </div>
+
+            <!-- Live Progress Bar -->
+            <div id="brag-progress-box" class="tester-progress-container hidden">
+              <div class="tester-progress-header">
+                <span id="brag-progress-label">Dispatching GitHub 16GB Runner...</span>
+                <span id="brag-progress-pct">0%</span>
+              </div>
+              <div class="tester-progress-track">
+                <div id="brag-progress-fill" class="tester-progress-fill" style="width:0%"></div>
+              </div>
+            </div>
+
+            <!-- Split Layout: History + Video Output -->
+            <div class="tester-content-grid">
+              <div class="tester-history-col">
+                <div class="tester-col-header">
+                  <h3>🎞️ Past Videos</h3>
+                  <button type="button" id="brag-refresh-btn" class="btn-small">↻ Refresh</button>
+                </div>
+                <div id="brag-history-list" class="brag-history-list">
+                  <div class="empty-msg">No launch videos yet.</div>
+                </div>
+              </div>
+
+              <div class="tester-detail-col">
+                <div id="brag-detail-empty" class="empty-msg">Select a video from the left or generate a new launch video above.</div>
+                <div id="brag-detail-content" class="tester-detail-content hidden">
+                  <div class="tester-detail-banner">
+                    <div>
+                      <h3 id="brag-detail-title">Launch Video</h3>
+                      <p id="brag-detail-meta" class="tester-meta-text"></p>
+                    </div>
+                    <div class="tester-detail-actions">
+                      <a id="brag-download-btn" class="btn-small btn-accent hidden" target="_blank" rel="noopener" download="brag.mp4">⬇️ Download MP4</a>
+                      <button type="button" id="brag-rerun-btn" class="btn-small">🔁 Re-run</button>
+                      <button type="button" id="brag-delete-btn" class="btn-small btn-danger">🗑️ Delete</button>
+                    </div>
+                  </div>
+
+                  <div id="brag-player-card" class="tester-card brag-player-card">
+                    <video id="brag-video-player" class="brag-video-player" controls playsinline preload="metadata"></video>
+                  </div>
+
+                  <div class="tester-card">
+                    <div class="tester-card-header">
+                      <h4>✍️ Share Copy</h4>
+                      <button type="button" id="brag-copy-share-btn" class="btn-small">📋 Copy Share Copy + Credit</button>
+                    </div>
+                    <pre id="brag-share-copy" class="brag-pre"></pre>
+                    <p id="brag-credits-line" class="brag-credit-hint" style="margin-top:8px;"></p>
+                  </div>
+
+                  <div class="tester-card">
+                    <h4>📝 Brag Plan &amp; Storyboard</h4>
+                    <pre id="brag-plan-pre" class="brag-pre brag-plan-pre"></pre>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
       </div><!-- /views -->
     </div><!-- /main-area -->
     <div id="panel-backdrop" class="panel-backdrop hidden"></div>
@@ -1366,6 +1487,6 @@
   <!-- Mermaid for inline roadmaps/diagrams -->
   <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
 
-  <script src="app.js?v=2.0.9"></script>
+  <script src="app.js?v=2.1.0"></script>
 </body>
 </html>

@@ -1,0 +1,109 @@
+const express = require('express');
+const router = express.Router();
+const { requireAuth } = require('../middleware/auth');
+const bragService = require('../services/bragService');
+
+const WORKER_SECRET = process.env.BRAG_WORKER_SECRET || process.env.TESTER_WORKER_SECRET || '';
+
+function getRequestBaseUrl(req) {
+  if (process.env.PUBLIC_BOB_BASE_URL) {
+    return process.env.PUBLIC_BOB_BASE_URL.replace(/\/$/, '');
+  }
+  const proto = req.headers['x-forwarded-proto'] || req.protocol || 'http';
+  const host = req.headers['x-forwarded-host'] || req.get('host');
+  return `${proto}://${host}`;
+}
+
+/**
+ * POST /api/brag/webhook
+ * Worker callback endpoint (authenticated via x-worker-secret header).
+ */
+router.post('/webhook', async (req, res) => {
+  try {
+    if (WORKER_SECRET) {
+      const incoming = req.headers['x-worker-secret'];
+      if (!incoming || incoming !== WORKER_SECRET) {
+        return res.status(401).json({ error: 'Unauthorized: invalid worker secret' });
+      }
+    }
+    const result = await bragService.handleWorkerWebhook(req.body);
+    res.json(result || { ok: true });
+  } catch (err) {
+    console.error('[bragWebhook] Error:', err.message);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/brag — Start a new /brag launch video generation job
+router.post('/', requireAuth, async (req, res) => {
+  try {
+    const baseUrl = getRequestBaseUrl(req);
+    const job = await bragService.startBragJob(req.userId, req.body || {}, baseUrl);
+    res.status(202).json(job);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// GET /api/brag — List user's generated launch video jobs
+router.get('/', requireAuth, async (req, res) => {
+  try {
+    const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 20));
+    const jobs = await bragService.listBragJobs(req.userId, limit);
+    res.json({ jobs });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET /api/brag/:id — Get live job status and outputs
+router.get('/:id', requireAuth, async (req, res) => {
+  try {
+    const job = await bragService.getBragJob(req.userId, req.params.id);
+    if (!job) {
+      return res.status(404).json({ error: 'Brag job not found' });
+    }
+    res.json(job);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/brag/:id/rerun — Re-run an existing job
+router.post('/:id/rerun', requireAuth, async (req, res) => {
+  try {
+    const existing = await bragService.getBragJob(req.userId, req.params.id);
+    if (!existing || !existing.url) {
+      return res.status(404).json({ error: 'Original job not found' });
+    }
+    const baseUrl = getRequestBaseUrl(req);
+    const nextJob = await bragService.startBragJob(
+      req.userId,
+      {
+        url: existing.url,
+        tone: req.body?.tone || existing.tone,
+        customTone: req.body?.customTone ?? existing.customTone,
+        format: req.body?.format || existing.format,
+        duration: req.body?.duration || existing.durationSec,
+        noMusic: existing.noMusic,
+        noSfx: existing.noSfx,
+      },
+      baseUrl
+    );
+    res.status(202).json(nextJob);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// DELETE /api/brag/:id — Delete job record (and Supabase Storage assets if configured)
+router.delete('/:id', requireAuth, async (req, res) => {
+  try {
+    await bragService.deleteBragJob(req.userId, req.params.id);
+    res.json({ success: true, message: 'Brag video deleted' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+module.exports = router;

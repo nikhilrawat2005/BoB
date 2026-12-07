@@ -1,0 +1,99 @@
+name: Bob Launch Video (/brag) Worker
+
+on:
+  workflow_dispatch:
+    inputs:
+      jobId:
+        required: true
+        type: string
+      userId:
+        required: true
+        type: string
+      url:
+        required: true
+        type: string
+      tone:
+        required: false
+        default: 'cinematic'
+        type: string
+      customTone:
+        required: false
+        default: ''
+        type: string
+      format:
+        required: false
+        default: 'landscape'
+        type: string
+      duration:
+        required: false
+        default: '20'
+        type: string
+      noMusic:
+        required: false
+        default: 'false'
+        type: string
+      noSfx:
+        required: false
+        default: 'false'
+        type: string
+      callbackUrl:
+        required: true
+        type: string
+
+jobs:
+  render-brag-video:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Notify backend runner booted
+        if: always()
+        run: |
+          curl -sS -X POST "${{ github.event.inputs.callbackUrl }}" \
+            -H "Content-Type: application/json" \
+            -H "x-worker-secret: ${{ secrets.BRAG_WORKER_SECRET || secrets.TESTER_WORKER_SECRET }}" \
+            -d '{"event":"progress","jobId":"${{ github.event.inputs.jobId }}","userId":"${{ github.event.inputs.userId }}","phase":1,"stepMessage":"Phase 1: GitHub 16GB Runner booted — installing FFmpeg & Hyperframes..."}' || true
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install FFmpeg and Chromium deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends ffmpeg
+
+      - name: Clone /brag bundled music and SFX assets
+        run: |
+          git clone --depth 1 https://github.com/latent-spaces/brag.git /tmp/brag-skill
+
+      - name: Ensure Hyperframes Chrome browser
+        run: |
+          npx --yes hyperframes@0.10.20 browser ensure || true
+
+      - name: Execute /brag Launch Video Pipeline
+        working-directory: src/worker
+        env:
+          JOB_ID: ${{ github.event.inputs.jobId }}
+          USER_ID: ${{ github.event.inputs.userId }}
+          TARGET_URL: ${{ github.event.inputs.url }}
+          TONE: ${{ github.event.inputs.tone }}
+          CUSTOM_TONE: ${{ github.event.inputs.customTone }}
+          FORMAT: ${{ github.event.inputs.format }}
+          DURATION_SEC: ${{ github.event.inputs.duration }}
+          NO_MUSIC: ${{ github.event.inputs.noMusic }}
+          NO_SFX: ${{ github.event.inputs.noSfx }}
+          CALLBACK_URL: ${{ github.event.inputs.callbackUrl }}
+          BRAG_SKILL_DIR: /tmp/brag-skill/skills/brag
+          BRAG_WORKER_SECRET: ${{ secrets.BRAG_WORKER_SECRET }}
+          TESTER_WORKER_SECRET: ${{ secrets.TESTER_WORKER_SECRET }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_BRAG_BUCKET: ${{ secrets.SUPABASE_BRAG_BUCKET || 'brag-videos' }}
+          CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
+          CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
+          CLOUDINARY_API_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
+        run: node runBragJob.js

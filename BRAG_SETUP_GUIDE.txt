@@ -1,0 +1,94 @@
+================================================================================
+BOB BUILDER HQ — LAUNCH VIDEO (/brag) + RENDER + SUPABASE SETUP GUIDE
+================================================================================
+
+Yeh guide un steps ke liye hai jo aapko apne GitHub, Supabase, Render, aur
+Vercel dashboards par manually complete karne hain. Code + workflows already
+bob-backend me add aur push kar diye gaye hain.
+
+--------------------------------------------------------------------------------
+PART 1: SUPABASE SETUP (Video Storage + Job History DB)
+--------------------------------------------------------------------------------
+Note: Agar aap abhi Supabase set na bhi karo, to bhi BOB aapke existing
+Firestore + Cloudinary par fallback karke chalega. Lekin Supabase add karne se
+brag.mp4 bina re-encoding ke fast serve hoga (frame-0 poster intact rehta hai).
+
+1. https://supabase.com par jaakar ek free Project create karo (e.g. "bob-brag").
+2. Left sidebar -> SQL Editor -> New Query open karo.
+3. File `supabase/brag_schema.sql` ka poora SQL paste karke RUN dabao.
+   (Isse `public.brag_jobs` table aur `brag-videos` public Storage bucket banega.)
+4. Project Settings -> API me jaakar ye 2 values copy karo:
+   - Project URL          -> SUPABASE_URL
+   - service_role secret  -> SUPABASE_SERVICE_ROLE_KEY
+
+--------------------------------------------------------------------------------
+PART 2: RENDER SETUP (Light Microservice + Playwright Fallback)
+--------------------------------------------------------------------------------
+`render.yaml` ab 2 services ke saath clean set hai:
+  1) `bob-backend-orchestrator` (Node web service — /api/brag LLM & webhooks)
+  2) `bob-playwright-tester`    (Docker worker — Website Tester fallback)
+
+Steps:
+1. https://dashboard.render.com -> New -> Blueprint -> `nikhilrawat2005/BoB`
+   select karo (`render.yaml` auto-detect ho jayega).
+2. `bob-backend-orchestrator` ke Environment Variables me apni `.env` wali
+   keys daal do (Firebase, OpenRouter/Builder keys, GITHUB_TOKEN,
+   BRAG_WORKER_SECRET / TESTER_WORKER_SECRET, SUPABASE_URL,
+   SUPABASE_SERVICE_ROLE_KEY, CLOUDINARY_*).
+3. Deploy hone ke baad Render ka live URL copy karo
+   (e.g. `https://bob-backend-orchestrator.onrender.com`).
+
+--------------------------------------------------------------------------------
+PART 3: GITHUB ACTIONS SECRETS (16 GB RAM Video Worker)
+--------------------------------------------------------------------------------
+Repo `https://github.com/nikhilrawat2005/BoB` -> Settings ->
+Secrets and variables -> Actions -> New repository secret:
+
+Required (ek shared secret webhook auth ke liye):
+  - BRAG_WORKER_SECRET      (koi bhi 32-64 char random hex string; ya existing
+                             TESTER_WORKER_SECRET hi reuse kar sakte ho)
+
+Storage (kam se kam ek pair zaroori hai — Supabase recommended):
+  - SUPABASE_URL
+  - SUPABASE_SERVICE_ROLE_KEY
+  - SUPABASE_BRAG_BUCKET    (optional, default: `brag-videos`)
+  -- OR Cloudinary fallback --
+  - CLOUDINARY_CLOUD_NAME
+  - CLOUDINARY_API_KEY
+  - CLOUDINARY_API_SECRET
+
+Note: OpenRouter / Gemini keys GitHub Secrets me daalne ki zaroorat NAHI hai —
+worker callbacks ke through seedha Render/Vercel par rakhe LLM pool ko use
+karta hai.
+
+--------------------------------------------------------------------------------
+PART 4: VERCEL ENVIRONMENT VARIABLES
+--------------------------------------------------------------------------------
+Vercel Project Settings -> Environment Variables me ye verify/add karo:
+  - GITHUB_TOKEN              (Classic PAT with `repo` + `workflow` scopes)
+  - GITHUB_REPO               = nikhilrawat2005/BoB
+  - GITHUB_BRANCH             = main
+  - GITHUB_BRAG_WORKFLOW      = brag-video.yml
+  - BRAG_WORKER_SECRET        (same secret jo GitHub Actions me dala hai)
+  - RENDER_ORCHESTRATOR_URL   (optional: Render orchestrator URL, taaki LLM
+                               compose callbacks ko Vercel 60s timeout na lage)
+  - PUBLIC_BOB_BASE_URL       (aapka live Vercel ya Render base URL)
+  - SUPABASE_URL              (optional but recommended)
+  - SUPABASE_SERVICE_ROLE_KEY (optional but recommended)
+  - SUPABASE_BRAG_BUCKET      = brag-videos
+
+Env vars save karne ke baad Vercel par ek Redeploy zaroor karo.
+
+--------------------------------------------------------------------------------
+PART 5: KAISE USE KARNA HAI (BUILDER HQ)
+--------------------------------------------------------------------------------
+1. Apni live BOB web app kholo aur login karo.
+2. Left sidebar me persona switch karke "🏗️ Builder" select karo.
+3. "🏠 Home HQ" kholo -> wahan naya card dikhega: "🎬 Launch Video (/brag)".
+4. "Open Video Studio" click karo -> Website ya GitHub repo URL daalo ->
+   Tone (`cinematic`, `default`, `polished`, `yc-parody`, `chaotic`, `deadpan`,
+   `app-store`) aur Format (`landscape`/`vertical`/`square`) chuno ->
+   "🎬 Generate Launch Video" dabao!
+5. 2-4 minute me MP4 player + Download MP4 + Share Copy (with ende.app credit)
+   yahin dikh jayega.
+================================================================================

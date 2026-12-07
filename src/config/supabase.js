@@ -1,0 +1,161 @@
+const { createClient } = require('@supabase/supabase-js');
+
+const SUPABASE_URL = (process.env.SUPABASE_URL || '').trim().replace(/\/$/, '');
+const SUPABASE_SERVICE_ROLE_KEY = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+const SUPABASE_ANON_KEY = (process.env.SUPABASE_ANON_KEY || '').trim();
+const SUPABASE_BRAG_BUCKET = (process.env.SUPABASE_BRAG_BUCKET || 'brag-videos').trim();
+
+let supabaseAdmin = null;
+
+function getSupabaseAdmin() {
+  if (supabaseAdmin) return supabaseAdmin;
+  if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
+    return null;
+  }
+  supabaseAdmin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+    },
+  });
+  return supabaseAdmin;
+}
+
+function isSupabaseConfigured() {
+  return Boolean(SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY);
+}
+
+/**
+ * Ensures the target Storage bucket exists (best-effort; ignores if already created).
+ */
+async function ensureBragBucket(client) {
+  if (!client) return false;
+  try {
+    const { data: buckets, error } = await client.storage.listBuckets();
+    if (!error && Array.isArray(buckets)) {
+      if (buckets.some((b) => b.name === SUPABASE_BRAG_BUCKET)) return true;
+      const { error: createErr } = await client.storage.createBucket(SUPABASE_BRAG_BUCKET, {
+        public: true,
+        fileSizeLimit: 104857600, // 100 MB
+      });
+      if (createErr && !/already exists/i.test(createErr.message || '')) {
+        console.warn('[supabase] createBucket warning:', createErr.message);
+      }
+      return true;
+    }
+  } catch (err) {
+    console.warn('[supabase] ensureBragBucket warning:', err.message);
+  }
+  return false;
+}
+
+/**
+ * Uploads a Buffer to Supabase Storage and returns its public URL.
+ */
+async function uploadBragAssetToSupabase(buffer, storagePath, contentType) {
+  const client = getSupabaseAdmin();
+  if (!client) return null;
+
+  await ensureBragBucket(client);
+
+  const { error: upErr } = await client.storage
+    .from(SUPABASE_BRAG_BUCKET)
+    .upload(storagePath, buffer, {
+      contentType,
+      upsert: true,
+    });
+
+  if (upErr) {
+    throw new Error(`Supabase upload failed (${storagePath}): ${upErr.message}`);
+  }
+
+  const { data } = client.storage.from(SUPABASE_BRAG_BUCKET).getPublicUrl(storagePath);
+  return {
+    url: data?.publicUrl || `${SUPABASE_URL}/storage/v1/object/public/${SUPABASE_BRAG_BUCKET}/${storagePath}`,
+    bucket: SUPABASE_BRAG_BUCKET,
+    path: storagePath,
+  };
+}
+
+/**
+ * Upserts a brag job record in Postgres (`brag_jobs`) when Supabase is configured.
+ * Non-fatal: logs warning if table does not exist yet.
+ */
+async function upsertBragJobInSupabase(job) {
+  const client = getSupabaseAdmin();
+  if (!client || !job?.jobId || !job?.userId) return false;
+
+  try {
+    const row = {
+      id: job.jobId,
+      user_id: job.userId,
+      url: job.url,
+      tone: job.tone || 'cinematic',
+      custom_tone: job.customTone || null,
+      format: job.format || 'landscape',
+      duration_sec: Number(job.durationSec || job.duration || 20),
+      status: job.status || 'queued',
+      phase: Number(job.progress?.phase || 0),
+      step_message: job.progress?.label || null,
+      video_url: job.videoUrl || null,
+      poster_url: job.posterUrl || null,
+      share_copy: job.shareCopy || null,
+      plan_md: job.planMd || null,
+      credits_line: job.creditsLine || null,
+      size_bytes: job.sizeBytes || null,
+      storage_provider: job.storageProvider || null,
+      error: job.error || null,
+      created_at: job.startedAt || new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+      finished_at: job.finishedAt || null,
+    };
+
+    const { error } = await client.from('brag_jobs').upsert(row, { onConflict: 'id' });
+    if (error) {
+      console.warn('[supabase] brag_jobs upsert warning:', error.message);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.warn('[supabase] brag_jobs upsert exception:', err.message);
+    return false;
+  }
+}
+
+async function deleteBragJobInSupabase(jobId, userId) {
+  const client = getSupabaseAdmin();
+  if (!client || !jobId || !userId) return false;
+
+  try {
+    await client.storage
+      .from(SUPABASE_BRAG_BUCKET)
+      .remove([`${userId}/${jobId}/brag.mp4`, `${userId}/${jobId}/brag.jpg`])
+      .catch(() => {});
+
+    const { error } = await client
+      .from('brag_jobs')
+      .delete()
+      .eq('id', jobId)
+      .eq('user_id', userId);
+
+    if (error) {
+      console.warn('[supabase] brag_jobs delete warning:', error.message);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.warn('[supabase] brag_jobs delete exception:', err.message);
+    return false;
+  }
+}
+
+module.exports = {
+  SUPABASE_URL,
+  SUPABASE_ANON_KEY,
+  SUPABASE_BRAG_BUCKET,
+  getSupabaseAdmin,
+  isSupabaseConfigured,
+  uploadBragAssetToSupabase,
+  upsertBragJobInSupabase,
+  deleteBragJobInSupabase,
+};

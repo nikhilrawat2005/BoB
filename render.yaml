@@ -1,4 +1,67 @@
 services:
+  # 1. Light Node.js API & LLM Orchestrator Microservice (avoids Vercel 60s timeout)
+  - type: web
+    name: bob-backend-orchestrator
+    runtime: node
+    plan: free
+    buildCommand: npm install --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: ALLOWED_ORIGIN
+        sync: false
+      - key: PUBLIC_BOB_BASE_URL
+        sync: false
+      - key: FIREBASE_PROJECT_ID
+        sync: false
+      - key: FIREBASE_CLIENT_EMAIL
+        sync: false
+      - key: FIREBASE_PRIVATE_KEY
+        sync: false
+      - key: FIREBASE_CLIENT_API_KEY
+        sync: false
+      - key: FIREBASE_AUTH_DOMAIN
+        sync: false
+      - key: FIREBASE_STORAGE_BUCKET
+        sync: false
+      - key: FIREBASE_MESSAGING_SENDER_ID
+        sync: false
+      - key: FIREBASE_APP_ID
+        sync: false
+      - key: ALLOWED_EMAILS
+        sync: false
+      - key: GITHUB_TOKEN
+        sync: false
+      - key: GITHUB_REPO
+        value: nikhilrawat2005/BoB
+      - key: GITHUB_BRANCH
+        value: main
+      - key: GITHUB_BRAG_WORKFLOW
+        value: brag-video.yml
+      - key: BRAG_WORKER_SECRET
+        sync: false
+      - key: TESTER_WORKER_SECRET
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SUPABASE_BRAG_BUCKET
+        value: brag-videos
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      - key: OPENROUTER_API_KEY1
+        sync: false
+      - key: BUILDER_API_KEY1
+        sync: false
+
+  # 2. Stateless Playwright Fallback Worker (kept for Website Tester Render fallback)
   - type: web
     name: bob-playwright-tester
     runtime: docker

@@ -10,6 +10,7 @@ const selfEdit = require('../services/selfEditService');
 const discovery = require('../services/hackathonDiscoveryService');
 const websiteTester = require('../services/websiteTesterService');
 const reelGraph = require('../services/reelGraphService');
+const bragService = require('../services/bragService');
 
 // Server-side in-memory cache for HQ summary (per user) to preserve Firestore read quotas.
 const hqSummaryCache = new Map(); // userId -> { data, ts }
@@ -24,7 +25,7 @@ router.get('/summary', requireAuth, async (req, res) => {
       return res.json(cached.data);
     }
 
-    const [hackathons, profiles, routineList, facts, months, files, edits, discoveryItems, discoveryMeta, websiteTests, reelWeb] = await Promise.all([
+    const [hackathons, profiles, routineList, facts, months, files, edits, discoveryItems, discoveryMeta, websiteTests, reelWeb, bragVideos] = await Promise.all([
       hacks.listHackathons(req.userId),
       stalk.listProfiles(req.userId),
       routines.listRoutines(req.userId),
@@ -36,6 +37,7 @@ router.get('/summary', requireAuth, async (req, res) => {
       discovery.getDiscoveryMeta(req.userId).catch(() => ({})),
       websiteTester.listWebsiteTests(req.userId, 5).catch(() => []),
       reelGraph.getSummaryForHQ(req.userId).catch(() => ({ nodesCount: 0, edgesCount: 0, reelsCount: 0, processingCount: 0, topNodes: [] })),
+      bragService.getBragSummaryForHQ(req.userId).catch(() => ({ count: 0, completed: 0, running: 0, items: [] })),
     ]);
 
     const cards = {
@@ -107,6 +109,7 @@ router.get('/summary', requireAuth, async (req, res) => {
         })),
       },
       reelWeb,
+      bragVideos,
     };
 
     const responsePayload = { cards };

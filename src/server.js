@@ -22,6 +22,7 @@ const keywordsRoute      = require('./routes/keywords');
 const resumeRoute        = require('./routes/resume');
 const websiteTesterRoute = require('./routes/websiteTester');
 const reelWebRoute       = require('./routes/reelWeb');
+const bragRoute          = require('./routes/brag');
 
 const app = express();
 
@@ -122,6 +123,7 @@ app.use('/api/keywords',      keywordsRoute);
 app.use('/api/resume',        resumeRoute);
 app.use('/api/website-tester', websiteTesterRoute);
 app.use('/api/reel-web',      reelWebRoute);
+app.use('/api/brag',          bragRoute);
 
 // 404 handler for unknown API routes
 app.use('/api', (req, res) => {
