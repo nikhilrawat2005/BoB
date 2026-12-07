@@ -264,27 +264,18 @@ class DualQueueKeyBag {
 }
 
 // ---------------------------------------------------------------------------
-// Key Pool Distribution: Always split shared pool 50/50 between Bob and Builder.
-//
-// Rule: _rawKeys (OPENROUTER_API_KEY2..KEY20) are ALWAYS split evenly.
-//   Bob    → first half  (e.g. KEY2 .. KEY11, 10 keys)
-//   Builder → second half (e.g. KEY12 .. KEY20, 9 keys)
-//
-// If dedicated BUILDER_API_KEY* env vars also exist, those are PREPENDED to
-// Builder's half (deduped) — they don't override the split.
+// Key Pool Unification: Single Unified OpenRouter Key Bag (Bob + Builder)
+// All OpenRouter keys (OPENROUTER_API_KEY*, BOB_API_KEY, BUILDER_API_KEY*)
+// live in one shared Queue A / Queue B pool so:
+//   - Small/single tasks rotate turn-by-turn across EVERY available key.
+//   - Heavy/batch tasks fan out directly across ALL active keys in parallel.
 // ---------------------------------------------------------------------------
-const total     = _rawKeys.length;
-const bobCount  = Math.ceil(total / 2); // Bob gets the slightly larger half
-const _bobPoolKeys     = _rawKeys.slice(0, bobCount);
-const _builderHalf     = _rawKeys.slice(bobCount);
-
-// Prepend any dedicated BUILDER_API_KEY* keys to Builder's half (deduplicate)
-const _builderPoolKeys = [
-  ..._builderKeys.filter(k => !_builderHalf.includes(k)),
-  ..._builderHalf,
+const _unifiedPoolKeys = [
+  ..._rawKeys,
+  ..._builderKeys.filter(k => !_rawKeys.includes(k)),
 ];
 
-console.log(`[llmService] Key split → Bob=${_bobPoolKeys.length} keys | Builder=${_builderPoolKeys.length} keys (${_builderKeys.length} dedicated + ${_builderHalf.length} shared)`);
+console.log(`[llmService] Unified OpenRouter Key Bag → ${_unifiedPoolKeys.length} keys (${_rawKeys.length} general/bob + ${_builderKeys.filter(k => !_rawKeys.includes(k)).length} builder)`);
 
 const _customKeys = new Map();
 function _getCustomKeyObj(rawKey, label = 'CUSTOM') {
@@ -306,9 +297,10 @@ function _getCustomKeyObj(rawKey, label = 'CUSTOM') {
   return obj;
 }
 
-// Instantiate Bob Bag and Builder Bag
-const _bobBag     = new DualQueueKeyBag('BOB',     _bobPoolKeys);
-const _builderBag = new DualQueueKeyBag('BUILDER', _builderPoolKeys.length ? _builderPoolKeys : _bobPoolKeys);
+// Single Unified OpenRouter Key Bag (aliased as _bobBag / _builderBag for compatibility)
+const _openRouterBag = new DualQueueKeyBag('OPENROUTER', _unifiedPoolKeys);
+const _bobBag        = _openRouterBag;
+const _builderBag    = _openRouterBag;
 
 async function _persistKey(keyId, data) {
   const db = _firestore();
@@ -332,7 +324,7 @@ async function _loadState() {
   if (!db) { _stateLoaded = true; return; }
   try {
     const snap = await db.collection('keyStates').get();
-    const bags = [_bobBag, _builderBag];
+    const bags = [_openRouterBag];
     const now = Date.now();
     snap.forEach(doc => {
       const docId = doc.id;
@@ -370,7 +362,7 @@ async function _ensureInit() {
 // ---------------------------------------------------------------------------
 async function checkKeyHealth(cacheMs = 60000) {
   await _ensureInit();
-  const allBags = [_bobBag, _builderBag];
+  const allBags = [_openRouterBag];
   const results = [];
   const persistPromises = [];
   const now = Date.now();
@@ -439,14 +431,13 @@ async function checkKeyHealth(cacheMs = 60000) {
 }
 
 function keyHealthSnapshot() {
-  return [..._bobBag.getSnapshot().keys, ..._builderBag.getSnapshot().keys];
+  return _openRouterBag.getSnapshot().keys;
 }
 
 async function resetKeyHealth() {
-  _bobBag.resetDaily();
-  _builderBag.resetDaily();
+  _openRouterBag.resetDaily();
   const db = _firestore();
-  const all = [..._bobBag.keys, ..._builderBag.keys];
+  const all = [..._openRouterBag.keys];
   for (const k of all) {
     k.tokens = 0;
     k.status = 'active';
@@ -687,26 +678,23 @@ async function callOpenRouterDirect({
     estTokens: estimateTokens(finalMessages),
   });
 
-  const primaryBag = persona === 'builder' ? _builderBag : _bobBag;
-  const fallbackBag = persona === 'builder' ? _bobBag : _builderBag;
-  const ownerBagFor = (apiKey) => {
-    if (_builderBag.keys.some((k) => k.key === apiKey)) return _builderBag;
-    if (_bobBag.keys.some((k) => k.key === apiKey)) return _bobBag;
-    return primaryBag;
-  };
+  const primaryBag = _openRouterBag;
+  const fallbackBag = _openRouterBag;
+  const ownerBagFor = () => _openRouterBag;
 
   const defaultMax = (role === 'resume' || role === 'research') ? 4096 : 2000;
   const baseMaxTokens = max_tokens ?? Number(process.env.MAX_TOKENS ?? defaultMax);
   const resolvedTemp = temperature ?? Number(process.env.TEMPERATURE ?? 0.2);
 
   const triedKeys = new Set();
-  const maxAttempts = Math.max(4, Math.min(20, _allVisibleKeys().length + 2));
+  const maxAttempts = Math.max(3, Math.min(8, _openRouterBag.keys.length || 4));
   const budgetMs = Number(totalBudgetMs) || Math.max(timeoutMs + 12000, 40000);
   const startedAt = Date.now();
   let lastError = null;
   let activeModel = selectedModel;
+  let consecutiveCreditErrors = 0;
 
-  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+  attemptLoop: for (let attempt = 0; attempt < maxAttempts; attempt++) {
     if (attempt > 0 && (Date.now() - startedAt) >= budgetMs) {
       break;
     }
@@ -793,8 +781,8 @@ async function callOpenRouterDirect({
           const affordableMatch = msg.match(/can only afford\s+(\d+)/i);
           const affordableCap = affordableMatch ? Number(affordableMatch[1]) : 0;
 
-          if (sameKeyRetries === 0 && activeMaxTokens > 1000 && affordableCap >= 400) {
-            const reduced = Math.min(activeMaxTokens - 250, Math.max(400, Math.floor(affordableCap * 0.9)));
+          if (sameKeyRetries === 0 && activeMaxTokens > 400 && affordableCap >= 200) {
+            const reduced = Math.min(activeMaxTokens - 150, Math.max(200, Math.floor(affordableCap * 0.85)));
             if (reduced > 0 && reduced < activeMaxTokens) {
               console.warn(`[llmService] ${keyObj.keyId} credit-limited — retrying on same key with max_tokens:${reduced}`);
               activeMaxTokens = reduced;
@@ -803,10 +791,20 @@ async function callOpenRouterDirect({
             }
           }
 
-          const cooldownMs = (res.status === 402 || (affordableCap > 0 && affordableCap < 400)) ? 15 * 60 * 1000 : 60000;
+          const isCreditErr = res.status === 402 || lower.includes('credits') || lower.includes('afford') || lower.includes('balance') || /requires more credits/.test(lower);
+          const cooldownMs = (res.status === 402 || (affordableCap > 0 && affordableCap < 200)) ? 15 * 60 * 1000 : 60000;
           ownerBag.markCooldown(apiKey, cooldownMs, msg);
           lastError = new Error('OpenRouter rate limit or credit exhausted: ' + msg);
           if (data.error) lastError.details = data.error;
+          if (isCreditErr) {
+            consecutiveCreditErrors++;
+            if (consecutiveCreditErrors >= 3) {
+              // Avoid sweeping and cooling down every remaining key on one oversized request
+              break attemptLoop;
+            }
+          } else {
+            consecutiveCreditErrors = 0;
+          }
           break; // rotate to next key in the loop
         }
 
@@ -862,7 +860,7 @@ async function callOpenRouterDirect({
     }
   }
 
-  throw lastError || new Error(`All OpenRouter keys for ${persona === 'builder' ? 'Builder' : 'Bob'} are currently in cooldown or rate-limited.`);
+  throw lastError || new Error('All OpenRouter keys in the unified bag are currently in cooldown or rate-limited.');
 }
 
 async function callLLM(opts = {}) {
@@ -876,12 +874,12 @@ async function callLLM(opts = {}) {
   const hasImages = Array.isArray(imageUrls) && imageUrls.length > 0;
   const isNonContinuous = NON_CONTINUOUS_ROLES.has(role) || useGeminiPool === true;
 
-  // Non-continuous burst tasks -> Route to Gemini Burst Bag with OpenRouter Fallback
+  // Non-continuous burst tasks -> Route to Gemini Burst Bag with Unified OpenRouter Fallback
   if (isNonContinuous && !hasImages && !preferOpenRouter) {
     return geminiPool.callGeminiWithFallback(opts, () => callOpenRouterDirect(opts));
   }
 
-  // Interactive and builder loops -> Route to OpenRouter Bag (Bob or Builder)
+  // Interactive and builder loops -> Route turn-by-turn across Unified OpenRouter Bag
   return callOpenRouterDirect(opts);
 }
 
@@ -889,35 +887,97 @@ async function callLLMWithVision(opts) {
   return callLLM({ role: 'vision', ...opts });
 }
 
-// Parallel LLM dispatch: fans out `tasks` across the Gemini burst bag
-// (multiple keys — load is spread so no single key carries the batch, and a
-// rate-limited key fails over automatically) with an OpenRouter fallback.
+/**
+ * Distribute a batch of LLM tasks directly across ALL active keys in the
+ * Unified OpenRouter Key Bag (each worker takes the next round-robin key).
+ * Falls back to Gemini burst pool per-task if OpenRouter keys fail.
+ */
+async function runParallelOpenRouter(
+  tasks = [],
+  { role = 'seo', persona, concurrencyPerKey = 1, model, timeoutMs, totalBudgetMs, geminiFallback = true } = {}
+) {
+  await _ensureInit();
+  if (!Array.isArray(tasks) || tasks.length === 0) return [];
+  _openRouterBag._recoverCooldowns(Date.now());
+
+  const activeKeys = [..._openRouterBag.queueA];
+  const capacity = Math.max(1, (activeKeys.length || 1) * Math.max(1, Number(concurrencyPerKey) || 1));
+  const workerCount = Math.max(1, Math.min(tasks.length, capacity));
+  const results = new Array(tasks.length);
+  let cursor = 0;
+
+  const dispatchOne = async (task, taskIdx) => {
+    // Rotate starting key across all active keys in Queue A
+    const keyObj = _openRouterBag.getKey() || (activeKeys.length ? activeKeys[taskIdx % activeKeys.length] : null);
+    try {
+      return await callOpenRouterDirect({
+        role,
+        persona,
+        model,
+        timeoutMs,
+        totalBudgetMs,
+        ...task,
+        ...(keyObj && !task.pinnedKeyObj && !task.preferredKey ? { pinnedKeyObj: keyObj } : {}),
+      });
+    } catch (orErr) {
+      if (geminiFallback) {
+        return await geminiPool.callGeminiDirect({
+          messages: task.messages,
+          model: task.model || model,
+          temperature: task.temperature,
+          max_tokens: task.max_tokens,
+          timeoutMs: task.timeoutMs || timeoutMs || 25000,
+        });
+      }
+      throw orErr;
+    }
+  };
+
+  const worker = async () => {
+    while (cursor < tasks.length) {
+      const idx = cursor++;
+      results[idx] = await dispatchOne(tasks[idx], idx);
+    }
+  };
+
+  await Promise.all(Array.from({ length: workerCount }, () => worker()));
+  return results;
+}
+
+// Parallel LLM dispatch: fans out `tasks` across the Gemini burst bag or
+// Unified OpenRouter Bag so load is spread evenly across all keys.
 // Each task: { messages, model?, temperature?, max_tokens? }.
 // Returns an array of results aligned with the input tasks order.
-async function callLLMParallel(tasks = [], { role = 'seo', persona, concurrencyPerKey = 2, model } = {}) {
+async function callLLMParallel(tasks = [], { role = 'seo', persona, concurrencyPerKey = 2, model, preferOpenRouter = false } = {}) {
   await _ensureInit();
   if (!Array.isArray(tasks) || tasks.length === 0) return [];
   const isNonContinuous = NON_CONTINUOUS_ROLES.has(role);
-  if (isNonContinuous) {
+  if (isNonContinuous && !preferOpenRouter) {
     return geminiPool.runParallelGemini(tasks, {
       model,
       concurrencyPerKey: Math.max(1, Number(concurrencyPerKey) || 2),
-      fallbackFn: (task) => callOpenRouterDirect({ role, persona, ...task }),
+      fallbackFn: (task) => {
+        const keyObj = _openRouterBag.getKey();
+        return callOpenRouterDirect({
+          role,
+          persona,
+          ...task,
+          ...(keyObj ? { pinnedKeyObj: keyObj } : {}),
+        });
+      },
     });
   }
-  // Continuous / interactive routes still use the OpenRouter bags, in parallel.
-  return Promise.all(tasks.map((task) => callOpenRouterDirect({ role, persona, ...task })));
+  return runParallelOpenRouter(tasks, { role, persona, concurrencyPerKey, model });
 }
 
 function resolvePreferredOpenRouterKey(persona = 'builder', hint = null, opts = {}) {
-  const primaryBag = persona === 'builder' ? _builderBag : _bobBag;
-  const fallbackBag = persona === 'builder' ? _bobBag : _builderBag;
-  return primaryBag.resolvePreferredKey(hint, null, opts) || fallbackBag.resolvePreferredKey(hint, null, opts);
+  return _openRouterBag.resolvePreferredKey(hint, null, opts);
 }
 
 module.exports = {
   callLLM,
   callLLMParallel,
+  runParallelOpenRouter,
   callLLMWithVision,
   callOpenRouterDirect,
   resolvePreferredOpenRouterKey,
@@ -933,10 +993,20 @@ module.exports = {
   checkKeyHealth,
   keyHealthSnapshot,
   resetKeyHealth,
+  getUnifiedActiveCount: () => {
+    _openRouterBag._recoverCooldowns(Date.now());
+    return _openRouterBag.queueA.length;
+  },
   getGeminiPoolHealth: geminiPool.getGeminiPoolHealth,
-  getBagsSnapshot: () => ({
-    bobBag: _bobBag.getSnapshot(),
-    builderBag: _builderBag.getSnapshot(),
-    geminiBag: geminiPool.getGeminiPoolHealth(),
-  }),
+  getBagsSnapshot: () => {
+    const unified = _openRouterBag.getSnapshot();
+    return {
+      unifiedMode: true,
+      unifiedBag: unified,
+      openRouterBag: unified,
+      bobBag: unified,
+      builderBag: unified,
+      geminiBag: geminiPool.getGeminiPoolHealth(),
+    };
+  },
 };

@@ -764,7 +764,7 @@ Respond ONLY with a JSON object in this exact format:
           messages: [{ role: 'user', content: prompt }],
           temperature: 0.2
         },
-        async (opts) => llmService.callLLM({ role: 'seo', persona: 'builder', ...opts })
+        async (opts) => llmService.callLLM({ role: 'seo', persona: 'builder', preferOpenRouter: true, ...opts })
       );
 
       const content = llmRes?.choices?.[0]?.message?.content || llmRes?.text || '';
@@ -995,7 +995,7 @@ Identify backend and API defects. Return ONLY a JSON array:
 
         const res = await geminiPool.callGeminiWithFallback(
           { messages: [{ role: 'user', content: forensicsPrompt }], temperature: 0.2 },
-          async (opts) => llmService.callLLM({ role: 'seo', persona: 'builder', ...opts })
+          async (opts) => llmService.callLLM({ role: 'seo', persona: 'builder', preferOpenRouter: true, ...opts })
         );
         const text = res?.choices?.[0]?.message?.content || res?.text || '';
         const match = text.match(/\[[\s\S]*\]/);
@@ -1031,7 +1031,7 @@ Identify confirmed accessibility, interactive, and form validation defects. Retu
 
         const res = await geminiPool.callGeminiWithFallback(
           { messages: [{ role: 'user', content: a11yPrompt }], temperature: 0.2 },
-          async (opts) => llmService.callLLM({ role: 'seo', persona: 'builder', ...opts })
+          async (opts) => llmService.callLLM({ role: 'seo', persona: 'builder', preferOpenRouter: true, ...opts })
         );
         const text = res?.choices?.[0]?.message?.content || res?.text || '';
         const match = text.match(/\[[\s\S]*\]/);
@@ -1063,7 +1063,7 @@ Identify contradictory numbers (e.g. 60 LPA vs 45 LPA, differing placement count
 
         const res = await geminiPool.callGeminiWithFallback(
           { messages: [{ role: 'user', content: hygienePrompt }], temperature: 0.2 },
-          async (opts) => llmService.callLLM({ role: 'seo', persona: 'builder', ...opts })
+          async (opts) => llmService.callLLM({ role: 'seo', persona: 'builder', preferOpenRouter: true, ...opts })
         );
         const text = res?.choices?.[0]?.message?.content || res?.text || '';
         const match = text.match(/\[[\s\S]*\]/);

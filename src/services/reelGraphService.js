@@ -222,14 +222,14 @@ Critical Rules:
 
   try {
     const res = await callReelLLM('plan', {
-      role: 'review',
+      role: 'research',
       messages: [
         { role: 'system', content: 'Return valid JSON only.' },
         { role: 'user', content: prompt },
       ],
       temperature: 0.15,
-      max_tokens: 4200,
-      timeoutMs: 18000,
+      max_tokens: 2600,
+      timeoutMs: 22000,
     });
     const parsed = parseJsonSafe(res.text);
     if (parsed && parsed.parentDomainNode && Array.isArray(parsed.topicNodes)) {
@@ -308,8 +308,8 @@ Return JSON: { "mergedSummary": "Updated systematic Markdown Master Study Guide"
       role: 'research',
       messages: [{ role: 'user', content: prompt }],
       temperature: 0.15,
-      max_tokens: 3200,
-      timeoutMs: 14000,
+      max_tokens: 2200,
+      timeoutMs: 18000,
     });
     const parsed = parseJsonSafe(res.text);
     if (parsed && parsed.mergedSummary) {
@@ -1027,6 +1027,96 @@ async function reprocessSavedSource(userId, sourceId, enrichFn) {
   }, enriched);
 }
 
+/**
+ * Distributed batch reprocess:
+ * Phase 1 fans out enrichment (extract + webSearch + repo/site summarize) across
+ * ALL active keys in parallel (one worker per key).
+ * Phase 2 merges enriched results into Firestore sequentially so shared hub/topic
+ * nodes never race, while each plan/merge LLM call rotates turn-by-turn across keys.
+ */
+async function reprocessBatchSources(userId, sourceIds = [], enrichFn, { concurrency = 4 } = {}) {
+  const cols = userCols(userId);
+  const cleanIds = [...new Set((sourceIds || []).map((id) => String(id || '').trim()).filter(Boolean))];
+  if (cleanIds.length === 0) {
+    return { processedCount: 0, failedCount: 0, results: [], failures: [] };
+  }
+
+  // Load source docs in parallel
+  const snaps = await Promise.all(cleanIds.map((id) => cols.sources.doc(id).get().catch((err) => ({ exists: false, id, _err: err }))));
+  const validSources = [];
+  const failures = [];
+
+  for (let i = 0; i < cleanIds.length; i++) {
+    const id = cleanIds[i];
+    const snap = snaps[i];
+    if (!snap || !snap.exists) {
+      failures.push({ sourceId: id, error: snap?._err?.message || 'Saved reel source not found' });
+      continue;
+    }
+    validSources.push({ id, data: snap.data() });
+  }
+
+  // Phase 1: Distribute enrichment across all active keys in parallel
+  const workerCount = Math.max(1, Math.min(validSources.length, Math.max(2, Number(concurrency) || 4)));
+  const enrichedEntries = new Array(validSources.length);
+  let cursor = 0;
+
+  const enrichWorker = async () => {
+    while (cursor < validSources.length) {
+      const idx = cursor++;
+      const { id, data: s } = validSources[idx];
+      const frameAnalyses = s.frameNotes ? [s.frameNotes] : [];
+      try {
+        const enriched = await enrichFn({
+          url: s.url,
+          author: s.author || '',
+          caption: s.caption || '',
+          transcript: s.transcript || '',
+          frameAnalyses,
+        });
+        enrichedEntries[idx] = { id, s, frameAnalyses, enriched, error: null };
+      } catch (err) {
+        enrichedEntries[idx] = { id, s, frameAnalyses, enriched: null, error: err.message || 'Enrichment failed' };
+      }
+    }
+  };
+
+  await Promise.all(Array.from({ length: workerCount }, () => enrichWorker()));
+
+  // Phase 2: Merge sequentially into graph (prevents shared node overwrite races;
+  // each plan & merge LLM call inside still rotates turn-by-turn across all keys)
+  const results = [];
+  for (const entry of enrichedEntries) {
+    if (!entry) continue;
+    if (entry.error || !entry.enriched) {
+      failures.push({ sourceId: entry.id, error: entry.error || 'Enrichment returned empty' });
+      continue;
+    }
+    try {
+      const merged = await mergeReelIntoGraph(userId, {
+        url: entry.s.url,
+        shortcode: entry.s.shortcode,
+        author: entry.s.author || '',
+        caption: entry.s.caption || '',
+        transcript: entry.s.transcript || '',
+        frameAnalyses: entry.frameAnalyses,
+        extractMethod: entry.s.extractMethod || 'reprocessed',
+        frameCount: entry.s.frameCount || 0,
+      }, entry.enriched);
+      results.push({ sourceId: entry.id, linkedNodeIds: merged.linkedNodeIds });
+    } catch (err) {
+      failures.push({ sourceId: entry.id, error: err.message || 'Graph merge failed' });
+    }
+  }
+
+  return {
+    processedCount: results.length,
+    failedCount: failures.length,
+    results,
+    failures,
+  };
+}
+
 module.exports = {
   slugifyTopic,
   normalizeDomain,
@@ -1041,5 +1131,6 @@ module.exports = {
   deleteSource,
   resetGraphKeepSources,
   reprocessSavedSource,
+  reprocessBatchSources,
   getSummaryForHQ,
 };

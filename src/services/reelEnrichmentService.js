@@ -171,8 +171,8 @@ ${combinedInput}`;
         { role: 'user', content: prompt },
       ],
       temperature: 0.15,
-      max_tokens: 4000,
-      timeoutMs: 18000,
+      max_tokens: 2600,
+      timeoutMs: 22000,
     });
     const parsed = parseJsonSafe(res.text);
     if (parsed && parsed.title) {

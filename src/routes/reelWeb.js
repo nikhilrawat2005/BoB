@@ -6,6 +6,7 @@ const reelWeb = require('../services/reelWebService');
 const reelGraph = require('../services/reelGraphService');
 const reelEnrichment = require('../services/reelEnrichmentService');
 const reelKeyRouter = require('../services/reelKeyRouter');
+const llmService = require('../services/llmService');
 
 const WORKER_SECRET = process.env.REEL_WORKER_SECRET || process.env.TESTER_WORKER_SECRET || '';
 
@@ -218,6 +219,29 @@ router.delete('/nodes/:nodeId', requireAuth, async (req, res) => {
 router.post('/reset-graph', requireAuth, async (req, res) => {
   try {
     const out = await reelGraph.resetGraphKeepSources(req.userId);
+    res.json(out);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/reel-web/sources/reprocess-batch — distribute batch across all active keys
+router.post('/sources/reprocess-batch', requireAuth, async (req, res) => {
+  try {
+    const sourceIds = Array.isArray(req.body?.sourceIds) ? req.body.sourceIds : [];
+    if (!sourceIds.length) {
+      return res.status(400).json({ error: 'sourceIds array is required' });
+    }
+    const activeKeys = typeof llmService.getUnifiedActiveCount === 'function'
+      ? llmService.getUnifiedActiveCount()
+      : 4;
+    const concurrency = Math.max(2, Math.min(8, activeKeys || 4));
+    const out = await reelGraph.reprocessBatchSources(
+      req.userId,
+      sourceIds,
+      (payload) => reelEnrichment.enrichReelResources(payload),
+      { concurrency }
+    );
     res.json(out);
   } catch (err) {
     res.status(500).json({ error: err.message });

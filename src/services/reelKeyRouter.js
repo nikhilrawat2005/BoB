@@ -14,6 +14,7 @@
 const geminiPool = require('./geminiPoolService');
 const {
   callOpenRouterDirect,
+  runParallelOpenRouter,
   resolvePreferredOpenRouterKey,
   MODEL_ROLES,
 } = require('./llmService');
@@ -90,8 +91,10 @@ function isBuilderOpenRouterEnabled() {
 
 function getWorkConfig(work) {
   const def = REEL_WORK_DEFS[work] || REEL_WORK_DEFS.extract;
-  const openRouterHint = (process.env[def.openRouterEnv] || '').trim() || def.defaultOpenRouterSlot;
-  const geminiHint = (process.env[def.geminiEnv] || '').trim() || def.defaultGeminiSlot;
+  // Only pin to a specific slot if explicitly overridden via .env;
+  // otherwise return null so calls distribute turn-by-turn across ALL keys in the unified bag.
+  const openRouterHint = (process.env[def.openRouterEnv] || '').trim() || null;
+  const geminiHint = (process.env[def.geminiEnv] || '').trim() || null;
   return {
     ...def,
     openRouterHint,
@@ -101,8 +104,8 @@ function getWorkConfig(work) {
 
 /**
  * Execute a text/reasoning LLM work for Reel Knowledge Web.
- * Primary: OpenRouter Builder Key Loop (pinned to this work's dedicated key).
- * Fallback: Gemini Burst Pool (pinned to this work's dedicated Gemini key).
+ * Primary: Unified OpenRouter Key Bag (turn-by-turn round-robin across all keys).
+ * Fallback: Gemini Burst Pool (turn-by-turn round-robin across all Gemini keys).
  */
 async function callReelLLM(work, opts = {}) {
   const cfg = getWorkConfig(work);
@@ -113,15 +116,18 @@ async function callReelLLM(work, opts = {}) {
     temperature,
     max_tokens,
     timeoutMs = 20000,
-    totalBudgetMs = 30000,
+    totalBudgetMs = 35000,
     jsonMode = true,
+    preferredKey = cfg.openRouterHint,
+    pinnedKeyObj = null,
   } = opts;
 
   const useBuilderOpenRouter = isBuilderOpenRouterEnabled();
   const openRouterOpts = {
     role,
     persona: 'builder',
-    preferredKey: cfg.openRouterHint,
+    preferredKey,
+    pinnedKeyObj,
     messages,
     model,
     temperature,
@@ -134,15 +140,15 @@ async function callReelLLM(work, opts = {}) {
     try {
       return await callOpenRouterDirect(openRouterOpts);
     } catch (orErr) {
-      console.warn(`[reelKeyRouter:${cfg.work}] OpenRouter Builder loop failed (${orErr.message}) -> falling back to Gemini key slot ${cfg.geminiHint}`);
+      console.warn(`[reelKeyRouter:${cfg.work}] OpenRouter loop failed (${orErr.message}) -> falling back to Gemini pool`);
       return await geminiPool.callGeminiDirect({
         messages,
         model: undefined, // let geminiPool pick active Gemini model
         temperature,
         max_tokens,
         jsonMode,
-        timeoutMs: Math.min(Math.max(timeoutMs, 22000), 25000),
-        totalBudgetMs: 30000,
+        timeoutMs: Math.min(Math.max(timeoutMs, 20000), 25000),
+        totalBudgetMs: 45000,
         preferredKey: cfg.geminiHint,
       });
     }
@@ -160,6 +166,36 @@ async function callReelLLM(work, opts = {}) {
     },
     () => callOpenRouterDirect(openRouterOpts)
   );
+}
+
+/**
+ * Distribute a batch of Reel LLM tasks directly across ALL active keys in parallel.
+ */
+async function callReelBatchLLM(work, tasks = [], opts = {}) {
+  const cfg = getWorkConfig(work);
+  const {
+    role = cfg.defaultRole,
+    model,
+    concurrencyPerKey = 1,
+    timeoutMs = 22000,
+  } = opts;
+
+  if (!Array.isArray(tasks) || tasks.length === 0) return [];
+  if (isBuilderOpenRouterEnabled()) {
+    return await runParallelOpenRouter(tasks, {
+      role,
+      persona: 'builder',
+      model,
+      concurrencyPerKey,
+      timeoutMs,
+      geminiFallback: true,
+    });
+  }
+  return await geminiPool.runParallelGemini(tasks, {
+    model,
+    concurrencyPerKey,
+    fallbackFn: (task) => callOpenRouterDirect({ role, persona: 'builder', ...task }),
+  });
 }
 
 /**
@@ -303,24 +339,28 @@ function getReelWorkKeyMap() {
   const builderEnabled = isBuilderOpenRouterEnabled();
   return Object.keys(REEL_WORK_DEFS).map((work) => {
     const cfg = getWorkConfig(work);
-    const orKey = resolvePreferredOpenRouterKey('builder', cfg.openRouterHint, { allowCooldown: true });
-    const gemKey = geminiPool.resolvePreferredGeminiKey(cfg.geminiHint);
+    const orKey = cfg.openRouterHint
+      ? resolvePreferredOpenRouterKey('builder', cfg.openRouterHint, { allowCooldown: true })
+      : null;
+    const gemKey = cfg.geminiHint
+      ? geminiPool.resolvePreferredGeminiKey(cfg.geminiHint)
+      : null;
     return {
       work: cfg.work,
       label: cfg.label,
       primaryProvider: work === 'transcribe' && String(process.env.REEL_AUDIO_PREFER_OPENROUTER || 'false').toLowerCase() !== 'true'
-        ? 'gemini -> openrouter_builder_loop'
-        : (builderEnabled ? 'openrouter_builder_loop -> gemini' : 'gemini -> openrouter_builder_loop'),
+        ? 'gemini -> unified_openrouter_bag'
+        : (builderEnabled ? 'unified_openrouter_bag (turn-by-turn) -> gemini' : 'gemini (turn-by-turn) -> unified_openrouter_bag'),
       openRouterEnv: cfg.openRouterEnv,
-      openRouterConfiguredHint: cfg.openRouterHint,
-      openRouterKeyId: orKey ? orKey.keyId : null,
+      openRouterConfiguredHint: cfg.openRouterHint || 'turn-by-turn',
+      openRouterKeyId: orKey ? orKey.keyId : 'ROTATING',
       openRouterLast4: orKey ? orKey.last4 : null,
-      openRouterStatus: orKey ? orKey.status : 'unavailable',
+      openRouterStatus: orKey ? orKey.status : 'rotating',
       geminiEnv: cfg.geminiEnv,
-      geminiConfiguredHint: cfg.geminiHint,
+      geminiConfiguredHint: cfg.geminiHint || 'turn-by-turn',
       geminiKeyIndex: gemKey ? gemKey.index : null,
       geminiLast4: gemKey ? gemKey.keySuffix : null,
-      geminiStatus: gemKey ? gemKey.status : 'unavailable',
+      geminiStatus: gemKey ? gemKey.status : 'rotating',
     };
   });
 }
@@ -330,6 +370,7 @@ module.exports = {
   isBuilderOpenRouterEnabled,
   getWorkConfig,
   callReelLLM,
+  callReelBatchLLM,
   callReelVision,
   callReelAudio,
   getReelWorkKeyMap,

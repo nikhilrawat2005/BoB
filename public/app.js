@@ -7291,57 +7291,35 @@ async function loadKeys() {
   try {
     const data = await apiFetch('/api/keys/health');
     const bags = data.bags || {};
-    const bob = bags.bobBag || { queueA: [], queueB: [], totalKeys: 0, activeCount: 0 };
-    const builder = bags.builderBag || { queueA: [], queueB: [], totalKeys: 0, activeCount: 0 };
+    const unified = bags.unifiedBag || bags.openRouterBag || bags.bobBag || { queueA: [], queueB: [], totalKeys: 0, activeCount: 0 };
     const gemini = bags.geminiBag || data.gemini || { keys: [], queueA: [], queueB: [], totalKeys: 0, activeCount: 0 };
 
     grid.innerHTML = `
-      <!-- BLOCK 1: BOB KEY BAG -->
+      <!-- BLOCK 1: UNIFIED OPENROUTER KEY BAG (BOB + BUILDER) -->
       <div class="key-block-section" style="background:rgba(59,130,246,0.04); border:1px solid rgba(59,130,246,0.2); border-radius:12px; padding:16px; margin-bottom:20px;">
         <div class="keys-summary-bar" style="background:rgba(59,130,246,0.1); border:1px solid rgba(59,130,246,0.3);">
-          <span class="ks-label" style="color:#60a5fa; font-weight:700; font-size:14px;">🤖 BLOCK 1: BOB KEY BAG</span>
-          <span class="ks-label">Queue A (Active Working):</span><span class="ks-val ks-ok">${bob.queueACount || (bob.queueA||[]).length} keys</span>
-          <span class="ks-label">Queue B (Cooldown/Rest):</span><span class="ks-val ks-bad">${bob.queueBCount || (bob.queueB||[]).length} keys</span>
-          <span class="ks-label">Total in Bag:</span><span class="ks-val">${bob.totalKeys || 0}</span>
-          <span class="ks-label">Auto-Shift:</span><span class="ks-val ks-ok">Active ⇄ Rest (Midnight Reset)</span>
+          <span class="ks-label" style="color:#60a5fa; font-weight:700; font-size:14px;">🔑 BLOCK 1: UNIFIED OPENROUTER KEY BAG (BOB + BUILDER)</span>
+          <span class="ks-label">Queue A (Active Working):</span><span class="ks-val ks-ok">${unified.queueACount || (unified.queueA||[]).length} keys</span>
+          <span class="ks-label">Queue B (Cooldown/Rest):</span><span class="ks-val ks-bad">${unified.queueBCount || (unified.queueB||[]).length} keys</span>
+          <span class="ks-label">Total in Bag:</span><span class="ks-val">${unified.totalKeys || 0}</span>
+          <span class="ks-label">Routing:</span><span class="ks-val ks-ok">Turn-by-Turn (Small) • Distributed (Heavy Batch)</span>
         </div>
-        <div class="keys-section-title" style="margin-top:12px; color:#93c5fd;">⚡ Queue A — Active Fast Working Queue</div>
+        <div class="keys-section-title" style="margin-top:12px; color:#93c5fd;">⚡ Queue A — Active Rotating &amp; Distributed Pool</div>
         <div class="key-chips">
-          ${(bob.queueA || []).map(k => queueKeyChip(k, 'ok')).join('') || '<div class="empty-msg">No active keys in Queue A</div>'}
+          ${(unified.queueA || []).map(k => queueKeyChip(k, 'ok')).join('') || '<div class="empty-msg">No active keys in Queue A</div>'}
         </div>
-        ${(bob.queueB || []).length ? `
-          <div class="keys-section-title" style="margin-top:14px; color:#f87171;">⏳ Queue B — Cooldown & Next-Day Rest Queue</div>
+        ${(unified.queueB || []).length ? `
+          <div class="keys-section-title" style="margin-top:14px; color:#f87171;">⏳ Queue B — Cooldown &amp; Next-Day Rest Queue</div>
           <div class="key-chips">
-            ${bob.queueB.map(k => queueKeyChip(k, 'rest')).join('')}
+            ${unified.queueB.map(k => queueKeyChip(k, 'rest')).join('')}
           </div>
         ` : ''}
       </div>
 
-      <!-- BLOCK 2: BUILDER KEY BAG -->
-      <div class="key-block-section" style="background:rgba(245,158,11,0.04); border:1px solid rgba(245,158,11,0.2); border-radius:12px; padding:16px; margin-bottom:20px;">
-        <div class="keys-summary-bar" style="background:rgba(245,158,11,0.1); border:1px solid rgba(245,158,11,0.3);">
-          <span class="ks-label" style="color:#fbbf24; font-weight:700; font-size:14px;">🏗️ BLOCK 2: BUILDER KEY BAG</span>
-          <span class="ks-label">Queue A (Active Working):</span><span class="ks-val ks-ok">${builder.queueACount || (builder.queueA||[]).length} keys</span>
-          <span class="ks-label">Queue B (Cooldown/Rest):</span><span class="ks-val ks-bad">${builder.queueBCount || (builder.queueB||[]).length} keys</span>
-          <span class="ks-label">Total in Bag:</span><span class="ks-val">${builder.totalKeys || 0}</span>
-          <span class="ks-label">Persona:</span><span class="ks-val ks-ok">Builder Architecture & Loops</span>
-        </div>
-        <div class="keys-section-title" style="margin-top:12px; color:#fcd34d;">⚡ Queue A — Active Fast Working Queue</div>
-        <div class="key-chips">
-          ${(builder.queueA || []).map(k => queueKeyChip(k, 'ok')).join('') || '<div class="empty-msg">No active keys in Queue A</div>'}
-        </div>
-        ${(builder.queueB || []).length ? `
-          <div class="keys-section-title" style="margin-top:14px; color:#f87171;">⏳ Queue B — Cooldown & Next-Day Rest Queue</div>
-          <div class="key-chips">
-            ${builder.queueB.map(k => queueKeyChip(k, 'rest')).join('')}
-          </div>
-        ` : ''}
-      </div>
-
-      <!-- BLOCK 3: GEMINI BURST BAG -->
+      <!-- BLOCK 2: GEMINI BURST BAG -->
       <div class="key-block-section" style="background:rgba(168,85,247,0.04); border:1px solid rgba(168,85,247,0.2); border-radius:12px; padding:16px;">
         <div class="keys-summary-bar" style="background:rgba(168,85,247,0.1); border:1px solid rgba(168,85,247,0.3);">
-          <span class="ks-label" style="color:#d8b4fe; font-weight:700; font-size:14px;">🟣 BLOCK 3: GEMINI BURST BAG</span>
+          <span class="ks-label" style="color:#d8b4fe; font-weight:700; font-size:14px;">🟣 BLOCK 2: GEMINI BURST BAG</span>
           <span class="ks-label">Active:</span><span class="ks-val ks-gemini">${gemini.activeCount || 0} / ${gemini.totalKeys || 11}</span>
           <span class="ks-label">Requests Today:</span><span class="ks-val" style="color:#38bdf8;">${gemini.totalRequestsToday || 0}</span>
           <span class="ks-label">Daily Capacity:</span><span class="ks-val" style="color:#fbbf24;">${(gemini.dailyCapacity || 11000).toLocaleString()} req/day</span>
@@ -9191,7 +9169,7 @@ async function sendGrandChatMessage() {
 
 async function rebuildReelMindMap() {
   const btn = document.getElementById('rw-rebuild-btn');
-  if (!confirm('Rebuild your Mind Map cleanly from your already-saved reels? (Removes duplicate points, separates Hub vs Sub-Nodes, and cleans irrelevant search links without re-downloading Instagram reels.)')) {
+  if (!confirm('Rebuild your Mind Map cleanly from your already-saved reels? (Distributes work across all active API keys without re-downloading Instagram reels.)')) {
     return;
   }
   const origHtml = btn ? btn.innerHTML : '';
@@ -9201,14 +9179,44 @@ async function rebuildReelMindMap() {
     if (btn) btn.textContent = 'Resetting...';
     const reset = await apiFetch('/api/reel-web/reset-graph', { method: 'POST' });
     const sourceIds = Array.isArray(reset?.sourceIds) ? reset.sourceIds : [];
-    for (let i = 0; i < sourceIds.length; i++) {
-      if (btn) btn.textContent = `Rebuilding ${i + 1}/${sourceIds.length}...`;
-      await apiFetch(`/api/reel-web/sources/${encodeURIComponent(sourceIds[i])}/reprocess`, { method: 'POST' });
+    const BATCH_SIZE = 4;
+    let processed = 0;
+    const failedIds = [];
+
+    for (let i = 0; i < sourceIds.length; i += BATCH_SIZE) {
+      const chunk = sourceIds.slice(i, i + BATCH_SIZE);
+      if (btn) btn.textContent = `Rebuilding ${Math.min(i + chunk.length, sourceIds.length)}/${sourceIds.length} (distributed)...`;
+      try {
+        const batchRes = await apiFetch('/api/reel-web/sources/reprocess-batch', {
+          method: 'POST',
+          body: JSON.stringify({ sourceIds: chunk }),
+        });
+        processed += Number(batchRes?.processedCount) || 0;
+        for (const f of batchRes?.failures || []) {
+          if (f?.sourceId) failedIds.push(f.sourceId);
+        }
+      } catch (batchErr) {
+        // Fallback: process chunk items individually with per-reel isolation so one error never halts the rest
+        console.warn('[ReelWeb] Batch chunk failed, falling back per-reel:', batchErr.message);
+        for (const sid of chunk) {
+          try {
+            await apiFetch(`/api/reel-web/sources/${encodeURIComponent(sid)}/reprocess`, { method: 'POST' });
+            processed++;
+          } catch (singleErr) {
+            console.warn(`[ReelWeb] Failed ${sid}:`, singleErr.message);
+            failedIds.push(sid);
+          }
+        }
+      }
     }
+
     rwSelectedNodeId = null;
     document.getElementById('rw-inspector')?.classList.add('hidden');
     rwNeedsHqRefresh = true;
     await loadReelWebGraph();
+    if (failedIds.length > 0) {
+      alert(`Rebuild finished: ${processed}/${sourceIds.length} reels rebuilt. ${failedIds.length} failed (${failedIds.slice(0, 4).join(', ')}).`);
+    }
   } catch (err) {
     alert('Rebuild failed: ' + err.message);
   } finally {

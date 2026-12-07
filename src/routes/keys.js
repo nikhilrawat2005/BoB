@@ -29,8 +29,10 @@ router.get(['/', '/health'], requireAuth, async (req, res) => {
       maxTokensPerKey: llm.MAX_TOKENS_PER_KEY,
       snapshot,
 
-      // 3-Block Key Bag Structure
+      // Unified Key Bag Structure (Bob + Builder unified) + Gemini Burst Bag
       bags,
+      unifiedBag: bags.unifiedBag || null,
+      openRouterBag: bags.openRouterBag || null,
       bobBag: bags.bobBag || null,
       builderBag: bags.builderBag || null,
       geminiBag: geminiHealth || bags.geminiBag || null,
