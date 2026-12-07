@@ -1,9 +1,30 @@
 const admin = require('firebase-admin');
 
-// Initializes Firebase Admin once, using env vars (never a committed JSON file).
-// The private key comes from .env with literal "\n" — we convert those back to real newlines.
-// If FIREBASE_PROJECT_ID is not set, initialization is skipped with a warning so the
-// server can still start (health check, LLM-only routes work without Firebase).
+/**
+ * Normalizes FIREBASE_PRIVATE_KEY across .env, Vercel, and Render paste formats:
+ * - Strips accidental surrounding quotes ("..." or '...')
+ * - Converts literal "\n" / "\\n" sequences into real newlines
+ * - Ensures proper PEM header/footer line breaks for OpenSSL 3
+ */
+function normalizePrivateKey(raw) {
+  if (!raw || typeof raw !== 'string') return '';
+  let key = raw.trim();
+  // Strip surrounding quotes if copied directly from .env ("-----BEGIN...")
+  if ((key.startsWith('"') && key.endsWith('"')) || (key.startsWith("'") && key.endsWith("'"))) {
+    key = key.slice(1, -1).trim();
+  }
+  key = key.replace(/\\\\n/g, '\n').replace(/\\n/g, '\n').replace(/\r/g, '');
+
+  // If header/footer exist but body got flattened with spaces instead of newlines, restore PEM lines
+  const m = key.match(/(-----BEGIN [A-Z ]+-----)\s*([\s\S]+?)\s*(-----END [A-Z ]+-----)/);
+  if (m) {
+    const body = m[2].replace(/\s+/g, '');
+    const wrapped = body.match(/.{1,64}/g)?.join('\n') || body;
+    return `${m[1]}\n${wrapped}\n${m[3]}\n`;
+  }
+  return key;
+}
+
 function initFirebase() {
   if (admin.apps.length) return admin;
 
@@ -15,12 +36,12 @@ function initFirebase() {
     return null;
   }
 
-  const privateKey = (process.env.FIREBASE_PRIVATE_KEY || '').replace(/\\n/g, '\n');
+  const privateKey = normalizePrivateKey(process.env.FIREBASE_PRIVATE_KEY || '');
 
   admin.initializeApp({
     credential: admin.credential.cert({
       projectId: process.env.FIREBASE_PROJECT_ID,
-      clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
+      clientEmail: (process.env.FIREBASE_CLIENT_EMAIL || '').trim().replace(/^["']|["']$/g, ''),
       privateKey,
     }),
   });
@@ -30,8 +51,6 @@ function initFirebase() {
 
 const firebaseAdmin = initFirebase();
 
-// db and auth will be null when Firebase is not configured —
-// any route that calls them will get a runtime error with a descriptive message.
 let db = null;
 if (firebaseAdmin) {
   db = firebaseAdmin.firestore();
@@ -43,4 +62,4 @@ if (firebaseAdmin) {
 }
 const auth = firebaseAdmin ? firebaseAdmin.auth() : null;
 
-module.exports = { firebaseAdmin, db, auth };
+module.exports = { firebaseAdmin, db, auth, normalizePrivateKey };

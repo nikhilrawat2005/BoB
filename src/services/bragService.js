@@ -9,12 +9,14 @@
  */
 
 const crypto = require('crypto');
-const fetch = require('node-fetch');
+const httpFetch = typeof globalThis.fetch === 'function' ? globalThis.fetch : require('node-fetch');
 const { db } = require('../config/firebase');
 const {
   isSupabaseConfigured,
   upsertBragJobInSupabase,
   deleteBragJobInSupabase,
+  getBragJobFromSupabase,
+  listBragJobsFromSupabase,
 } = require('../config/supabase');
 const llmService = require('./llmService');
 
@@ -94,19 +96,21 @@ function resolveCallbackUrl(baseUrl) {
 }
 
 async function persistJob(userId, jobId, patch) {
+  let stored = { jobId, userId, ...patch };
   if (db) {
-    const ref = db.collection('users').doc(userId).collection('brag_jobs').doc(jobId);
-    await ref.set(patch, { merge: true });
-    const snap = await ref.get();
-    if (snap.exists && isSupabaseConfigured()) {
-      await upsertBragJobInSupabase(snap.data());
+    try {
+      const ref = db.collection('users').doc(userId).collection('brag_jobs').doc(jobId);
+      await ref.set(patch, { merge: true });
+      const snap = await ref.get();
+      if (snap.exists) stored = snap.data();
+    } catch (fsErr) {
+      console.warn('[bragService] Firestore persist fallback to Supabase:', fsErr.message);
     }
-    return snap.exists ? snap.data() : patch;
   }
   if (isSupabaseConfigured()) {
-    await upsertBragJobInSupabase({ jobId, userId, ...patch });
+    await upsertBragJobInSupabase(stored);
   }
-  return patch;
+  return stored;
 }
 
 async function dispatchGitHubBragWorkflow(job, baseUrl) {
@@ -116,48 +120,62 @@ async function dispatchGitHubBragWorkflow(job, baseUrl) {
 
   const callbackUrl = resolveCallbackUrl(baseUrl);
   const dispatchUrl = `https://api.github.com/repos/${GITHUB_REPO}/actions/workflows/${GITHUB_BRAG_WORKFLOW}/dispatches`;
-
-  const res = await fetch(dispatchUrl, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${GITHUB_TOKEN}`,
-      Accept: 'application/vnd.github+json',
-      'X-GitHub-Api-Version': '2022-11-28',
-      'Content-Type': 'application/json',
+  const reqBody = JSON.stringify({
+    ref: GITHUB_BRANCH,
+    inputs: {
+      jobId: job.jobId,
+      userId: job.userId,
+      url: job.url,
+      tone: job.tone,
+      customTone: job.customTone || '',
+      format: job.format,
+      duration: String(job.durationSec),
+      noMusic: String(Boolean(job.noMusic)),
+      noSfx: String(Boolean(job.noSfx)),
+      callbackUrl,
     },
-    body: JSON.stringify({
-      ref: GITHUB_BRANCH,
-      inputs: {
-        jobId: job.jobId,
-        userId: job.userId,
-        url: job.url,
-        tone: job.tone,
-        customTone: job.customTone || '',
-        format: job.format,
-        duration: String(job.durationSec),
-        noMusic: String(Boolean(job.noMusic)),
-        noSfx: String(Boolean(job.noSfx)),
-        callbackUrl,
-      },
-    }),
   });
 
-  if (res.status === 204 || res.ok) {
-    await persistJob(job.userId, job.jobId, {
-      status: 'running',
-      workerDispatched: true,
-      progress: {
-        phase: 1,
-        label: 'Phase 1: GitHub 16GB Runner booting Hyperframes + FFmpeg...',
-        done: 1,
-        total: 5,
-      },
-    });
-    return { ok: true, dispatched: true };
+  let lastErr = null;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const res = await httpFetch(dispatchUrl, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${GITHUB_TOKEN}`,
+          Accept: 'application/vnd.github+json',
+          'X-GitHub-Api-Version': '2022-11-28',
+          'Content-Type': 'application/json',
+          'User-Agent': 'bob-backend-orchestrator',
+        },
+        body: reqBody,
+      });
+
+      if (res.status === 204 || res.ok) {
+        await persistJob(job.userId, job.jobId, {
+          status: 'running',
+          workerDispatched: true,
+          progress: {
+            phase: 1,
+            label: 'Phase 1: GitHub 16GB Runner booting Hyperframes + FFmpeg...',
+            done: 1,
+            total: 5,
+          },
+        });
+        return { ok: true, dispatched: true };
+      }
+
+      const errText = await res.text().catch(() => '');
+      lastErr = new Error(`GitHub dispatch failed (HTTP ${res.status}): ${errText.slice(0, 300)}`);
+      if (res.status >= 400 && res.status < 500) break;
+    } catch (netErr) {
+      lastErr = netErr;
+      console.warn(`[bragService] GitHub dispatch attempt ${attempt}/3 error:`, netErr.message);
+      if (attempt < 3) await new Promise((r) => setTimeout(r, 1500));
+    }
   }
 
-  const errText = await res.text().catch(() => '');
-  throw new Error(`GitHub dispatch failed (HTTP ${res.status}): ${errText.slice(0, 300)}`);
+  throw lastErr || new Error('GitHub dispatch failed after retries');
 }
 
 async function startBragJob(userId, body = {}, baseUrl = '') {
@@ -216,26 +234,48 @@ async function startBragJob(userId, body = {}, baseUrl = '') {
 }
 
 async function getBragJob(userId, jobId) {
-  if (!db) return null;
-  const snap = await db.collection('users').doc(userId).collection('brag_jobs').doc(jobId).get();
-  return snap.exists ? snap.data() : null;
+  if (db) {
+    try {
+      const snap = await db.collection('users').doc(userId).collection('brag_jobs').doc(jobId).get();
+      if (snap.exists) return snap.data();
+    } catch (err) {
+      console.warn('[bragService] Firestore getBragJob fallback:', err.message);
+    }
+  }
+  if (isSupabaseConfigured()) {
+    return await getBragJobFromSupabase(userId, jobId);
+  }
+  return null;
 }
 
 async function listBragJobs(userId, limit = 20) {
-  if (!db) return [];
-  const snap = await db
-    .collection('users')
-    .doc(userId)
-    .collection('brag_jobs')
-    .orderBy('startedAt', 'desc')
-    .limit(limit)
-    .get();
-  return snap.docs.map((d) => d.data());
+  if (db) {
+    try {
+      const snap = await db
+        .collection('users')
+        .doc(userId)
+        .collection('brag_jobs')
+        .orderBy('startedAt', 'desc')
+        .limit(limit)
+        .get();
+      return snap.docs.map((d) => d.data());
+    } catch (err) {
+      console.warn('[bragService] Firestore listBragJobs fallback:', err.message);
+    }
+  }
+  if (isSupabaseConfigured()) {
+    return await listBragJobsFromSupabase(userId, limit);
+  }
+  return [];
 }
 
 async function deleteBragJob(userId, jobId) {
   if (db) {
-    await db.collection('users').doc(userId).collection('brag_jobs').doc(jobId).delete();
+    try {
+      await db.collection('users').doc(userId).collection('brag_jobs').doc(jobId).delete();
+    } catch (err) {
+      console.warn('[bragService] Firestore deleteBragJob warning:', err.message);
+    }
   }
   if (isSupabaseConfigured()) {
     await deleteBragJobInSupabase(jobId, userId);

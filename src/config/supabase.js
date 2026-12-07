@@ -149,6 +149,70 @@ async function deleteBragJobInSupabase(jobId, userId) {
   }
 }
 
+function mapRowToJob(row) {
+  if (!row) return null;
+  return {
+    jobId: row.id,
+    userId: row.user_id,
+    url: row.url,
+    tone: row.tone,
+    customTone: row.custom_tone,
+    format: row.format,
+    durationSec: row.duration_sec,
+    status: row.status,
+    progress: {
+      phase: row.phase || 0,
+      label: row.step_message || row.status || '',
+      done: row.phase || 0,
+      total: 5,
+    },
+    videoUrl: row.video_url,
+    posterUrl: row.poster_url,
+    shareCopy: row.share_copy,
+    planMd: row.plan_md,
+    creditsLine: row.credits_line,
+    sizeBytes: row.size_bytes,
+    storageProvider: row.storage_provider,
+    error: row.error,
+    startedAt: row.created_at,
+    finishedAt: row.finished_at,
+  };
+}
+
+async function getBragJobFromSupabase(userId, jobId) {
+  const client = getSupabaseAdmin();
+  if (!client || !jobId || !userId) return null;
+  try {
+    const { data, error } = await client
+      .from('brag_jobs')
+      .select('*')
+      .eq('id', jobId)
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (error) return null;
+    return mapRowToJob(data);
+  } catch {
+    return null;
+  }
+}
+
+async function listBragJobsFromSupabase(userId, limit = 20) {
+  const client = getSupabaseAdmin();
+  if (!client || !userId) return [];
+  try {
+    const { data, error } = await client
+      .from('brag_jobs')
+      .select('*')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false })
+      .limit(limit);
+    if (error || !Array.isArray(data)) return [];
+    return data.map(mapRowToJob);
+  } catch {
+    return [];
+  }
+}
+
 module.exports = {
   SUPABASE_URL,
   SUPABASE_ANON_KEY,
@@ -158,4 +222,6 @@ module.exports = {
   uploadBragAssetToSupabase,
   upsertBragJobInSupabase,
   deleteBragJobInSupabase,
+  getBragJobFromSupabase,
+  listBragJobsFromSupabase,
 };
