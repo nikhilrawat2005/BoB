@@ -9053,6 +9053,198 @@ function setupReelWebBindings() {
   });
 
   setupGrandChatBindings();
+  setupReelResourcesModalBindings();
+}
+
+let rwResModalTab = 'links';
+let rwResSearchTerm = '';
+
+function rwNormalizeResourceKey(urlStr) {
+  const raw = String(urlStr || '').trim();
+  if (!raw) return '';
+  try {
+    const u = new URL(raw);
+    const host = u.hostname.toLowerCase().replace(/^www\./, '');
+    const cleanPath = u.pathname.replace(/\/+$/, '');
+    if (host === 'github.com') {
+      const m = cleanPath.match(/^\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?$/i);
+      if (m) return `github:${m[1].toLowerCase()}/${m[2].toLowerCase()}`;
+    }
+    const params = new URLSearchParams(u.search);
+    for (const key of Array.from(params.keys())) {
+      if (/^(utm_|ref$|fbclid$|igshid$|source$)/i.test(key)) params.delete(key);
+    }
+    const qs = params.toString();
+    return `${host}${cleanPath.toLowerCase()}${qs ? `?${qs}` : ''}`;
+  } catch {
+    return raw.toLowerCase().replace(/\/+$/, '');
+  }
+}
+
+function rwIsGithubResource(r) {
+  if (!r) return false;
+  if (r.type === 'github') return true;
+  return /^https?:\/\/(?:www\.)?github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+/i.test(String(r.url || ''));
+}
+
+function getReelResourcesCatalog() {
+  const serverCat = rwGraphData?.resourcesCatalog;
+  const rawList = [];
+  if (serverCat && (Array.isArray(serverCat.links) || Array.isArray(serverCat.repos))) {
+    for (const item of [...(serverCat.links || []), ...(serverCat.repos || [])]) {
+      rawList.push(item);
+    }
+  } else {
+    const nodes = rwGraphData?.nodes || [];
+    const ordered = [...nodes.filter((n) => !n.isDomainHub), ...nodes.filter((n) => n.isDomainHub)];
+    for (const n of ordered) {
+      for (const r of (n.resources || [])) {
+        rawList.push({ ...r, nodeId: n.id, nodeLabel: n.label, domain: n.domain || 'general' });
+      }
+    }
+    for (const s of (rwGraphData?.sources || [])) {
+      for (const r of (s.externalResources || [])) {
+        rawList.push({ ...r, nodeId: (s.linkedNodeIds || [])[0] || null, nodeLabel: s.title || s.shortcode || 'Saved Reel', domain: 'general' });
+      }
+    }
+  }
+
+  // Strictly deduplicate by canonical URL/repo key
+  const deduped = new Map();
+  for (const r of rawList) {
+    const k = rwNormalizeResourceKey(r?.url);
+    if (!k) continue;
+    const prev = deduped.get(k);
+    if (!prev) {
+      deduped.set(k, { ...r, type: rwIsGithubResource(r) ? 'github' : 'website' });
+    } else {
+      const betterSummary = String(r.summary || '').trim().length > String(prev.summary || '').trim().length
+        ? r.summary
+        : prev.summary;
+      deduped.set(k, {
+        ...prev,
+        ...r,
+        type: rwIsGithubResource(r) || rwIsGithubResource(prev) ? 'github' : 'website',
+        summary: betterSummary,
+        nodeId: prev.nodeId || r.nodeId || null,
+        nodeLabel: prev.nodeLabel || r.nodeLabel || '',
+      });
+    }
+  }
+
+  const all = Array.from(deduped.values());
+  return {
+    links: all.filter((r) => !rwIsGithubResource(r)),
+    repos: all.filter((r) => rwIsGithubResource(r)),
+  };
+}
+
+function setupReelResourcesModalBindings() {
+  const modal = document.getElementById('rw-resources-modal');
+  const closeBtn = document.getElementById('rw-res-modal-close');
+  const linksBtn = document.getElementById('rw-stat-links');
+  const reposBtn = document.getElementById('rw-stat-repos');
+  const searchInput = document.getElementById('rw-res-search');
+
+  linksBtn?.addEventListener('click', () => openReelResourcesModal('links'));
+  reposBtn?.addEventListener('click', () => openReelResourcesModal('repos'));
+  closeBtn?.addEventListener('click', () => modal?.classList.add('hidden'));
+  modal?.addEventListener('click', (e) => {
+    if (e.target === modal) modal.classList.add('hidden');
+  });
+
+  document.getElementById('rw-res-tabs')?.querySelectorAll('.rw-res-tab').forEach((tabBtn) => {
+    tabBtn.addEventListener('click', () => {
+      rwResModalTab = tabBtn.dataset.tab || 'links';
+      renderReelResourcesModal();
+    });
+  });
+
+  searchInput?.addEventListener('input', (e) => {
+    rwResSearchTerm = String(e.target.value || '').trim().toLowerCase();
+    renderReelResourcesModal();
+  });
+}
+
+function openReelResourcesModal(initialTab = 'links') {
+  const modal = document.getElementById('rw-resources-modal');
+  if (!modal) return;
+  rwResModalTab = initialTab;
+  rwResSearchTerm = '';
+  const searchInput = document.getElementById('rw-res-search');
+  if (searchInput) searchInput.value = '';
+  modal.classList.remove('hidden');
+  renderReelResourcesModal();
+}
+
+function renderReelResourcesModal() {
+  const { links, repos } = getReelResourcesCatalog();
+  const allCount = links.length + repos.length;
+
+  const linksN = document.getElementById('rw-res-tab-links-n');
+  const reposN = document.getElementById('rw-res-tab-repos-n');
+  const allN = document.getElementById('rw-res-tab-all-n');
+  if (linksN) linksN.textContent = String(links.length);
+  if (reposN) reposN.textContent = String(repos.length);
+  if (allN) allN.textContent = String(allCount);
+
+  document.getElementById('rw-res-tabs')?.querySelectorAll('.rw-res-tab').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.tab === rwResModalTab);
+  });
+
+  const pool = rwResModalTab === 'repos'
+    ? repos
+    : (rwResModalTab === 'all' ? [...repos, ...links] : links);
+
+  const filtered = rwResSearchTerm
+    ? pool.filter((r) => {
+        const hay = `${r.title || ''} ${r.url || ''} ${r.summary || ''} ${r.nodeLabel || ''} ${r.language || ''}`.toLowerCase();
+        return hay.includes(rwResSearchTerm);
+      })
+    : pool;
+
+  const listEl = document.getElementById('rw-res-modal-list');
+  if (!listEl) return;
+
+  if (!filtered.length) {
+    listEl.innerHTML = `<div class="empty-msg">No ${rwResModalTab === 'repos' ? 'GitHub repositories' : (rwResModalTab === 'links' ? 'web links' : 'resources')} found${rwResSearchTerm ? ' matching your search' : ''}.</div>`;
+    return;
+  }
+
+  listEl.innerHTML = filtered.map((r) => {
+    const isGh = rwIsGithubResource(r);
+    const shortDesc = String(r.summary || r.setupHint || (r.nodeLabel ? `Discussed in ${r.nodeLabel}.` : '')).trim();
+    const metaBadges = [];
+    if (isGh) {
+      metaBadges.push(`<span class="rw-res-type-badge">GitHub${r.stars ? ` · ★ ${Number(r.stars).toLocaleString()}` : ''}${r.language ? ` · ${escHtml(r.language)}` : ''}</span>`);
+    } else {
+      metaBadges.push('<span class="rw-res-type-badge">Web Link</span>');
+    }
+    if (r.nodeId && r.nodeLabel) {
+      metaBadges.push(`<button type="button" class="rw-res-node-jump" data-jump-node="${escHtml(r.nodeId)}" title="Open node in Mind Map">${escHtml(r.nodeLabel)}</button>`);
+    }
+    return `
+      <div class="rw-res-row">
+        <div class="rw-res-row-top">
+          <a class="rw-res-row-link" href="${escHtml(r.url)}" target="_blank" rel="noopener noreferrer">
+            <span>${escHtml(r.title || r.url)}</span>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+          </a>
+          <div class="rw-res-row-badges">${metaBadges.join('')}</div>
+        </div>
+        <div class="rw-res-row-url">${escHtml(r.url)}</div>
+        ${shortDesc ? `<div class="rw-res-row-desc">${escHtml(shortDesc)}</div>` : ''}
+      </div>
+    `;
+  }).join('');
+
+  listEl.querySelectorAll('[data-jump-node]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const nid = btn.dataset.jumpNode;
+      document.getElementById('rw-resources-modal')?.classList.add('hidden');
+      if (nid) openReelNodeInspector(nid);
+    });
+  });
 }
 
 let rwGrandHistory = [];
@@ -9295,8 +9487,16 @@ async function loadReelWebGraph() {
     rwGraphData = data || { nodes: [], edges: [], sources: [], jobs: [], stats: {} };
 
     document.getElementById('rw-stat-nodes').textContent = `${rwGraphData.stats?.nodesCount ?? rwGraphData.nodes.length} nodes`;
-    document.getElementById('rw-stat-edges').textContent = `${rwGraphData.stats?.edgesCount ?? rwGraphData.edges.length} links`;
+    document.getElementById('rw-stat-edges').textContent = `${rwGraphData.stats?.edgesCount ?? rwGraphData.edges.length} edges`;
+    const resCat = getReelResourcesCatalog();
+    const linksEl = document.getElementById('rw-stat-links-count');
+    const reposEl = document.getElementById('rw-stat-repos-count');
+    if (linksEl) linksEl.textContent = `${rwGraphData.stats?.linksCount ?? resCat.links.length} links`;
+    if (reposEl) reposEl.textContent = `${rwGraphData.stats?.reposCount ?? resCat.repos.length} repos`;
     document.getElementById('rw-stat-reels').textContent = `${rwGraphData.stats?.reelsCount ?? rwGraphData.sources.length} reels`;
+    if (!document.getElementById('rw-resources-modal')?.classList.contains('hidden')) {
+      renderReelResourcesModal();
+    }
 
     renderReelDomainPills(rwGraphData.nodes || []);
     renderReelJobsStrip(rwGraphData.jobs || []);

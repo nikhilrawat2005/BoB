@@ -5533,6 +5533,22 @@ body.collab-on .collab-state { color: #fff; background: var(--green); }
   border-radius: 999px;
 }
 
+.rw-stat-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  color: var(--text);
+  border-color: var(--border2);
+  transition: background 180ms ease, border-color 180ms ease, color 180ms ease;
+}
+
+.rw-stat-btn:hover {
+  background: rgba(var(--accent-rgb), 0.14);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 .rw-stat-zero {
   color: var(--green);
   border-color: rgba(var(--green-rgb), 0.3);
@@ -6450,6 +6466,211 @@ body.collab-on .collab-state { color: #fff; background: var(--green); }
   .rw-grand-chat { inset: 46px 0 0 0; }
   .rw-grand-messages { padding: 12px; }
   .rw-grand-input-bar { padding: 10px 12px; }
+}
+
+/* ── Deduplicated Links & GitHub Repos Modal ─────────────────────────────── */
+.rw-res-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(5, 8, 15, 0.72);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.rw-res-modal.hidden {
+  display: none;
+}
+
+.rw-res-modal-card {
+  width: min(880px, 100%);
+  max-height: 84vh;
+  background: var(--surface);
+  border: 1px solid var(--border2);
+  border-radius: 16px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+}
+
+.rw-res-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface2);
+}
+
+.rw-res-modal-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.rw-res-modal-title-wrap h3 {
+  margin: 0;
+  font-size: 15.5px;
+  color: var(--text);
+}
+
+.rw-res-modal-title-wrap p {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--text3);
+}
+
+.rw-res-modal-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+
+.rw-res-tabs {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.rw-res-tab {
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--surface2);
+  color: var(--text2);
+  border: 1px solid var(--border);
+  transition: background 180ms ease, border-color 180ms ease, color 180ms ease;
+}
+
+.rw-res-tab:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.rw-res-tab.active {
+  background: rgba(var(--accent-rgb), 0.16);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.rw-res-search-wrap {
+  flex: 1;
+  min-width: 220px;
+  max-width: 340px;
+}
+
+.rw-res-search-wrap input {
+  width: 100%;
+}
+
+.rw-res-modal-list {
+  padding: 14px 18px 18px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rw-res-row {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: border-color 180ms ease, background 180ms ease;
+}
+
+.rw-res-row:hover {
+  border-color: var(--accent);
+}
+
+.rw-res-row-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.rw-res-row-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+  text-decoration: none;
+  cursor: pointer;
+  word-break: break-word;
+}
+
+.rw-res-row-link:hover {
+  color: var(--accent);
+}
+
+.rw-res-row-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.rw-res-type-badge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(var(--accent-rgb), 0.12);
+  color: var(--accent2);
+  border: 1px solid rgba(var(--accent-rgb), 0.25);
+}
+
+.rw-res-node-jump {
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text2);
+  border: 1px solid var(--border2);
+  transition: border-color 180ms ease, color 180ms ease;
+}
+
+.rw-res-node-jump:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.rw-res-row-url {
+  font-size: 11.5px;
+  color: var(--text3);
+  word-break: break-all;
+}
+
+.rw-res-row-desc {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text2);
+}
+
+@media (max-width: 640px) {
+  .rw-res-modal { padding: 10px; }
+  .rw-res-modal-card { max-height: 90vh; }
+  .rw-res-search-wrap { max-width: 100%; }
 }
 
 

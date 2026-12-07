@@ -122,12 +122,65 @@ function dedupeCodeSnippets(existing = [], incoming = [], limit = 14) {
   return out;
 }
 
+function normalizeResourceKey(urlStr) {
+  const raw = String(urlStr || '').trim();
+  if (!raw) return '';
+  try {
+    const u = new URL(raw);
+    const host = u.hostname.toLowerCase().replace(/^www\./, '');
+    const cleanPath = u.pathname.replace(/\/+$/, '');
+    if (host === 'github.com') {
+      const m = cleanPath.match(/^\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?(?:\/)?$/i);
+      if (m) {
+        return `github:${m[1].toLowerCase()}/${m[2].toLowerCase()}`;
+      }
+    }
+    const params = new URLSearchParams(u.search);
+    for (const key of Array.from(params.keys())) {
+      if (/^(utm_|ref$|fbclid$|igshid$|source$)/i.test(key)) {
+        params.delete(key);
+      }
+    }
+    const qs = params.toString();
+    return `${host}${cleanPath.toLowerCase()}${qs ? `?${qs}` : ''}`;
+  } catch {
+    return raw.toLowerCase().replace(/\/+$/, '');
+  }
+}
+
+function isGithubResource(r) {
+  if (!r) return false;
+  if (r.type === 'github') return true;
+  return /^https?:\/\/(?:www\.)?github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+/i.test(String(r.url || ''));
+}
+
+function mergeResourceMeta(prev, next) {
+  if (!prev) return next;
+  const pickSummary = String(next.summary || '').trim().length > String(prev.summary || '').trim().length
+    ? next.summary
+    : (prev.summary || next.summary || '');
+  const pickTitle = (next.title && !/^https?:\/\//i.test(next.title))
+    ? next.title
+    : (prev.title || next.title || prev.url);
+  return {
+    ...prev,
+    ...next,
+    type: isGithubResource(next) || isGithubResource(prev) ? 'github' : (next.type || prev.type || 'website'),
+    title: pickTitle,
+    summary: pickSummary,
+    stars: Number(next.stars) || Number(prev.stars) || 0,
+    language: next.language || prev.language || '',
+    setupHint: next.setupHint || prev.setupHint || '',
+  };
+}
+
 function dedupeResources(existing = [], incoming = [], limit = 20) {
   const map = new Map();
   for (const r of [...existing, ...incoming]) {
     if (!r || !r.url) continue;
-    const key = String(r.url).trim().toLowerCase();
-    map.set(key, { ...map.get(key), ...r });
+    const key = normalizeResourceKey(r.url);
+    if (!key) continue;
+    map.set(key, mergeResourceMeta(map.get(key), r));
   }
   return Array.from(map.values()).slice(0, limit);
 }
@@ -412,8 +465,8 @@ async function mergeReelIntoGraph(userId, rawReel, enrichedData) {
   const selectNodeResources = (spec) => {
     if (!externalResources.length) return [];
     if (Array.isArray(spec.relevantResourceUrls)) {
-      const wanted = new Set(spec.relevantResourceUrls.map((u) => String(u || '').trim().toLowerCase()));
-      return externalResources.filter((r) => wanted.has(String(r.url || '').trim().toLowerCase()));
+      const wanted = new Set(spec.relevantResourceUrls.map((u) => normalizeResourceKey(u)).filter(Boolean));
+      return externalResources.filter((r) => wanted.has(normalizeResourceKey(r.url)));
     }
     // Fallback heuristic if LLM omitted relevantResourceUrls: match node label/aliases against resource title/url/summary
     const needles = [spec.label, ...(spec.aliases || [])]
@@ -425,6 +478,17 @@ async function mergeReelIntoGraph(userId, rawReel, enrichedData) {
     });
     return matched.length ? matched : (spec.isParentDomain && !hasChildTopics ? externalResources : []);
   };
+
+  // Global cross-node exclusivity tracker so similar/sibling/hub nodes never share the same link or repo
+  const claimedResourceOwner = new Map();
+  for (const n of existingNodes) {
+    for (const r of (n.resources || [])) {
+      const k = normalizeResourceKey(r?.url);
+      if (k && !claimedResourceOwner.has(k)) {
+        claimedResourceOwner.set(k, n.id);
+      }
+    }
+  }
 
   const resolvedSpecs = await Promise.all(
     upsertSpecs.map(async (spec) => {
@@ -443,6 +507,26 @@ async function mergeReelIntoGraph(userId, rawReel, enrichedData) {
     })
   );
 
+  // Claim resources for child topic nodes BEFORE parent hub so specific tools own their links/repos
+  const claimOrder = [
+    ...resolvedSpecs.filter((item) => !item.spec.isParentDomain),
+    ...resolvedSpecs.filter((item) => item.spec.isParentDomain),
+  ];
+  const assignedResourcesByNodeId = new Map();
+  for (const { spec, existing, nodeId } of claimOrder) {
+    const candidates = dedupeResources(existing?.resources || [], selectNodeResources(spec), 20);
+    const exclusive = [];
+    for (const r of candidates) {
+      const k = normalizeResourceKey(r.url);
+      if (!k) continue;
+      const owner = claimedResourceOwner.get(k);
+      if (owner && owner !== nodeId) continue;
+      claimedResourceOwner.set(k, nodeId);
+      exclusive.push(r);
+    }
+    assignedResourcesByNodeId.set(nodeId, exclusive);
+  }
+
   const batch = db.batch();
   const linkedNodeIds = [];
   const affectedNodesForResponse = [];
@@ -452,7 +536,7 @@ async function mergeReelIntoGraph(userId, rawReel, enrichedData) {
 
     const prevSources = Array.isArray(existing?.sourceIds) ? existing.sourceIds : [];
     const nextSources = prevSources.includes(sourceId) ? prevSources : [...prevSources, sourceId];
-    const nodeResources = selectNodeResources(spec);
+    const nodeResources = assignedResourcesByNodeId.get(nodeId) || [];
 
     const updatedDoc = {
       label: existing?.label || spec.label,
@@ -617,14 +701,78 @@ async function getGraph(userId) {
     domainCounts[dom] = (domainCounts[dom] || 0) + 1;
   }
 
+  // Enforce unique link/repo ownership across nodes (child topic nodes take precedence over hubs)
+  // and build a deduplicated catalog of all links & repos with short descriptions.
+  const catalogMap = new Map();
+  const seenKeyOwner = new Set();
+  const orderedNodes = [
+    ...nodes.filter((n) => !n.isDomainHub),
+    ...nodes.filter((n) => n.isDomainHub),
+  ];
+  for (const n of orderedNodes) {
+    const uniqueNodeResources = [];
+    for (const r of (n.resources || [])) {
+      const k = normalizeResourceKey(r?.url);
+      if (!k || seenKeyOwner.has(k)) continue;
+      seenKeyOwner.add(k);
+      uniqueNodeResources.push(r);
+      const merged = mergeResourceMeta(catalogMap.get(k), {
+        ...r,
+        nodeId: n.id,
+        nodeLabel: n.label,
+        domain: n.domain || 'general',
+      });
+      catalogMap.set(k, merged);
+    }
+    n.resources = uniqueNodeResources;
+  }
+
+  // Include any source-level externalResources not yet attached to a node (also strictly deduped)
+  const nodeLabelById = new Map(nodes.map((n) => [n.id, n]));
+  for (const s of sources) {
+    const firstNode = nodeLabelById.get((s.linkedNodeIds || [])[0]);
+    for (const r of (s.externalResources || [])) {
+      const k = normalizeResourceKey(r?.url);
+      if (!k) continue;
+      if (catalogMap.has(k)) {
+        // Enrich summary/stars if source copy has fuller metadata, without creating duplicates
+        const existingItem = catalogMap.get(k);
+        catalogMap.set(k, {
+          ...mergeResourceMeta(existingItem, r),
+          nodeId: existingItem.nodeId,
+          nodeLabel: existingItem.nodeLabel,
+          domain: existingItem.domain,
+        });
+        continue;
+      }
+      catalogMap.set(k, {
+        ...r,
+        type: isGithubResource(r) ? 'github' : (r.type || 'website'),
+        nodeId: firstNode ? firstNode.id : null,
+        nodeLabel: firstNode ? firstNode.label : (s.title || s.shortcode || 'Saved Reel'),
+        domain: firstNode ? (firstNode.domain || 'general') : 'general',
+      });
+    }
+  }
+
+  const allCatalogItems = Array.from(catalogMap.values());
+  const repos = allCatalogItems.filter((r) => isGithubResource(r));
+  const links = allCatalogItems.filter((r) => !isGithubResource(r));
+
   return {
     nodes,
     edges,
     sources,
     jobs,
+    resourcesCatalog: {
+      links,
+      repos,
+    },
     stats: {
       nodesCount: nodes.length,
       edgesCount: edges.length,
+      linksCount: links.length,
+      reposCount: repos.length,
       reelsCount: sources.length,
       activeJobsCount: jobs.filter((j) => ['queued', 'booting', 'downloading', 'transcribing', 'reading_frames', 'cleaning_media', 'enriching', 'merging'].includes(j.status)).length,
       domainCounts,
@@ -643,7 +791,23 @@ async function getNodeDetail(userId, nodeId) {
     cols.nodes.get(),
   ]);
 
-  const allNodesMap = new Map(nodesSnap.docs.map((d) => [d.id, { id: d.id, label: d.data().label, domain: d.data().domain, reelCount: d.data().reelCount || 0 }]));
+  const allNodesRaw = nodesSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  const allNodesMap = new Map(allNodesRaw.map((n) => [n.id, { id: n.id, label: n.label, domain: n.domain, reelCount: n.reelCount || 0 }]));
+  const claimedByOther = new Map();
+  const orderedForClaim = [
+    ...allNodesRaw.filter((n) => !n.isDomainHub),
+    ...allNodesRaw.filter((n) => n.isDomainHub),
+  ];
+  for (const n of orderedForClaim) {
+    for (const r of (n.resources || [])) {
+      const k = normalizeResourceKey(r?.url);
+      if (k && !claimedByOther.has(k)) claimedByOther.set(k, n.id);
+    }
+  }
+  node.resources = dedupeResources([], (node.resources || []).filter((r) => {
+    const k = normalizeResourceKey(r?.url);
+    return k && (!claimedByOther.has(k) || claimedByOther.get(k) === nodeId);
+  }), 20);
   const neighborsMap = new Map();
   for (const eDoc of edgesSnap.docs) {
     const e = eDoc.data();
@@ -1120,7 +1284,10 @@ async function reprocessBatchSources(userId, sourceIds = [], enrichFn, { concurr
 module.exports = {
   slugifyTopic,
   normalizeDomain,
+  normalizeResourceKey,
+  isGithubResource,
   dedupeStrings,
+  dedupeResources,
   mergeReelIntoGraph,
   getGraph,
   getNodeDetail,
