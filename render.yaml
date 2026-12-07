@@ -14,6 +14,8 @@ services:
         sync: false
       - key: PUBLIC_BOB_BASE_URL
         sync: false
+      - key: RENDER_ORCHESTRATOR_URL
+        sync: false
       - key: FIREBASE_PROJECT_ID
         sync: false
       - key: FIREBASE_CLIENT_EMAIL
@@ -38,13 +40,23 @@ services:
         value: nikhilrawat2005/BoB
       - key: GITHUB_BRANCH
         value: main
+      - key: GITHUB_TESTER_WORKFLOW
+        value: website-tester.yml
+      - key: GITHUB_REEL_WORKFLOW
+        value: reel-ingest.yml
       - key: GITHUB_BRAG_WORKFLOW
         value: brag-video.yml
+      - key: TESTER_WORKER_MODE
+        value: github
       - key: BRAG_WORKER_SECRET
         sync: false
       - key: TESTER_WORKER_SECRET
         sync: false
+      - key: CRON_SECRET
+        sync: false
       - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
         sync: false
       - key: SUPABASE_SERVICE_ROLE_KEY
         sync: false
@@ -56,9 +68,69 @@ services:
         sync: false
       - key: CLOUDINARY_API_SECRET
         sync: false
+      - key: BUILDER_API_KEY
+        sync: false
       - key: OPENROUTER_API_KEY1
         sync: false
-      - key: BUILDER_API_KEY1
+      - key: OPENROUTER_API_KEY2
+        sync: false
+      - key: OPENROUTER_API_KEY3
+        sync: false
+      - key: OPENROUTER_API_KEY4
+        sync: false
+      - key: OPENROUTER_API_KEY5
+        sync: false
+      - key: OPENROUTER_API_KEY6
+        sync: false
+      - key: OPENROUTER_API_KEY7
+        sync: false
+      - key: OPENROUTER_API_KEY8
+        sync: false
+      - key: OPENROUTER_API_KEY9
+        sync: false
+      - key: OPENROUTER_API_KEY10
+        sync: false
+      - key: OPENROUTER_API_KEY11
+        sync: false
+      - key: OPENROUTER_API_KEY12
+        sync: false
+      - key: OPENROUTER_API_KEY13
+        sync: false
+      - key: OPENROUTER_API_KEY14
+        sync: false
+      - key: OPENROUTER_API_KEY15
+        sync: false
+      - key: OPENROUTER_API_KEY16
+        sync: false
+      - key: OPENROUTER_API_KEY17
+        sync: false
+      - key: OPENROUTER_API_KEY18
+        sync: false
+      - key: OPENROUTER_API_KEY19
+        sync: false
+      - key: OPENROUTER_API_KEY20
+        sync: false
+      - key: OPENROUTER_API_KEY21
+        sync: false
+      - key: OPENROUTER_API_KEY22
+        sync: false
+      - key: GEMINI_API_KEY1
+        sync: false
+      - key: GEMINI_API_KEY2
+        sync: false
+      - key: GEMINI_API_KEY3
+        sync: false
+      - key: GEMINI_API_KEY4
+        sync: false
+      - key: GEMINI_API_KEY5
+        sync: false
+      - key: GEMINI_API_KEY6
+        sync: false
+      - key: GEMINI_API_KEY7
+        sync: false
+      - key: GEMINI_API_KEY8
+        sync: false
+      - key: GEMINI_API_KEY9
         sync: false
 
   # 2. Stateless Playwright Fallback Worker (kept for Website Tester Render fallback)

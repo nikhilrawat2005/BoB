@@ -440,16 +440,31 @@ Ensure scene durations sum to exactly ${dur} seconds.`;
   });
 
   try {
-    const resp = await llmService.callLLM({
-      persona: 'builder',
-      role: 'builder',
-      messages: [
-        { role: 'system', content: systemPrompt },
-        { role: 'user', content: userPrompt },
-      ],
-      maxTokens: 5500,
-      temperature: 0.35,
-    });
+    let resp;
+    try {
+      resp = await llmService.callLLM({
+        persona: 'builder',
+        role: 'builder',
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userPrompt },
+        ],
+        maxTokens: 3200,
+        temperature: 0.35,
+      });
+    } catch (orErr) {
+      console.warn('[bragService] OpenRouter pool failed, falling back to Gemini burst pool:', orErr.message);
+      resp = await llmService.callLLM({
+        role: 'seo',
+        useGeminiPool: true,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userPrompt },
+        ],
+        maxTokens: 3200,
+        temperature: 0.35,
+      });
+    }
 
     const parsed = parseJsonResponse(resp?.content || resp?.text || '');
     if (parsed && Array.isArray(parsed.scenes) && parsed.scenes.length >= 3) {
@@ -487,24 +502,24 @@ Ensure scene durations sum to exactly ${dur} seconds.`;
  * Attempts a single LLM repair pass if `hyperframes check` reports errors.
  */
 async function repairCompositionWithLLM(checkReport, scenes) {
+  const messages = [
+    {
+      role: 'system',
+      content:
+        'Fix the reported Hyperframes check errors in the scene HTML templates. Return ONLY JSON: {"scenes":[{"id":"...","duration":...,"html":"<template>...</template>"}]}. Keep all <template>, #root, and window.__timelines["<id>"] contracts intact.',
+    },
+    {
+      role: 'user',
+      content: JSON.stringify({ checkReport, scenes }),
+    },
+  ];
   try {
-    const resp = await llmService.callLLM({
-      persona: 'builder',
-      role: 'builder',
-      messages: [
-        {
-          role: 'system',
-          content:
-            'Fix the reported Hyperframes check errors in the scene HTML templates. Return ONLY JSON: {"scenes":[{"id":"...","duration":...,"html":"<template>...</template>"}]}. Keep all <template>, #root, and window.__timelines["<id>"] contracts intact.',
-        },
-        {
-          role: 'user',
-          content: JSON.stringify({ checkReport, scenes }),
-        },
-      ],
-      maxTokens: 5500,
-      temperature: 0.2,
-    });
+    let resp;
+    try {
+      resp = await llmService.callLLM({ persona: 'builder', role: 'builder', messages, maxTokens: 3200, temperature: 0.2 });
+    } catch {
+      resp = await llmService.callLLM({ role: 'seo', useGeminiPool: true, messages, maxTokens: 3200, temperature: 0.2 });
+    }
     const parsed = parseJsonResponse(resp?.content || resp?.text || '');
     if (parsed && Array.isArray(parsed.scenes) && parsed.scenes.length > 0) {
       return parsed.scenes;
