@@ -117,7 +117,7 @@ async function callReelLLM(work, opts = {}) {
     max_tokens,
     timeoutMs = 20000,
     totalBudgetMs = 35000,
-    jsonMode = true,
+    jsonMode = (work !== 'chat'),
     preferredKey = cfg.openRouterHint,
     pinnedKeyObj = null,
   } = opts;

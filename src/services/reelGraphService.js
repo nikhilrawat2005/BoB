@@ -851,6 +851,24 @@ async function updateNode(userId, nodeId, patch = {}) {
   return { id: updated.id, ...updated.data() };
 }
 
+function unwrapChatMarkdown(raw) {
+  const txt = String(raw || '').trim();
+  if (!txt) return '';
+  const cleaned = txt.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
+  if (cleaned.startsWith('{') && cleaned.endsWith('}')) {
+    try {
+      const obj = JSON.parse(cleaned);
+      const inner = obj && (obj.response || obj.answer || obj.reply || obj.markdown || obj.content || obj.text);
+      if (typeof inner === 'string' && inner.trim()) {
+        return inner.trim();
+      }
+    } catch {
+      // Not valid JSON wrapper — return original text as-is
+    }
+  }
+  return txt;
+}
+
 async function askNodeQuestion(userId, nodeId, question) {
   const detail = await getNodeDetail(userId, nodeId);
   if (!detail) throw new Error('Mind map node not found');
@@ -881,9 +899,10 @@ async function askNodeQuestion(userId, nodeId, question) {
     ],
     temperature: 0.3,
     max_tokens: 1800,
+    jsonMode: false,
   });
 
-  return { answer: res.text, model: res.model };
+  return { answer: unwrapChatMarkdown(res.text), model: res.model };
 }
 
 /**
@@ -948,6 +967,7 @@ async function askAcrossGraph(userId, question, history = []) {
         ],
         temperature: 0.05,
         max_tokens: 400,
+        jsonMode: true,
       });
       const picked = parseJsonSafe(pickRes.text);
       if (picked && Array.isArray(picked.nodeIds) && picked.nodeIds.length > 0) {
@@ -1025,10 +1045,11 @@ STRICT RESPONSE RULES:
     ],
     temperature: 0.25,
     max_tokens: 3200,
+    jsonMode: false,
   });
 
   return {
-    answer: res.text,
+    answer: unwrapChatMarkdown(res.text),
     usedNodes: selectedNodes.map((n) => ({
       id: n.id,
       label: n.label,
@@ -1286,6 +1307,7 @@ module.exports = {
   normalizeDomain,
   normalizeResourceKey,
   isGithubResource,
+  unwrapChatMarkdown,
   dedupeStrings,
   dedupeResources,
   mergeReelIntoGraph,
