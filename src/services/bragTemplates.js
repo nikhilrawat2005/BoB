@@ -1,588 +1,416 @@
+'use strict';
+
+/**
+ * Palette-Faithful, Safe-Zone-Compliant Hyperframes Fallback Generator
+ * ---------------------------------------------------------------------
+ * Used ONLY when LLM parallel generation fails or as per-scene deterministic
+ * safety net inside bragDirector. Complies strictly with:
+ * - Light vs dark brand fidelity (never forces dark navy on light sites)
+ * - Exact @font-face font stacks
+ * - 9:16 Reels/TikTok/Shorts safe margins (x: 120..870, y: 300..1220)
+ * - Hyperframes <template> + window.__timelines[id] contract
+ * - Zero BANNED glowing blur orbs or muddy mid-scene opacity dips
+ */
+
+const {
+  getToneProfile,
+  buildAudioClipsHtml,
+  assembleCompositionIndexHtml,
+  buildValidMotionJson
+} = require('./bragSkillsKnowledge');
+
 function escHtml(str) {
   return String(str || '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
-/**
- * Formats a headline with the final word(s) in brand accent color + italic serif,
- * matching high-craft editorial launch films (e.g., "PURE *SUPERFOODS.*").
- */
-function formatTwoToneHeadline(text, accentColor, italicAccent = true) {
-  const clean = String(text || '').trim();
-  if (!clean) return '';
-  const words = clean.split(/\s+/);
-  if (words.length <= 1) {
-    return `<span style="color:${accentColor};${italicAccent ? 'font-style:italic;' : ''}">${escHtml(clean)}</span>`;
-  }
-  const splitIdx = words.length >= 5 ? words.length - 2 : words.length - 1;
-  const lead = words.slice(0, splitIdx).join(' ');
-  const tail = words.slice(splitIdx).join(' ');
-  return `${escHtml(lead)} <span style="color:${accentColor};${italicAccent ? 'font-style:italic;' : ''}">${escHtml(tail)}</span>`;
+function truncateCleanly(str, maxLen = 62) {
+  const s = String(str || '').replace(/\s+/g, ' ').trim();
+  if (s.length <= maxLen) return s;
+  const sub = s.slice(0, maxLen);
+  const lastSpace = sub.lastIndexOf(' ');
+  return (lastSpace > maxLen * 0.45 ? sub.slice(0, lastSpace) : sub).replace(/[,;:\-]+$/, '').trim();
 }
 
-function collectVisualPool(siteMeta = {}) {
-  const pool = [];
-  const seen = new Set();
-  for (const src of [...(siteMeta.screenshots || []), ...(siteMeta.images || [])]) {
-    if (!src || typeof src !== 'string') continue;
-    const clean = src.replace(/^\/+/, '');
-    if (!seen.has(clean)) {
-      seen.add(clean);
-      pool.push(clean);
+function buildFallbackPlanScenes(durationSec = 20, toneId = 'cinematic', siteMeta = {}) {
+  const brand = siteMeta.brandName || siteMeta.title || 'Product Launch';
+  const tagline = truncateCleanly(siteMeta.tagline || siteMeta.headings?.[0] || 'Built for clarity and speed.', 84);
+  const imgs = (siteMeta.showcaseImages || []).map((a) => a.src);
+  const grounds = siteMeta.palette?.sectionGrounds || [siteMeta.palette?.background || '#0E1420'];
+  const bg0 = grounds[0] || siteMeta.palette?.background || '#0E1420';
+  const bg1 = grounds[1] || bg0;
+  const bg2 = grounds[2] || bg1;
+  const text = siteMeta.palette?.text || '#F6EFE2';
+  const accent = siteMeta.palette?.accent || '#DF7F25';
+
+  const d0 = Number((durationSec * 0.21).toFixed(2));
+  const d1 = Number((durationSec * 0.27).toFixed(2));
+  const d2 = Number((durationSec * 0.30).toFixed(2));
+  const d3 = Number((durationSec - d0 - d1 - d2).toFixed(2));
+
+  const sentenceHeadings = (siteMeta.headings || []).filter((h) => h && h.length >= 14 && h !== h.toUpperCase());
+  const allHeadings = sentenceHeadings.length ? sentenceHeadings : (siteMeta.headings || []);
+
+  return [
+    {
+      id: 'hook',
+      start: 0,
+      duration: d0,
+      beatGoal: 'Open with immediate brand & category authority',
+      groundBg: bg0,
+      textColor: text,
+      accentColor: accent,
+      eyebrow: brand.toUpperCase(),
+      headline: truncateCleanly(allHeadings[0] || tagline.split(/[.!?]/)[0] || brand, 48),
+      subline: '',
+      factualData: allHeadings.slice(1, 3),
+      layoutConcept: 'Editorial hero frame with crisp edge typography and gentle motion drift',
+      heroAssetSrc: imgs[0] || '',
+      secondaryAssetSrcs: []
+    },
+    {
+      id: 'reveal',
+      start: d0,
+      duration: d1,
+      beatGoal: 'Show the real product showcase & key differentiation',
+      groundBg: bg1,
+      textColor: text,
+      accentColor: accent,
+      eyebrow: 'IN ACTION',
+      headline: truncateCleanly(allHeadings[1] || tagline || 'Designed around the real workflow.', 56),
+      subline: truncateCleanly(siteMeta.ctas?.[0]?.text || 'Explore more', 42),
+      factualData: allHeadings.slice(2, 5),
+      layoutConcept: 'Split workspace card with simulated cursor interaction & counter badge',
+      interactiveFlow: 'Cursor travels to primary selector pill -> click scales pill -> status button updates',
+      heroAssetSrc: imgs[1] || imgs[0] || '',
+      secondaryAssetSrcs: imgs.slice(2, 4)
+    },
+    {
+      id: 'highlights',
+      start: Number((d0 + d1).toFixed(2)),
+      duration: d2,
+      beatGoal: 'Highlight grounded offerings & proof details without overlap',
+      groundBg: bg2,
+      textColor: text,
+      accentColor: accent,
+      eyebrow: 'HIGHLIGHTS',
+      headline: truncateCleanly(allHeadings[2] || allHeadings[0] || 'Crafted in every detail.', 52),
+      subline: '',
+      factualData: (siteMeta.headings || []).slice(1, 4),
+      layoutConcept: 'Staggered dual showcase panels grounded in real visual assets',
+      heroAssetSrc: imgs[2] || imgs[0] || '',
+      secondaryAssetSrcs: imgs.slice(3, 5)
+    },
+    {
+      id: 'outro',
+      start: Number((d0 + d1 + d2).toFixed(2)),
+      duration: d3,
+      beatGoal: 'Clean quiet outro hold with logo & URL CTA (>= 2.2s)',
+      groundBg: bg0,
+      textColor: text,
+      accentColor: accent,
+      eyebrow: brand.toUpperCase(),
+      headline: brand,
+      subline: String(siteMeta.url || '').replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, ''),
+      factualData: [],
+      layoutConcept: 'Quiet authoritative brand lockup holding steady >= 2.2s',
+      heroAssetSrc: siteMeta.logoSrc || imgs[0] || '',
+      secondaryAssetSrcs: []
     }
-  }
-  return pool;
+  ];
 }
 
-function pickAsset(pool, preferredIndex, fallbackIndex) {
-  if (!pool.length) return '';
-  if (Number.isInteger(preferredIndex) && preferredIndex >= 0 && preferredIndex < pool.length) {
-    return pool[preferredIndex];
-  }
-  return pool[fallbackIndex % pool.length];
+function buildFallbackPlan({ targetUrl, toneProfile, customPrompt, durationSec, siteMeta, musicCuesMap }) {
+  const stem = musicCuesMap?.[toneProfile.musicStem]
+    ? toneProfile.musicStem
+    : (Object.keys(musicCuesMap || {})[0] || toneProfile.musicStem);
+  const sceneSpecs = buildFallbackPlanScenes(durationSec, toneProfile.id, siteMeta);
+  const brand = siteMeta.brandName || siteMeta.title || 'Launch';
+  return {
+    musicStem: stem,
+    musicVolume: toneProfile.musicVolume,
+    palette: {
+      colorScheme: siteMeta.palette?.colorScheme || 'dark',
+      primaryBg: siteMeta.palette?.background || '#0E1420',
+      sectionGrounds: siteMeta.palette?.sectionGrounds || ['#0E1420'],
+      text: siteMeta.palette?.text || '#F6EFE2',
+      accent: siteMeta.palette?.accent || '#DF7F25',
+      secondaryAccent: siteMeta.palette?.secondaryAccent || '#FFD59E'
+    },
+    chosenFonts: {
+      display: siteMeta.fonts?.[0] || 'Inter',
+      sans: siteMeta.fonts?.[1] || siteMeta.fonts?.[0] || 'Inter',
+      mono: 'ui-monospace, SFMono-Regular, Menlo, monospace'
+    },
+    specMd: `# SPEC — ${brand}\n- Duration: ${durationSec}s | Palette: ${siteMeta.palette?.colorScheme || 'dark'} (${siteMeta.palette?.background || '#0E1420'})\n- Deterministic safe-zone fallback plan.`,
+    bragPlanMd: `# ${brand} Launch Plan\n${sceneSpecs.map((s) => `- **${s.id}** (${s.start}s - ${(s.start + s.duration).toFixed(1)}s): ${s.headline}`).join('\n')}`,
+    compositionBriefMd: `Fallback composition grounded in ${brand} palette (${siteMeta.palette?.background}) and fonts (${(siteMeta.fonts || []).join(', ')}).`,
+    shareCopy: `${brand} — ${siteMeta.tagline || ''}\n${targetUrl}`,
+    sceneSpecs
+  };
 }
 
-function isValidHex(hex) {
-  return typeof hex === 'string' && /^#[0-9a-f]{6}$/i.test(hex.trim());
-}
-
-function hexLuminance(hex) {
-  const clean = hex.replace('#', '');
-  const r = parseInt(clean.slice(0, 2), 16) / 255;
-  const g = parseInt(clean.slice(2, 4), 16) / 255;
-  const b = parseInt(clean.slice(4, 6), 16) / 255;
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
-
-/**
- * Ensures dark editorial ground, crisp cream ink, and vivid accent regardless of noisy tokens.json.
- */
-function ensureEditorialPalette(colors = {}) {
-  const rawBg = isValidHex(colors.background) ? colors.background.trim() : '#0E1420';
-  const bg = hexLuminance(rawBg) > 0.25 ? '#0E1420' : rawBg;
-
-  const rawInk = isValidHex(colors.text) ? colors.text.trim() : '#F6EFE2';
-  const ink = hexLuminance(rawInk) < 0.55 ? '#F6EFE2' : rawInk;
-
-  const rawAccent = isValidHex(colors.accent) ? colors.accent.trim() : '#DF7F25';
-  const accentLum = hexLuminance(rawAccent);
-  const accent = accentLum < 0.12 || accentLum > 0.88 ? '#DF7F25' : rawAccent;
-
-  return { bg, ink, accent };
-}
-
-function buildSharedCss({ width, height, bg, ink, accent }) {
+function buildSingleFallbackScene({ scene, sceneIndex, totalScenes, width = 1920, height = 1080, palette = {}, fonts = {}, siteMeta = {} }) {
+  const id = String(scene.id || `scene-${sceneIndex + 1}`).replace(/[^a-z0-9-_]/gi, '-').toLowerCase();
   const isVertical = height > width;
-  const isSquare = Math.abs(width - height) < 80;
-  const padTop = isVertical ? 112 : isSquare ? 72 : 76;
-  const padBottom = isVertical ? 120 : isSquare ? 72 : 76;
-  const padX = isVertical ? 68 : isSquare ? 72 : 96;
-  const h1Size = isVertical ? 82 : isSquare ? 76 : 98;
-  const h2Size = isVertical ? 54 : isSquare ? 52 : 64;
-  const subSize = isVertical ? 32 : isSquare ? 30 : 34;
+  const dur = Number(scene.duration || 4);
+  const bg = scene.groundBg || palette.primaryBg || '#0E1420';
+  const text = scene.textColor || palette.text || '#F6EFE2';
+  const accent = scene.accentColor || palette.accent || '#DF7F25';
+  const isLightGround = /^#?[def]|^#?[89a-f][89a-f]/i.test(bg.replace('#', ''));
+  const surfaceBg = isLightGround ? 'rgba(255, 255, 255, 0.86)' : 'rgba(18, 25, 38, 0.82)';
+  const surfaceBorder = isLightGround ? 'rgba(15, 23, 42, 0.14)' : 'rgba(255, 255, 255, 0.18)';
+  const btnText = isLightGround ? '#FFFFFF' : '#0E1420';
 
-  return `
+  const displayFont = `'${fonts.display || siteMeta.fonts?.[0] || 'Georgia'}', Georgia, serif`;
+  const sansFont = `'${fonts.sans || siteMeta.fonts?.[1] || siteMeta.fonts?.[0] || 'Inter'}', system-ui, -apple-system, sans-serif`;
+
+  const padTop = isVertical ? 305 : 86;
+  const padBottom = isVertical ? 685 : 86;
+  const padLeft = isVertical ? 124 : 110;
+  const padRight = isVertical ? 225 : 110;
+
+  const isOutro = sceneIndex === totalScenes - 1 || id === 'outro';
+  const heroSrc = scene.heroAssetSrc || siteMeta.showcaseImages?.[sceneIndex]?.src || '';
+  const logoSrc = siteMeta.logoSrc || '';
+
+  let innerMarkup = '';
+  let tweenCode = '';
+
+  if (isOutro) {
+    innerMarkup = `
+      <div class="${id}-wrap" style="display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;height:100%;gap:28px;">
+        ${logoSrc ? `<div class="${id}-logo-box"><img src="${escHtml(logoSrc)}" alt="${escHtml(siteMeta.brandName || 'Brand')}" /></div>` : ''}
+        <h1 class="${id}-title">${escHtml(scene.headline || siteMeta.brandName || 'Brand')}</h1>
+        ${scene.subline ? `<div class="${id}-cta">${escHtml(scene.subline)}</div>` : ''}
+      </div>`;
+    tweenCode = `
+      if (q('.${id}-logo-box')) tl.fromTo(q('.${id}-logo-box'), { opacity: 0.75, scale: 0.94, y: 8 }, { opacity: 1, scale: 1, y: 0, duration: 0.32, ease: 'back.out(1.3)' }, 0);
+      tl.fromTo(q('.${id}-title'), { opacity: 0.75, y: 12 }, { opacity: 1, y: 0, duration: 0.34, ease: 'power4.out' }, 0);
+      if (q('.${id}-cta')) tl.fromTo(q('.${id}-cta'), { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: 0.32, ease: 'expo.out' }, 0.22);`;
+  } else if (heroSrc) {
+    innerMarkup = `
+      <div class="${id}-grid">
+        <div class="${id}-copy">
+          ${scene.eyebrow ? `<div class="${id}-eyebrow">${escHtml(scene.eyebrow)}</div>` : ''}
+          <h1 class="${id}-title">${escHtml(scene.headline || '')}</h1>
+          ${scene.subline ? `<p class="${id}-sub">${escHtml(scene.subline)}</p>` : ''}
+        </div>
+        <div class="${id}-media-card" data-layout-allow-overflow>
+          <img class="${id}-hero-img" data-layout-allow-overflow src="${escHtml(heroSrc)}" alt="${escHtml(scene.headline || 'Feature')}" />
+        </div>
+      </div>`;
+    tweenCode = `
+      if (q('.${id}-eyebrow')) tl.fromTo(q('.${id}-eyebrow'), { opacity: 0.65, x: -10 }, { opacity: 0.92, x: 0, duration: 0.28, ease: 'expo.out' }, 0);
+      tl.fromTo(q('.${id}-title'), { opacity: 0.75, y: 12 }, { opacity: 1, y: 0, duration: 0.34, ease: 'power4.out' }, 0);
+      if (q('.${id}-sub')) tl.fromTo(q('.${id}-sub'), { opacity: 0, y: 10 }, { opacity: 0.92, y: 0, duration: 0.35, ease: 'power3.out' }, 0.18);
+      if (q('.${id}-media-card')) tl.fromTo(q('.${id}-media-card'), { opacity: 0.75, scale: 0.97 }, { opacity: 1, scale: 1, duration: 0.38, ease: 'expo.out' }, 0);
+      if (q('.${id}-hero-img')) tl.fromTo(q('.${id}-hero-img'), { scale: 1.0 }, { scale: 1.06, duration: ${dur}, ease: 'none' }, 0);`;
+  } else {
+    innerMarkup = `
+      <div class="${id}-center">
+        ${scene.eyebrow ? `<div class="${id}-eyebrow">${escHtml(scene.eyebrow)}</div>` : ''}
+        <h1 class="${id}-title">${escHtml(scene.headline || '')}</h1>
+        ${scene.subline ? `<p class="${id}-sub">${escHtml(scene.subline)}</p>` : ''}
+      </div>`;
+    tweenCode = `
+      if (q('.${id}-eyebrow')) tl.fromTo(q('.${id}-eyebrow'), { opacity: 0.7, y: -6 }, { opacity: 0.9, y: 0, duration: 0.25, ease: 'expo.out' }, 0);
+      tl.fromTo(q('.${id}-title'), { opacity: 0.75, y: 12 }, { opacity: 1, y: 0, duration: 0.34, ease: 'power4.out' }, 0);
+      if (q('.${id}-sub')) tl.fromTo(q('.${id}-sub'), { opacity: 0, y: 10 }, { opacity: 0.92, y: 0, duration: 0.35, ease: 'power3.out' }, 0.18);`;
+  }
+
+  const html = `<template>
+  <style>
+${siteMeta.fontFaceCss || ''}
     #root {
-      position: absolute;
+      position: relative;
       inset: 0;
+      width: 100%;
+      height: 100%;
       overflow: hidden;
       background: ${bg};
-      color: ${ink};
-      font-family: "Outfit", "Inter", sans-serif;
+      color: ${text};
+      font-family: ${sansFont};
+      padding: ${padTop}px ${padRight}px ${padBottom}px ${padLeft}px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
     }
-    .bg-photo {
-      position: absolute;
-      inset: -4%;
-      width: 108%;
-      height: 108%;
-      object-fit: cover;
-      opacity: 0.48;
-      filter: contrast(1.06) saturate(1.08);
-      transform-origin: center center;
-    }
-    .scrim {
-      position: absolute;
-      inset: 0;
-      background: ${
-        isVertical
-          ? 'linear-gradient(180deg, rgba(10,14,22,0.82) 0%, rgba(10,14,22,0.38) 46%, rgba(10,14,22,0.86) 100%)'
-          : 'radial-gradient(circle at 50% 48%, rgba(10,14,22,0.36) 0%, rgba(10,14,22,0.84) 100%)'
-      };
-    }
-    .accent-glow {
-      position: absolute;
-      width: ${isVertical ? '760px' : '900px'};
-      height: ${isVertical ? '760px' : '900px'};
-      left: 50%;
-      top: 48%;
-      transform: translate(-50%, -50%);
-      border-radius: 999px;
-      background: radial-gradient(circle, ${accent}48 0%, ${accent}18 44%, transparent 72%);
-      filter: blur(30px);
-      pointer-events: none;
-      z-index: 1;
-    }
-    .stage {
-      position: relative;
-      z-index: 2;
+    .${id}-grid {
+      display: grid;
+      grid-template-columns: ${isVertical ? '1fr' : '1.08fr 0.92fr'};
+      align-items: center;
+      gap: ${isVertical ? '32px' : '64px'};
       width: 100%;
       height: 100%;
-      box-sizing: border-box;
-      padding: ${padTop}px ${padX}px ${padBottom}px;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      gap: 24px;
     }
-    .brand-chip {
-      display: inline-flex;
-      align-items: center;
-      gap: 14px;
-      padding: 12px 24px;
-      border-radius: 999px;
-      background: rgba(14, 20, 32, 0.8);
-      border: 1.5px solid rgba(255, 255, 255, 0.24);
-      backdrop-filter: blur(14px);
-    }
-    .brand-logo {
-      width: 36px;
-      height: 36px;
-      object-fit: contain;
-      border-radius: 8px;
-      background: #ffffff;
-      padding: 2px;
-    }
-    .kicker {
-      font-family: "Space Mono", monospace;
-      font-size: 28px;
-      letter-spacing: 0.12em;
-      text-transform: uppercase;
-      color: ${ink};
-      font-weight: 700;
-    }
-    .accent-kicker {
-      font-family: "Space Mono", monospace;
-      font-size: 28px;
-      letter-spacing: 0.12em;
-      text-transform: uppercase;
-      color: ${accent};
-      font-weight: 700;
-    }
-    .hero-center {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
+    .${id}-center {
+      max-width: ${isVertical ? '100%' : '1160px'};
+      margin: 0 auto;
       text-align: center;
-      gap: 26px;
-      margin: auto 0;
-    }
-    .accent-rule {
-      width: 160px;
-      height: 3px;
-      border-radius: 999px;
-      background: ${accent};
-      transform-origin: center center;
-    }
-    .h1 {
-      margin: 0;
-      font-family: "Playfair Display", Georgia, serif;
-      font-size: ${h1Size}px;
-      font-weight: 600;
-      line-height: 1.05;
-      color: ${ink};
-      text-shadow: 0 10px 32px rgba(0, 0, 0, 0.55);
-    }
-    .h2 {
-      margin: 0;
-      font-family: "Playfair Display", Georgia, serif;
-      font-size: ${h2Size}px;
-      font-weight: 600;
-      line-height: 1.12;
-      color: ${ink};
-    }
-    .sub {
-      margin: 0;
-      font-size: ${subSize}px;
-      line-height: 1.38;
-      color: ${ink};
-      opacity: 0.94;
-      max-width: 1120px;
-    }
-    .sub-italic {
-      margin: 0;
-      font-family: "Playfair Display", Georgia, serif;
-      font-style: italic;
-      font-size: ${subSize + 4}px;
-      line-height: 1.35;
-      color: ${ink};
-      opacity: 0.94;
-    }
-    .oat-sheet {
-      background: rgba(16, 22, 34, 0.8);
-      border: 1.5px solid rgba(255, 255, 255, 0.22);
-      border-radius: 22px;
-      padding: ${isVertical ? '30px 28px' : '32px 36px'};
-      backdrop-filter: blur(18px);
-      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.48);
-    }
-    .split-grid {
-      display: grid;
-      grid-template-columns: ${isVertical || isSquare ? '1fr' : '1.22fr 0.85fr'};
-      gap: 28px;
-      align-items: stretch;
-      margin: auto 0;
-    }
-    .mini-pills {
       display: flex;
-      flex-wrap: wrap;
-      gap: 12px;
-      margin-top: 22px;
-    }
-    .mini-pill {
-      padding: 10px 18px;
-      border-radius: 10px;
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid rgba(255, 255, 255, 0.18);
-      font-size: 28px;
-      font-weight: 500;
-      color: ${ink};
-    }
-    .showcase-frame {
-      width: 100%;
-      height: ${isVertical ? '480px' : isSquare ? '340px' : '100%'};
-      min-height: ${isVertical || isSquare ? '320px' : '420px'};
-      border-radius: 22px;
-      overflow: hidden;
-      border: 1.5px solid rgba(255, 255, 255, 0.24);
-      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
-      background: rgba(14, 20, 32, 0.85);
-    }
-    .showcase-img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      transform-origin: center center;
-    }
-    .cards {
-      display: grid;
-      grid-template-columns: ${isVertical ? '1fr' : isSquare ? '1fr' : 'repeat(3, 1fr)'};
+      flex-direction: column;
+      align-items: center;
       gap: 22px;
-      margin: auto 0;
     }
-    .hl-card {
-      display: flex;
-      flex-direction: ${isVertical || isSquare ? 'row' : 'column'};
-      align-items: ${isVertical || isSquare ? 'center' : 'stretch'};
-      gap: 20px;
-      padding: 24px;
-    }
-    .hl-thumb {
-      width: ${isVertical || isSquare ? '168px' : '100%'};
-      height: ${isVertical || isSquare ? '168px' : '220px'};
-      flex-shrink: 0;
-      border-radius: 14px;
-      object-fit: cover;
-      border: 1px solid rgba(255, 255, 255, 0.2);
-    }
-    .hl-title {
-      font-family: "Playfair Display", Georgia, serif;
-      font-size: 34px;
-      font-weight: 600;
-      line-height: 1.22;
-      color: ${ink};
-      margin: 0 0 8px;
-    }
-    .hl-detail {
+    .${id}-eyebrow {
       font-size: 28px;
-      line-height: 1.32;
-      color: ${ink};
-      opacity: 0.88;
-      margin: 0;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      font-weight: 700;
+      color: ${accent};
+      margin-bottom: 14px;
     }
-    .outro-logo-box {
-      width: 112px;
-      height: 112px;
-      border-radius: 20px;
-      background: #f8f5ef;
-      padding: 12px;
-      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.45);
+    .${id}-title {
+      font-family: ${displayFont};
+      font-size: ${isVertical ? (isOutro ? 76 : 64) : (isOutro ? 88 : 74)}px;
+      line-height: 1.08;
+      letter-spacing: -0.02em;
+      font-weight: 600;
+      color: ${text};
+    }
+    .${id}-sub {
+      font-size: 32px;
+      line-height: 1.38;
+      color: ${text};
+      opacity: 0.9;
+      margin-top: 18px;
+      max-width: 720px;
+    }
+    .${id}-media-card {
+      width: 100%;
+      max-height: ${isVertical ? '480px' : '680px'};
+      border-radius: 18px;
+      overflow: hidden;
+      background: ${surfaceBg};
+      border: 1px solid ${surfaceBorder};
+      box-shadow: 0 28px 64px rgba(0, 0, 0, 0.34);
+    }
+    .${id}-hero-img {
+      width: 100%;
+      height: ${isVertical ? '460px' : '640px'};
+      object-fit: cover;
+      display: block;
+    }
+    .${id}-logo-box {
+      width: 120px;
+      height: 120px;
+      border-radius: 24px;
+      background: ${surfaceBg};
+      border: 1px solid ${surfaceBorder};
+      padding: 16px;
       display: flex;
       align-items: center;
       justify-content: center;
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.28);
     }
-    .outro-logo-box img {
+    .${id}-logo-box img {
       width: 100%;
       height: 100%;
       object-fit: contain;
     }
-    .cta-pill {
+    .${id}-cta {
       display: inline-flex;
       align-items: center;
       padding: 18px 40px;
       border-radius: 12px;
       background: ${accent};
-      color: #111827;
+      color: ${btnText};
       font-size: 30px;
       font-weight: 700;
-      box-shadow: 0 14px 36px ${accent}55;
+      font-variant-numeric: tabular-nums;
     }
-    .progress-rail {
-      width: 100%;
-      height: 5px;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.14);
-      overflow: hidden;
-    }
-    .progress-fill {
-      width: 100%;
-      height: 100%;
-      background: ${accent};
-      transform-origin: left center;
-    }
-    .film-grain {
-      position: absolute;
-      inset: 0;
-      z-index: 3;
-      pointer-events: none;
-      opacity: 0.035;
-      background-image: radial-gradient(rgba(255,255,255,0.45) 1px, transparent 0);
-      background-size: 3px 3px;
-    }
-  `;
-}
-
-function wrapSceneTemplate({ id, width, height, css, bgPhoto, topBarHtml, bodyHtml, scriptBody, duration, fadeOut = true }) {
-  const bgTag = bgPhoto ? `<img id="${id}-bg" class="bg-photo" src="${escHtml(bgPhoto)}" alt="Scene backdrop" />` : '';
-  const exitAt = Math.max(0.5, Number((duration - 0.28).toFixed(2)));
-  const exitTween = fadeOut
-    ? `tl.to("#${id}-stage", { opacity: 0.18, duration: 0.26, ease: "power2.in" }, ${exitAt});`
-    : '';
-
-  return `<template>
-  <style>${css}</style>
+  </style>
   <div id="root" data-composition-id="${id}" data-width="${width}" data-height="${height}">
-    ${bgTag}
-    <div class="scrim"></div>
-    <div id="${id}-glow" class="accent-glow"></div>
-    <div id="${id}-stage" class="stage">
-      ${topBarHtml || '<div></div>'}
-      ${bodyHtml}
-      <div class="progress-rail">
-        <div id="${id}-prog" class="progress-fill"></div>
-      </div>
-    </div>
-    <div class="film-grain"></div>
+    ${innerMarkup}
   </div>
   <script>
     (function () {
+      const root = document.querySelector('[data-composition-id="${id}"]');
+      if (!root) return;
+      const q = (sel) => root.querySelector(sel);
       const tl = gsap.timeline({ paused: true });
-      if (document.getElementById("${id}-bg")) {
-        tl.fromTo("#${id}-bg", { scale: 1.0, x: 0, y: 0 }, { scale: 1.08, x: -12, y: -10, duration: ${duration}, ease: "none" }, 0);
-      }
-      tl.fromTo("#${id}-glow", { scale: 0.94, opacity: 0.52 }, { scale: 1.07, opacity: 0.78, duration: ${Math.max(1.2, duration * 0.5).toFixed(2)}, yoyo: true, repeat: 1, ease: "sine.inOut" }, 0);
-      tl.fromTo("#${id}-prog", { scaleX: 0 }, { scaleX: 1, duration: ${duration}, ease: "none" }, 0);
-      ${scriptBody}
-      ${exitTween}
-      window.__timelines["${id}"] = tl;
+      ${tweenCode}
+      window.__timelines = window.__timelines || {};
+      window.__timelines['${id}'] = tl;
     })();
   </script>
 </template>`;
+
+  return {
+    id,
+    html,
+    motionJson: buildValidMotionJson(scene, {
+      elements: [{ selector: `.${id}-title`, appearsBy: 0.75, staysInFrame: true, label: 'Scene headline' }]
+    })
+  };
 }
 
 /**
- * Renders a compact storyboard JSON into 4 high-craft Hyperframes scene templates.
+ * Legacy-compatible entrypoint used by fallback paths
  */
-function renderBragSceneTemplates(storyboard, siteMeta = {}, opts = {}, spec = { width: 1080, height: 1920 }) {
-  const width = spec.width || 1080;
-  const height = spec.height || 1920;
-  const dur = Number(opts.durationSec || 20);
+function renderBragSceneTemplates(storyboard = [], siteMeta = {}, opts = {}, spec = { width: 1920, height: 1080 }) {
+  const palette = siteMeta.palette || {};
+  const fonts = { display: siteMeta.fonts?.[0] || 'Inter', sans: siteMeta.fonts?.[1] || siteMeta.fonts?.[0] || 'Inter' };
+  const scenes = (storyboard || []).map((sb, idx) => {
+    const built = buildSingleFallbackScene({
+      scene: {
+        id: sb.id || `scene-${idx + 1}`,
+        start: sb.start,
+        duration: sb.duration,
+        eyebrow: sb.eyebrow,
+        headline: sb.headline,
+        subline: sb.subline,
+        heroAssetSrc: sb.assetSrc || siteMeta.showcaseImages?.[idx]?.src || ''
+      },
+      sceneIndex: idx,
+      totalScenes: storyboard.length,
+      width: spec.width,
+      height: spec.height,
+      palette,
+      fonts,
+      siteMeta
+    });
+    return { ...built, start: Number(sb.start || 0), duration: Number(sb.duration || 4), trackIndex: 1 };
+  });
 
-  const s1 = Number((dur * 0.2).toFixed(2));
-  const s2 = Number((dur * 0.28).toFixed(2));
-  const s3 = Number((dur * 0.32).toFixed(2));
-  const s4 = Number((dur - s1 - s2 - s3).toFixed(2));
+  const toneProfile = getToneProfile(opts.tone);
+  const audioClipsHtml = buildAudioClipsHtml({
+    musicSrc: opts.musicDestRel || '',
+    musicVolume: toneProfile.musicVolume,
+    durationSec: Number(opts.durationSec || 20),
+    sfxClips: scenes.slice(1).map((s, idx) => ({
+      src: idx === scenes.length - 2 ? 'impact/impactBell_heavy_003.ogg' : 'impact/impactSoft_medium_001.ogg',
+      start: s.start,
+      volume: 0.62
+    })),
+    noMusic: opts.noMusic,
+    noSfx: opts.noSfx
+  });
 
-  const { bg, ink, accent } = ensureEditorialPalette(siteMeta.colors);
-  const host = (() => {
-    try {
-      return new URL(opts.url).hostname.replace(/^www\./, '');
-    } catch {
-      return opts.url || 'launch';
-    }
-  })();
+  const indexHtml = assembleCompositionIndexHtml({
+    compositionId: 'main',
+    width: spec.width,
+    height: spec.height,
+    fps: 30,
+    durationSec: Number(opts.durationSec || 20),
+    title: siteMeta.brandName || siteMeta.title || 'Launch Film',
+    fontFaceCss: siteMeta.fontFaceCss || '',
+    primaryBg: palette.background || '#0E1420',
+    scenes,
+    audioClipsHtml
+  });
 
-  const pool = collectVisualPool(siteMeta);
-  const logoSrc = (siteMeta.logos && siteMeta.logos[0]) ? siteMeta.logos[0].replace(/^\/+/, '') : '';
-  const logoTag = logoSrc ? `<img class="brand-logo" src="${escHtml(logoSrc)}" alt="Brand logo" />` : '';
-  const css = buildSharedCss({ width, height, bg, ink, accent });
-
-  const hook = storyboard.hook || {};
-  const reveal = storyboard.reveal || {};
-  const highlights = Array.isArray(storyboard.highlights) ? storyboard.highlights.slice(0, 3) : [];
-  const outro = storyboard.outro || {};
-
-  const hookBg = pickAsset(pool, hook.assetIndex, 0);
-  const revealBg = pickAsset(pool, reveal.assetIndex, 1);
-  const hlBg = pickAsset(pool, 2, 1);
-  const outroBg = pickAsset(pool, outro.assetIndex, pool.length > 2 ? 2 : 0);
-
-  const revealPills = highlights
-    .map((h) => String(h.title || h).slice(0, 30))
-    .filter(Boolean)
-    .slice(0, 3);
-
-  return [
-    {
-      id: 'hook',
-      duration: s1,
-      html: wrapSceneTemplate({
-        id: 'hook',
-        width,
-        height,
-        css,
-        bgPhoto: hookBg,
-        duration: s1,
-        topBarHtml: '<div></div>',
-        bodyHtml: `
-          <div class="hero-center">
-            <div id="hook-chip" class="brand-chip">
-              ${logoTag}
-              <span class="kicker">${escHtml(hook.kicker || host)}</span>
-            </div>
-            <h1 id="hook-h1" class="h1">${formatTwoToneHeadline(hook.headline || siteMeta.title || 'Project Launch', accent, false)}</h1>
-            <div id="hook-rule" class="accent-rule"></div>
-            <p id="hook-sub" class="sub">${escHtml(hook.subline || siteMeta.tagline || '')}</p>
-          </div>
-        `,
-        scriptBody: `
-          tl.fromTo("#hook-chip", { opacity: 0.9, y: 10 }, { opacity: 1, y: 0, duration: 0.35, ease: "power3.out" }, 0);
-          tl.fromTo("#hook-h1", { opacity: 0.85, y: 14 }, { opacity: 1, y: 0, duration: 0.45, ease: "power4.out" }, 0.05);
-          tl.fromTo("#hook-rule", { scaleX: 0, opacity: 0 }, { scaleX: 1, opacity: 1, duration: 0.4, ease: "expo.out" }, 0.65);
-          tl.fromTo("#hook-sub", { opacity: 0, y: 12 }, { opacity: 0.94, y: 0, duration: 0.42, ease: "power3.out" }, 0.82);
-        `,
-      }),
-    },
-    {
-      id: 'reveal',
-      duration: s2,
-      html: wrapSceneTemplate({
-        id: 'reveal',
-        width,
-        height,
-        css,
-        bgPhoto: revealBg,
-        duration: s2,
-        topBarHtml: `
-          <div>
-            <span class="accent-kicker">${escHtml(reveal.kicker || 'THE OFFERING')}</span>
-          </div>
-        `,
-        bodyHtml: `
-          <div class="split-grid">
-            <div id="rev-sheet" class="oat-sheet">
-              <div style="display:flex;align-items:center;gap:14px;margin-bottom:18px;">
-                ${logoTag}
-                <span class="kicker">${escHtml(siteMeta.title ? siteMeta.title.split('|')[0].trim().slice(0, 28) : host)}</span>
-              </div>
-              <h2 id="rev-h2" class="h2">${formatTwoToneHeadline(reveal.headline || siteMeta.tagline || 'Crafted for real quality', accent, true)}</h2>
-              ${reveal.body ? `<p id="rev-body" class="sub" style="margin-top:16px">${escHtml(reveal.body)}</p>` : ''}
-              <div class="mini-pills">
-                ${revealPills.map((p, idx) => `<span id="rev-pill-${idx}" class="mini-pill">${escHtml(p)}</span>`).join('')}
-              </div>
-            </div>
-            ${revealBg ? `<div id="rev-frame" class="showcase-frame"><img id="rev-img" class="showcase-img" src="${escHtml(revealBg)}" alt="Product showcase" /></div>` : ''}
-          </div>
-        `,
-        scriptBody: `
-          tl.fromTo("#rev-sheet", { opacity: 0, x: -18 }, { opacity: 1, x: 0, duration: 0.42, ease: "expo.out" }, 0.05);
-          if (document.getElementById("rev-frame")) {
-            tl.fromTo("#rev-frame", { opacity: 0, x: 18 }, { opacity: 1, x: 0, duration: 0.45, ease: "expo.out" }, 0.12);
-            tl.fromTo("#rev-img", { scale: 1.09 }, { scale: 1.0, duration: ${s2}, ease: "power2.out" }, 0);
-          }
-          ${revealPills
-            .map((_, idx) => `tl.fromTo("#rev-pill-${idx}", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.32, ease: "power3.out" }, ${(0.45 + idx * 0.48).toFixed(2)});`)
-            .join('\n')}
-        `,
-      }),
-    },
-    {
-      id: 'highlights',
-      duration: s3,
-      html: wrapSceneTemplate({
-        id: 'highlights',
-        width,
-        height,
-        css,
-        bgPhoto: hlBg,
-        duration: s3,
-        topBarHtml: `
-          <div>
-            <span class="accent-kicker">WHAT STANDS OUT</span>
-          </div>
-        `,
-        bodyHtml: `
-          <div class="cards">
-            ${highlights
-              .map((h, idx) => {
-                const thumb = pickAsset(pool, h.assetIndex, idx + 1);
-                return `
-                  <div id="hl-${idx}" class="oat-sheet hl-card">
-                    ${thumb ? `<img class="hl-thumb" src="${escHtml(thumb)}" alt="Feature visual" />` : ''}
-                    <div>
-                      <h3 class="hl-title">${escHtml(h.title || h)}</h3>
-                      ${h.detail ? `<p class="hl-detail">${escHtml(h.detail)}</p>` : ''}
-                    </div>
-                  </div>
-                `;
-              })
-              .join('')}
-          </div>
-        `,
-        scriptBody: highlights
-          .map(
-            (_, idx) =>
-              `tl.fromTo("#hl-${idx}", { opacity: 0, y: 28 }, { opacity: 1, y: 0, duration: 0.42, ease: "power3.out" }, ${(0.15 + idx * 0.72).toFixed(2)});`
-          )
-          .join('\n'),
-      }),
-    },
-    {
-      id: 'outro',
-      duration: s4,
-      html: wrapSceneTemplate({
-        id: 'outro',
-        width,
-        height,
-        css,
-        bgPhoto: outroBg,
-        duration: s4,
-        fadeOut: false,
-        topBarHtml: '<div></div>',
-        bodyHtml: `
-          <div class="hero-center">
-            ${logoSrc ? `<div id="out-logo" class="outro-logo-box"><img src="${escHtml(logoSrc)}" alt="Brand logo" /></div>` : ''}
-            <h1 id="out-h1" class="h1">${escHtml(outro.headline || siteMeta.title || 'Explore Now')}</h1>
-            <p id="out-sub" class="sub-italic">${escHtml(outro.subline || siteMeta.tagline || '')}</p>
-            <div id="out-pill" class="cta-pill">${escHtml(outro.cta || host)}</div>
-          </div>
-        `,
-        scriptBody: `
-          if (document.getElementById("out-logo")) {
-            tl.fromTo("#out-logo", { opacity: 0, scale: 0.9 }, { opacity: 1, scale: 1, duration: 0.35, ease: "expo.out" }, 0.05);
-          }
-          tl.fromTo("#out-h1", { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.35, ease: "power3.out" }, 0.14);
-          tl.fromTo("#out-sub", { opacity: 0, y: 10 }, { opacity: 0.94, y: 0, duration: 0.3, ease: "power3.out" }, 0.28);
-          tl.fromTo("#out-pill", { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.3, ease: "power3.out" }, 0.44);
-        `,
-      }),
-    },
-  ];
+  return { indexHtml, scenes };
 }
 
 module.exports = {
   renderBragSceneTemplates,
+  buildFallbackPlan,
+  buildFallbackPlanScenes,
+  buildSingleFallbackScene
 };

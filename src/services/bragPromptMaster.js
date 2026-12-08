@@ -1,141 +1,90 @@
+'use strict';
+
+/**
+ * Prompts & Creative Direction Enhancer for /brag Launch Videos
+ * Grounded in all 7 tones + working-app flow & grounded copy principles.
+ */
+
 const llmService = require('./llmService');
+const { getToneProfile, TONE_PROFILES } = require('./bragSkillsKnowledge');
 
-function parseJsonSafe(rawText) {
-  if (!rawText || typeof rawText !== 'string') return null;
-  const cleaned = rawText
-    .trim()
-    .replace(/^```(?:json)?\s*/i, '')
-    .replace(/\s*```$/, '')
-    .trim();
-  const start = cleaned.indexOf('{');
-  const end = cleaned.lastIndexOf('}');
-  if (start === -1 || end <= start) return null;
-  try {
-    return JSON.parse(cleaned.slice(start, end + 1));
-  } catch {
-    return null;
-  }
+function buildDeterministicMasterBrief(targetUrl, tone = 'cinematic', format = 'landscape', durationSec = 20, customTone = '', rawBrief = '') {
+  const profile = getToneProfile(tone);
+  const aspectLabel = format === 'vertical' ? 'Vertical 9:16 Reels/Shorts (respect mobile safe zone)' : 'Widescreen 16:9 Landscape';
+  const focusNote = rawBrief ? `Prioritize: ${rawBrief.trim()}. ` : '';
+  const customNote = customTone ? `Stylistic note: ${customTone.trim()}. ` : '';
+
+  return [
+    `${focusNote}${customNote}Direct a ${durationSec}s ${aspectLabel} product launch film for ${targetUrl} in the "${profile.label}" aesthetic.`,
+    `Lead with an immediate 2s hook anchored on the real brand palette and typography.`,
+    `Show an authentic interactive workflow or live product state transition instead of generic static feature cards.`,
+    `Lock scene cuts cleanly to music strongCues, enforce >= 4.5:1 text contrast and reading-time holds, and finish with a crisp >= 2s brand lockup.`
+  ].join(' ');
 }
 
-/**
- * Deterministic fallback if LLM is unavailable when mastering a user prompt.
- */
-function buildDeterministicMasterBrief({ userDescription = '', url = '', siteMeta = {}, tone = 'cinematic', format = 'vertical', durationSec = 20 }) {
-  const brand = (siteMeta.title || 'This Brand').split('|')[0].split('—')[0].trim();
-  const desc = String(userDescription || '').trim();
-  const tagline = siteMeta.tagline || siteMeta.description || 'Crafted for modern quality.';
+async function masterBragPrompt(opts = {}) {
+  const targetUrl = opts.targetUrl || opts.url || '';
+  const tone = opts.tone || 'cinematic';
+  const format = opts.format || 'landscape';
+  const durationSec = Number(opts.durationSec || opts.duration || 20);
+  const customTone = opts.customTone || '';
+  const rawBrief = opts.rawBrief || opts.userDescription || opts.description || opts.customPrompt || '';
 
-  return {
-    hookAngle: desc ? `${brand}: ${desc.slice(0, 72)}` : `Discover ${brand} — ${tagline.slice(0, 64)}`,
-    visualMood: `${tone} pacing, warm editorial contrast, smooth Ken Burns motion, frosted product cards`,
-    keyBeats: [
-      `Open with ${brand} brand mark and bold visual hook`,
-      `Showcase core offering: ${tagline.slice(0, 80)}`,
-      ...(siteMeta.highlights || []).slice(0, 2).map((h) => `Highlight: ${h}`),
-      `Close with clean ${url || brand} call-to-action`,
-    ].slice(0, 4),
-    ctaDirection: `Explore ${brand} now`,
-    masteredPrompt: [
-      `Direct a ${durationSec}s ${format} launch film for ${brand} in a ${tone} tone.`,
-      desc ? `User creative intent: ${desc}.` : '',
-      `Anchor every scene in real site copy ("${tagline.slice(0, 100)}") and showcase distinct product/brand visuals.`,
-      `Keep copy punchy, mobile-readable, and end with a steady CTA hold.`,
-    ]
-      .filter(Boolean)
-      .join(' '),
-    source: 'fallback',
-  };
-}
+  const profile = getToneProfile(tone);
+  const fallback = buildDeterministicMasterBrief(targetUrl, tone, format, durationSec, customTone, rawBrief);
 
-/**
- * Converts a rough user description + extracted website metadata into a structured,
- * cinematic Director Brief for /brag video generation.
- */
-async function masterBragPrompt({
-  userDescription = '',
-  url = '',
-  siteMeta = {},
-  tone = 'cinematic',
-  customTone = '',
-  format = 'vertical',
-  durationSec = 20,
-} = {}) {
-  const toneDesc = customTone ? `${tone} (${customTone})` : tone;
-  const systemPrompt = `You are an elite Creative Director & Prompt Master for short-form product launch films.
-The user will give a rough, casual, or incomplete description of the video they want, along with extracted website metadata.
-Your job: transform their rough idea into a sharp, structured, production-ready Director Brief.
+  const systemPrompt = `You are a Principal Launch Film Creative Director sharpening a brief for Bob's /brag engine.
+Available tones: ${Object.keys(TONE_PROFILES).join(', ')}.
+Selected tone "${profile.id}": ${profile.description}
+Typography/Motion voice: ${profile.typographyStyle} ${profile.motionStyle}
 
-STRICT RULES:
-1. Grounding: Use ONLY real brand names, products, claims, and copy from the provided siteMeta or userDescription. Never invent fake stats, prices, or testimonials.
-2. Clarity & Punch: Turn vague wishes ("make it cool", "show my dry fruits") into concrete visual mood, hook angle, and 3-4 crisp story beats.
-3. Return ONLY valid JSON with this exact schema:
-{
-  "hookAngle": "1 punchy sentence (<= 14 words) for the opening hook",
-  "visualMood": "lighting, typography, pacing, and motion feel",
-  "keyBeats": ["beat 1", "beat 2", "beat 3", "beat 4"],
-  "ctaDirection": "short closing CTA (<= 6 words)",
-  "masteredPrompt": "2-3 crisp sentences combining user intent + brand truth into an actionable director prompt"
-}`;
+Turn the user's raw inputs into ONE tight, concrete 3-4 sentence production brief (max 110 words). Focus on what must appear visually, which real user flow should be animated, palette fidelity (preserve light or dark site theme), beat-locked pacing, and zero generic AI SaaS clichés. Return plain text ONLY.`;
 
-  const userPayload = JSON.stringify({
-    userDescription: String(userDescription || '').trim() || '(No custom description provided — craft the strongest angle from siteMeta)',
-    url,
-    tone: toneDesc,
-    format,
-    durationSec,
-    siteMeta: {
-      title: siteMeta.title || '',
-      tagline: siteMeta.tagline || '',
-      highlights: (siteMeta.highlights || []).slice(0, 5),
-      colors: siteMeta.colors || {},
-    },
-  });
+  const userPrompt = `URL/Repo: ${targetUrl || '(unspecified)'}
+Tone: ${profile.label}
+${customTone ? `Custom style: ${customTone}` : ''}
+Format: ${format} | Duration: ${durationSec}s
+${rawBrief ? `User rough description: ${rawBrief}` : 'No extra notes provided — propose a crisp concrete angle based on the URL/tone.'}`;
 
   try {
-    let resp;
+    const res = await llmService.callLLM({
+      role: 'seo',
+      useGeminiPool: true,
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userPrompt }
+      ],
+      max_tokens: 450,
+      temperature: 0.4,
+      timeoutMs: 20000
+    });
+    const text = String(res?.text || '').trim().replace(/^```[\s\S]*?\n|\n```$/g, '');
+    const finalText = text || fallback;
+    return { prompt: finalText, brief: finalText, tone: profile.id, model: res?.model || null };
+  } catch (_) {
     try {
-      resp = await llmService.callLLM({
-        persona: 'builder',
+      const strongRes = await llmService.callLLM({
         role: 'builder',
+        model: llmService.strongModelName(),
+        preferOpenRouter: true,
         messages: [
           { role: 'system', content: systemPrompt },
-          { role: 'user', content: userPayload },
+          { role: 'user', content: userPrompt }
         ],
-        maxTokens: 900,
-        temperature: 0.45,
+        max_tokens: 450,
+        temperature: 0.4,
+        timeoutMs: 20000
       });
-    } catch (err) {
-      resp = await llmService.callLLM({
-        role: 'seo',
-        useGeminiPool: true,
-        messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: userPayload },
-        ],
-        maxTokens: 900,
-        temperature: 0.45,
-      });
+      const text = String(strongRes?.text || '').trim();
+      const finalText = text || fallback;
+      return { prompt: finalText, brief: finalText, tone: profile.id, model: strongRes?.model || null };
+    } catch (_) {
+      return { prompt: fallback, brief: fallback, tone: profile.id, model: 'deterministic' };
     }
-
-    const parsed = parseJsonSafe(resp?.content || resp?.text || '');
-    if (parsed && parsed.masteredPrompt && Array.isArray(parsed.keyBeats) && parsed.keyBeats.length > 0) {
-      return {
-        hookAngle: String(parsed.hookAngle || '').trim(),
-        visualMood: String(parsed.visualMood || '').trim(),
-        keyBeats: parsed.keyBeats.map((b) => String(b).trim()).filter(Boolean).slice(0, 4),
-        ctaDirection: String(parsed.ctaDirection || '').trim(),
-        masteredPrompt: String(parsed.masteredPrompt || '').trim(),
-        source: 'llm',
-      };
-    }
-  } catch (err) {
-    console.warn('[bragPromptMaster] LLM mastering failed, using deterministic fallback:', err.message);
   }
-
-  return buildDeterministicMasterBrief({ userDescription, url, siteMeta, tone: toneDesc, format, durationSec });
 }
 
 module.exports = {
   masterBragPrompt,
-  buildDeterministicMasterBrief,
+  buildDeterministicMasterBrief
 };

@@ -43,16 +43,17 @@ router.post('/webhook', async (req, res) => {
 router.post('/master-prompt', requireAuth, async (req, res) => {
   try {
     const { description, customPrompt, url, siteMeta, tone, customTone, format, durationSec } = req.body || {};
-    const brief = await bragService.masterBragPrompt({
+    const result = await bragService.masterBragPrompt({
       userDescription: description || customPrompt || '',
       url: url || '',
       siteMeta: siteMeta || {},
       tone: tone || 'cinematic',
       customTone: customTone || '',
-      format: format || 'vertical',
+      format: format || 'landscape',
       durationSec: Number(durationSec || 20),
     });
-    res.json({ ok: true, brief });
+    const briefText = typeof result === 'string' ? result : (result?.prompt || result?.brief || '');
+    res.json({ ok: true, brief: briefText, prompt: briefText, meta: result });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

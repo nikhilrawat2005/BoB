@@ -21,6 +21,7 @@ const {
 const llmService = require('./llmService');
 const { masterBragPrompt } = require('./bragPromptMaster');
 const { renderBragSceneTemplates } = require('./bragTemplates');
+const bragDirector = require('./bragDirector');
 
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN || '';
 const GITHUB_REPO = process.env.GITHUB_REPO || 'nikhilrawat2005/BoB';
@@ -144,6 +145,7 @@ async function dispatchGitHubBragWorkflow(job, baseUrl) {
       url: job.url,
       tone: job.tone,
       customTone: job.customTone || '',
+      customPrompt: String(job.customPrompt || '').slice(0, 600),
       format: job.format,
       duration: String(job.durationSec),
       noMusic: String(Boolean(job.noMusic)),
@@ -394,11 +396,13 @@ function buildFallbackComposition(siteMeta, opts) {
     },
   };
 
+  const rendered = renderBragSceneTemplates(storyboard, siteMeta, opts, spec);
   return {
     bragPlanMd: `# Brag Plan: ${title}\n\n- URL: ${opts.url}\n- Tone: ${opts.tone}\n- Format: ${opts.format} (${spec.width}x${spec.height})\n- Duration: ${dur}s\n`,
     shareCopy: `${title} — ${tagline}\n${opts.url}`,
     musicTrack: MUSIC_BY_TONE[opts.tone] || MUSIC_BY_TONE.cinematic,
-    scenes: renderBragSceneTemplates(storyboard, siteMeta, opts, spec),
+    indexHtml: rendered.indexHtml,
+    scenes: rendered.scenes,
   };
 }
 
@@ -479,7 +483,7 @@ STRICT RULES:
           { role: 'system', content: systemPrompt },
           { role: 'user', content: userPrompt },
         ],
-        maxTokens: 1600,
+        max_tokens: 1600,
         temperature: 0.35,
       });
     } catch (orErr) {
@@ -491,14 +495,14 @@ STRICT RULES:
           { role: 'system', content: systemPrompt },
           { role: 'user', content: userPrompt },
         ],
-        maxTokens: 1600,
+        max_tokens: 1600,
         temperature: 0.35,
       });
     }
 
     const parsed = parseJsonResponse(resp?.content || resp?.text || '');
     if (parsed && parsed.storyboard && parsed.storyboard.hook && Array.isArray(parsed.storyboard.highlights)) {
-      const scenes = renderBragSceneTemplates(parsed.storyboard, siteMeta, opts, spec);
+      const rendered = renderBragSceneTemplates(parsed.storyboard, siteMeta, opts, spec);
       const cleanShare = String(parsed.shareCopy || `${siteMeta.title || opts.url}\n${opts.url}`)
         .replace(/\[(?:a|span|p|h[1-6]|div|button|li)\]\s*/gi, '')
         .trim();
@@ -507,7 +511,8 @@ STRICT RULES:
         shareCopy: cleanShare,
         musicTrack: parsed.musicTrack || MUSIC_BY_TONE[opts.tone] || MUSIC_BY_TONE.cinematic,
         masteredBrief,
-        scenes,
+        indexHtml: rendered.indexHtml,
+        scenes: rendered.scenes,
       };
     }
   } catch (err) {
@@ -525,7 +530,7 @@ async function repairCompositionWithLLM(checkReport, scenes) {
     {
       role: 'system',
       content:
-        'Fix the reported Hyperframes check errors in the scene HTML templates. Return ONLY JSON: {"scenes":[{"id":"...","duration":...,"html":"<template>...</template>"}]}. Keep all <template>, #root, and window.__timelines["<id>"] contracts intact.',
+        'Fix the reported Hyperframes check errors in the scene HTML templates. Return ONLY JSON: {"scenes":[{"id":"...","duration":...,"html":"<template>...</template>"}]}. Keep all <template>, [data-composition-id], and window.__timelines["<id>"] contracts intact.',
     },
     {
       role: 'user',
@@ -535,9 +540,9 @@ async function repairCompositionWithLLM(checkReport, scenes) {
   try {
     let resp;
     try {
-      resp = await llmService.callLLM({ persona: 'builder', role: 'builder', messages, maxTokens: 3200, temperature: 0.2 });
+      resp = await llmService.callLLM({ persona: 'builder', role: 'builder', model: llmService.strongModelName(), messages, max_tokens: 4000, temperature: 0.2 });
     } catch {
-      resp = await llmService.callLLM({ role: 'seo', useGeminiPool: true, messages, maxTokens: 3200, temperature: 0.2 });
+      resp = await llmService.callLLM({ role: 'seo', useGeminiPool: true, messages, max_tokens: 4000, temperature: 0.2 });
     }
     const parsed = parseJsonResponse(resp?.content || resp?.text || '');
     if (parsed && Array.isArray(parsed.scenes) && parsed.scenes.length > 0) {
@@ -654,21 +659,50 @@ async function handleWorkerWebhook(payload = {}) {
   const existing = await getBragJob(userId, jobId);
 
   if (event === 'progress') {
+    const phaseMap = { inspecting: 1, planning: 2, composing: 3, checking: 4, rendering: 4, uploading: 5 };
+    const phaseNum = typeof payload.phase === 'number'
+      ? payload.phase
+      : (phaseMap[String(payload.phase || '').toLowerCase()] || Number(payload.phase) || Number(existing?.progress?.phase || 1));
     await persistJob(userId, jobId, {
       status: 'running',
       progress: {
-        phase: Number(payload.phase || existing?.progress?.phase || 1),
+        phase: phaseNum,
         label: payload.stepMessage || 'Processing...',
-        done: Number(payload.phase || existing?.progress?.done || 1),
+        done: phaseNum,
         total: 5,
       },
     });
     return { ok: true };
   }
 
+  if (event === 'plan_request') {
+    await persistJob(userId, jobId, {
+      progress: { phase: 2, label: 'Vision Director analyzing design tokens, flows & beat cues...', done: 2, total: 5 },
+    });
+    const plan = await bragDirector.planBragFilm({
+      targetUrl: existing?.url || payload.targetUrl || payload.url,
+      tone: existing?.tone || payload.tone || 'cinematic',
+      customTone: existing?.customTone || payload.customTone || '',
+      customPrompt: existing?.customPrompt || payload.customPrompt || '',
+      format: existing?.format || payload.format || 'landscape',
+      durationSec: existing?.durationSec || Number(payload.durationSec || 20),
+      noMusic: existing?.noMusic ?? Boolean(payload.noMusic),
+      noSfx: existing?.noSfx ?? Boolean(payload.noSfx),
+      siteMeta: payload.siteMeta || {},
+      musicCuesMap: payload.musicCuesMap || {},
+    });
+    await persistJob(userId, jobId, {
+      planMd: plan.bragPlanMd,
+      specMd: plan.specMd,
+      compositionBriefMd: plan.compositionBriefMd,
+      shareCopy: plan.shareCopy,
+    });
+    return { ok: true, ...plan };
+  }
+
   if (event === 'compose_request') {
     const opts = {
-      url: existing?.url || payload.url,
+      url: existing?.url || payload.targetUrl || payload.url,
       tone: existing?.tone || payload.tone || 'cinematic',
       customTone: existing?.customTone || payload.customTone || '',
       customPrompt: existing?.customPrompt || payload.customPrompt || '',
@@ -681,11 +715,34 @@ async function handleWorkerWebhook(payload = {}) {
     };
 
     await persistJob(userId, jobId, {
-      progress: { phase: 3, label: 'Phase 3: AI planning & Hyperframes composition...', done: 3, total: 5 },
+      progress: { phase: 3, label: 'Composing multi-scene Hyperframes templates in parallel...', done: 3, total: 5 },
     });
 
+    if (payload.plan && Array.isArray(payload.plan.sceneSpecs)) {
+      const composed = await bragDirector.composeBragScenesInParallel({
+        targetUrl: opts.url,
+        tone: opts.tone,
+        format: opts.format,
+        durationSec: opts.durationSec,
+        noMusic: opts.noMusic,
+        noSfx: opts.noSfx,
+        musicDestRel: payload.musicDestRel || '',
+        musicCues: payload.musicCues || null,
+        siteMeta: payload.siteMeta || {},
+        plan: payload.plan,
+      });
+      return {
+        ok: true,
+        indexHtml: composed.indexHtml,
+        scenes: composed.scenes,
+        bragPlanMd: payload.plan.bragPlanMd || existing?.planMd || '',
+        shareCopy: payload.plan.shareCopy || existing?.shareCopy || '',
+        musicTrack: payload.plan.musicStem || '',
+      };
+    }
+
     const composed = await generateBragCompositionWithLLM(payload.siteMeta || {}, opts);
-    const indexHtml = buildRootIndexHtml(opts, composed.scenes, composed.musicTrack);
+    const indexHtml = composed.indexHtml || buildRootIndexHtml(opts, composed.scenes, composed.musicTrack);
 
     await persistJob(userId, jobId, {
       planMd: composed.bragPlanMd,
@@ -702,6 +759,31 @@ async function handleWorkerWebhook(payload = {}) {
     };
   }
 
+  if (event === 'review_request') {
+    await persistJob(userId, jobId, {
+      progress: { phase: 4, label: 'Vision QA inspecting rendered keyframe sheets & seams...', done: 4, total: 5 },
+    });
+    const review = await bragDirector.reviewBragRenderWithVision({
+      attempt: Number(payload.attempt || 1),
+      format: existing?.format || payload.format || 'landscape',
+      durationSec: existing?.durationSec || Number(payload.durationSec || 20),
+      tone: existing?.tone || payload.tone || 'cinematic',
+      checkReport: payload.checkReport || {},
+      reviewImages: payload.reviewImages || [],
+      specMd: payload.specMd || existing?.specMd || '',
+      bragPlanMd: payload.bragPlanMd || existing?.planMd || '',
+      siteMeta: payload.siteMeta || {},
+      musicDestRel: payload.musicDestRel || '',
+      musicCues: payload.musicCues || null,
+      currentIndexHtml: payload.currentIndexHtml || '',
+      currentScenes: payload.currentScenes || [],
+    });
+    if (review.reviewMd) {
+      await persistJob(userId, jobId, { reviewMd: review.reviewMd });
+    }
+    return { ok: true, ...review };
+  }
+
   if (event === 'repair_request') {
     const fixedScenes = await repairCompositionWithLLM(payload.checkReport, payload.scenes || []);
     if (!fixedScenes) return { ok: false };
@@ -716,13 +798,20 @@ async function handleWorkerWebhook(payload = {}) {
   }
 
   if (event === 'done') {
+    const combinedPlanMd = [
+      payload.planMd || existing?.planMd || '',
+      payload.specMd ? `\n\n---\n## Technical Spec (SPEC.md)\n${payload.specMd}` : '',
+      payload.reviewMd ? `\n\n---\n## Vision QA Signoff (REVIEW.md)\n${payload.reviewMd}` : '',
+    ].filter(Boolean).join('');
     await persistJob(userId, jobId, {
       status: 'done',
       finishedAt: new Date().toISOString(),
       videoUrl: payload.videoUrl || null,
       posterUrl: payload.posterUrl || null,
       shareCopy: payload.shareCopy || existing?.shareCopy || null,
-      planMd: payload.planMd || existing?.planMd || null,
+      planMd: combinedPlanMd || null,
+      specMd: payload.specMd || existing?.specMd || null,
+      reviewMd: payload.reviewMd || existing?.reviewMd || null,
       creditsLine: payload.creditsLine || CREDITS_LINE,
       durationSec: Number(payload.durationSec || existing?.durationSec || 20),
       sizeBytes: Number(payload.sizeBytes || 0),

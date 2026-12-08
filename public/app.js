@@ -10484,8 +10484,38 @@ function initBragWorkspace() {
     });
     document.getElementById('brag-rerun-btn')?.addEventListener('click', rerunCurrentBragJob);
     document.getElementById('brag-delete-btn')?.addEventListener('click', deleteCurrentBragJob);
+    document.getElementById('brag-enhance-brief-btn')?.addEventListener('click', enhanceBragBrief);
   }
   loadBragJobs(false);
+}
+
+async function enhanceBragBrief() {
+  const btn = document.getElementById('brag-enhance-brief-btn');
+  const promptEl = document.getElementById('brag-custom-prompt');
+  const url = String(document.getElementById('brag-url-input')?.value || '').trim();
+  const tone = document.getElementById('brag-tone-select')?.value || 'cinematic';
+  const format = document.getElementById('brag-format-select')?.value || 'landscape';
+  const durationSec = Number(document.getElementById('brag-duration-input')?.value || 20);
+  const customTone = String(document.getElementById('brag-custom-tone')?.value || '').trim();
+  const rawPrompt = String(promptEl?.value || '').trim();
+  if (!url && !rawPrompt) {
+    alert('Enter a URL or short notes first to enhance the brief.');
+    return;
+  }
+  if (btn) { btn.disabled = true; btn.textContent = '✨ Enhancing...'; }
+  try {
+    const res = await apiFetch('/api/brag/master-prompt', {
+      method: 'POST',
+      body: JSON.stringify({ url, tone, format, durationSec, customTone, description: rawPrompt }),
+    });
+    if (promptEl && (res?.brief || res?.prompt)) {
+      promptEl.value = res.brief || res.prompt;
+    }
+  } catch (err) {
+    alert('Could not enhance brief: ' + err.message);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '✨ Enhance Brief'; }
+  }
 }
 
 async function startBragGeneration() {
@@ -10501,6 +10531,7 @@ async function startBragGeneration() {
   const format = document.getElementById('brag-format-select')?.value || 'landscape';
   const duration = Number(document.getElementById('brag-duration-input')?.value || 20);
   const customTone = String(document.getElementById('brag-custom-tone')?.value || '').trim();
+  const customPrompt = String(document.getElementById('brag-custom-prompt')?.value || '').trim();
   const noMusic = Boolean(document.getElementById('brag-no-music')?.checked);
   const noSfx = Boolean(document.getElementById('brag-no-sfx')?.checked);
 
@@ -10512,7 +10543,7 @@ async function startBragGeneration() {
   try {
     const job = await apiFetch('/api/brag', {
       method: 'POST',
-      body: JSON.stringify({ url, tone, customTone, format, duration, noMusic, noSfx }),
+      body: JSON.stringify({ url, tone, customTone, customPrompt, format, duration, noMusic, noSfx }),
     });
     bragCurrentJobId = job.jobId;
     renderBragProgress(job);

@@ -15,16 +15,18 @@ const DEAD_GEMINI_MODELS = new Set([
   'gemini-2.0-flash-001',
   'gemini-2.0-flash',
   'gemini-2.5-flash-lite', // 404: no longer available to new users; use gemini-3.5-flash-lite
+  'gemini-2.5-flash',
+  'gemini-2.5-pro',
 ]);
 
 const envGeminiModel = (process.env.GEMINI_MODEL || '').trim();
 const GEMINI_MODELS = [
   ...(envGeminiModel && !DEAD_GEMINI_MODELS.has(envGeminiModel) ? [envGeminiModel] : []),
+  'gemini-3-flash-preview',
   'gemini-3.5-flash-lite',
   'gemini-3.1-flash-lite',
-  'gemini-flash-lite-latest',
   'gemini-3.8-flash',
-  'gemini-2.5-flash',
+  'gemini-flash-lite-latest',
 ].filter((m, idx, arr) => m && arr.indexOf(m) === idx);
 const DAILY_LIMIT_PER_KEY = Number(process.env.GEMINI_DAILY_LIMIT_PER_KEY || 1000);
 
@@ -362,7 +364,7 @@ async function callGeminiDirect({
               lastError = new Error(errMsg);
               break; // Try next key
             }
-            if (errMsg.includes('not found') || errMsg.includes('no longer available')) {
+            if (errMsg.includes('not found') || errMsg.includes('no longer available') || res.status === 503 || /high demand|unavailable|overloaded/i.test(errMsg)) {
               lastError = new Error(errMsg);
               continue; // Try next model on the same key
             }
@@ -522,13 +524,17 @@ async function runParallelGemini(
     let lastError = null;
     for (const activeModel of modelsToTry) {
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${activeModel}:generateContent?key=${keyObj.key}`;
+      const ctrl = new AbortController();
+      const tm = setTimeout(() => ctrl.abort(), Number(task.timeoutMs || 28000));
       try {
         keyObj.lastUsedAt = Date.now();
         const res = await fetch(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body),
+          signal: ctrl.signal,
         });
+        clearTimeout(tm);
         let data;
         try {
           data = await res.json();
@@ -544,7 +550,7 @@ async function runParallelGemini(
             markKeyRateLimited(keyObj, 60000, errMsg);
             throw Object.assign(new Error(errMsg), { isRateLimit: true });
           }
-          if (errMsg.includes('not found') || errMsg.includes('no longer available')) {
+          if (errMsg.includes('not found') || errMsg.includes('no longer available') || res.status === 503 || /high demand|unavailable|overloaded/i.test(errMsg)) {
             lastError = new Error(errMsg);
             continue;
           }
@@ -574,6 +580,7 @@ async function runParallelGemini(
           keySuffix: keyObj.keySuffix,
         };
       } catch (err) {
+        clearTimeout(tm);
         if (err.isRateLimit) throw err;
         if (err.name === 'AbortError' || err.message.includes('timeout')) {
           markKeyRateLimited(keyObj, 30000, 'Request timeout');
@@ -581,6 +588,9 @@ async function runParallelGemini(
         }
         lastError = err;
       }
+    }
+    if (lastError && (lastError.message.includes('high demand') || lastError.message.includes('503') || /unavailable|overloaded/i.test(lastError.message))) {
+      throw Object.assign(lastError, { isRateLimit: true });
     }
     throw lastError || new Error('All Gemini models failed.');
   };
