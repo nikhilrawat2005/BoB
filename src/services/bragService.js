@@ -98,7 +98,7 @@ function resolveFormatSpec(opts = {}) {
 
 function normalizeDuration(rawDur) {
   const n = Math.round(Number(rawDur) || 20);
-  return Math.min(25, Math.max(15, n));
+  return Math.min(60, Math.max(15, n));
 }
 
 function buildJobId() {

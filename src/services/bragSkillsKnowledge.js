@@ -152,6 +152,96 @@ function getToneProfile(toneId) {
   return TONE_PROFILES[String(toneId || 'default').toLowerCase()] || TONE_PROFILES.default;
 }
 
+function getFormatDimensions(rawFormat) {
+  const f = String(rawFormat || 'landscape').trim().toLowerCase();
+  if (f === 'vertical' || f === 'portrait' || f === '9:16') {
+    return { format: 'vertical', width: 1080, height: 1920, aspectLabel: '9:16 vertical', isVertical: true, isSquare: false, isLandscape: false };
+  }
+  if (f === 'square' || f === '1:1') {
+    return { format: 'square', width: 1080, height: 1080, aspectLabel: '1:1 square', isVertical: false, isSquare: true, isLandscape: false };
+  }
+  return { format: 'landscape', width: 1920, height: 1080, aspectLabel: '16:9 landscape', isVertical: false, isSquare: false, isLandscape: true };
+}
+
+function getDurationTier(durationSec = 20, toneProfile = TONE_PROFILES.cinematic) {
+  const dur = Math.max(12, Math.min(60, Number(durationSec || 20)));
+  if (dur >= 46) {
+    return {
+      tier: 'long',
+      durationSec: dur,
+      sceneRange: toneProfile.id === 'chaotic' ? [11, 14] : [9, 12],
+      avgSceneSec: '4.5-6.5s',
+      arcInstruction: '4-ACT MINI BRAND FILM (9-12 distinct scenes, NEVER fewer than 9!): Act 1 Hook & Category Tension -> Act 2 Brand Philosophy & Craft Standards -> Act 3 Deep Interactive Product Flow (2 connected scenes or multi-step UI build) + Signature Catalog Showcase -> Act 4 Grounded Data/Nutrition Proof + Real-Life Daily Moments / Use Cases + Resonant Outro.'
+    };
+  }
+  if (dur >= 26) {
+    return {
+      tier: 'medium',
+      durationSec: dur,
+      sceneRange: toneProfile.id === 'chaotic' ? [8, 10] : [7, 9],
+      avgSceneSec: '4.0-5.8s',
+      arcInstruction: '2-ACT PRODUCT STORY (7-9 distinct scenes, NEVER fewer than 7!): Hook -> Core Brand World -> Live Interactive Flow Simulation -> Product/Catalog Depth -> Grounded Proof/Nutrition Metrics -> Daily Ritual / Use-Case -> Brand Outro.'
+    };
+  }
+  return {
+    tier: 'short',
+    durationSec: dur,
+    sceneRange: toneProfile.sceneRange || [4, 6],
+    avgSceneSec: '3.2-4.8s',
+    arcInstruction: 'TIGHT LAUNCH SPRINT (4-6 distinct scenes): Hook (first 2-3s tension) -> Core Product Reveal -> Live Interactive Flow Simulation -> Grounded Proof/Metrics -> Clean Outro Lockup.'
+  };
+}
+
+const STORY_ARCHETYPES = [
+  {
+    id: 'interactive-ritual',
+    label: 'Interactive Product Ritual',
+    premise: 'Lead with the core consumer problem, spotlight the flagship interactive workflow/configurator in action with real clicks and state updates, and close with crisp proof.'
+  },
+  {
+    id: 'origin-chronicle',
+    label: 'Origin & Craft Chronicle',
+    premise: 'Tell the geographic provenance & cleanroom craft story — where raw materials come from, what is intentionally left out, how it enters daily routines.'
+  },
+  {
+    id: 'nutrition-audit',
+    label: 'Spec Sheet & Transparency Audit',
+    premise: 'Open with bold label-reading skepticism, audit real numbers/specs/per-100g metrics with animated tabular counters, compare pure vs. processed, and prove transparency.'
+  },
+  {
+    id: 'daily-moments',
+    label: 'Day-in-the-Life Rhythm',
+    premise: 'Follow real time-of-day moments (morning ritual, afternoon break, kitchen/workstation prep) showing exactly how the product fits into real human hours.'
+  },
+  {
+    id: 'founder-pitch',
+    label: 'Founder Demo-Day Pitch',
+    premise: 'Sharp dry-witted thesis statement, rapid live product walkthrough with cursor clicks, zero-fluff metrics proof, and authoritative domain lockup.'
+  },
+  {
+    id: 'sensory-montage',
+    label: 'Kinetic Sensory Montage',
+    premise: 'High-tempo beat-locked showcase alternating macro textures, bold typographic statements, interactive snapshots, and rapid product pairings.'
+  }
+];
+
+function selectStoryArchetype(toneId = 'cinematic', durationSec = 20, format = 'landscape', customPrompt = '') {
+  const promptLower = String(customPrompt || '').toLowerCase();
+  if (/origin|heritage|craft|story|chronicle|farm|harvest/.test(promptLower)) return STORY_ARCHETYPES[1];
+  if (/audit|nutrition|metric|data|transparent|spec|compare/.test(promptLower)) return STORY_ARCHETYPES[2];
+  if (/daily|morning|evening|routine|moment|lifestyle/.test(promptLower)) return STORY_ARCHETYPES[3];
+  if (/pitch|founder|demo|yc|startup/.test(promptLower)) return STORY_ARCHETYPES[4];
+  if (/montage|fast|chaotic|energy|kinetic/.test(promptLower)) return STORY_ARCHETYPES[5];
+
+  if (toneId === 'yc-parody' || toneId === 'deadpan') return STORY_ARCHETYPES[4];
+  if (toneId === 'chaotic') return STORY_ARCHETYPES[5];
+  if (toneId === 'app-store') return STORY_ARCHETYPES[0];
+  if (toneId === 'polished' && durationSec >= 45) return STORY_ARCHETYPES[1];
+  if (durationSec >= 35 && format === 'vertical') return STORY_ARCHETYPES[3];
+  if (durationSec >= 45) return STORY_ARCHETYPES[2];
+  return STORY_ARCHETYPES[0];
+}
+
 /**
  * Formats SFX catalog compactly for LLM prompt grounding so generated <audio> tags
  * only cite real bundled files and valid clipped durations.
@@ -182,26 +272,25 @@ const HYPERFRAMES_CRAFT_RULES = `
    - **HARD MINIMUM FONT SIZE = 28px** (2.6% of 1080px short side — zero exceptions!):
      * Desktop (1920x1080) & Vertical (1080x1920): Eyebrows/pills/badges/captions >= 28px, UI/table rows/cards >= 30px-34px, sublines >= 32px, display headlines 68-128px. NEVER author any text smaller than 28px!
    - **Tabular Numbers**: Put \`font-variant-numeric: tabular-nums;\` on EVERY counter, badge, price, percentage, metric, and gram/mg readout so numbers never jitter mid-tween.
-   - **Word Reading Floor & Cut-Seam Rule**: Keep any single text line concise (<= 7-10 words unless scene >= 5s) so it holds at opacity:1 for at least \`0.5 + 0.3 * wordCount\` seconds! Start primary hero frame/headline emerging at \`t = 0.00s\` (\`opacity: 0.85 -> 1\` or slide/clip sweep completing by \`0.35s\`) so NO cut boundary ever flashes an empty background! Final outro lockup holds >= 2.2s cleanly and NEVER repeats Scene 1's hook headline!
+   - **Word Reading Floor & Cut-Seam Rule**: Keep any single text line concise (<= 6-8 words unless scene >= 5s) and finish ALL primary text entrances by \`t <= 0.50s\` (outro text & domain CTA MUST finish entering by \`t <= 0.45s\`!) holding steady through the cut (\`>= 0.5 + 0.3 * wordCount\` seconds)! Start primary hero frame/headline emerging at \`t = 0.00s\` (\`opacity: 0.85 -> 1\` or subtle \`y: 8 -> 0\` completing by \`0.32s\` — NEVER \`clipPath: circle(0%)\`, NEVER \`scale: 0\`, NEVER \`opacity: 0\` on the root wrapper or hero card at \`t = 0\`!) so NO cut boundary ever flashes an empty background! Final outro lockup holds >= 2.2s cleanly with AT MOST 2 concise lines (tagline <= 6 words + domain CTA), NEVER repeats Scene 1's hook headline, and if \`logoSrc\` already displays the brand wordmark inside the emblem, show the brand tagline + domain CTA instead of duplicating the brand word twice!
 3. **BANNED CLICHÉS (FAIL QA IF PRESENT)**:
    - BANNED: Centered pulsing radial blur orb behind stacked italic display lines.
+   - BANNED: Repeating the exact same 2-column (text left + single rounded square photo right) layout on consecutive scenes! Vary layout architecture across scenes (full-bleed frosted glass, 50/50 split, live interactive UI studio, 2x2 or 3-up card shelf, timeline strip, brand outro).
    - BANNED: Pill badges like \`· Handcrafted · Pure ·\` floating above headlines unless the actual site uses that exact badge pattern.
    - BANNED: Showing 3 generic static cards side-by-side when the product has an interactive builder, live code/terminal workflow, calculator, checkout flow, or multi-step UI! Show a LIVE SIMULATED WORKFLOW instead (\`entry -> animated cursor/typing -> live selection state -> morphing CTA/result\`).
    - BANNED: Repeating identical \`opacity: 0, y: 14 -> 0, power2.out\` fade-in across every element on every scene.
    - BANNED: Leaving contact-sheet collage images anywhere in the render, stretching/cropping real product photos awkwardly, or placing favicon thumbnails as main display logos when a real wordmark/SVG logo exists.
-4. **Motion Variety & Transition-with-a-Cause**:
-   - Pair curves intentionally to role:
-     * \`expo.out\` (0.45-0.65s) for crisp UI frames, panels, drawers, and slides.
-     * \`power4.out\` (0.55-0.75s) for bold title arrivals.
-     * \`back.out(1.35)\` (0.35-0.50s) sparingly for tactile pill selections / confirmation ticks.
-     * \`power2.inOut\` (0.35-0.60s) for cursor travel and shared element morphs.
-     * \`linear\` ONLY for slow micro-drift parallax \`scale: 1.0 -> 1.05\` (NEVER pause still frames for >1.5s without subtle focal drift or ambient micro-motion).
-   - Mix headline reveal choreography across scenes: e.g. word-by-word \`blur(8px) opacity:0 y:12 -> blur(0) opacity:1 y:0\`, masked \`clipPath: inset(0 100% 0 0) -> inset(0 0% 0 0)\` iris/wipe, dead-still cut-on-beat typography, or interactive cursor-triggered DOM counter roll.
-   - Transitions MUST follow beat cuts or cause-effect momentum (\`clip-path\` wipe / iris / zoom-through / color-flood / shared card Continuity). NEVER dip scene container opacity down to 0.15-0.30 mid-scene!
-   - Maximum ONE primary focal move per beat window; background media moves at 40-60% slower amplitude than foreground UI/copy.
-5. **Reels / TikTok / Shorts 9:16 Safe Zone (STRICT WHEN format === 'vertical')**:
-   - On 1080x1920 vertical canvas, TikTok/Reels/Shorts chrome occludes: Top bar \`0..288px\`, Left margin \`0..120px\`, Right stack \`870..1080px\`, Bottom caption area \`1248..1920px\`.
-   - You MUST style \`#root\` on vertical compositions with **\`box-sizing: border-box; padding: 305px 220px 690px 128px;\`** (keeps ALL foreground headlines, cards, terminals, cursors, and CTAs strictly inside \`x: 128..860, y: 305..1230\`)! Full-bleed backgrounds use \`position: absolute; inset: 0;\` with \`data-layout-allow-overflow\` so they still cover the entire canvas behind chrome.
+4. **Motion Variety & Transition-with-a-Cause (ZERO STATIC SLIDES!)**:
+   - EVERY scene MUST animate at least 3 distinct layers — a scene that sits still after 0.5s fails QA!
+   - Background \`.bg-wrap\` MUST run a continuous subtle Ken Burns drift (\`scale: 1.06 -> 1.0\` or slow pan \`x: -18 -> 0\`) across the entire scene duration (\`ease: "none"\` or \`"power1.out"\`).
+   - Pair curves intentionally to role: \`expo.out\` (0.45-0.65s) for UI frames/panels, \`power4.out\` (0.55-0.75s) for bold display titles, \`back.out(1.35)\` sparingly for pill selections, \`power2.inOut\` for cursor travel & morphs, \`linear\` ONLY for slow background drift.
+   - Mix headline reveal choreography ACROSS scenes: e.g. word-by-word \`blur(8px) opacity:0 y:12 -> blur(0) opacity:1 y:0\`, masked \`clipPath: inset(0 100% 0 0) -> inset(0 0% 0 0)\` wipe, SVG rule draw (\`scaleX: 0 -> 1\`), or tabular counter roll-up (\`onUpdate\`). NEVER repeat identical \`opacity: 0, y: 14\` fades on every scene!
+   - Interactive Flow Scenes: Whenever the scene shows a builder/configurator/selector, render an actual animated SVG cursor (\`.sim-cursor\`), move it to each real button (\`power2.inOut\`), pulse click (\`scale: 0.92 -> 1\`), flip active button background/border color, populate live preview cards sequentially, and morph the CTA button (e.g. orange -> sage \`"Added 3 Jars ✓"\`)!
+   - Transitions MUST follow beat cuts or cause-effect momentum (\`clip-path\` wipe / iris / zoom-through / color-flood / shared card continuity). NEVER dip scene container opacity down to 0.15-0.30 mid-scene!
+5. **Shape-Specific Safe Zones & Geometry (\`landscape\`, \`vertical\`, \`square\`)**:
+   - **Landscape (\`1920x1080\`)**: Generous 16:9 split grids, 3-column proof shelves, side-by-side interactive studio (\`padding: 72px 110px\`).
+   - **Square (\`1080x1080\`)**: Compact 1:1 editorial canvas (\`padding: 68px 72px\`) — use centered lockups, 2-column splits, or 2x2 / stacked vertical grids. NEVER cram 3 narrow horizontal columns into 1080px width!
+   - **Vertical (\`1080x1920\`)**: Reels / TikTok / Shorts chrome occludes Top \`0..288px\`, Left \`0..120px\`, Right \`870..1080px\`, Bottom \`1248..1920px\`. Style \`#root\` with **\`box-sizing: border-box; padding: 305px 220px 690px 128px;\`** (inner usable box is ONLY \`732px x 925px\`, \`x: 128..860, y: 305..1230\`)! ALWAYS stack cards vertically (\`flex-direction: column\` or \`grid-template-columns: 1fr\`), NEVER exceed \`width: 100%\` / \`700px\`, keep GSAP \`x\` offsets \`<= 20px\`, and put full-bleed backgrounds at \`position: absolute; inset: 0;\` with \`data-layout-allow-overflow\`.
 6. **Hyperframes DOM & GSAP Runtime Contract (EXACT — FOLLOW TO THE LETTER)**:
    - Each scene file \`compositions/<id>.html\` MUST use \`<div id="root" data-composition-id="<id>" data-width="..." data-height="...">\` styled with \`#root { position: relative; inset: 0; width: 100%; height: 100%; overflow: hidden; ... }\` (NEVER style root via a class like \`.s-<id>-root\`, or lint throws \`subcomposition_root_styled_by_class\`). Wrap style, markup, AND script INSIDE \`<template> ... </template>\`:
      \`\`\`html
@@ -231,8 +320,10 @@ const HYPERFRAMES_CRAFT_RULES = `
      \`\`\`
    - CRITICAL: \`window.__timelines['<id>']\` MUST be the actual \`gsap.timeline({ paused: true })\` instance (with \`.getChildren\`), NOT an \`{ init }\` wrapper object!
    - CRITICAL: Keep frame \`t = 0.00s\` of EVERY scene populated cleanly (\`first_frame_empty\` fails QA if frame 0 is pure black background without an anchor element at opacity >= 0.75)!
-   - NEVER animate CSS \`transform\` inside \`@keyframes\` or set CSS \`transform:\` on elements animated by GSAP \`x/y/scale/rotation\` (triggers \`gsap_css_transform_conflict\`), and NEVER use CSS \`transition:\` (all timing MUST belong to GSAP!).
-   - NEVER call \`tl.set(..., { opacity: 0 }, 0)\` (triggers \`gsap_timeline_set_initial_hide\`). Use \`tl.fromTo(...)\` cleanly starting main elements visible or emerging at \`t = 0\`!
+   - NEVER animate CSS \`transform\` inside \`@keyframes\` or set CSS \`transform:\` on elements animated by GSAP \`x/y/scale/rotation\` (triggers \`gsap_css_transform_conflict\`), NEVER animate \`left\`, \`top\`, \`right\`, \`bottom\`, \`width\`, or \`height\` in GSAP (triggers \`gsap_non_transform_motion\` — use \`x\`, \`y\`, \`scale\`, \`opacity\` ONLY!), NEVER use \`drawSVG\` (DrawSVGPlugin is not loaded — use \`scaleX\`/\`scaleY\` or \`strokeDashoffset\`), and NEVER use CSS \`transition:\` (all timing MUST belong to GSAP!).
+   - NEVER use \`z-index: -1\` (triggers \`negative_z_index\`). Keep \`#root { isolation: isolate; }\`, keep \`.bg-wrap\`/\`.bg-scrim\` at \`z-index: 0\` (with semi-transparent gradient scrim \`rgba(..., 0.72)\`, NEVER opaque solid color covering foreground!), and keep foreground content containers at \`position: relative; z-index: 2;\`.
+   - NEVER render the exact same \`<img src="...">\` twice inside one scene (triggers \`duplicate_media_discovery_risk\`) — use a \`[BACKDROP TEXTURE]\` (or gradient) for \`.bg-wrap\` and distinct \`[PRODUCT PHOTO]\`s for cards.
+   - NEVER call \`tl.set(..., { opacity: 0 }, 0)\` (triggers \`gsap_timeline_set_initial_hide\`). Use \`gsap.set(...)\` before the timeline or \`tl.fromTo(...)\` starting main elements visible or emerging at \`t = 0\`!
    - Keep ALL panels/cards/badges comfortably INSIDE the canvas padding bounds (\`64px\` inset desktop; 9:16 safe margins vertical) so zero \`container_overflow\` or \`panel_out_of_canvas\` findings occur! Put \`data-layout-allow-overflow\` ONLY on full-bleed background wrappers (\`.bg-wrap\`, \`.bg-media\`).
    - Use helper \`window.__sampleAudio && window.__sampleAudio(t)\` inside timelines ONLY for subtle ambient glow / equalizer bars — never jitter readable text or containers!
 7. **Deterministic Grounding (ZERO FABRICATION)**:
@@ -333,7 +424,20 @@ function sanitizeSceneHtml(rawHtml, sceneId, width = 1920, height = 1080, opts =
   }
 
   // Strip wall-clock CSS transitions that trigger css_transition_used warnings
-  html = html.replace(/\btransition\s*:\s*[^;{}]+;?/gi, '');
+  html = html.replace(/\btransition(?:-[a-z]+)?\s*:\s*[^;{}]+;?/gi, '');
+
+  // Eliminate negative z-index rules (`negative_z_index`) that sink backgrounds/content behind #root
+  html = html.replace(/\bz-index\s*:\s*-\d+\b/gi, 'z-index: 0');
+
+  // Convert standalone `tl.set(target, props, 0);` to immediate `gsap.set(...)` (`gsap_timeline_set_initial_hide`)
+  html = html.replace(/\btl\.set\(([^;\n]+),\s*0\s*\)\s*;/g, 'gsap.set($1);');
+
+  // Enforce hard 28px font-size floor for readable text (avoids text_below_floor warnings)
+  html = html.replace(/(\bfont-size\s*:\s*)(\d+(?:\.\d+)?)px/gi, (full, prefix, numStr) => {
+    const n = Number(numStr);
+    if (Number.isFinite(n) && n >= 10 && n < 28) return `${prefix}28px`;
+    return full;
+  });
 
   // Fix broken escaped quotes inside data:image/svg+xml URLs that cause HTTP 404s
   html = html.replace(/<img\b[^>]*src=["'][^"']*data:image\/svg\+xml[^"']*["'][^>]*>/gi, (m) => {
@@ -348,8 +452,11 @@ function sanitizeSceneHtml(rawHtml, sceneId, width = 1920, height = 1080, opts =
       `(function() {\n  var ${rootVar} = document.querySelector('[data-composition-id="${sceneId}"]') || document;\n${body.replace(/\breturn\s+(\w+)\s*;/, `window.__timelines = window.__timelines || {};\n  window.__timelines['${sceneId}'] = $1;\n  return $1;`)}\n})();`
   );
 
-  // Ensure bg-wrap / full-bleed background wrappers have data-layout-allow-overflow
-  html = html.replace(/<(div|section|figure|img)\b([^>]*class=["'][^"']*\b(?:bg-wrap|bg-media|bg-photo|backdrop|hero-bleed|full-bleed|orb|glow)[^"']*["'][^>]*)>/gi, (m, tag, attrs) => {
+  // Strip infinite repeats that break finite Hyperframes composition timelines (`gsap_infinite_repeat`)
+  html = html.replace(/\brepeat\s*:\s*-1\b/gi, 'repeat: 0');
+
+  // Ensure bg-wrap / full-bleed background wrappers & sim-cursor have data-layout-allow-overflow
+  html = html.replace(/<(div|section|figure|img|svg)\b([^>]*class=["'][^"']*\b(?:bg-wrap|bg-media|bg-photo|backdrop|hero-bleed|full-bleed|orb|glow|sim-cursor)[^"']*["'][^>]*)>/gi, (m, tag, attrs) => {
     if (/data-layout-allow-overflow/i.test(attrs)) return m;
     return `<${tag}${attrs} data-layout-allow-overflow>`;
   });
@@ -364,13 +471,16 @@ function sanitizeSceneHtml(rawHtml, sceneId, width = 1920, height = 1080, opts =
 
   // Strip hallucinated @font-face rules referencing non-hashed/invented woff2 paths and inject verified extracted @font-face CSS so sub-composition lint passes font_family_without_font_face cleanly
   const fontFaceCss = String(opts?.fontFaceCss || '').trim();
-  if (fontFaceCss) {
-    html = html.replace(/@font-face\s*\{[\s\S]*?\}/gi, '');
-    if (/<style\b[^>]*>/i.test(html)) {
-      html = html.replace(/<style\b([^>]*)>/i, `<style$1>\n${fontFaceCss}\n`);
-    } else {
-      html = html.replace(/<template\b[^>]*>/i, `<template>\n<style>\n${fontFaceCss}\n</style>`);
-    }
+  const baseLayeringCss =
+    `#root { isolation: isolate; box-sizing: border-box; }\n` +
+    `:where(#root > div, #root > section, #root > main, #root > header, #root > article) { position: relative; z-index: 2; }\n` +
+    `:where(#root > [class*="bg-"], #root > [class*="scrim"], #root > [class*="backdrop"], #root > [class*="halo"], #root > [class*="glow"]) { z-index: 0; }`;
+  const injectedHeadCss = fontFaceCss ? `${fontFaceCss}\n${baseLayeringCss}` : baseLayeringCss;
+  html = html.replace(/@font-face\s*\{[\s\S]*?\}/gi, '');
+  if (/<style\b[^>]*>/i.test(html)) {
+    html = html.replace(/<style\b([^>]*)>/i, `<style$1>\n${injectedHeadCss}\n`);
+  } else {
+    html = html.replace(/<template\b[^>]*>/i, `<template>\n<style>\n${injectedHeadCss}\n</style>`);
   }
 
   // Ensure safe paused: true on gsap.timeline()
@@ -383,11 +493,13 @@ function sanitizeSceneHtml(rawHtml, sceneId, width = 1920, height = 1080, opts =
     html = html.replace(/(window\.__timelines\[)/, 'window.__timelines = window.__timelines || {};\n  $1');
   }
 
-  // Enforce vertical safe-zone container padding cleanly if a 1080x1920 vertical scene omitted top/right/bottom clearance
+  // Enforce vertical safe-zone container padding cleanly if a 1080x1920 vertical scene omitted top/right/bottom/left clearance
   if (height > width) {
-    html = html.replace(/#root\s*\{([^}]*)\}/, (m, inner) => {
-      const hasBigTop = /padding(?:-top)?\s*:\s*(?:2[89]\d|3\d\d)px/i.test(inner);
-      if (hasBigTop) return m;
+    html = html.replace(/#root\s*\{([^}]*)\}/g, (m, inner) => {
+      if (!/padding|width|height|background|position/i.test(inner)) return m;
+      const padMatch = inner.match(/\bpadding\s*:\s*(\d+)px\s+(\d+)px\s+(\d+)px\s+(\d+)px/i);
+      const hasAllSafe = padMatch && Number(padMatch[1]) >= 295 && Number(padMatch[2]) >= 210 && Number(padMatch[3]) >= 675 && Number(padMatch[4]) >= 120;
+      if (hasAllSafe) return m;
       const cleanedInner = inner.replace(/\bpadding(?:-(?:top|right|bottom|left))?\s*:[^;]+;?/gi, '');
       return `#root { ${cleanedInner}; box-sizing: border-box; padding: 305px 220px 690px 128px; }`;
     });
@@ -426,6 +538,13 @@ function buildValidMotionJson(sceneSpec, rawMotionJson) {
       appearsBy: 0.25,
       staysInFrame: true,
       label: `Scene ${id} primary container`
+    });
+  }
+  if (!elements.some((el) => el.keepsMoving)) {
+    elements.push({
+      selector: '#root',
+      keepsMoving: true,
+      label: `Scene ${id} continuous motion`
     });
   }
   return {
@@ -474,14 +593,17 @@ function snapTimestampToCues(targetSec, cues) {
  * Builds non-overlapping ascending data-track-index audio tags for index.html,
  * preventing any clip_media_fit or overlapping sibling audio errors.
  */
-function buildAudioClipsHtml({ musicSrc, musicVolume, durationSec, sfxClips = [], noMusic = false, noSfx = false }) {
+function buildAudioClipsHtml({ musicSrc, musicVolume, durationSec, musicDurationSec = 0, sfxClips = [], noMusic = false, noSfx = false }) {
   const tags = [];
   let trackIdx = 3;
 
   if (!noMusic && musicSrc) {
     const vol = Math.max(0.08, Math.min(0.45, Number(musicVolume || 0.34)));
+    const safeMusicDur = musicDurationSec > 1
+      ? Math.max(1, Math.min(durationSec, musicDurationSec - 0.05))
+      : durationSec;
     tags.push(
-      `  <audio id="bg-music" class="clip" data-start="0" data-duration="${durationSec.toFixed(2)}" data-track-index="${trackIdx}" data-volume="${vol.toFixed(2)}" data-fade-in="0.35" data-fade-out="1.0" src="${musicSrc}"></audio>`
+      `  <audio id="bg-music" class="clip" data-start="0" data-duration="${safeMusicDur.toFixed(2)}" data-track-index="${trackIdx}" data-volume="${vol.toFixed(2)}" data-fade-in="0.35" data-fade-out="1.0" src="${musicSrc}"></audio>`
     );
     trackIdx += 1;
   }
@@ -692,9 +814,13 @@ module.exports = {
   TONE_PROFILES,
   SFX_CATALOG,
   SFX_DURATION_MAP,
+  STORY_ARCHETYPES,
   HYPERFRAMES_CRAFT_RULES,
   VISION_DIRECTOR_RUBRIC,
   getToneProfile,
+  getFormatDimensions,
+  getDurationTier,
+  selectStoryArchetype,
   formatSfxCatalogForPrompt,
   buildFontFaceCss,
   sanitizeSceneHtml,

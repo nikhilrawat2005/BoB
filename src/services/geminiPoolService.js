@@ -22,13 +22,43 @@ const DEAD_GEMINI_MODELS = new Set([
 const envGeminiModel = (process.env.GEMINI_MODEL || '').trim();
 const GEMINI_MODELS = [
   ...(envGeminiModel && !DEAD_GEMINI_MODELS.has(envGeminiModel) ? [envGeminiModel] : []),
-  'gemini-3-flash-preview',
   'gemini-3.5-flash-lite',
   'gemini-3.1-flash-lite',
-  'gemini-3.8-flash',
   'gemini-flash-lite-latest',
+  'gemini-3.8-flash',
+  'gemini-3-flash-preview',
 ].filter((m, idx, arr) => m && arr.indexOf(m) === idx);
 const DAILY_LIMIT_PER_KEY = Number(process.env.GEMINI_DAILY_LIMIT_PER_KEY || 1000);
+
+// Per-(key, model) and global daily-exhausted model cooldowns so 20-RPD cap on one
+// model (e.g. gemini-3-flash-preview) immediately fails over to gemini-3.5-flash-lite.
+const _modelCooldowns = new Map();
+
+function _isModelCooledDown(keyStr, modelName, now = Date.now()) {
+  const globalUntil = _modelCooldowns.get(`global:${modelName}`) || 0;
+  if (now < globalUntil) return true;
+  const keyUntil = _modelCooldowns.get(`${keyStr}:${modelName}`) || 0;
+  return now < keyUntil;
+}
+
+function _markModelCooldown(keyObj, modelName, errMsg = '') {
+  const now = Date.now();
+  const isDailyCap = /per\s*day|PerDay|free_tier_requests|limit:\s*20\b/i.test(errMsg);
+  const ttl = isDailyCap ? 10 * 60 * 1000 : 60 * 1000;
+  _modelCooldowns.set(`${keyObj.key}:${modelName}`, now + ttl);
+  if (isDailyCap) {
+    _modelCooldowns.set(`global:${modelName}`, now + ttl);
+  }
+}
+
+function _buildModelsToTry(requestedModel, keyStr) {
+  const base = requestedModel
+    ? [requestedModel, ...GEMINI_MODELS.filter(m => m !== requestedModel)]
+    : [...GEMINI_MODELS];
+  const now = Date.now();
+  const available = base.filter(m => !_isModelCooledDown(keyStr, m, now));
+  return available.length > 0 ? available : base;
+}
 
 // ── Load Gemini Keys ──────────────────────────────────────────
 function loadGeminiKeys() {
@@ -282,7 +312,6 @@ async function callGeminiDirect({
   // anthropic/claude-sonnet-5.5) — only try real Gemini model ids.
   const rawModel = model ? String(model).trim().replace(/^google\//i, '') : '';
   const requestedModel = (rawModel && /^gemini/i.test(rawModel) && !DEAD_GEMINI_MODELS.has(rawModel)) ? rawModel : null;
-  const modelsToTry = requestedModel ? [requestedModel, ...GEMINI_MODELS.filter(m => m !== requestedModel)] : GEMINI_MODELS;
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     if (attempt > 0 && budgetMs > 0 && (Date.now() - startedAt) >= budgetMs) {
@@ -317,6 +346,8 @@ async function callGeminiDirect({
     };
     if (systemInstruction) body.systemInstruction = systemInstruction;
 
+    const modelsToTry = _buildModelsToTry(requestedModel, keyObj.key);
+    let rateLimitedModels = 0;
     for (const activeModel of modelsToTry) {
       if (budgetMs > 0 && (Date.now() - startedAt) >= budgetMs) {
         break;
@@ -352,9 +383,15 @@ async function callGeminiDirect({
           const isRateLimit = res.status === 429 || errMsg.includes('RESOURCE_EXHAUSTED') || errMsg.includes('Quota exceeded') || errMsg.includes('rate limit');
 
           if (isRateLimit) {
-            markKeyRateLimited(keyObj, 60000, errMsg);
+            _markModelCooldown(keyObj, activeModel, errMsg);
+            rateLimitedModels++;
             lastError = new Error(errMsg);
-            break; // Try next key
+            console.warn(`[geminiPool] Key #${keyObj.index} (..${keyObj.keySuffix}) ${activeModel} 429 (${errMsg.slice(0, 90)}) — trying next model`);
+            if (rateLimitedModels < modelsToTry.length) {
+              continue; // Try next model (e.g. gemini-3.5-flash-lite) on same key!
+            }
+            markKeyRateLimited(keyObj, 60000, errMsg);
+            break; // All models on this key rate-limited -> try next key
           } else {
             const isPermanentKeyBlock =
               res.status === 403 ||
@@ -508,7 +545,7 @@ async function runParallelGemini(
   const callWithKey = async (keyObj, task) => {
     const rawTaskModel = model ? String(model).trim().replace(/^google\//i, '') : '';
     const requestedModel = (rawTaskModel && /^gemini/i.test(rawTaskModel) && !DEAD_GEMINI_MODELS.has(rawTaskModel)) ? rawTaskModel : null;
-    const modelsToTry = requestedModel ? [requestedModel, ...GEMINI_MODELS.filter(m => m !== requestedModel)] : GEMINI_MODELS;
+    const modelsToTry = _buildModelsToTry(requestedModel, keyObj.key);
     const { systemInstruction, contents } = formatOpenAiToGemini(task.messages || []);
     const requestedMaxTokens = Number(task.max_tokens) || Number(max_tokens) || 4096;
     const body = {
@@ -522,6 +559,7 @@ async function runParallelGemini(
     if (systemInstruction) body.systemInstruction = systemInstruction;
 
     let lastError = null;
+    let rateLimitedModels = 0;
     for (const activeModel of modelsToTry) {
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${activeModel}:generateContent?key=${keyObj.key}`;
       const ctrl = new AbortController();
@@ -547,6 +585,12 @@ async function runParallelGemini(
           const errMsg = (data.error && data.error.message) || `HTTP ${res.status}`;
           const isRateLimit = res.status === 429 || errMsg.includes('RESOURCE_EXHAUSTED') || errMsg.includes('Quota exceeded') || errMsg.includes('rate limit');
           if (isRateLimit) {
+            _markModelCooldown(keyObj, activeModel, errMsg);
+            rateLimitedModels++;
+            lastError = new Error(errMsg);
+            if (rateLimitedModels < modelsToTry.length) {
+              continue; // Try next model on same key before marking key rate-limited
+            }
             markKeyRateLimited(keyObj, 60000, errMsg);
             throw Object.assign(new Error(errMsg), { isRateLimit: true });
           }

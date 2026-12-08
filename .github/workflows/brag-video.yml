@@ -47,7 +47,7 @@ on:
 jobs:
   render-brag-video:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - name: Notify backend runner booted
         if: always()

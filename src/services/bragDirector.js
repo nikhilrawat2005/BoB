@@ -18,6 +18,9 @@ const {
   HYPERFRAMES_CRAFT_RULES,
   VISION_DIRECTOR_RUBRIC,
   getToneProfile,
+  getFormatDimensions,
+  getDurationTier,
+  selectStoryArchetype,
   formatSfxCatalogForPrompt,
   sanitizeSceneHtml,
   buildValidMotionJson,
@@ -62,12 +65,13 @@ async function callVisionMultimodal({ systemPrompt, userText, images = [], max_t
     { role: 'user', content: userContent }
   ];
 
-  // Use Gemini 3 Flash Preview primary + free high-capacity Vision/Code OpenRouter fallback (`nvidia/nemotron-3.5-super-vl:free`)
-  const visionOrFallbackModel = 'nvidia/nemotron-3.5-super-vl:free';
+  // Use configured Gemini model (gemini-3.5-flash-lite) + working OpenRouter Vision fallback
+  const geminiModel = (process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim();
+  const visionOrFallbackModel = (process.env.VISION_MODEL || 'google/gemini-3.1-flash-lite').trim();
   const res = await geminiPool.callGeminiWithFallback(
     {
       messages,
-      model: 'gemini-3-flash-preview',
+      model: geminiModel,
       temperature,
       max_tokens,
       jsonMode: true,
@@ -125,24 +129,56 @@ function parseOrSalvageScenePayload(rawText, specId) {
     if (parsed && parsed.html) return parsed;
   } catch (_) {}
 
+  const raw = String(rawText || '');
   // Recover <template>...</template> even if LLM broke outer JSON escaping mid-string
-  const tplMatch = String(rawText || '').match(/<template\b[^>]*>[\s\S]*?<\/template>/i);
+  const tplMatch = raw.match(/<template\b[^>]*>[\s\S]*?<\/template>/i);
   if (tplMatch) {
     const cleanTpl = unescapeJsonStringFragment(tplMatch[0]);
     if (/<template\b/i.test(cleanTpl) && /<\/template>/i.test(cleanTpl)) {
       return { id: specId, html: cleanTpl, motionJson: null, sfxCues: [] };
     }
   }
+
+  // Recover truncated <template>... containing a complete <script>...</script>
+  const openTpl = raw.match(/<template\b[^>]*>[\s\S]*<\/script>/i);
+  if (openTpl) {
+    const cleanTpl = `${unescapeJsonStringFragment(openTpl[0])}\n</template>`;
+    return { id: specId, html: cleanTpl, motionJson: null, sfxCues: [] };
+  }
+
+  // Recover JSON-escaped "html": "..." when trailing keys broke JSON syntax
+  const htmlFieldMatch = raw.match(/"html"\s*:\s*"([\s\S]*?)"\s*,\s*"(?:motionJson|sfxCues)"/);
+  if (htmlFieldMatch) {
+    const unescaped = unescapeJsonStringFragment(htmlFieldMatch[1]);
+    if (/<div\b/i.test(unescaped) && /<\/script>/i.test(unescaped)) {
+      return { id: specId, html: unescaped, motionJson: null, sfxCues: [] };
+    }
+  }
   return null;
 }
 
-function normalizeSceneDurationsToBeats(rawScenes, totalDuration, musicCues, toneProfile) {
-  const minCount = toneProfile.sceneRange[0];
-  const maxCount = toneProfile.sceneRange[1];
+function normalizeSceneDurationsToBeats(rawScenes, totalDuration, musicCues, toneProfile, siteMeta = {}) {
+  const tier = getDurationTier(totalDuration, toneProfile);
+  const minCount = tier.sceneRange[0];
+  const maxCount = tier.sceneRange[1];
   let scenes = Array.isArray(rawScenes) ? rawScenes.filter((s) => s && (s.headline || s.id)).slice(0, maxCount) : [];
 
   if (scenes.length < Math.min(3, minCount)) {
-    return bragTemplates.buildFallbackPlanScenes(totalDuration, toneProfile.id);
+    return bragTemplates.buildFallbackPlanScenes(totalDuration, toneProfile.id, siteMeta);
+  }
+
+  // Ensure 40s (7-9) and 60s (9-12) films never ship under-populated scene counts
+  if (scenes.length < minCount) {
+    const fbPool = bragTemplates.buildFallbackPlanScenes(totalDuration, toneProfile.id, siteMeta);
+    const existingIds = new Set(scenes.map((s) => String(s.id || '').toLowerCase()));
+    const middleExtras = fbPool
+      .slice(1, -1)
+      .filter((s) => !existingIds.has(String(s.id || '').toLowerCase()));
+    const outro = scenes.length >= 2 ? scenes.pop() : null;
+    while (scenes.length + (outro ? 1 : 0) < minCount && middleExtras.length > 0) {
+      scenes.push(middleExtras.shift());
+    }
+    if (outro) scenes.push(outro);
   }
 
   // Clamp and proportionally normalize scene durations so they cleanly sum to exact totalDuration
@@ -204,16 +240,20 @@ async function planBragFilm({
   musicCuesMap = {}
 }) {
   const toneProfile = getToneProfile(tone);
-  const isVertical = format === 'vertical';
-  const width = isVertical ? 1080 : 1920;
-  const height = isVertical ? 1920 : 1080;
+  const dim = getFormatDimensions(format);
+  const { width, height, isVertical, isSquare } = dim;
+  const tier = getDurationTier(durationSec, toneProfile);
+  const archetype = selectStoryArchetype(toneProfile.id, durationSec, dim.format, customPrompt);
 
-  const musicStemsSummary = Object.values(musicCuesMap || {}).map((c) => ({
-    stem: c.stem,
-    tempo: c.tempo,
-    strongCues: (c.strongCues || []).slice(0, 24),
-    beats: (c.beats || []).slice(0, 36)
-  }));
+  const musicStemsSummary = Object.values(musicCuesMap || {})
+    .filter((c) => !c.trackDurationSec || c.trackDurationSec >= durationSec - 0.1)
+    .map((c) => ({
+      stem: c.stem,
+      trackDurationSec: c.trackDurationSec || 0,
+      tempo: c.tempo,
+      strongCues: (c.strongCues || []).slice(0, 64),
+      beats: (c.beats || []).slice(0, 96)
+    }));
 
   const assetInventory = (siteMeta.showcaseImages || []).map((a) => ({
     src: a.src,
@@ -227,21 +267,28 @@ async function planBragFilm({
     description: s.description
   }));
 
-  const sysPrompt = `You are a Principal Film & Creative Director creating a ${durationSec}s launch film (${width}x${height} ${format}) for a real product/brand.
+  const sysPrompt = `You are a Principal Film & Creative Director creating a ${durationSec}s launch film (${width}x${height} ${dim.aspectLabel}) for a real product/brand.
 Analyze the ATTACHED SCREENSHOTS & ASSET CONTACT SHEETS visually alongside extracted metadata, design system tokens, user flows, and music beat cues.
 
+STORY ARCHETYPE FOR THIS RUN: **${archetype.label}** — ${archetype.premise}
+DURATION TIER & PACING ARCHITECTURE (${durationSec}s · ${tier.tier.toUpperCase()}):
+${tier.arcInstruction}
+
 CRITICAL RESPONSIBILITIES:
-1. INSPECT VISUALLY FIRST: Look at the actual screenshots and contact sheet images! Verify light vs. dark palette, exact accent hue, photography tone, UI surfaces, real interactive features (configurators, builders, CLI/terminal, charts, dashboards, catalogs), and exact brand wordmark/logo.
-2. NEVER USE BANNED CLICHÉS: Do NOT create 4 identical dark slides with blurry background photos + pill chips. Preserve light-mode sites in crisp light grounds, or use extracted section grounds (\`sectionGrounds\`).
-3. INTERACTIVE PRODUCT STORY: If the site/repo contains an interactive builder, live workflow, configurator, API, or multi-step user experience, make one core scene a simulated live interaction (\`entry -> animated cursor/typing -> live state click -> result counter/CTA morph\`) matching authentic site CSS tokens!
-4. GROUND EVERY NUMBER & IMAGE: Never invent metrics/prices/testimonials. Explicitly pair each scene's \`heroAssetSrc\` and \`secondaryAssetSrcs\` with exact verified paths from ASSET INVENTORY matching subject description & orientation!
-5. BEAT LOCK & CONCISE READING MATH: Plan ${toneProfile.sceneRange[0]}-${toneProfile.sceneRange[1]} scenes summing to EXACTLY ${durationSec}s, locking scene boundaries onto music \`strongCues\`, keeping copy concise (sublines <= 8 words so every line holds >= \`0.5 + 0.3 * words\` at full opacity!), NEVER repeating Scene 1's headline in Outro (Outro uses brand name + crisp distinct domain CTA holding >= 2.2s!).
-6. CLEAN SOCIAL COPY: Match \`shareCopy\` strictly to requested tone (${toneProfile.id}) without spammy emoji clutter unless requested.`;
+1. INSPECT VISUALLY FIRST: Look at the actual screenshots and contact sheet images! Verify light vs. dark palette, exact accent hue, photography tone, frosted glass UI surfaces, real interactive features (configurators, builders, CLI/terminal, nutrition charts, daily routines, catalogs), and exact brand wordmark/logo.
+2. NEVER USE BANNED CLICHÉS OR REPETITIVE LAYOUTS: Do NOT create consecutive identical 2-column (text left + single rounded photo right) slides! Alternate \`visualType\` across scenes: \`hero-hook\` -> \`editorial-split\` -> \`interactive-flow\` -> \`multi-card-proof\` -> \`daily-timeline\` -> \`brand-outro\`, and vary \`groundBg\` across extracted \`sectionGrounds\`. Preserve light-mode sites in crisp light grounds.
+3. INTERACTIVE PRODUCT STORY: If the site/repo contains an interactive builder, live workflow, configurator, API, or multi-step user experience, dedicate scene(s) with \`visualType: "interactive-flow"\` as a simulated live interaction (\`entry -> animated SVG cursor -> pill selection clicks -> multi-card preview -> CTA morph\`) matching authentic site CSS tokens!
+4. MATCH ASSETS STRICTLY BY TYPE & SUBJECT: Use \`[BACKDROP TEXTURE]\` assets ONLY for full-bleed scene backdrops, and \`[PRODUCT PHOTO]\` assets ONLY when the headline/card explicitly matches that exact product (e.g. never pair a Pecan photo with text about Afghan Mamra or Makhana!).
+5. BEAT LOCK & SCENE COUNT: Plan **EXACTLY ${tier.sceneRange[0]} to ${tier.sceneRange[1]} scenes** (NEVER fewer than ${tier.sceneRange[0]}! ${tier.avgSceneSec} each) summing to EXACTLY ${durationSec}s, locking scene boundaries onto music \`strongCues\`, keeping copy concise (sublines <= 8 words so every line holds >= \`0.5 + 0.3 * words\` at full opacity!), NEVER repeating Scene 1's headline in Outro (Outro uses logo + tagline/value-line + crisp distinct domain CTA holding >= 2.2s, NEVER duplicating the brand name twice if logo image already contains the wordmark!).
+6. CLEAN SOCIAL COPY: Match \`shareCopy\` strictly to requested tone (${toneProfile.id}) and story archetype (${archetype.label}) without spammy emoji clutter unless requested.`;
 
   const userPayloadText = `TARGET: ${targetUrl} (${siteMeta.sourceType || 'website'})
 BRAND: ${siteMeta.brandName || siteMeta.title || ''}
 TAGLINE: ${siteMeta.tagline || ''}
+FORMAT: ${dim.format} (${width}x${height} · ${isVertical ? 'vertical 9:16 mobile safe zone' : (isSquare ? '1:1 square compact grid' : '16:9 widescreen')})
+DURATION: ${durationSec}s (target ${tier.sceneRange[0]}-${tier.sceneRange[1]} scenes!)
 REQUESTED TONE: ${toneProfile.id} (${toneProfile.label}) — ${toneProfile.description}
+STORY DIRECTION: ${archetype.label} — ${archetype.premise}
 ${customTone ? `CUSTOM TONE DIRECTION: ${customTone}` : ''}
 ${customPrompt ? `USER CREATIVE BRIEF / MUST-SHOWS: ${customPrompt}` : ''}
 
@@ -263,7 +310,7 @@ SITE HEADINGS & CTAs:
 ${JSON.stringify({ headings: siteMeta.headings, ctas: siteMeta.ctas }, null, 2)}
 
 EXTRACTED REAL COPY / CATALOG / FACTS:
-${String(siteMeta.visibleText || '').slice(0, 2600)}
+${String(siteMeta.visibleText || '').slice(0, 9500)}
 ${siteMeta.codeSnippets?.length ? `\nKEY CODE SNIPPETS:\n${siteMeta.codeSnippets.slice(0, 4).map((c) => `--- ${c.file} ---\n${c.snippet.slice(0, 900)}`).join('\n')}` : ''}
 
 GROUNDED ASSET INVENTORY (ONLY cite these paths!):
@@ -290,13 +337,14 @@ RETURN VALID JSON ONLY with exact shape:
     "sans": "Exact sans UI font family from identifiedFonts",
     "mono": "monospace"
   },
-  "specMd": "Concise markdown SPEC.md covering exact palette, font stack, numeric aspect/duration targets, interactive flow breakdown, factual constraints, SFX/music cue targets.",
-  "bragPlanMd": "Markdown /brag launch plan answering: what it is, audience, hook, core flow, proof metrics, visual aesthetic, sound architecture, scene beat sheet.",
+  "specMd": "Concise markdown SPEC.md covering exact palette, font stack, numeric aspect/duration targets, story archetype (${archetype.label}), interactive flow breakdown, factual constraints, SFX/music cue targets.",
+  "bragPlanMd": "Markdown /brag launch plan answering: what it is, audience, hook, story angle, core flow, proof metrics, visual aesthetic, sound architecture, scene beat sheet.",
   "compositionBriefMd": "Shared CSS/motion engineering spec for scene authors (ground colors per scene, exact card/button glass or flat token styling, headline reveal styles, audio-reactive motif).",
   "shareCopy": "Ready-to-post authentic social launch copy (2-4 punchy lines matching tone + URL, zero AI slop).",
   "sceneSpecs": [
     {
       "id": "hook",
+      "visualType": "hero-hook|editorial-split|interactive-flow|multi-card-proof|daily-timeline|brand-outro",
       "duration": 3.5,
       "beatGoal": "Sharp category tension & brand hook in first 2s",
       "groundBg": "#hex",
@@ -306,8 +354,9 @@ RETURN VALID JSON ONLY with exact shape:
       "headline": "Crisp max 6-9 word headline",
       "subline": "Optional concise grounded line",
       "factualData": ["exact grounded metric/item 1", "item 2"],
-      "layoutConcept": "Exact visual layout: split editorial / full-bleed product / simulated interactive flow UI / dual origins comparison / clean outro lockup",
+      "layoutConcept": "Exact visual layout matching ${dim.format} geometry",
       "interactiveFlow": "Null OR exact simulated cursor/click/type sequence & UI state transition",
+      "motionRecipe": "Specific GSAP choreography (e.g. word-blur + Ken Burns bg + cursor click + counter roll-up)",
       "animationPlan": "Exact entrance/exit motion curves & choreography (vary across scenes!)",
       "transitionIn": "hard-cut | iris-reveal | wipe-left | zoom-through | morph",
       "heroAssetSrc": "exact/path/from/inventory or empty string",
@@ -322,8 +371,8 @@ RETURN VALID JSON ONLY with exact shape:
       systemPrompt: sysPrompt,
       userText: userPayloadText,
       images: siteMeta.visualSheets || [],
-      max_tokens: 4500,
-      temperature: 0.3
+      max_tokens: 6200,
+      temperature: 0.35
     });
     plan = extractJsonObject(raw);
   } catch (err) {
@@ -342,12 +391,17 @@ RETURN VALID JSON ONLY with exact shape:
     });
   }
 
-  const chosenStem = musicCuesMap[plan.musicStem]
+  const fitsDuration = (stem) => {
+    const entry = musicCuesMap[stem];
+    return entry && (!entry.trackDurationSec || entry.trackDurationSec >= durationSec - 0.1);
+  };
+  const firstFittingStem = Object.keys(musicCuesMap).find(fitsDuration) || Object.keys(musicCuesMap)[0] || toneProfile.musicStem;
+  const chosenStem = fitsDuration(plan.musicStem)
     ? plan.musicStem
-    : (musicCuesMap[toneProfile.musicStem] ? toneProfile.musicStem : Object.keys(musicCuesMap)[0] || toneProfile.musicStem);
+    : (fitsDuration(toneProfile.musicStem) ? toneProfile.musicStem : firstFittingStem);
   const cues = musicCuesMap[chosenStem] || null;
 
-  const sceneSpecs = normalizeSceneDurationsToBeats(plan.sceneSpecs, durationSec, cues, toneProfile);
+  const sceneSpecs = normalizeSceneDurationsToBeats(plan.sceneSpecs, durationSec, cues, toneProfile, siteMeta);
 
   return {
     musicStem: chosenStem,
@@ -385,9 +439,7 @@ function buildSceneAuthorMessages({
   scene,
   sceneIndex,
   totalScenes,
-  width,
-  height,
-  isVertical,
+  dim,
   toneProfile,
   plan,
   siteMeta,
@@ -395,6 +447,7 @@ function buildSceneAuthorMessages({
   sfxCatalogText,
   noSfx
 }) {
+  const { width, height, isVertical, isSquare, aspectLabel } = dim;
   const localStrongCues = (musicCues?.strongCues || [])
     .filter((t) => t >= scene.start - 0.1 && t <= scene.start + scene.duration + 0.1)
     .map((t) => Number(Math.max(0, t - scene.start).toFixed(2)));
@@ -413,17 +466,61 @@ function buildSceneAuthorMessages({
   }
 
   const assetLines = [...validAssets.entries()]
-    .slice(0, 24)
+    .slice(0, 26)
     .map(([src, desc]) => `  - "${src}": ${desc}`)
     .join('\n');
 
   const designStylesSnippet = JSON.stringify({
     cards: (siteMeta.palette?.designStyles?.cards || []).slice(0, 2),
     buttons: (siteMeta.palette?.designStyles?.buttons || []).slice(0, 2),
+    glass: (siteMeta.palette?.designStyles?.glass || []).slice(0, 2),
+    backgrounds: (siteMeta.palette?.designStyles?.backgrounds || []).slice(0, 3),
     typography: (siteMeta.palette?.designStyles?.typography || []).slice(0, 4)
   }, null, 2);
 
   const maxWords = Math.max(4, Math.floor((Number(scene.duration || 4) - 1.0) / 0.35));
+  const revealStyles = [
+    'Word-by-word blur reveal (`span` per word: `{ opacity: 0.25, filter: "blur(7px)", y: 10 } -> { opacity: 1, filter: "blur(0px)", y: 0, stagger: 0.07, ease: "power4.out" }`)',
+    'Clip-path masked sweep (`{ clipPath: "inset(0 100% 0 0)" } -> { clipPath: "inset(0 0% 0 0)", duration: 0.55, ease: "expo.out" }`) + rule draw (`scaleX: 0 -> 1`)',
+    'Split kinetic arrival (`power4.out` headline slide + `back.out(1.35)` accent badge + tabular counter roll-up via `onUpdate`)',
+    'Beat-locked card cascade (staggered cards entering on `localBeats` + subtle foreground lift)'
+  ];
+  const chosenRevealStyle = revealStyles[sceneIndex % revealStyles.length];
+  const shapeLayoutNote = isVertical
+    ? 'VERTICAL 9:16 SAFE ZONE: Keep ALL readable headlines, cards, cursors, CTAs inside x: 128..860, y: 305..1230 (padding: 305px 220px 690px 128px — usable inner box is ONLY 732px x 925px!). Stack cards VERTICALLY (grid-template-columns: 1fr / flex-direction: column), NEVER exceed width: 100% / 700px, and keep GSAP x offsets <= 20px!'
+    : (isSquare
+      ? 'SQUARE 1:1 GEOMETRY: Use `padding: 64px 68px`, balanced vertical/2-column stacked bento layout. NEVER squeeze 3 narrow columns side-by-side in 1080px width!'
+      : 'LANDSCAPE 16:9 GEOMETRY: Use `padding: 68px 104px`, cinematic 2-column split or 3-column shelf with generous breathing room.');
+
+  const visualTypeBlueprints = {
+    'hero-hook': `HERO HOOK BLUEPRINT: Full-bleed atmospheric backdrop photo (\`.bg-wrap\` at \`z-index: 0\`) with semi-transparent gradient scrim (\`.bg-scrim\` at \`z-index: 0\`, \`rgba(14,20,32,0.70)\` — NEVER opaque solid hex, NEVER \`z-index: -1\`!) and foreground content wrapper at \`position: relative; z-index: 2;\` so contrast is >= 7:1 and NO text is ever occluded. Primary background, frosted card, and headline MUST already be visible at t=0.00s (\`opacity: 0.88 -> 1, y: 8 -> 0\` — NEVER \`clipPath: circle(0%)\` or \`scale: 0\` or \`opacity: 0\` at t=0!).`,
+    'editorial-split': `EDITORIAL SPLIT BLUEPRINT: Edge-to-edge 50/50 split (on landscape) or crisp top-banner/bottom-panel (on vertical/square) pairing full-bleed product photo on one side with solid section ground + crisp rule/fact rows on the other — NO floating small rounded box inside empty void! Photo & primary headline MUST start at \`opacity: 0.88 -> 1\` at t=0.00s (NEVER blank at cut!) and hold through scene end. NEVER use \`repeat: -1\` or duplicate the same \`<img src>\` twice.`,
+    'multi-card-proof': `MULTI-CARD PROOF / NUTRITION AUDIT BLUEPRINT: Render a structured 2x2 or 3-column shelf (1-column vertical stack on 9:16) of frosted glass cards (\`background: rgba(20,28,43,0.84);\`) using DISTINCT product thumbnails (\`secondaryAssetSrcs\`) and large \`tabular-nums\` counters rolling up cleanly via \`onUpdate\`. Background & headline start >= 0.88 opacity at t=0.00s.`,
+    'daily-timeline': `DAILY TIMELINE / RITUAL BLUEPRINT: Render a horizontal (landscape) or vertical stacked (9:16/1:1 — NEVER horizontal multi-column wider than 700px on 9:16!) 3-step timeline strip with frosted dark glass cards (\`background: rgba(20,28,43,0.84);\`), time/stage badges (e.g. 07:30 AM / 04:30 PM), crisp connector rule drawing via \`scaleX/scaleY\` (NEVER \`drawSVG\`), and distinct product thumbnail chips.`,
+    'brand-outro': `BRAND OUTRO BLUEPRINT: Subtle dark atmospheric backdrop texture with semi-transparent dark scrim (\`rgba(14,20,32,0.82)\`, \`z-index: 0\`) + foreground lockup (\`z-index: 2\`). ${siteMeta.logoSrc ? `ALWAYS render the verified brand logo image \`<img class="brand-logo" src="${siteMeta.logoSrc}" alt="${siteMeta.brandName || 'Logo'}" style="max-height: 96px; width: auto; object-fit: contain;">\` cleanly above the tagline!` : 'Render a crisp brand mark.'} NEVER include \`.sim-cursor\` or any cursor arrow in \`brand-outro\`! Keep outro text strictly to AT MOST 2 concise lines (tagline <= 5 words + domain CTA — NO extra footer bullet lines!) and finish ALL entrances by \`t <= 0.38s\` using ONLY \`x/y/scale/opacity\` (NEVER \`left:\` or \`top:\`!) so every line holds >= 2.2s! If logo already shows the brand wordmark, render tagline as headline instead of duplicating the brand name.`
+  };
+
+  const interactiveGeometryRule = isVertical
+    ? 'VERTICAL 9:16 INTERACTIVE LAYOUT (STRICT): Studio panel MUST fit cleanly inside the 732px x 925px safe box (`width: 100%; max-width: 720px; padding: 24px; box-sizing: border-box;`). Stack the 3 option pills vertically OR in a wide single-column list (`min-height: 54px`), AND stack the 3 live preview cards in a **1-COLUMN VERTICAL LIST** (`display: flex; flex-direction: column; gap: 10px;`, NEVER 3 side-by-side columns!), each card as a compact horizontal row (`display: flex; align-items: center; gap: 14px; min-height: 76px; padding: 10px 14px;`) with 60x60 thumb left and short 2-3 word title right so ZERO text wraps or overflows! Keep inactive pill/card text crisp `#F6EFE2` on `rgba(255,255,255,0.08)` and active button text high-contrast (`#0E1420` on light/amber accent, NEVER low-contrast `1.13:1` opacity dimming!). Start `.sim-cursor` cleanly over the Option 1 pill area, NEVER overlapping the headline!'
+    : (isSquare
+      ? 'SQUARE 1:1 INTERACTIVE LAYOUT: Stack the 3 preview cards in a 1-column vertical row or clean 2x2 grid (NEVER 3 narrow side-by-side columns!) with >= 4.5:1 text contrast on all active and inactive pills/cards.'
+      : 'LANDSCAPE 16:9 INTERACTIVE LAYOUT: 2-column studio split (option pills left, live preview stack right, CTA bottom) with >= 4.5:1 text contrast on all active and inactive pills/cards.');
+
+  const interactiveRecipe = (scene.interactiveFlow && scene.interactiveFlow !== 'Null' && scene.interactiveFlow !== 'None') || scene.visualType === 'interactive-flow'
+    ? `INTERACTIVE UI SIMULATION REQUIRED (DO NOT MAKE THIS A STATIC SLIDE OR A SINGLE TEXT+PHOTO CARD!):
+- Build a real frosted dark glass UI studio panel (\`background: rgba(16, 22, 34, 0.88); backdrop-filter: blur(16px);\`) OVER a darkened backdrop scrim (\`rgba(14,20,32,0.78)\` so ALL text has >= 7:1 contrast!) recreating the interactive widget (3 selectable option pills, live preview cards, primary CTA button) + an inline SVG pointer \`<svg class="sim-cursor" data-layout-allow-overflow>...</svg>\` positioned comfortably INSIDE the studio panel (zero \`container_overflow\`).
+- ${interactiveGeometryRule}
+- Animate the timeline across the full ${scene.duration}s scene (MUST have >= 5 GSAP tweens, ZERO \`repeat: -1\`):
+  1. Panel & headline settle by 0.32s (starting at opacity >= 0.86 at t=0 so frame 0 is never blank!).
+  2. Cursor (\`.sim-cursor\`) travels (\`power2.inOut\`) to Option 1 -> click press (\`scale: 0.94 -> 1\`) -> Option 1 highlights in accent color (with crisp contrasting text color) -> Preview Card 1 slides in (\`expo.out\`).
+  3. Cursor travels to Option 2 -> click -> Option 2 highlights -> Preview Card 2 slides in.
+  4. Cursor travels to Option 3 -> click -> Option 3 highlights -> Preview Card 3 slides in.
+  5. Cursor clicks primary CTA -> CTA morphs color & updates text via \`onUpdate\`/\`onComplete\` (e.g. "Added Trio ✓") and holds cleanly until scene end!`
+    : `${visualTypeBlueprints[scene.visualType] || ''}
+MULTI-LAYER MOTION REQUIRED (ZERO STATIC SLIDES!):
+- Layer 1 (Background): \`.bg-wrap\` with \`data-layout-allow-overflow\` runs continuous slow Ken Burns drift \`tl.fromTo(q('.bg-wrap'), { scale: 1.06, x: -10 }, { scale: 1.0, x: 0, duration: ${scene.duration}, ease: 'none' }, 0)\`.
+- Layer 2 (Audio-reactive glow): \`.audio-halo\` with \`data-layout-ignore\` subtly responds to \`window.__sampleAudio\` inside an \`onUpdate\` progress tween across \`0..${scene.duration}s\`.
+- Layer 3 (Headline & Cards): Use "${chosenRevealStyle}" + staggered secondary elements/counters landing on \`localBeats\` + subtle exit ease before cut!`;
 
   const systemPrompt = `You are a Principal Motion Graphics & Frontend Engineer writing ONE bespoke Hyperframes scene file (\`compositions/${scene.id}.html\`) plus its \`motionJson\` assertions and grounded \`sfxCues\`.
 
@@ -439,20 +536,22 @@ CRITICAL SUB-COMPOSITION CONTRACT & ZERO-DEFECT CHECKLIST:
   5. **INLINE VECTOR SVGS ONLY**: NEVER put \`data:image/svg+xml\` inside \`<img src>\` — write crisp inline \`<svg>...</svg>\` directly in HTML!
   6. Keep copy under ~${maxWords} words total per text block so every reader finishes comfortably with zero \`line_unread\` warnings!
   7. \`<script>\` inside \`</template>\` creates \`const tl = gsap.timeline({ paused: true });\` and assigns \`window.__timelines['${scene.id}'] = tl;\`!
-${isVertical ? '- VERTICAL 9:16 SAFE ZONE: Keep ALL readable headlines, cards, cursors, CTAs inside top: 300px..1220px, left: 120px..870px (and below y=840 keep right <= 760px)!' : ''}`;
+  8. ${shapeLayoutNote}`;
 
   const userPrompt = `PROJECT: ${siteMeta.brandName || siteMeta.title} (${siteMeta.url || ''})
-CANVAS: ${width}x${height} (${isVertical ? 'vertical 9:16' : 'landscape 16:9'}) @ 30fps
+CANVAS: ${width}x${height} (${aspectLabel}) @ 30fps
 TONE: ${toneProfile.id} (${toneProfile.label}) — ${toneProfile.motionStyle} | Transitions: ${toneProfile.transitionStyle}
 SHARED SPEC & DESIGN TOKENS:
 Palette: ${JSON.stringify(plan.palette)}
 Fonts: ${JSON.stringify(plan.chosenFonts)}
 Real Site Surface CSS Styles:
 ${designStylesSnippet}
-Brief Notes: ${String(plan.compositionBriefMd || '').slice(0, 1200)}
+Brief Notes: ${String(plan.compositionBriefMd || '').slice(0, 1100)}
+Grounded Product/Copy Excerpt:
+${String(siteMeta.visibleText || '').slice(0, 1400)}
 
 THIS SCENE (${sceneIndex + 1} of ${totalScenes}):
-- ID: "${scene.id}"
+- ID: "${scene.id}" | Visual Type: "${scene.visualType || 'editorial-split'}"
 - Global Start: ${scene.start}s | Exact Duration: ${scene.duration}s
 - Local Strong Cues (relative to 0s inside THIS scene): ${JSON.stringify(localStrongCues)}
 - Local Beats (relative to 0s inside THIS scene): ${JSON.stringify(localBeats)}
@@ -463,12 +562,15 @@ THIS SCENE (${sceneIndex + 1} of ${totalScenes}):
 - Subline: "${scene.subline || ''}"
 - Factual Grounded Data: ${JSON.stringify(scene.factualData || [])}
 - Visual Layout & Composition Concept: ${scene.layoutConcept || ''}
-- Interactive Simulated Flow (if any): ${scene.interactiveFlow || 'None — focus on clean visual choreography'}
+- Interactive Simulated Flow (if any): ${scene.interactiveFlow || 'None'}
+- Motion Recipe: ${scene.motionRecipe || chosenRevealStyle}
 - Animation Plan & Transition: ${scene.animationPlan || ''} (Transition in: ${scene.transitionIn || 'clean-cut'})
 - Primary Hero Asset: "${scene.heroAssetSrc || ''}"
 - Secondary Assets: ${JSON.stringify(scene.secondaryAssetSrcs || [])}
 
-AVAILABLE GROUNDED ASSETS ON DISK (ONLY cite from this list; preserve exact orientation/aspect ratio via object-fit: cover or contain appropriately):
+${interactiveRecipe}
+
+AVAILABLE GROUNDED ASSETS ON DISK (ONLY cite from this list; preserve exact orientation/aspect ratio; match [BACKDROP TEXTURE] to backgrounds and [PRODUCT PHOTO] to product cards):
 ${assetLines || '  - (No raster images — craft rich typographic / SVG / authentic UI / terminal / vector visual showcase!)'}
 
 ${noSfx ? 'SFX DISABLED BY USER — return "sfxCues": [].' : `AVAILABLE SFX FILES ON DISK (times MUST be relative 0..${scene.duration}s, aligned to gestures/reveals/transitions; durations <= file max):\n${sfxCatalogText}`}
@@ -481,7 +583,8 @@ Return JSON ONLY:
     "composition": "${scene.id}",
     "duration": ${scene.duration},
     "elements": [
-      { "selector": ".s-${scene.id}-title", "appearsBy": 0.45, "staysInFrame": true, "label": "Primary headline" }
+      { "selector": ".s-${scene.id}-title", "appearsBy": 0.45, "staysInFrame": true, "label": "Primary headline" },
+      { "selector": ".bg-wrap", "keepsMoving": true, "label": "Continuous camera drift" }
     ]
   },
   "sfxCues": [
@@ -508,12 +611,11 @@ async function composeBragScenesInParallel({
   plan = {}
 }) {
   const toneProfile = getToneProfile(tone);
-  const isVertical = format === 'vertical';
-  const width = isVertical ? 1080 : 1920;
-  const height = isVertical ? 1920 : 1080;
+  const dim = getFormatDimensions(format);
+  const { width, height } = dim;
   const sceneSpecs = Array.isArray(plan.sceneSpecs) && plan.sceneSpecs.length
     ? plan.sceneSpecs
-    : bragTemplates.buildFallbackPlanScenes(durationSec, toneProfile.id);
+    : bragTemplates.buildFallbackPlanScenes(durationSec, toneProfile.id, siteMeta);
 
   const sfxCatalogText = formatSfxCatalogForPrompt(toneProfile.id);
   const tasks = sceneSpecs.map((scene, idx) => ({
@@ -521,9 +623,7 @@ async function composeBragScenesInParallel({
       scene,
       sceneIndex: idx,
       totalScenes: sceneSpecs.length,
-      width,
-      height,
-      isVertical,
+      dim,
       toneProfile,
       plan,
       siteMeta,
@@ -535,29 +635,31 @@ async function composeBragScenesInParallel({
     max_tokens: 7200
   }));
 
-  const builderFallbackModel = 'nvidia/nemotron-3-ultra-550b-a55b:free';
+  const geminiModel = (process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim();
+  const builderFallbackPrimary = (process.env.BUILDER_MODEL || 'deepseek/deepseek-v4.1-flash').trim();
+  const builderFallbackAlt = (process.env.VISION_MODEL || 'google/gemini-3.1-flash-lite').trim();
   const dispatchSceneSafely = async (task, idx) => {
-    if (idx > 0) await new Promise((r) => setTimeout(r, idx * 250));
+    if (idx > 0) await new Promise((r) => setTimeout(r, idx * 180));
     return geminiPool.callGeminiWithFallback(
       {
         messages: task.messages,
-        model: 'gemini-3-flash-preview',
+        model: geminiModel,
         temperature: task.temperature ?? 0.4,
-        max_tokens: 4800,
+        max_tokens: 5600,
         jsonMode: true,
-        timeoutMs: 38000,
-        totalBudgetMs: 48000
+        timeoutMs: 42000,
+        totalBudgetMs: 60000
       },
       () =>
         llmService.callLLM({
           preferOpenRouter: true,
           role: 'builder',
-          model: idx % 2 === 0 ? builderFallbackModel : 'nvidia/nemotron-3.5-lightning:free',
+          model: idx % 2 === 0 ? builderFallbackPrimary : builderFallbackAlt,
           messages: task.messages,
-          max_tokens: 4600,
+          max_tokens: 5200,
           temperature: 0.35,
-          timeoutMs: 28000,
-          totalBudgetMs: 28000
+          timeoutMs: 32000,
+          totalBudgetMs: 36000
         })
     );
   };
@@ -583,6 +685,7 @@ async function composeBragScenesInParallel({
       const validMotion = buildValidMotionJson(spec, parsed.motionJson);
       composedScenes.push({
         id: spec.id,
+        visualType: spec.visualType || '',
         start: spec.start,
         duration: spec.duration,
         trackIndex: 1,
@@ -603,6 +706,7 @@ async function composeBragScenesInParallel({
         });
       }
     } else {
+      console.warn(`[bragDirector] Scene "${spec.id}" (${spec.visualType || 'scene'}) fell back to deterministic template (rawOk=${Boolean(rawRes?.text)}, parsed=${Boolean(parsed)}, scriptClean=${Boolean(isScriptClean)})`);
       // Deterministic emergency fallback for THIS scene only — preserves palette/fonts/logo/flow cleanly
       const fb = bragTemplates.buildSingleFallbackScene({
         scene: spec,
@@ -616,6 +720,7 @@ async function composeBragScenesInParallel({
       });
       composedScenes.push({
         id: spec.id,
+        visualType: spec.visualType || '',
         start: spec.start,
         duration: spec.duration,
         trackIndex: 1,
@@ -636,6 +741,7 @@ async function composeBragScenesInParallel({
     musicSrc: musicDestRel,
     musicVolume: plan.musicVolume ?? toneProfile.musicVolume,
     durationSec,
+    musicDurationSec: musicCues?.trackDurationSec || 0,
     sfxClips: allSfxClips,
     noMusic,
     noSfx
@@ -685,9 +791,8 @@ async function reviewBragRenderWithVision({
   currentScenes = []
 }) {
   const toneProfile = getToneProfile(tone);
-  const isVertical = format === 'vertical';
-  const width = isVertical ? 1080 : 1920;
-  const height = isVertical ? 1920 : 1080;
+  const dim = getFormatDimensions(format);
+  const { width, height, isVertical, isSquare } = dim;
 
   const flatCheck = flattenCheckFindings(checkReport);
   const checkSummary = {
@@ -749,20 +854,22 @@ Inspect EVERY frame inside the attached review sheets (review-beats.jpg, review-
     });
     verdict = extractJsonObject(rawQa);
   } catch (err) {
-    console.warn('[bragDirector] reviewBragRenderWithVision QA call warning:', err.message);
-    return {
-      passed: (checkSummary.errors || []).length === 0,
-      p0Count: (checkSummary.errors || []).length,
-      p1Count: 0,
-      bestPosterTimeSec: Math.min(durationSec - 2.2, Math.max(2.4, durationSec * 0.25)),
-      reviewMd: `Automated check completed (errors=${(checkSummary.errors || []).length}, warnings=${(checkSummary.warnings || []).length}).`,
-      patchedIndexHtml: '',
-      patchedScenes: []
-    };
+    console.warn('[bragDirector] reviewBragRenderWithVision QA call warning (continuing deterministic repair):', err.message);
+    verdict = null;
   }
 
+  const sceneIdsSet = new Set((currentScenes || []).map((s) => s.id));
+  const normSceneId = (val) => {
+    const stem = String(val || '').replace(/^compositions[\\/]/i, '').replace(/\.html$/i, '').trim();
+    if (!stem) return '';
+    if (sceneIdsSet.has(stem)) return stem;
+    const withoutPrefix = stem.replace(/^scene-/, '');
+    if (sceneIdsSet.has(withoutPrefix)) return withoutPrefix;
+    const withPrefix = `scene-${stem}`;
+    if (sceneIdsSet.has(withPrefix)) return withPrefix;
+    return stem;
+  };
   const issuesMap = new Map();
-  const normSceneId = (val) => String(val || '').replace(/^compositions[\\/]/i, '').replace(/\.html$/i, '').replace(/^scene-/, '').trim();
   if (Array.isArray(verdict?.issuesToFix)) {
     for (const x of verdict.issuesToFix) {
       const sid = normSceneId(x?.sceneId || x?.scene || x?.id || x?.file);
@@ -775,9 +882,9 @@ Inspect EVERY frame inside the attached review sheets (review-beats.jpg, review-
   const actionableWarnings = new Set([
     'text_below_floor', 'line_unread', 'css_transition_used',
     'container_overflow', 'gsap_timeline_set_initial_hide', 'contrast_aa_failure',
-    'outside_safe_zone', 'first_frame_empty', 'escaped_container', 'console_warning'
+    'outside_safe_zone', 'first_frame_empty', 'escaped_container', 'console_warning',
+    'negative_z_index', 'canvas_overflow', 'panel_out_of_canvas', 'duplicate_media_discovery_risk'
   ]);
-  const sceneIdsSet = new Set((currentScenes || []).map((s) => s.id));
   for (const f of [...flatCheck.errors, ...flatCheck.warnings.filter((w) => actionableWarnings.has(w.code))]) {
     let fileStem = normSceneId(f.file);
     if ((!fileStem || fileStem === 'index') && f.code === 'first_frame_empty' && currentScenes?.[0]?.id) {
@@ -795,6 +902,34 @@ Inspect EVERY frame inside the attached review sheets (review-beats.jpg, review-
       });
     } else if (!prev.diagnosis.includes(f.code)) {
       prev.diagnosis = `${prev.diagnosis}; ${note}`;
+    }
+  }
+  for (const s of (currentScenes || []).slice(0, -1)) {
+    const htmlStr = String(s.html || '');
+    const tweenCount = (htmlStr.match(/\.\s*(?:fromTo|to)\s*\(/g) || []).length;
+    if (/clipPath\s*:\s*['"]circle\(\s*0/i.test(htmlStr) || /fromTo\([^)]*\{\s*[^}]*scale\s*:\s*0\b/i.test(htmlStr)) {
+      if (!issuesMap.has(s.id)) {
+        issuesMap.set(s.id, {
+          sceneId: s.id,
+          severity: 'P0',
+          diagnosis: 'Frame 0 starts near-empty due to circle(0%) clipPath or scale:0 entrance',
+          fixInstruction: 'Start background at opacity:1 and primary card/headline at opacity:0.86, scale:0.97 at t=0.00s so frame 0 is immediately populated.'
+        });
+      }
+    } else if (s.visualType === 'interactive-flow' && (!/sim-cursor|<svg/i.test(htmlStr) || tweenCount < 4) && !issuesMap.has(s.id)) {
+      issuesMap.set(s.id, {
+        sceneId: s.id,
+        severity: 'P1',
+        diagnosis: `Interactive-flow scene lacks animated cursor/UI state sequence (tweens=${tweenCount})`,
+        fixInstruction: 'Rebuild as a live frosted glass interactive studio panel with 3 selectable option pills, an animated <svg class="sim-cursor"> clicking each option in sequence, 3 preview cards sliding in, and a morphing CTA button.'
+      });
+    } else if (tweenCount < 2 && !issuesMap.has(s.id)) {
+      issuesMap.set(s.id, {
+        sceneId: s.id,
+        severity: 'P1',
+        diagnosis: `Static scene detected (${tweenCount} GSAP tweens) — lacks continuous motion & visual choreography`,
+        fixInstruction: 'Add continuous background Ken Burns drift on .bg-wrap, varied headline reveal (blur/clipPath), staggered card/badge motion, and subtle audio-reactive glow.'
+      });
     }
   }
   const issuesToFix = [...issuesMap.values()].slice(0, 5);
@@ -833,11 +968,12 @@ Inspect EVERY frame inside the attached review sheets (review-beats.jpg, review-
         },
         {
           role: 'user',
-          content: `CANVAS: ${width}x${height} (${isVertical ? 'vertical — keep safe margins 120..870 horizontal, 300..1220 vertical, right<=760 below y=840!' : 'landscape'})
+          content: `CANVAS: ${width}x${height} (${isVertical ? 'vertical — keep safe margins 128..860 horizontal, 305..1220 vertical; stack cards in a 1-COLUMN VERTICAL LIST (`flex-direction: column` or `grid-template-columns: 1fr`), NEVER 3 side-by-side narrow columns!' : (isSquare ? 'square 1:1 — keep compact padding 64px; NEVER 3 narrow side-by-side columns!' : 'landscape 16:9')})
 VALID ASSETS: ${JSON.stringify(validAssets)}
+${scene.visualType === 'brand-outro' && siteMeta.logoSrc ? `REQUIRED LOGO IMAGE: "${siteMeta.logoSrc}" (include it in brand-outro; NEVER include .sim-cursor!)` : ''}
 QA DIAGNOSIS (${iss.severity || 'P0'}): ${iss.diagnosis}
 REQUIRED FIX: ${iss.fixInstruction}
-CHECK REPORT ERRORS/WARNINGS: ${JSON.stringify(checkSummary.errors.concat(checkSummary.warnings).filter((w) => !w.file || w.file === `${scene.id}.html`).slice(0, 8))}
+CHECK REPORT ERRORS/WARNINGS: ${JSON.stringify(checkSummary.errors.concat(checkSummary.warnings).filter((w) => !w.file || normSceneId(w.file) === scene.id).slice(0, 8))}
 
 CURRENT SCENE HTML:
 ${scene.html}`
@@ -848,13 +984,15 @@ ${scene.html}`
     }));
 
     try {
-      const builderFallbackModel = 'nvidia/nemotron-3-ultra-550b-a55b:free';
+      const geminiModel = (process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim();
+      const builderFallbackPrimary = (process.env.BUILDER_MODEL || 'deepseek/deepseek-v4.1-flash').trim();
+      const builderFallbackAlt = (process.env.VISION_MODEL || 'google/gemini-3.1-flash-lite').trim();
       const repairSettled = await Promise.allSettled(
         repairTasks.map((task, idx) =>
           geminiPool.callGeminiWithFallback(
             {
               messages: task.messages,
-              model: 'gemini-3-flash-preview',
+              model: geminiModel,
               temperature: 0.15,
               max_tokens: 4800,
               jsonMode: true,
@@ -865,22 +1003,22 @@ ${scene.html}`
               llmService.callLLM({
                 preferOpenRouter: true,
                 role: 'builder',
-                model: idx % 2 === 0 ? builderFallbackModel : 'nvidia/nemotron-3.5-lightning:free',
+                model: idx % 2 === 0 ? builderFallbackPrimary : builderFallbackAlt,
                 messages: task.messages,
                 max_tokens: 4600,
                 temperature: 0.15,
-                timeoutMs: 26000,
-                totalBudgetMs: 26000
+                timeoutMs: 28000,
+                totalBudgetMs: 32000
               })
           )
         )
       );
       const repairResults = repairSettled.map((r) => (r.status === 'fulfilled' ? r.value : null));
+      const p0ErrorFiles = new Set((flatCheck.errors || []).map((e) => normSceneId(e.file)).filter(Boolean));
       for (let i = 0; i < repairResults.length; i += 1) {
         const orig = repairTargets[i].scene;
         const txt = repairResults[i]?.text;
-        if (!txt) continue;
-        const parsed = parseOrSalvageScenePayload(txt, orig.id);
+        const parsed = txt ? parseOrSalvageScenePayload(txt, orig.id) : null;
         const candidateHtml = parsed?.html ? sanitizeSceneHtml(parsed.html, orig.id, width, height, { fontFaceCss: siteMeta.fontFaceCss || '' }) : '';
         if (candidateHtml && validateSceneScriptsRunnable(candidateHtml)) {
           patchedScenes.push({
@@ -890,6 +1028,37 @@ ${scene.html}`
             html: candidateHtml,
             motionJson: buildValidMotionJson(orig, parsed.motionJson || orig.motionJson)
           });
+        } else if (p0ErrorFiles.has(orig.id)) {
+          const fb = bragTemplates.buildSingleFallbackScene({
+            scene: {
+              id: orig.id,
+              visualType: orig.visualType || (i === 0 ? 'hero-hook' : 'editorial-split'),
+              duration: orig.duration,
+              headline: orig.headline || siteMeta.brandName || '',
+              subline: orig.subline || '',
+              groundBg: siteMeta.palette?.background,
+              textColor: siteMeta.palette?.text,
+              accentColor: siteMeta.palette?.accent
+            },
+            sceneIndex: (currentScenes || []).findIndex((s) => s.id === orig.id),
+            totalScenes: (currentScenes || []).length || 5,
+            width,
+            height,
+            palette: {
+              primaryBg: siteMeta.palette?.background,
+              text: siteMeta.palette?.text,
+              accent: siteMeta.palette?.accent
+            },
+            fonts: { display: siteMeta.fonts?.[0], sans: siteMeta.fonts?.[1] || siteMeta.fonts?.[0] },
+            siteMeta
+          });
+          patchedScenes.push({
+            id: orig.id,
+            start: orig.start,
+            duration: orig.duration,
+            html: fb.html,
+            motionJson: buildValidMotionJson(orig, fb.motionJson)
+          });
         }
       }
     } catch (repairErr) {
@@ -898,11 +1067,11 @@ ${scene.html}`
   }
 
   return {
-    passed: Boolean(verdict?.passed) && patchedScenes.length === 0,
-    p0Count: Number(verdict?.p0Count || 0),
-    p1Count: Number(verdict?.p1Count || 0),
-    bestPosterTimeSec: Number(verdict?.bestPosterTimeSec || Math.max(2.4, durationSec * 0.25)),
-    reviewMd: String(verdict?.reviewMd || ''),
+    passed: (verdict ? Boolean(verdict.passed) : flatCheck.errorCount === 0) && patchedScenes.length === 0,
+    p0Count: Number(verdict?.p0Count ?? flatCheck.errorCount),
+    p1Count: Number(verdict?.p1Count ?? flatCheck.warningCount),
+    bestPosterTimeSec: Number(verdict?.bestPosterTimeSec || Math.min(durationSec - 2.2, Math.max(2.4, durationSec * 0.25))),
+    reviewMd: String(verdict?.reviewMd || `Automated check completed (errors=${flatCheck.errorCount}, warnings=${flatCheck.warningCount}, repaired=${patchedScenes.length}).`),
     patchedIndexHtml: '',
     patchedScenes
   };

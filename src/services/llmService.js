@@ -746,11 +746,14 @@ async function callOpenRouterDirect({
           body: JSON.stringify(body),
           signal: ctrl.signal,
         });
+        const rawTxt = await res.text().catch(() => '');
         try {
-          data = await res.json();
+          data = JSON.parse(rawTxt);
         } catch (jsonErr) {
-          const rawTxt = await res.text().catch(() => '');
-          data = { error: { message: `Non-JSON OpenRouter HTTP ${res.status}: ${String(rawTxt).slice(0, 160)}` } };
+          const msg = `Non-JSON OpenRouter HTTP ${res.status}: ${String(rawTxt).slice(0, 160)}`;
+          ownerBag.markCooldown(apiKey, 30000, msg);
+          lastError = new Error(msg);
+          break; // rotate to next key instead of throwing out immediately
         }
       } catch (fetchErr) {
         clearTimeout(timer);
@@ -835,9 +838,6 @@ async function callOpenRouterDirect({
         break;
       }
 
-      const usedTokens = (data.usage && Number(data.usage.total_tokens)) || 0;
-      ownerBag.recordUsage(apiKey, usedTokens);
-
       const rawContent = data.choices[0].message.content;
       let text = rawContent;
       if (Array.isArray(rawContent)) {
@@ -846,7 +846,17 @@ async function callOpenRouterDirect({
           if (part && typeof part.text === 'string') return part.text;
           return '';
         }).join('').trim();
+      } else if (rawContent == null) {
+        text = '';
       }
+      if (!String(text || '').trim()) {
+        ownerBag.markCooldown(apiKey, 30000, 'OpenRouter empty message content');
+        lastError = new Error(`OpenRouter returned empty content for ${activeModel}`);
+        break;
+      }
+
+      const usedTokens = (data.usage && Number(data.usage.total_tokens)) || 0;
+      ownerBag.recordUsage(apiKey, usedTokens);
 
       return {
         text,

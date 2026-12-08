@@ -29,6 +29,7 @@ const https = require('https');
 const { execFileSync } = require('child_process');
 const { URL } = require('url');
 const {
+  getFormatDimensions,
   buildFontFaceCss,
   sanitizeSceneHtml,
   buildValidMotionJson,
@@ -44,7 +45,7 @@ const TONE = process.env.TONE || 'cinematic';
 const CUSTOM_TONE = process.env.CUSTOM_TONE || '';
 const CUSTOM_PROMPT = process.env.CUSTOM_PROMPT || '';
 const FORMAT = process.env.FORMAT || 'landscape';
-const DURATION_SEC = Math.max(12, Math.min(35, Number(process.env.DURATION_SEC || 20)));
+const DURATION_SEC = Math.max(12, Math.min(60, Number(process.env.DURATION_SEC || 20)));
 const NO_MUSIC = process.env.NO_MUSIC === 'true';
 const NO_SFX = process.env.NO_SFX === 'true';
 const CALLBACK_URL = process.env.CALLBACK_URL || '';
@@ -432,6 +433,8 @@ function analyzePaletteFromCapture(tokens, designStyles) {
       typography: (designStyles?.typography || []).slice(0, 6),
       buttons: (designStyles?.buttons || []).slice(0, 4),
       cards: (designStyles?.cards || []).slice(0, 4),
+      glass: (designStyles?.glass || []).slice(0, 3),
+      backgrounds: (designStyles?.backgrounds || []).slice(0, 4),
       nav: designStyles?.nav || null
     }
   };
@@ -544,15 +547,28 @@ function extractSiteMetadata(captureDir, compDir, targetUrl) {
       const dims = probeImageDimensions(destPath);
       if (dims.width > 0 && dims.width < 12 && dims.height < 12) continue;
 
-      const desc = assetDescMap[rel] || assetDescMap[entry.name] || entry.name.replace(/[-_]/g, ' ').replace(/\.\w+$/, '');
-      const isLogoName = /(?:^|\/|-)logo(?:-|\.|$)/i.test(rel) && !isIconBadge;
-      const isBrandDesc = /\blogo\b/i.test(desc) && !isIconBadge;
-      const logoScore =
+      const rawDesc = assetDescMap[rel] || assetDescMap[entry.name] || entry.name.replace(/[-_]/g, ' ').replace(/\.\w+$/, '');
+      const isBackdrop = /(?:blueberries|olives|plums|blackberries|backdrop|harvest-table|diya-harvest|glistening|deep-aubergine|deep-potent|hero-bg|home-bg)/i.test(entry.name) || (dims.width >= 1400 && dims.aspectRatio >= 1.4 && !/product/i.test(rawDesc));
+      const cleanNameHint = entry.name.replace(/\.\w+$/, '').replace(/[-_]+/g, ' ');
+      const desc = `${isBackdrop ? '[BACKDROP TEXTURE — full-bleed background only] ' : `[PRODUCT PHOTO — pair ONLY with "${cleanNameHint}"] `}${rawDesc}`;
+      let isUiIconSvg = false;
+      if (lower.endsWith('.svg')) {
+        try {
+          const svgHead = fs.readFileSync(destPath, 'utf8').slice(0, 900);
+          if (/class=["'][^"']*lucide/i.test(svgHead) || (dims.width <= 32 && dims.height <= 32 && svgHead.length < 700)) {
+            isUiIconSvg = true;
+          }
+        } catch (_) {}
+      }
+      const isLogoName = /(?:^|\/|-)logo(?:-|\.|$)/i.test(rel) && !isIconBadge && !isUiIconSvg;
+      const isBrandDesc = /\blogo\b/i.test(desc) && !isIconBadge && !isUiIconSvg;
+      const logoScore = isUiIconSvg ? 0 : (
         (isLogoName && !lower.endsWith('.svg') ? 100 : 0) +
         (isLogoName && lower.endsWith('.svg') ? 95 : 0) +
         (lower.endsWith('.png') && isBrandDesc ? 50 : 0) +
         (isBrandDesc ? 20 : 0) +
-        (/brand|wordmark|mark/i.test(lower) ? 30 : 0);
+        (/brand|wordmark|mark/i.test(lower) ? 30 : 0)
+      );
 
       assets.push({
         src: `assets/site/${safeRel}`,
@@ -564,6 +580,7 @@ function extractSiteMetadata(captureDir, compDir, targetUrl) {
         aspectRatio: dims.aspectRatio,
         description: desc,
         isIconBadge,
+        isUiIconSvg,
         isLogoCandidate: isLogoName,
         logoScore
       });
@@ -581,11 +598,11 @@ function extractSiteMetadata(captureDir, compDir, targetUrl) {
     assets.find((a) => a.isIconBadge && !a.filename.endsWith('.ico')) ||
     null;
 
-  // Separate showcase images (non-icon, excluding chosen logo file) from icons/SVGs
+  // Separate showcase images (non-icon, excluding chosen logo file) from non-UI brand SVGs
   const showcaseImages = assets.filter(
     (a) => !a.isIconBadge && a !== logoAsset && !a.isLogoCandidate && a.kind === 'image' && (a.width === 0 || a.width >= 180)
   );
-  const brandSvgs = assets.filter((a) => a.kind === 'svg');
+  const brandSvgs = assets.filter((a) => a.kind === 'svg' && !a.isUiIconSvg);
 
   // Visual sheets for Multimodal Vision Planner (Screenshots + Assets Contact Sheet)
   const visualSheets = [];
@@ -621,12 +638,16 @@ function extractSiteMetadata(captureDir, compDir, targetUrl) {
     headings: [...new Set((tokens.headings || []).map((h) => dedupeHeadingText(h.text)).filter(Boolean))].slice(0, 14),
     ctas: (tokens.ctas || []).slice(0, 10),
     sections: (tokens.sections || []).slice(0, 12),
-    visibleText: visibleText.replace(/\s+\n/g, '\n').trim().slice(0, 6500),
+    visibleText: visibleText
+      .replace(/\[span\]\s+\S+\n(?:\[span\]\s+\S+\n){2,}/g, '') // drop kinetic per-word split span noise
+      .replace(/\s+\n/g, '\n')
+      .trim()
+      .slice(0, 9500),
     animationSummary: animationsJson?.summary || null,
     logoSrc: logoAsset ? logoAsset.src : '',
     showcaseImages: showcaseImages.slice(0, 24),
-    brandSvgs: brandSvgs.slice(0, 16),
-    visualSheets: visualSheets.slice(0, 2)
+    brandSvgs: brandSvgs.slice(0, 12),
+    visualSheets: visualSheets.slice(0, 3)
   };
 }
 
@@ -760,7 +781,16 @@ function loadMusicCuesCatalog(skillDir, durationSec) {
     const data = readJsonSafe(path.join(cuesDir, file));
     if (!data || !data.source?.trackStem) continue;
     const stem = data.source.trackStem;
-    if (!fs.existsSync(path.join(musicDir, `${stem}.mp3`))) continue;
+    const mp3File = path.join(musicDir, `${stem}.mp3`);
+    if (!fs.existsSync(mp3File)) continue;
+
+    let trackDurationSec = Number(data.duration || data.source?.duration || 0);
+    if (!trackDurationSec) {
+      try {
+        const dStr = runCmd('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', mp3File], musicDir, 10000);
+        trackDurationSec = Number(String(dStr || '').trim()) || 0;
+      } catch (_) {}
+    }
 
     const beats = (data.beats || [])
       .map((b) => Number(typeof b === 'number' ? b : b.time))
@@ -781,9 +811,10 @@ function loadMusicCuesCatalog(skillDir, durationSec) {
 
     catalog[stem] = {
       stem,
+      trackDurationSec: trackDurationSec ? Number(trackDurationSec.toFixed(2)) : 0,
       tempo: Number((data.tempo || 110).toFixed(1)),
-      beats: beats.slice(0, 80),
-      strongCues: strongCues.slice(0, 40)
+      beats: beats.slice(0, 200),
+      strongCues: strongCues.slice(0, 90)
     };
   }
   return catalog;
@@ -966,7 +997,7 @@ function collectReviewSnapshots(compDir) {
   if (!dirs.length) return { reviewImages: [], snapshotJson: snapOut };
 
   const latest = dirs[0].dir;
-  const targets = ['review-beats.jpg', 'review-phone.jpg', 'review-seam-01.jpg', 'review-seam-02.jpg'];
+  const targets = ['review-beats.jpg', 'review-phone.jpg', 'review-seam-01.jpg', 'review-seam-02.jpg', 'review-seam-03.jpg', 'review-seam-04.jpg'];
   const reviewImages = [];
   for (const name of targets) {
     const full = path.join(latest, name);
@@ -1142,7 +1173,7 @@ async function runPipeline(options = {}) {
   const workRoot = cfg.workBase || path.join(os.tmpdir(), `bob_brag_${cfg.jobId}_${Date.now()}`);
   const rootDir = path.join(workRoot, 'brag-output');
   const compDir = path.join(rootDir, 'composition');
-  const captureDir = path.join(workRoot, 'capture');
+  const captureDir = options.captureDir || path.join(workRoot, 'capture');
   const skillDir = resolveSkillDir();
 
   const callBackend = async (eventPayload, timeoutMs = 115000) => {
@@ -1154,9 +1185,10 @@ async function runPipeline(options = {}) {
     fs.mkdirSync(compDir, { recursive: true });
     if (!cfg.targetUrl) throw new Error('TARGET_URL is required');
 
-    const isVertical = cfg.format === 'vertical';
-    const width = isVertical ? 1080 : 1920;
-    const height = isVertical ? 1920 : 1080;
+    const dim = getFormatDimensions(cfg.format);
+    cfg.format = dim.format;
+    const width = dim.width;
+    const height = dim.height;
 
     // ------------------------------------------------------------------
     // STEP 1: Deep Inspection (Website Capture or GitHub Repo)
@@ -1170,11 +1202,13 @@ async function runPipeline(options = {}) {
       runCmd('git', ['clone', '--depth', '1', cfg.targetUrl, repoDir], workRoot, 120000);
       siteMeta = extractRepoMetadata(repoDir, compDir, cfg.targetUrl);
     } else {
-      runHyperframes([
-        'capture', cfg.targetUrl,
-        '-o', captureDir,
-        '--max-screenshots', '14'
-      ], workRoot, 180000);
+      if (!options.captureDir || !fs.existsSync(path.join(captureDir, 'extracted', 'tokens.json'))) {
+        runHyperframes([
+          'capture', cfg.targetUrl,
+          '-o', captureDir,
+          '--max-screenshots', '14'
+        ], workRoot, 180000);
+      }
       siteMeta = extractSiteMetadata(captureDir, compDir, cfg.targetUrl);
     }
 
@@ -1345,11 +1379,12 @@ async function runPipeline(options = {}) {
     const outFinalVideo = path.join(rootDir, 'brag.mp4');
     const outPoster = path.join(rootDir, 'brag.jpg');
 
+    const renderTimeoutMs = Math.max(420000, cfg.durationSec * 12000);
     try {
-      runHyperframes(['render', '--quality', 'looks', '--output', outRawVideo], compDir, 420000);
+      runHyperframes(['render', '--quality', 'looks', '--output', outRawVideo], compDir, renderTimeoutMs);
     } catch (renderErr) {
       console.warn('[bragWorker] looks render failed, trying standard preset:', renderErr.message);
-      runHyperframes(['render', '--quality', 'standard', '--output', outRawVideo], compDir, 420000);
+      runHyperframes(['render', '--quality', 'standard', '--output', outRawVideo], compDir, renderTimeoutMs);
     }
 
     // Verify rendered video & audio stream health
