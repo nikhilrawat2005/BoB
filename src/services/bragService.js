@@ -499,9 +499,12 @@ STRICT RULES:
     const parsed = parseJsonResponse(resp?.content || resp?.text || '');
     if (parsed && parsed.storyboard && parsed.storyboard.hook && Array.isArray(parsed.storyboard.highlights)) {
       const scenes = renderBragSceneTemplates(parsed.storyboard, siteMeta, opts, spec);
+      const cleanShare = String(parsed.shareCopy || `${siteMeta.title || opts.url}\n${opts.url}`)
+        .replace(/\[(?:a|span|p|h[1-6]|div|button|li)\]\s*/gi, '')
+        .trim();
       return {
         bragPlanMd: parsed.bragPlanMd || `# Brag Plan\nURL: ${opts.url}\nTone: ${toneDesc}`,
-        shareCopy: parsed.shareCopy || `${siteMeta.title || opts.url}\n${opts.url}`,
+        shareCopy: cleanShare,
         musicTrack: parsed.musicTrack || MUSIC_BY_TONE[opts.tone] || MUSIC_BY_TONE.cinematic,
         masteredBrief,
         scenes,

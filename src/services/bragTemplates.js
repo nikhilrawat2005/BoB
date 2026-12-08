@@ -45,6 +45,35 @@ function pickAsset(pool, preferredIndex, fallbackIndex) {
   return pool[fallbackIndex % pool.length];
 }
 
+function isValidHex(hex) {
+  return typeof hex === 'string' && /^#[0-9a-f]{6}$/i.test(hex.trim());
+}
+
+function hexLuminance(hex) {
+  const clean = hex.replace('#', '');
+  const r = parseInt(clean.slice(0, 2), 16) / 255;
+  const g = parseInt(clean.slice(2, 4), 16) / 255;
+  const b = parseInt(clean.slice(4, 6), 16) / 255;
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/**
+ * Ensures dark editorial ground, crisp cream ink, and vivid accent regardless of noisy tokens.json.
+ */
+function ensureEditorialPalette(colors = {}) {
+  const rawBg = isValidHex(colors.background) ? colors.background.trim() : '#0E1420';
+  const bg = hexLuminance(rawBg) > 0.25 ? '#0E1420' : rawBg;
+
+  const rawInk = isValidHex(colors.text) ? colors.text.trim() : '#F6EFE2';
+  const ink = hexLuminance(rawInk) < 0.55 ? '#F6EFE2' : rawInk;
+
+  const rawAccent = isValidHex(colors.accent) ? colors.accent.trim() : '#DF7F25';
+  const accentLum = hexLuminance(rawAccent);
+  const accent = accentLum < 0.12 || accentLum > 0.88 ? '#DF7F25' : rawAccent;
+
+  return { bg, ink, accent };
+}
+
 function buildSharedCss({ width, height, bg, ink, accent }) {
   const isVertical = height > width;
   const isSquare = Math.abs(width - height) < 80;
@@ -314,11 +343,24 @@ function buildSharedCss({ width, height, bg, ink, accent }) {
       background: ${accent};
       transform-origin: left center;
     }
+    .film-grain {
+      position: absolute;
+      inset: 0;
+      z-index: 3;
+      pointer-events: none;
+      opacity: 0.035;
+      background-image: radial-gradient(rgba(255,255,255,0.45) 1px, transparent 0);
+      background-size: 3px 3px;
+    }
   `;
 }
 
-function wrapSceneTemplate({ id, width, height, css, bgPhoto, topBarHtml, bodyHtml, scriptBody, duration }) {
+function wrapSceneTemplate({ id, width, height, css, bgPhoto, topBarHtml, bodyHtml, scriptBody, duration, fadeOut = true }) {
   const bgTag = bgPhoto ? `<img id="${id}-bg" class="bg-photo" src="${escHtml(bgPhoto)}" alt="Scene backdrop" />` : '';
+  const exitAt = Math.max(0.5, Number((duration - 0.28).toFixed(2)));
+  const exitTween = fadeOut
+    ? `tl.to("#${id}-stage", { opacity: 0.18, duration: 0.26, ease: "power2.in" }, ${exitAt});`
+    : '';
 
   return `<template>
   <style>${css}</style>
@@ -326,13 +368,14 @@ function wrapSceneTemplate({ id, width, height, css, bgPhoto, topBarHtml, bodyHt
     ${bgTag}
     <div class="scrim"></div>
     <div id="${id}-glow" class="accent-glow"></div>
-    <div class="stage">
+    <div id="${id}-stage" class="stage">
       ${topBarHtml || '<div></div>'}
       ${bodyHtml}
       <div class="progress-rail">
         <div id="${id}-prog" class="progress-fill"></div>
       </div>
     </div>
+    <div class="film-grain"></div>
   </div>
   <script>
     (function () {
@@ -343,6 +386,7 @@ function wrapSceneTemplate({ id, width, height, css, bgPhoto, topBarHtml, bodyHt
       tl.fromTo("#${id}-glow", { scale: 0.94, opacity: 0.52 }, { scale: 1.07, opacity: 0.78, duration: ${Math.max(1.2, duration * 0.5).toFixed(2)}, yoyo: true, repeat: 1, ease: "sine.inOut" }, 0);
       tl.fromTo("#${id}-prog", { scaleX: 0 }, { scaleX: 1, duration: ${duration}, ease: "none" }, 0);
       ${scriptBody}
+      ${exitTween}
       window.__timelines["${id}"] = tl;
     })();
   </script>
@@ -362,9 +406,7 @@ function renderBragSceneTemplates(storyboard, siteMeta = {}, opts = {}, spec = {
   const s3 = Number((dur * 0.32).toFixed(2));
   const s4 = Number((dur - s1 - s2 - s3).toFixed(2));
 
-  const bg = siteMeta.colors?.background || '#0E1420';
-  const ink = siteMeta.colors?.text || '#F6EFE2';
-  const accent = siteMeta.colors?.accent || '#DF7F25';
+  const { bg, ink, accent } = ensureEditorialPalette(siteMeta.colors);
   const host = (() => {
     try {
       return new URL(opts.url).hostname.replace(/^www\./, '');
@@ -518,6 +560,7 @@ function renderBragSceneTemplates(storyboard, siteMeta = {}, opts = {}, spec = {
         css,
         bgPhoto: outroBg,
         duration: s4,
+        fadeOut: false,
         topBarHtml: '<div></div>',
         bodyHtml: `
           <div class="hero-center">
