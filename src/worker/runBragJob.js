@@ -172,6 +172,37 @@ function extractRepoMetadata(repoDir, compAssetsSiteDir) {
   return meta;
 }
 
+const NAV_NOISE_RE = /^(skip to (main )?content|sign in|log in|login|sign up|register|bag|cart|shopping bag|shopping cart|menu|search|close|open|checkout|wishlist|account|my account|profile|home|shop|about|contact|faq|help|privacy|terms|cookies?|accept all|reject all|subscribe|newsletter|back to top|\d+\s*(items?|results?))$/i;
+
+function parseVisibleTextLines(raw) {
+  const entries = [];
+  const seen = new Set();
+  for (const rawLine of String(raw || '').split(/\r?\n/)) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+
+    // Extract optional leading [tag] e.g. "[h1] ...", "[a] Skip to main content"
+    const tagMatch = trimmed.match(/^\[([a-z0-9_-]+)\]\s*(.+)$/i);
+    const tag = tagMatch ? tagMatch[1].toLowerCase() : 'text';
+    const text = (tagMatch ? tagMatch[2] : trimmed).replace(/\s+/g, ' ').trim();
+
+    if (text.length < 4) continue;
+    if (NAV_NOISE_RE.test(text)) continue;
+
+    // Drop short link/button/span UI chrome (e.g., "Shop Now", "View All", "INR")
+    const wordCount = text.split(/\s+/).length;
+    if ((tag === 'a' || tag === 'span' || tag === 'button' || tag === 'label') && wordCount <= 2 && text.length < 22) {
+      continue;
+    }
+
+    const dedupeKey = text.toLowerCase();
+    if (seen.has(dedupeKey)) continue;
+    seen.add(dedupeKey);
+    entries.push({ tag, text });
+  }
+  return entries;
+}
+
 function extractSiteMetadata(captureDir, compAssetsSiteDir) {
   const meta = {
     title: '',
@@ -180,18 +211,63 @@ function extractSiteMetadata(captureDir, compAssetsSiteDir) {
     highlights: [],
     colors: {},
     fonts: [],
+    logos: [],
     screenshots: [],
     images: [],
   };
 
+  // Optional structured metadata.json if hyperframes capture produced it
+  const metaJsonPath = path.join(captureDir, 'extracted', 'metadata.json');
+  if (fs.existsSync(metaJsonPath)) {
+    try {
+      const m = JSON.parse(fs.readFileSync(metaJsonPath, 'utf8'));
+      if (m.title) meta.title = String(m.title).trim();
+      if (m.description) meta.description = String(m.description).trim();
+    } catch (_) {}
+  }
+
   const visibleTxtPath = path.join(captureDir, 'extracted', 'visible-text.txt');
   if (fs.existsSync(visibleTxtPath)) {
     const raw = fs.readFileSync(visibleTxtPath, 'utf8');
-    const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.length > 3);
-    meta.title = lines[0] || '';
-    meta.tagline = lines[1] || '';
-    meta.description = lines.slice(0, 8).join(' ').slice(0, 600);
-    meta.highlights = lines.slice(2, 10).filter((l) => l.length < 140).slice(0, 5);
+    const entries = parseVisibleTextLines(raw);
+
+    const h1 = entries.find((e) => e.tag === 'h1');
+    const h2s = entries.filter((e) => e.tag === 'h2' || e.tag === 'h3');
+    const bodyLines = entries.filter((e) => e.tag === 'p' || e.tag === 'li' || e.tag === 'text');
+
+    if (!meta.title) {
+      meta.title = (h1?.text || h2s[0]?.text || entries[0]?.text || '').slice(0, 80);
+    }
+    const taglineCandidate =
+      h2s.find((e) => e.text !== meta.title && e.text.length >= 16) ||
+      bodyLines.find((e) => e.text !== meta.title && e.text.length >= 20) ||
+      entries.find((e) => e.text !== meta.title && e.text.length >= 16);
+    meta.tagline = (taglineCandidate?.text || meta.description || '').slice(0, 140);
+
+    const richPool = [...h2s, ...bodyLines, ...entries]
+      .map((e) => e.text)
+      .filter((t) => t !== meta.title && t !== meta.tagline && t.length >= 12 && t.length <= 140);
+
+    const uniqHighlights = [];
+    const seenHl = new Set();
+    for (const item of richPool) {
+      const key = item.toLowerCase();
+      if (!seenHl.has(key)) {
+        seenHl.add(key);
+        uniqHighlights.push(item);
+      }
+      if (uniqHighlights.length >= 6) break;
+    }
+    meta.highlights = uniqHighlights;
+
+    if (!meta.description) {
+      meta.description = entries
+        .filter((e) => e.text.length >= 16)
+        .slice(0, 8)
+        .map((e) => e.text)
+        .join(' ')
+        .slice(0, 600);
+    }
   }
 
   const tokensPath = path.join(captureDir, 'extracted', 'tokens.json');
@@ -203,14 +279,36 @@ function extractSiteMetadata(captureDir, compAssetsSiteDir) {
     } catch (_) {}
   }
 
-  const shots = findFiles(captureDir, ['.png', '.jpg', '.jpeg', '.webp'], 6);
-  shots.forEach((src, i) => {
+  const allImages = findFiles(captureDir, ['.png', '.jpg', '.jpeg', '.webp'], 16);
+  let logoIdx = 0;
+  let shotIdx = 0;
+  let imgIdx = 0;
+
+  for (const src of allImages) {
+    const lower = src.toLowerCase();
     const ext = path.extname(src);
-    const rel = `assets/site/shot-${i}${ext}`;
-    if (copySafe(src, path.join(compAssetsSiteDir, '..', '..', rel))) {
-      meta.screenshots.push(rel);
+    if (/(logo|brand|mark|flame|favicon)/.test(lower) && logoIdx < 4) {
+      const rel = `assets/site/logo-${logoIdx++}${ext}`;
+      if (copySafe(src, path.join(compAssetsSiteDir, '..', '..', rel))) {
+        meta.logos.push(rel);
+      }
+    } else if (/(screenshot|desktop|mobile|viewport|hero|capture)/.test(lower) && shotIdx < 6) {
+      const rel = `assets/site/shot-${shotIdx++}${ext}`;
+      if (copySafe(src, path.join(compAssetsSiteDir, '..', '..', rel))) {
+        meta.screenshots.push(rel);
+      }
+    } else if (imgIdx < 8) {
+      const rel = `assets/site/img-${imgIdx++}${ext}`;
+      if (copySafe(src, path.join(compAssetsSiteDir, '..', '..', rel))) {
+        meta.images.push(rel);
+      }
     }
-  });
+  }
+
+  // Ensure screenshots always has fallback images if none matched screenshot naming
+  if (meta.screenshots.length === 0 && meta.images.length > 0) {
+    meta.screenshots.push(...meta.images.slice(0, 3));
+  }
 
   return meta;
 }

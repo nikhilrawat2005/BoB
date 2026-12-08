@@ -19,6 +19,8 @@ const {
   listBragJobsFromSupabase,
 } = require('../config/supabase');
 const llmService = require('./llmService');
+const { masterBragPrompt } = require('./bragPromptMaster');
+const { renderBragSceneTemplates } = require('./bragTemplates');
 
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN || '';
 const GITHUB_REPO = process.env.GITHUB_REPO || 'nikhilrawat2005/BoB';
@@ -182,6 +184,7 @@ async function startBragJob(userId, body = {}, baseUrl = '') {
   const url = normalizeTargetUrl(body.url);
   const tone = normalizeTone(body.tone);
   const customTone = String(body.customTone || '').trim().slice(0, 200);
+  const customPrompt = String(body.customPrompt || body.description || '').trim().slice(0, 1000);
   const format = normalizeFormat(body.format);
   const durationSec = normalizeDuration(body.duration);
   const noMusic = Boolean(body.noMusic);
@@ -194,6 +197,7 @@ async function startBragJob(userId, body = {}, baseUrl = '') {
     url,
     tone,
     customTone: customTone || null,
+    customPrompt: customPrompt || null,
     format,
     durationSec,
     noMusic,
@@ -331,15 +335,11 @@ function escHtml(str) {
  * Deterministic fallback scenes if LLM JSON output is malformed or unavailable.
  */
 function buildFallbackComposition(siteMeta, opts) {
-  const { width, height } = FORMAT_SPECS[opts.format] || FORMAT_SPECS.landscape;
+  const spec = FORMAT_SPECS[opts.format] || FORMAT_SPECS.landscape;
   const dur = opts.durationSec || 20;
-  const s1 = Number((dur * 0.2).toFixed(2));
-  const s2 = Number((dur * 0.3).toFixed(2));
-  const s3 = Number((dur * 0.3).toFixed(2));
-  const s4 = Number((dur - s1 - s2 - s3).toFixed(2));
 
-  const title = (siteMeta.title || 'Project Launch').split('|')[0].split('—')[0].trim().slice(0, 48);
-  const tagline = (siteMeta.tagline || siteMeta.description || 'Built for real workflows.').slice(0, 110);
+  const title = (siteMeta.title || 'Project Launch').split('|')[0].split('—')[0].trim().slice(0, 54);
+  const tagline = (siteMeta.tagline || siteMeta.description || 'Built for real workflows.').slice(0, 120);
   const highlights = (siteMeta.highlights || []).slice(0, 3);
   while (highlights.length < 3) {
     highlights.push(
@@ -349,134 +349,107 @@ function buildFallbackComposition(siteMeta, opts) {
     );
   }
 
-  const bg = siteMeta.colors?.background || '#0E1420';
-  const ink = siteMeta.colors?.text || '#F6EFE2';
-  const accent = siteMeta.colors?.accent || '#DF7F25';
   const host = (() => { try { return new URL(opts.url).hostname.replace(/^www\./, ''); } catch { return opts.url; } })();
-  const heroImg = siteMeta.screenshots?.[0] || siteMeta.images?.[0] || '';
-  const imgTag = heroImg ? `<img class="bg-photo" src="${escHtml(heroImg)}" alt="Product view" />` : '';
 
-  const makeTemplate = (id, bodyHtml, scriptBody) => `<template>
-  <style>
-    #root { position: absolute; inset: 0; overflow: hidden; background: ${bg}; color: ${ink}; font-family: "Outfit", sans-serif; }
-    .bg-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.28; }
-    .scrim { position: absolute; inset: 0; background: radial-gradient(circle at 50% 45%, rgba(14,20,32,0.55), rgba(14,20,32,0.92)); }
-    .stage { position: relative; z-index: 2; width: 100%; height: 100%; padding: 84px 110px; display: flex; flex-direction: column; justify-content: center; gap: 28px; }
-    .kicker { font-size: 28px; letter-spacing: 0.14em; text-transform: uppercase; color: ${accent}; font-weight: 600; }
-    .h1 { font-family: "Playfair Display", Georgia, serif; font-size: ${width < 1200 ? '68px' : '96px'}; font-weight: 600; line-height: 1.08; color: ${ink}; }
-    .sub { font-size: 34px; line-height: 1.38; color: ${ink}; opacity: 0.92; max-width: 1400px; }
-    .cards { display: grid; grid-template-columns: ${width < 1200 ? '1fr' : 'repeat(3, 1fr)'}; gap: 24px; }
-    .card { background: rgba(14,20,32,0.88); border: 1.5px solid rgba(255,255,255,0.24); border-radius: 12px; padding: 30px; font-size: 30px; line-height: 1.35; color: ${ink}; }
-    .pill { display: inline-block; align-self: flex-start; padding: 16px 34px; border-radius: 8px; background: ${accent}; color: #111827; font-size: 30px; font-weight: 600; }
-  </style>
-  <div id="root" data-composition-id="${id}" data-width="${width}" data-height="${height}">
-    ${imgTag}
-    <div class="scrim"></div>
-    <div class="stage">${bodyHtml}</div>
-  </div>
-  <script>
-    (function () {
-      const tl = gsap.timeline({ paused: true });
-      ${scriptBody}
-      window.__timelines["${id}"] = tl;
-    })();
-  </script>
-</template>`;
+  const storyboard = {
+    hook: {
+      kicker: host,
+      headline: title,
+      subline: '',
+      assetIndex: 0,
+    },
+    reveal: {
+      kicker: 'THE OFFERING',
+      headline: tagline,
+      body: '',
+      assetIndex: 1,
+    },
+    highlights: highlights.map((h, idx) => ({
+      title: String(h).slice(0, 72),
+      detail: '',
+      assetIndex: idx + 1,
+    })),
+    outro: {
+      headline: title,
+      subline: tagline,
+      cta: host,
+      assetIndex: 2,
+    },
+  };
 
   return {
-    bragPlanMd: `# Brag Plan: ${title}\n\n- URL: ${opts.url}\n- Tone: ${opts.tone}\n- Format: ${opts.format} (${width}x${height})\n- Duration: ${dur}s\n`,
+    bragPlanMd: `# Brag Plan: ${title}\n\n- URL: ${opts.url}\n- Tone: ${opts.tone}\n- Format: ${opts.format} (${spec.width}x${spec.height})\n- Duration: ${dur}s\n`,
     shareCopy: `${title} — ${tagline}\n${opts.url}`,
     musicTrack: MUSIC_BY_TONE[opts.tone] || MUSIC_BY_TONE.cinematic,
-    scenes: [
-      {
-        id: 'hook',
-        duration: s1,
-        html: makeTemplate(
-          'hook',
-          `<div class="kicker">${escHtml(host)}</div><h1 id="hook-h1" class="h1">${escHtml(title)}</h1>`,
-          `tl.fromTo("#hook-h1", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.35, ease: "power4.out" }, 0.15);`
-        ),
-      },
-      {
-        id: 'reveal',
-        duration: s2,
-        html: makeTemplate(
-          'reveal',
-          `<div class="kicker">THE OFFERING</div><h2 id="rev-h2" class="h1" style="font-size:${width < 1200 ? '56px' : '72px'}">${escHtml(tagline)}</h2>`,
-          `tl.fromTo("#rev-h2", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.4, ease: "expo.out" }, 0.1);`
-        ),
-      },
-      {
-        id: 'highlights',
-        duration: s3,
-        html: makeTemplate(
-          'highlights',
-          `<div class="kicker">WHAT STANDS OUT</div><div class="cards">${highlights
-            .map((h, idx) => `<div id="hl-${idx}" class="card">${escHtml(h)}</div>`)
-            .join('')}</div>`,
-          highlights
-            .map((_, idx) => `tl.fromTo("#hl-${idx}", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.35, ease: "power3.out" }, ${0.15 + idx * 0.55});`)
-            .join('\n')
-        ),
-      },
-      {
-        id: 'outro',
-        duration: s4,
-        html: makeTemplate(
-          'outro',
-          `<h1 id="out-h1" class="h1">${escHtml(title)}</h1><p id="out-sub" class="sub">${escHtml(tagline)}</p><div id="out-pill" class="pill">${escHtml(host)}</div>`,
-          `tl.fromTo("#out-h1", { opacity: 0, scale: 0.96 }, { opacity: 1, scale: 1, duration: 0.35, ease: "expo.out" }, 0.05);
-           tl.fromTo("#out-sub", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.3, ease: "power3.out" }, 0.25);
-           tl.fromTo("#out-pill", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.3, ease: "power3.out" }, 0.4);`
-        ),
-      },
-    ],
+    scenes: renderBragSceneTemplates(storyboard, siteMeta, opts, spec),
   };
 }
 
 /**
- * Uses Bob's Builder LLM pool to plan and author a Hyperframes composition from captured site data.
+ * Uses Bob's Builder LLM pool to plan a lightweight Storyboard JSON from captured site data
+ * (and optional mastered user prompt), then renders deterministic high-craft Hyperframes templates.
  */
 async function generateBragCompositionWithLLM(siteMeta, opts) {
   const spec = FORMAT_SPECS[opts.format] || FORMAT_SPECS.landscape;
   const dur = opts.durationSec || 20;
   const toneDesc = opts.customTone ? `${opts.tone} (${opts.customTone})` : opts.tone;
 
-  const systemPrompt = `You are /brag + HyperFrames director. Given extracted website data, design a sharp ${dur}s (${spec.width}x${spec.height}, 30fps) launch video in the "${toneDesc}" tone.
+  let masteredBrief = opts.masteredBrief || null;
+  if (!masteredBrief && opts.customPrompt) {
+    masteredBrief = await masterBragPrompt({
+      userDescription: opts.customPrompt,
+      url: opts.url,
+      siteMeta,
+      tone: opts.tone,
+      customTone: opts.customTone,
+      format: opts.format,
+      durationSec: dur,
+    });
+  }
+
+  const assetCount = Math.max(1, (siteMeta.screenshots?.length || 0) + (siteMeta.images?.length || 0));
+
+  const systemPrompt = `You are /brag + HyperFrames director. Given extracted website data (and an optional Mastered Director Brief), design a sharp ${dur}s (${spec.width}x${spec.height}) launch video storyboard in the "${toneDesc}" tone.
 STRICT RULES:
-1. Grounding: Use ONLY real claims, product names, copy, colors, and asset paths provided in the input. NEVER invent fake pricing, customer testimonials, or metrics.
-2. Hyperframes Contract for EVERY scene HTML:
-   - Wrap everything inside <template><style>...</style><div id="root" data-composition-id="<id>" data-width="${spec.width}" data-height="${spec.height}">...</div><script>...</script></template>.
-   - Style #root with position: absolute; inset: 0; overflow: hidden;
-   - Use ONLY bundled fonts ("Playfair Display", "Outfit", "Inter", "Space Mono", "EB Garamond") so no external font fetch fails.
-   - Build ONE paused timeline: const tl = gsap.timeline({ paused: true }); and assign window.__timelines["<id>"] = tl; AT THE END.
-   - Use tl.fromTo(...), NEVER tl.from(...).
-   - All text must be >= 28px font-size, high contrast (WCAG AA >= 4.5:1 on solid/dark card surfaces), and stay inside safe padding (72px 100px).
-   - Frame 0 of scene 1 ("hook") must already paint a visible background + badge/mark (no blank frame 0).
-   - Last line of final scene ("outro") must enter by 0.6s and hold steady for >= 2.0s until end.
-   - Reference local assets as "assets/..." (no leading slash).
-3. Return ONLY valid JSON with this exact schema:
+1. Grounding: Use ONLY real claims, product names, and copy provided in siteMeta or masteredBrief. NEVER invent fake pricing, testimonials, or metrics.
+2. Concise Mobile-Readable Copy:
+   - hook.headline: <= 7 words
+   - reveal.headline: <= 12 words
+   - highlights: exactly 3 items, each title <= 8 words and detail <= 12 words
+   - outro.cta: <= 5 words
+3. Visual Diversity: You have ${assetCount} visual assets indexed 0..${assetCount - 1}. Assign distinct assetIndex integers across hook, reveal, highlights, and outro where available.
+4. Return ONLY valid JSON with this exact compact schema (NO HTML/CSS):
 {
-  "bragPlanMd": "markdown plan string",
+  "bragPlanMd": "short markdown plan",
   "shareCopy": "1-3 punchy sentences + URL",
   "musicTrack": "one of: happy-beats-business-moves-vol-1-by-ende-dot-app.mp3 | happy-beats-business-moves-vol-9-by-ende-dot-app.mp3 | happy-beats-business-moves-vol-10-by-ende-dot-app.mp3 | happy-beats-business-moves-vol-11-by-ende-dot-app.mp3 | happy-beats-business-moves-vol-12-by-ende-dot-app.mp3",
-  "scenes": [
-    { "id": "hook", "duration": 4.0, "html": "<template>...</template>" },
-    { "id": "reveal", "duration": 5.0, "html": "<template>...</template>" },
-    { "id": "highlights", "duration": 6.5, "html": "<template>...</template>" },
-    { "id": "outro", "duration": 4.5, "html": "<template>...</template>" }
-  ]
-}
-Ensure scene durations sum to exactly ${dur} seconds.`;
+  "storyboard": {
+    "hook": { "kicker": "...", "headline": "...", "subline": "...", "assetIndex": 0 },
+    "reveal": { "kicker": "...", "headline": "...", "body": "...", "assetIndex": 1 },
+    "highlights": [
+      { "title": "...", "detail": "...", "assetIndex": 1 },
+      { "title": "...", "detail": "...", "assetIndex": 2 },
+      { "title": "...", "detail": "...", "assetIndex": 3 }
+    ],
+    "outro": { "headline": "...", "subline": "...", "cta": "...", "assetIndex": 2 }
+  }
+}`;
 
   const userPrompt = JSON.stringify({
     url: opts.url,
     tone: toneDesc,
     format: opts.format,
-    width: spec.width,
-    height: spec.height,
     durationSec: dur,
-    siteMeta,
+    masteredBrief,
+    siteMeta: {
+      title: siteMeta.title || '',
+      tagline: siteMeta.tagline || '',
+      description: (siteMeta.description || '').slice(0, 350),
+      highlights: (siteMeta.highlights || []).slice(0, 6),
+      logos: siteMeta.logos || [],
+      screenshots: siteMeta.screenshots || [],
+      images: siteMeta.images || [],
+    },
   });
 
   try {
@@ -489,7 +462,7 @@ Ensure scene durations sum to exactly ${dur} seconds.`;
           { role: 'system', content: systemPrompt },
           { role: 'user', content: userPrompt },
         ],
-        maxTokens: 3200,
+        maxTokens: 1600,
         temperature: 0.35,
       });
     } catch (orErr) {
@@ -501,38 +474,24 @@ Ensure scene durations sum to exactly ${dur} seconds.`;
           { role: 'system', content: systemPrompt },
           { role: 'user', content: userPrompt },
         ],
-        maxTokens: 3200,
+        maxTokens: 1600,
         temperature: 0.35,
       });
     }
 
     const parsed = parseJsonResponse(resp?.content || resp?.text || '');
-    if (parsed && Array.isArray(parsed.scenes) && parsed.scenes.length >= 3) {
-      // Sanitize scene structure & normalize durations to exact target
-      const cleanScenes = parsed.scenes
-        .filter((s) => s && s.id && typeof s.html === 'string' && s.html.includes('<template>'))
-        .map((s) => ({
-          id: String(s.id).replace(/[^a-zA-Z0-9_-]/g, '-').toLowerCase(),
-          duration: Math.max(2.5, Number(s.duration) || 4),
-          html: s.html,
-        }));
-
-      if (cleanScenes.length >= 3) {
-        const sum = cleanScenes.reduce((acc, s) => acc + s.duration, 0);
-        if (Math.abs(sum - dur) > 0.2) {
-          const last = cleanScenes[cleanScenes.length - 1];
-          last.duration = Math.max(3.0, Number((last.duration + (dur - sum)).toFixed(2)));
-        }
-        return {
-          bragPlanMd: parsed.bragPlanMd || `# Brag Plan\nURL: ${opts.url}\nTone: ${toneDesc}`,
-          shareCopy: parsed.shareCopy || `${siteMeta.title || opts.url}\n${opts.url}`,
-          musicTrack: parsed.musicTrack || MUSIC_BY_TONE[opts.tone] || MUSIC_BY_TONE.cinematic,
-          scenes: cleanScenes,
-        };
-      }
+    if (parsed && parsed.storyboard && parsed.storyboard.hook && Array.isArray(parsed.storyboard.highlights)) {
+      const scenes = renderBragSceneTemplates(parsed.storyboard, siteMeta, opts, spec);
+      return {
+        bragPlanMd: parsed.bragPlanMd || `# Brag Plan\nURL: ${opts.url}\nTone: ${toneDesc}`,
+        shareCopy: parsed.shareCopy || `${siteMeta.title || opts.url}\n${opts.url}`,
+        musicTrack: parsed.musicTrack || MUSIC_BY_TONE[opts.tone] || MUSIC_BY_TONE.cinematic,
+        masteredBrief,
+        scenes,
+      };
     }
   } catch (err) {
-    console.warn('[bragService] LLM composition failed, using deterministic fallback:', err.message);
+    console.warn('[bragService] LLM storyboard failed, using deterministic high-craft fallback:', err.message);
   }
 
   return buildFallbackComposition(siteMeta, opts);
@@ -692,6 +651,7 @@ async function handleWorkerWebhook(payload = {}) {
       url: existing?.url || payload.url,
       tone: existing?.tone || payload.tone || 'cinematic',
       customTone: existing?.customTone || payload.customTone || '',
+      customPrompt: existing?.customPrompt || payload.customPrompt || '',
       format: existing?.format || payload.format || 'landscape',
       durationSec: existing?.durationSec || Number(payload.durationSec || 20),
       noMusic: existing?.noMusic ?? Boolean(payload.noMusic),
@@ -773,4 +733,6 @@ module.exports = {
   deleteBragJob,
   getBragSummaryForHQ,
   handleWorkerWebhook,
+  masterBragPrompt,
+  buildFallbackComposition,
 };

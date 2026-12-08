@@ -39,6 +39,25 @@ router.post('/webhook', async (req, res) => {
   }
 });
 
+// POST /api/brag/master-prompt — Convert a rough user description into a structured Director Brief
+router.post('/master-prompt', requireAuth, async (req, res) => {
+  try {
+    const { description, customPrompt, url, siteMeta, tone, customTone, format, durationSec } = req.body || {};
+    const brief = await bragService.masterBragPrompt({
+      userDescription: description || customPrompt || '',
+      url: url || '',
+      siteMeta: siteMeta || {},
+      tone: tone || 'cinematic',
+      customTone: customTone || '',
+      format: format || 'vertical',
+      durationSec: Number(durationSec || 20),
+    });
+    res.json({ ok: true, brief });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // POST /api/brag — Start a new /brag launch video generation job
 router.post('/', requireAuth, async (req, res) => {
   try {
