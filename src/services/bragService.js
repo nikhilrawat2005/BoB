@@ -78,7 +78,21 @@ function normalizeTone(rawTone) {
 
 function normalizeFormat(rawFormat) {
   const f = String(rawFormat || 'landscape').trim().toLowerCase();
+  if (f === 'horizontal' || f === '16:9') return 'landscape';
+  if (f === 'portrait' || f === '9:16') return 'vertical';
+  if (f === '1:1') return 'square';
   return FORMAT_SPECS[f] ? f : 'landscape';
+}
+
+function resolveFormatSpec(opts = {}) {
+  const base = FORMAT_SPECS[normalizeFormat(opts.format)] || FORMAT_SPECS.landscape;
+  const rawW = Number(opts.width);
+  const rawH = Number(opts.height);
+  if (Number.isFinite(rawW) && Number.isFinite(rawH) && rawW >= 480 && rawH >= 480) {
+    const clampEven = (n) => Math.max(480, Math.min(2160, Math.round(n / 2) * 2));
+    return { width: clampEven(rawW), height: clampEven(rawH), label: 'Custom' };
+  }
+  return base;
 }
 
 function normalizeDuration(rawDur) {
@@ -186,6 +200,7 @@ async function startBragJob(userId, body = {}, baseUrl = '') {
   const customTone = String(body.customTone || '').trim().slice(0, 200);
   const customPrompt = String(body.customPrompt || body.description || '').trim().slice(0, 1000);
   const format = normalizeFormat(body.format);
+  const customSpec = resolveFormatSpec({ format, width: body.width, height: body.height });
   const durationSec = normalizeDuration(body.duration);
   const noMusic = Boolean(body.noMusic);
   const noSfx = Boolean(body.noSfx);
@@ -199,6 +214,8 @@ async function startBragJob(userId, body = {}, baseUrl = '') {
     customTone: customTone || null,
     customPrompt: customPrompt || null,
     format,
+    width: customSpec.width,
+    height: customSpec.height,
     durationSec,
     noMusic,
     noSfx,
@@ -335,7 +352,7 @@ function escHtml(str) {
  * Deterministic fallback scenes if LLM JSON output is malformed or unavailable.
  */
 function buildFallbackComposition(siteMeta, opts) {
-  const spec = FORMAT_SPECS[opts.format] || FORMAT_SPECS.landscape;
+  const spec = resolveFormatSpec(opts);
   const dur = opts.durationSec || 20;
 
   const title = (siteMeta.title || 'Project Launch').split('|')[0].split('—')[0].trim().slice(0, 54);
@@ -390,7 +407,7 @@ function buildFallbackComposition(siteMeta, opts) {
  * (and optional mastered user prompt), then renders deterministic high-craft Hyperframes templates.
  */
 async function generateBragCompositionWithLLM(siteMeta, opts) {
-  const spec = FORMAT_SPECS[opts.format] || FORMAT_SPECS.landscape;
+  const spec = resolveFormatSpec(opts);
   const dur = opts.durationSec || 20;
   const toneDesc = opts.customTone ? `${opts.tone} (${opts.customTone})` : opts.tone;
 
@@ -533,7 +550,7 @@ async function repairCompositionWithLLM(checkReport, scenes) {
  * Builds deterministic root index.html assembling scenes + music + SFX.
  */
 function buildRootIndexHtml(opts, scenes, musicTrack) {
-  const spec = FORMAT_SPECS[opts.format] || FORMAT_SPECS.landscape;
+  const spec = resolveFormatSpec(opts);
   const dur = scenes.reduce((acc, s) => acc + Number(s.duration || 0), 0);
 
   let cursor = 0;
@@ -653,6 +670,8 @@ async function handleWorkerWebhook(payload = {}) {
       customTone: existing?.customTone || payload.customTone || '',
       customPrompt: existing?.customPrompt || payload.customPrompt || '',
       format: existing?.format || payload.format || 'landscape',
+      width: existing?.width || payload.width,
+      height: existing?.height || payload.height,
       durationSec: existing?.durationSec || Number(payload.durationSec || 20),
       noMusic: existing?.noMusic ?? Boolean(payload.noMusic),
       noSfx: existing?.noSfx ?? Boolean(payload.noSfx),
