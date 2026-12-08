@@ -582,6 +582,7 @@ function buildRootIndexHtml(opts, scenes, musicTrack) {
 
   const audioTags = [];
   if (!opts.noMusic && musicTrack) {
+    const cleanMusicSrc = String(musicTrack).startsWith('assets/music/') ? musicTrack : `assets/music/${musicTrack}`;
     audioTags.push(`      <audio
         id="bg-music"
         class="clip"
@@ -591,7 +592,7 @@ function buildRootIndexHtml(opts, scenes, musicTrack) {
         data-volume="0.34"
         data-fade-in="0.4"
         data-fade-out="1.2"
-        src="assets/music/${musicTrack}"
+        src="${cleanMusicSrc}"
       ></audio>`);
   }
 
@@ -629,7 +630,7 @@ function buildRootIndexHtml(opts, scenes, musicTrack) {
 >
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="${spec.width}, height=${spec.height}" />
+    <meta name="viewport" content="width=${spec.width}, initial-scale=1" />
     <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
     <style>
       * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -741,8 +742,13 @@ async function handleWorkerWebhook(payload = {}) {
       };
     }
 
-    const composed = await generateBragCompositionWithLLM(payload.siteMeta || {}, opts);
-    const indexHtml = composed.indexHtml || buildRootIndexHtml(opts, composed.scenes, composed.musicTrack);
+    const optsWithMusic = {
+      ...opts,
+      musicDestRel: payload.musicDestRel || '',
+    };
+    const composed = await generateBragCompositionWithLLM(payload.siteMeta || {}, optsWithMusic);
+    const chosenMusicTrack = payload.musicDestRel || composed.musicTrack;
+    const indexHtml = composed.indexHtml || buildRootIndexHtml(optsWithMusic, composed.scenes, chosenMusicTrack);
 
     await persistJob(userId, jobId, {
       planMd: composed.bragPlanMd,

@@ -1063,7 +1063,41 @@ async function uploadToCloudinary(filePath, resourceType, publicId) {
  * COMPOSITION FILE WRITER HELPERS
  * ========================================================================== */
 
-function writeCompositionArtifactFiles(rootDir, compDir, { planRes, compRes, width, height, fontFaceCss = '' }) {
+function syncReferencedMusicAssets(compDir, skillDir) {
+  const indexHtmlPath = path.join(compDir, 'index.html');
+  if (!fs.existsSync(indexHtmlPath)) return;
+  let html = fs.readFileSync(indexHtmlPath, 'utf8');
+  const musicSrcDir = path.join(skillDir, 'assets', 'music');
+  const musicDestDir = path.join(compDir, 'assets', 'music');
+
+  // Ensure any assets/music/*.mp3 referenced in index.html exists in compDir
+  const matches = [...html.matchAll(/src=["'](assets\/music\/([^"']+\.mp3))["']/gi)];
+  for (const m of matches) {
+    const relPath = m[1];
+    const filename = path.basename(m[2]);
+    const destFile = path.join(compDir, relPath);
+    if (fs.existsSync(destFile)) continue;
+
+    const candidateSrc = path.join(musicSrcDir, filename);
+    if (copySafe(candidateSrc, destFile)) {
+      console.log(`[bragWorker] Synced missing referenced music track: ${relPath}`);
+      continue;
+    }
+
+    // Fallback to any existing copied track in compDir/assets/music/
+    const existingMp3 = fs.existsSync(musicDestDir)
+      ? fs.readdirSync(musicDestDir).find((f) => f.toLowerCase().endsWith('.mp3'))
+      : null;
+    if (existingMp3) {
+      const fallbackRel = `assets/music/${existingMp3}`;
+      html = html.replaceAll(relPath, fallbackRel);
+      console.warn(`[bragWorker] Missing music ${relPath}, fell back to ${fallbackRel}`);
+    }
+  }
+  fs.writeFileSync(indexHtmlPath, html, 'utf8');
+}
+
+function writeCompositionArtifactFiles(rootDir, compDir, { planRes, compRes, width, height, fontFaceCss = '', skillDir = '' }) {
   if (planRes?.specMd) fs.writeFileSync(path.join(rootDir, 'SPEC.md'), planRes.specMd, 'utf8');
   if (planRes?.bragPlanMd) fs.writeFileSync(path.join(rootDir, 'brag-plan.md'), planRes.bragPlanMd, 'utf8');
   if (planRes?.compositionBriefMd) fs.writeFileSync(path.join(rootDir, 'composition-brief.md'), planRes.compositionBriefMd, 'utf8');
@@ -1071,6 +1105,7 @@ function writeCompositionArtifactFiles(rootDir, compDir, { planRes, compRes, wid
 
   if (compRes?.indexHtml) {
     fs.writeFileSync(path.join(compDir, 'index.html'), compRes.indexHtml, 'utf8');
+    if (skillDir) syncReferencedMusicAssets(compDir, skillDir);
   }
   const scenesDir = path.join(compDir, 'compositions');
   fs.mkdirSync(scenesDir, { recursive: true });
@@ -1164,6 +1199,10 @@ async function runPipeline(options = {}) {
       musicCuesMap
     }, 115000);
 
+    if (!Array.isArray(planRes?.sceneSpecs) || planRes.sceneSpecs.length === 0) {
+      console.warn('[bragWorker] Backend plan_request returned no sceneSpecs — verify backend deployment is up to date.');
+    }
+
     // Light meta copy without base64 screenshots for compose & review calls
     const lightMeta = { ...siteMeta, visualSheets: [] };
 
@@ -1180,9 +1219,18 @@ async function runPipeline(options = {}) {
     }
 
     const chosenStem = planRes?.musicStem || Object.keys(musicCuesMap)[0] || 'happy-beats-business-moves-vol-12-by-ende-dot-app';
-    const musicSrcFile = path.join(skillDir, 'assets', 'music', `${chosenStem}.mp3`);
+    const musicSrcDir = path.join(skillDir, 'assets', 'music');
+    const musicSrcFile = path.join(musicSrcDir, `${chosenStem}.mp3`);
     const musicDestRel = `assets/music/${chosenStem}.mp3`;
     const musicCopied = !cfg.noMusic && copySafe(musicSrcFile, path.join(compDir, musicDestRel));
+    if (!cfg.noMusic && fs.existsSync(musicSrcDir)) {
+      // Copy all bundled stems so fallback/repair compositions referencing any stem never 404
+      for (const f of fs.readdirSync(musicSrcDir)) {
+        if (f.toLowerCase().endsWith('.mp3')) {
+          copySafe(path.join(musicSrcDir, f), path.join(compDir, 'assets', 'music', f));
+        }
+      }
+    }
 
     // Extract FFT frame audio data for build-time audio-reactivity (`window.__sampleAudio(t)`)
     generateAudioDataJs(
@@ -1218,7 +1266,7 @@ async function runPipeline(options = {}) {
       plan: planRes
     }, 115000);
 
-    writeCompositionArtifactFiles(rootDir, compDir, { planRes, compRes, width, height, fontFaceCss: siteMeta.fontFaceCss || '' });
+    writeCompositionArtifactFiles(rootDir, compDir, { planRes, compRes, width, height, fontFaceCss: siteMeta.fontFaceCss || '', skillDir });
 
     // ------------------------------------------------------------------
     // STEP 5: Hyperframes Check + Vision Director QA & Repair Loop
@@ -1271,7 +1319,8 @@ async function runPipeline(options = {}) {
             compRes: { indexHtml: activeIndexHtml, scenes: [...activeScenesMap.values()] },
             width,
             height,
-            fontFaceCss: siteMeta.fontFaceCss || ''
+            fontFaceCss: siteMeta.fontFaceCss || '',
+            skillDir
           });
           if (attempt < 2) continue;
           collectReviewSnapshots(compDir);
@@ -1422,5 +1471,7 @@ module.exports = {
   runCheckJson,
   collectReviewSnapshots,
   analyzePaletteFromCapture,
-  probeImageDimensions
+  probeImageDimensions,
+  syncReferencedMusicAssets,
+  writeCompositionArtifactFiles
 };

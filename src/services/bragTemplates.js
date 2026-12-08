@@ -353,10 +353,68 @@ ${siteMeta.fontFaceCss || ''}
 /**
  * Legacy-compatible entrypoint used by fallback paths
  */
+function normalizeStoryboardToArray(storyboard, totalDuration = 20) {
+  if (Array.isArray(storyboard)) return storyboard;
+  if (!storyboard || typeof storyboard !== 'object') return [];
+
+  const dur = Math.max(12, Number(totalDuration || 20));
+  const items = [];
+  if (storyboard.hook) {
+    items.push({
+      id: 'hook',
+      eyebrow: storyboard.hook.kicker || '',
+      headline: storyboard.hook.headline || '',
+      subline: storyboard.hook.subline || '',
+      assetIndex: storyboard.hook.assetIndex
+    });
+  }
+  if (storyboard.reveal) {
+    items.push({
+      id: 'reveal',
+      eyebrow: storyboard.reveal.kicker || 'IN ACTION',
+      headline: storyboard.reveal.headline || '',
+      subline: storyboard.reveal.body || '',
+      assetIndex: storyboard.reveal.assetIndex
+    });
+  }
+  if (Array.isArray(storyboard.highlights) && storyboard.highlights.length) {
+    const first = storyboard.highlights[0];
+    items.push({
+      id: 'highlights',
+      eyebrow: 'HIGHLIGHTS',
+      headline: first?.title || '',
+      subline: first?.detail || '',
+      assetIndex: first?.assetIndex
+    });
+  }
+  if (storyboard.outro) {
+    items.push({
+      id: 'outro',
+      eyebrow: '',
+      headline: storyboard.outro.headline || '',
+      subline: storyboard.outro.cta || storyboard.outro.subline || '',
+      assetIndex: storyboard.outro.assetIndex
+    });
+  }
+
+  if (!items.length) return [];
+  const weights = items.length === 4 ? [0.21, 0.27, 0.30, 0.22] : items.map(() => 1 / items.length);
+  let cursor = 0;
+  return items.map((item, idx) => {
+    const d = idx === items.length - 1
+      ? Number((dur - cursor).toFixed(2))
+      : Number((dur * weights[idx]).toFixed(2));
+    const start = Number(cursor.toFixed(2));
+    cursor += d;
+    return { ...item, start, duration: Math.max(1.2, d) };
+  });
+}
+
 function renderBragSceneTemplates(storyboard = [], siteMeta = {}, opts = {}, spec = { width: 1920, height: 1080 }) {
   const palette = siteMeta.palette || {};
   const fonts = { display: siteMeta.fonts?.[0] || 'Inter', sans: siteMeta.fonts?.[1] || siteMeta.fonts?.[0] || 'Inter' };
-  const scenes = (storyboard || []).map((sb, idx) => {
+  const sbList = normalizeStoryboardToArray(storyboard, opts.durationSec);
+  const scenes = sbList.map((sb, idx) => {
     const built = buildSingleFallbackScene({
       scene: {
         id: sb.id || `scene-${idx + 1}`,
@@ -365,7 +423,7 @@ function renderBragSceneTemplates(storyboard = [], siteMeta = {}, opts = {}, spe
         eyebrow: sb.eyebrow,
         headline: sb.headline,
         subline: sb.subline,
-        heroAssetSrc: sb.assetSrc || siteMeta.showcaseImages?.[idx]?.src || ''
+        heroAssetSrc: sb.assetSrc || siteMeta.showcaseImages?.[sb.assetIndex ?? idx]?.src || ''
       },
       sceneIndex: idx,
       totalScenes: storyboard.length,
