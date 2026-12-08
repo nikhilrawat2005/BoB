@@ -157,16 +157,16 @@ function buildSharedCss({ width, height, bg, ink, accent }) {
     }
     .kicker {
       font-family: "Space Mono", monospace;
-      font-size: 23px;
-      letter-spacing: 0.14em;
+      font-size: 28px;
+      letter-spacing: 0.12em;
       text-transform: uppercase;
       color: ${ink};
       font-weight: 700;
     }
     .accent-kicker {
       font-family: "Space Mono", monospace;
-      font-size: 23px;
-      letter-spacing: 0.14em;
+      font-size: 28px;
+      letter-spacing: 0.12em;
       text-transform: uppercase;
       color: ${accent};
       font-weight: 700;
@@ -247,7 +247,7 @@ function buildSharedCss({ width, height, bg, ink, accent }) {
       border-radius: 10px;
       background: rgba(255, 255, 255, 0.06);
       border: 1px solid rgba(255, 255, 255, 0.18);
-      font-size: 24px;
+      font-size: 28px;
       font-weight: 500;
       color: ${ink};
     }
@@ -297,7 +297,7 @@ function buildSharedCss({ width, height, bg, ink, accent }) {
       margin: 0 0 8px;
     }
     .hl-detail {
-      font-size: 27px;
+      font-size: 28px;
       line-height: 1.32;
       color: ${ink};
       opacity: 0.88;

@@ -274,10 +274,42 @@ function extractSiteMetadata(captureDir, compAssetsSiteDir) {
   if (fs.existsSync(tokensPath)) {
     try {
       const tokens = JSON.parse(fs.readFileSync(tokensPath, 'utf8'));
-      if (tokens.colors) meta.colors = tokens.colors;
+      if (tokens.colors && Object.keys(tokens.colors).length > 0) {
+        meta.colors = tokens.colors;
+      } else if (tokens.cssVariables && typeof tokens.cssVariables === 'object') {
+        const vars = tokens.cssVariables;
+        const pickHex = (keys) => {
+          for (const k of keys) {
+            const val = String(vars[k] || '').trim();
+            if (/^#[0-9a-f]{6}$/i.test(val)) return val;
+          }
+          return '';
+        };
+        const bg = pickHex(['--ink', '--bg', '--background', '--ground', '--charcoal', '--dark']);
+        const text = pickHex(['--cream', '--text', '--foreground', '--ivory', '--light']);
+        const accent = pickHex(['--amber', '--accent', '--primary', '--brand', '--gold', '--rust']);
+        if (bg || text || accent) {
+          meta.colors = {
+            ...(bg ? { background: bg } : {}),
+            ...(text ? { text } : {}),
+            ...(accent ? { accent } : {}),
+          };
+        }
+      }
       if (Array.isArray(tokens.fonts)) meta.fonts = tokens.fonts.slice(0, 4);
     } catch (_) {}
   }
+
+  const copyOrCropShot = (src, dest) => {
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    try {
+      // Crop top 11% navbar & bottom 11% floating chat/footer widgets for clean showcase frames
+      runCmd('ffmpeg', ['-y', '-i', src, '-vf', 'crop=iw:ih*0.78:0:ih*0.11', dest], path.dirname(dest), 15000);
+      return fs.existsSync(dest);
+    } catch (_) {
+      return copySafe(src, dest);
+    }
+  };
 
   const allImages = findFiles(captureDir, ['.png', '.jpg', '.jpeg', '.webp'], 16);
   let logoIdx = 0;
@@ -292,9 +324,10 @@ function extractSiteMetadata(captureDir, compAssetsSiteDir) {
       if (copySafe(src, path.join(compAssetsSiteDir, '..', '..', rel))) {
         meta.logos.push(rel);
       }
-    } else if (/(screenshot|desktop|mobile|viewport|hero|capture)/.test(lower) && shotIdx < 6) {
+    } else if (/(screenshot|desktop|mobile|viewport|hero|capture|scroll-)/.test(lower) && shotIdx < 6) {
       const rel = `assets/site/shot-${shotIdx++}${ext}`;
-      if (copySafe(src, path.join(compAssetsSiteDir, '..', '..', rel))) {
+      const dest = path.join(compAssetsSiteDir, '..', '..', rel);
+      if (copyOrCropShot(src, dest)) {
         meta.screenshots.push(rel);
       }
     } else if (imgIdx < 8) {
