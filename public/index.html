@@ -142,50 +142,51 @@
     <!-- Mobile Sidebar Backdrop Overlay -->
     <div id="sidebar-overlay" class="sidebar-overlay" aria-hidden="true"></div>
 
-    <!-- Main area: chat + HQ workspaces -->
+    <!-- Main area: persistent topbar + workspace stage (unified chat + HQ workspaces) -->
     <div class="main-area">
 
-      <!-- Main chat area -->
-      <main class="chat-area">
-
-        <!-- Top bar -->
-        <div class="chat-topbar">
-          <button id="sidebar-toggle" class="icon-btn" title="Toggle sidebar">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+      <!-- Top bar -->
+      <div class="chat-topbar">
+        <button id="sidebar-toggle" class="icon-btn" title="Toggle sidebar">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        </button>
+        <div class="persona-switch hq-switch" id="hq-switch" role="tablist" aria-label="HQ Section Switch">
+          <button type="button" class="persona-btn active" data-hq="bob" title="Shift to Bob HQ">
+            <span class="persona-orb bob">🧑</span>Bob HQ
           </button>
-          <div class="persona-switch" id="persona-switch">
-            <button class="persona-btn active" data-persona="bob" title="Bob — personal assistant">
-              <span class="persona-orb bob">🧑</span>Bob
-            </button>
-            <button class="persona-btn" data-persona="builder" title="Bob the Builder — project planning & prompt packs">
-              <span class="persona-orb builder">🏗️</span>Builder
-            </button>
-          </div>
-          <div class="chat-title-wrap" style="display:flex; align-items:center; gap:6px; min-width:0; overflow:hidden;">
-            <span id="chat-session-title" class="chat-title">Select a chat</span>
-            <button id="btn-rename-current-session" class="btn-rename-topbar" title="Rename this chat" style="display:none; background:var(--surface2); border:1px solid var(--border2); color:var(--text2); cursor:pointer; font-size:12px; padding:3px 6px; border-radius:4px; transition:all 0.2s;">✏️ Rename</button>
-          </div>
-          <div class="topbar-actions">
-            <button id="tts-toggle-btn" class="icon-btn tts-btn" title="Toggle Bob Voice (Hinglish)" style="padding: 4px 10px; font-size: 13px; display: flex; align-items: center; gap: 4px;">
-              <span id="tts-icon">🔊</span>
-              <span id="tts-label" style="font-size:12px; font-weight:500;">Voice ON</span>
-            </button>
-            <!-- This is a HINT, not a hard override. The server's resolveModel()
-                 will auto-shift off your pick if it cannot do the job — e.g.
-                 DeepSeek is text-only, so attaching an image switches to a
-                 vision model automatically. Slugs listed here must exist in
-                 MODEL_CAPS in src/services/llmService.js. -->
-            <select id="model-selector" class="model-select" title="Preferred model — Bob auto-switches if it can't handle your input (images, huge docs)">
-              <option value="">Auto (Smart)</option>
-              <option value="google/gemini-2.5-flash-lite">Gemini 2.5 Flash Lite · cheap</option>
-              <option value="google/gemini-3.1-flash-lite">Gemini 3.1 Flash Lite · balanced</option>
-              <option value="google/gemini-3.8-flash">Gemini 3.8 Flash · fast</option>
-              <option value="deepseek/deepseek-v4.1-flash">DeepSeek v4.1 Flash · ultra-cheap</option>
-              <option value="anthropic/claude-sonnet-5.5">Claude Sonnet 5.5 · premium</option>
-              <option value="openai/gpt-4o">GPT-4o · premium</option>
-            </select>
-          </div>
+          <button type="button" class="persona-btn" data-hq="builder" title="Shift to Builder HQ">
+            <span class="persona-orb builder">🏗️</span>Builder HQ
+          </button>
         </div>
+        <div class="chat-title-wrap" style="display:flex; align-items:center; gap:6px; min-width:0; overflow:hidden;">
+          <span id="chat-session-title" class="chat-title">Select a chat</span>
+          <button id="btn-rename-current-session" class="btn-rename-topbar" title="Rename this chat" style="display:none; background:var(--surface2); border:1px solid var(--border2); color:var(--text2); cursor:pointer; font-size:12px; padding:3px 6px; border-radius:4px; transition:all 0.2s;">✏️ Rename</button>
+        </div>
+        <div class="topbar-actions">
+          <button id="tts-toggle-btn" class="icon-btn tts-btn" title="Toggle Bob Voice (Hinglish)" style="padding: 4px 10px; font-size: 13px; display: flex; align-items: center; gap: 4px;">
+            <span id="tts-icon">🔊</span>
+            <span id="tts-label" style="font-size:12px; font-weight:500;">Voice ON</span>
+          </button>
+          <!-- This is a HINT, not a hard override. The server's resolveModel()
+               will auto-shift off your pick if it cannot do the job — e.g.
+               DeepSeek is text-only, so attaching an image switches to a
+               vision model automatically. Slugs listed here must exist in
+               MODEL_CAPS in src/services/llmService.js. -->
+          <select id="model-selector" class="model-select" title="Preferred model — Bob auto-switches if it can't handle your input (images, huge docs)">
+            <option value="">Auto (Smart)</option>
+            <option value="google/gemini-2.5-flash-lite">Gemini 2.5 Flash Lite · cheap</option>
+            <option value="google/gemini-3.1-flash-lite">Gemini 3.1 Flash Lite · balanced</option>
+            <option value="google/gemini-3.8-flash">Gemini 3.8 Flash · fast</option>
+            <option value="deepseek/deepseek-v4.1-flash">DeepSeek v4.1 Flash · ultra-cheap</option>
+            <option value="anthropic/claude-sonnet-5.5">Claude Sonnet 5.5 · premium</option>
+            <option value="openai/gpt-4o">GPT-4o · premium</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="workspace-stage">
+        <!-- Unified Bob chat area -->
+        <main class="chat-area">
 
         <!-- Messages -->
         <div id="messages-container" class="messages-container">
@@ -1404,6 +1405,7 @@
         </section>
 
       </div><!-- /views -->
+      </div><!-- /workspace-stage -->
     </div><!-- /main-area -->
     <div id="panel-backdrop" class="panel-backdrop hidden"></div>
 

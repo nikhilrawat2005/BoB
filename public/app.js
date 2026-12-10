@@ -25,7 +25,7 @@ let idToken = null;
 let currentSession = null;
 let pendingFile = null;
 let pendingPasteImage = null;
-let currentPersona = 'bob'; // 'bob' | 'builder'
+let currentHqSection = localStorage.getItem('bob_hq_section') === 'builder' ? 'builder' : 'bob'; // 'bob' | 'builder'
 
 // ── DOM refs ─────────────────────────────────────────
 const screens = {
@@ -283,8 +283,7 @@ function triggerDownload(url, filename, revokeAfterMs) {
 
 async function loadSessions() {
   try {
-    const url = currentPersona === 'builder' ? '/api/builder/sessions' : '/api/sessions';
-    const { sessions } = await apiFetch(url);
+    const { sessions } = await apiFetch('/api/sessions');
     renderSessions(sessions || []);
   } catch (err) {
     console.error('loadSessions error:', err);
@@ -355,13 +354,12 @@ function renderSessions(sessions) {
       e.stopPropagation();
       const sessionId = btn.dataset.id;
       if (confirm('Delete this chat?')) {
-        const delUrl = currentPersona === 'builder' ? `/api/builder/sessions/${sessionId}` : `/api/sessions/${sessionId}`;
-        await apiFetch(delUrl, { method: 'DELETE' });
+        await apiFetch(`/api/sessions/${sessionId}`, { method: 'DELETE' });
         if (currentSession?.id === sessionId) {
           currentSession = null;
           clearMessages();
           showWelcome();
-          document.getElementById('chat-session-title').textContent = currentPersona === 'builder' ? 'Select a project' : 'Select a chat';
+          document.getElementById('chat-session-title').textContent = 'Select a chat';
           const topbarRenameBtn = document.getElementById('btn-rename-current-session');
           if (topbarRenameBtn) topbarRenameBtn.style.display = 'none';
         }
@@ -377,8 +375,7 @@ async function renameSession(sessionId, currentTitle = '') {
   const cleanTitle = newTitle.trim();
 
   try {
-    const url = currentPersona === 'builder' ? `/api/builder/sessions/${sessionId}` : `/api/sessions/${sessionId}`;
-    await apiFetch(url, {
+    await apiFetch(`/api/sessions/${sessionId}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ title: cleanTitle }),
@@ -412,7 +409,7 @@ async function selectSession(session) {
   closeViews();
   if (typeof closeMobileSidebar === 'function') closeMobileSidebar();
   currentSession = session;
-  localStorage.setItem(currentPersona === 'builder' ? 'bob_builder_session' : 'bob_chat_session', session.id);
+  localStorage.setItem('bob_chat_session', session.id);
   document.getElementById('chat-session-title').textContent = session.title;
   const topbarRenameBtn = document.getElementById('btn-rename-current-session');
   if (topbarRenameBtn) topbarRenameBtn.style.display = 'inline-flex';
@@ -443,15 +440,6 @@ async function fetchProactiveGreeting() {
 async function createNewSession() {
   closeViews();
   if (typeof closeMobileSidebar === 'function') closeMobileSidebar();
-  // Builder persona: projects are created lazily on first message — just reset to welcome
-  if (currentPersona === 'builder') {
-    currentSession = null;
-    clearMessages();
-    showWelcome();
-    document.getElementById('chat-session-title').textContent = 'Select a project';
-    messageInput.focus();
-    return;
-  }
   try {
     const title    = 'New Chat ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     const { session } = await apiFetch('/api/sessions', {
@@ -480,24 +468,14 @@ function clearMessages() {
 
 async function loadMessages(sessionId) {
   try {
-    const url = currentPersona === 'builder' ? `/api/builder/sessions/${sessionId}/messages` : `/api/sessions/${sessionId}/messages`;
-    const res = await apiFetch(url);
+    const res = await apiFetch(`/api/sessions/${sessionId}/messages`);
     const messages = res.messages || [];
-    const project = res.project || null;
 
     messages.forEach(m => {
       const timeStr = m.timestamp || (m.createdAt ? new Date(m.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '');
-      if (currentPersona === 'builder') {
-        appendMessage(m.role, m.content, false, m.sender || m.role, timeStr);
-      } else {
-        appendMessage(m.role, m.content, false, null, timeStr);
-      }
+      appendMessage(m.role, m.content, false, null, timeStr);
     });
 
-
-    if (currentPersona === 'builder' && project && Array.isArray(project.files) && project.files.length) {
-      renderProjectHeaderCard(sessionId, project);
-    }
     scrollToBottom();
   } catch (err) {
     console.error('loadMessages error:', err);
@@ -1473,19 +1451,23 @@ async function delegateToBuilder(data, card) {
     body.innerHTML = '';
     const replyDiv = document.createElement('div');
     replyDiv.className = 'msg-text-content';
-    const preview = out.reply.length > 700 ? out.reply.slice(0, 700) + '\n\n…' : out.reply;
+    const isLong = out.reply.length > 700;
+    const preview = isLong ? out.reply.slice(0, 700) + '\n\n…' : out.reply;
     replyDiv.innerHTML = renderTextContent(preview);
     body.appendChild(replyDiv);
 
-    const openBtn = document.createElement('button');
-    openBtn.className = 'builder-open-btn';
-    openBtn.textContent = '🗂️ Open in Builder';
-    openBtn.addEventListener('click', () => {
-      setPersona('builder');
-      loadSessions();
-      selectSession(out.sessionId);
-    });
-    body.appendChild(openBtn);
+    if (isLong) {
+      let expanded = false;
+      const expandBtn = document.createElement('button');
+      expandBtn.className = 'builder-open-btn';
+      expandBtn.textContent = '📄 Show Full Output';
+      expandBtn.addEventListener('click', () => {
+        expanded = !expanded;
+        replyDiv.innerHTML = renderTextContent(expanded ? out.reply : preview);
+        expandBtn.textContent = expanded ? '🔼 Collapse Output' : '📄 Show Full Output';
+      });
+      body.appendChild(expandBtn);
+    }
   } catch (err) {
     const body = card.querySelector('.builder-delegation-body');
     body.textContent = '⚠️ Builder delegation failed: ' + err.message;
@@ -1772,19 +1754,11 @@ const WELCOME_SUGGESTIONS = [
   { icon: '🗓️', label: 'DSA roadmap banao' },
   { icon: '📊', label: 'Ek data chart banao' },
 ];
-const BUILDER_SUGGESTIONS = [
-  { icon: '🎨', label: 'E-commerce app ke liye best color palette & stack suggest karo' },
-  { icon: '⚡', label: 'Next.js vs Vite/React architecture & DB design discuss karo' },
-  { icon: '🏗️', label: 'Full-stack SaaS dashboard ka schema & auth flow plan karo' },
-  { icon: '📱', label: 'Mobile app ke liye state & offline storage architect karo' },
-  { icon: '🚀', label: 'AI tool project ka roadmap & feature plan banao' },
-];
 function renderWelcomeSuggestions() {
   const wrap = document.getElementById('welcome-suggestions');
   if (!wrap) return;
   wrap.innerHTML = '';
-  const arr = currentPersona === 'builder' ? BUILDER_SUGGESTIONS : WELCOME_SUGGESTIONS;
-  arr.forEach(s => {
+  WELCOME_SUGGESTIONS.forEach(s => {
     const chip = document.createElement('button');
     chip.type = 'button';
     chip.className = 'welcome-chip';
@@ -1799,21 +1773,15 @@ function renderWelcomeSuggestions() {
 }
 renderWelcomeSuggestions();
 
-// ── Persona helpers (Bob ⇄ Builder) ───────────────────
+// ── HQ Section switcher (Bob HQ ⇄ Builder HQ) ────────
 function updateWelcomeText() {
   const title = document.getElementById('welcome-title');
   const sub   = document.getElementById('welcome-sub');
   const btn   = document.getElementById('welcome-new-chat');
   if (!title) return;
-  if (currentPersona === 'builder') {
-    title.textContent = "Hi, I'm Bob the Builder";
-    sub.textContent = 'Your Principal Software Architect & Tech Co-Founder. Discuss tech stacks, color palettes, database schemas & architecture. Jab ready ho, tab final code files generate hongi.';
-    if (btn) btn.textContent = 'Start New Project';
-  } else {
-    title.textContent = "Hi, I'm Bob";
-    sub.textContent = 'Your personal AI assistant with memory. Start a new chat or select one from the sidebar.';
-    if (btn) btn.textContent = 'Start New Chat';
-  }
+  title.textContent = "Hi, I'm Bob";
+  sub.textContent = 'Your personal AI assistant with memory. Start a new chat or select one from the sidebar.';
+  if (btn) btn.textContent = 'Start New Chat';
 }
 
 function showWelcome() {
@@ -1832,38 +1800,33 @@ function showWelcome() {
   renderWelcomeSuggestions();
 }
 
-function setPersona(p) {
-  if (!p || currentPersona === p) return;
-  currentPersona = p;
-  localStorage.setItem('bob_persona', p);
-  document.body.classList.toggle('persona-builder', p === 'builder');
-  document.querySelectorAll('.persona-btn').forEach(b => b.classList.toggle('active', b.dataset.persona === p));
-  closeViews();
-  currentSession = null;
-  clearMessages();
-  document.getElementById('chat-session-title').textContent = p === 'builder' ? 'Select a project' : 'Select a chat';
-  document.getElementById('sidebar-session-label').textContent = p === 'builder' ? 'Builder Projects' : 'Chats';
-  messageInput.placeholder = p === 'builder'
-    ? 'Apna project describe karo — Bob the Builder architect + prompt pack banayega...'
-    : 'Message Bob...';
-  showWelcome();
-  loadSessions();
-  if (p === 'bob') {
-    loadNotifications();
-    fetchProactiveGreeting();
+function syncHqSwitchUI() {
+  document.querySelectorAll('#hq-switch .persona-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.hq === currentHqSection);
+  });
+}
+
+function shiftHqSection(section, { openHq = true } = {}) {
+  const next = section === 'builder' ? 'builder' : 'bob';
+  currentHqSection = next;
+  localStorage.setItem('bob_hq_section', next);
+  syncHqSwitchUI();
+  if (openHq) {
+    showView('hq', { force: true });
+    loadHQSummary();
   }
 }
-document.querySelectorAll('.persona-btn').forEach(btn => {
-  btn.addEventListener('click', () => setPersona(btn.dataset.persona));
+
+document.body.classList.remove('persona-builder');
+syncHqSwitchUI();
+document.querySelectorAll('#hq-switch .persona-btn').forEach(btn => {
+  btn.addEventListener('click', () => shiftHqSection(btn.dataset.hq, { openHq: true }));
 });
 
 async function sendMessage() {
   if (!currentSession) {
-    if (currentPersona === 'bob') {
-      await createNewSession();
-      if (!currentSession) return;
-    }
-    // Builder: session is created lazily by /api/builder/chat
+    await createNewSession();
+    if (!currentSession) return;
   }
 
   const text  = messageInput.value.trim();
@@ -1871,56 +1834,54 @@ async function sendMessage() {
 
   if (!text && pendingFiles.length === 0 && pendingPasteImages.length === 0 && !pendingStorageFile) return;
 
-  // Collect image URLs to send to Bob for vision analysis (Bob persona only)
+  // Collect image URLs and documents for Bob
   const imageUrls = [];
   const documents = [];
 
-  if (currentPersona === 'bob') {
-    // Upload pasted screenshots if any
-    if (pendingPasteImages.length > 0) {
-      const pasteUploads = await Promise.all(
-        pendingPasteImages.map(img => uploadImageFile(img, 'pasted-screenshot'))
-      );
-      pasteUploads.filter(Boolean).forEach(url => imageUrls.push(url));
-      clearPastedImage();
-    }
+  // Upload pasted screenshots if any
+  if (pendingPasteImages.length > 0) {
+    const pasteUploads = await Promise.all(
+      pendingPasteImages.map(img => uploadImageFile(img, 'pasted-screenshot'))
+    );
+    pasteUploads.filter(Boolean).forEach(url => imageUrls.push(url));
+    clearPastedImage();
+  }
 
-    // Attach file chosen from Storage (No re-upload needed)
-    if (pendingStorageFile) {
-      const isImg = pendingStorageFile.resourceType === 'image' || (pendingStorageFile.originalName || '').match(/\.(jpg|jpeg|png|gif|webp)$/i);
-      if (isImg && pendingStorageFile.url) {
-        imageUrls.push(pendingStorageFile.url);
+  // Attach file chosen from Storage (No re-upload needed)
+  if (pendingStorageFile) {
+    const isImg = pendingStorageFile.resourceType === 'image' || (pendingStorageFile.originalName || '').match(/\.(jpg|jpeg|png|gif|webp)$/i);
+    if (isImg && pendingStorageFile.url) {
+      imageUrls.push(pendingStorageFile.url);
+    } else {
+      documents.push({
+        id: pendingStorageFile.id || pendingStorageFile._id,
+        url: pendingStorageFile.url,
+        name: pendingStorageFile.originalName || pendingStorageFile.publicId || 'Storage File',
+        extractedText: pendingStorageFile.extractedText || '',
+        textExtracted: !!pendingStorageFile.textExtracted,
+        extractionError: pendingStorageFile.extractionError || null,
+      });
+    }
+    clearPendingStorageFile();
+  }
+
+  // Upload newly attached files from disk if any
+  if (pendingFiles.length > 0) {
+    const uploadedRecords = await uploadPendingFile();
+    for (const uploadedRecord of uploadedRecords) {
+      if (!uploadedRecord) continue;
+      const isImage = uploadedRecord.resourceType === 'image' || (uploadedRecord.originalName || '').match(/\.(jpg|jpeg|png|gif|webp)$/i);
+      if (isImage) {
+        imageUrls.push(uploadedRecord.url);
       } else {
         documents.push({
-          id: pendingStorageFile.id || pendingStorageFile._id,
-          url: pendingStorageFile.url,
-          name: pendingStorageFile.originalName || pendingStorageFile.publicId || 'Storage File',
-          extractedText: pendingStorageFile.extractedText || '',
-          textExtracted: !!pendingStorageFile.textExtracted,
-          extractionError: pendingStorageFile.extractionError || null,
+          id: uploadedRecord.id,
+          url: uploadedRecord.url,
+          name: uploadedRecord.originalName,
+          extractedText: uploadedRecord.extractedText || '',
+          textExtracted: !!uploadedRecord.textExtracted,
+          extractionError: uploadedRecord.extractionError || null,
         });
-      }
-      clearPendingStorageFile();
-    }
-
-    // Upload newly attached files from disk if any
-    if (pendingFiles.length > 0) {
-      const uploadedRecords = await uploadPendingFile();
-      for (const uploadedRecord of uploadedRecords) {
-        if (!uploadedRecord) continue;
-        const isImage = uploadedRecord.resourceType === 'image' || (uploadedRecord.originalName || '').match(/\.(jpg|jpeg|png|gif|webp)$/i);
-        if (isImage) {
-          imageUrls.push(uploadedRecord.url);
-        } else {
-          documents.push({
-            id: uploadedRecord.id,
-            url: uploadedRecord.url,
-            name: uploadedRecord.originalName,
-            extractedText: uploadedRecord.extractedText || '',
-            textExtracted: !!uploadedRecord.textExtracted,
-            extractionError: uploadedRecord.extractionError || null,
-          });
-        }
       }
     }
   }
@@ -1958,45 +1919,30 @@ async function sendMessage() {
   showTypingIndicator();
 
   try {
-    let data;
-    if (currentPersona === 'builder') {
-      const payload = { message: finalText };
-      if (currentSession) payload.sessionId = currentSession.id;
-      data = await apiFetch('/api/builder/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      const title = data.title || data.projectType || 'Project';
-      currentSession = { id: data.sessionId, title };
-      document.getElementById('chat-session-title').textContent = title;
+    const payload = { sessionId: currentSession.id, message: finalText, model };
+    if (imageUrls.length) payload.imageUrls = imageUrls;
+    if (documents.length) payload.documents = documents;
+    if (collabMode) payload.collab = true;
+
+    const data = await apiFetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+
+    if (data.updatedTitle && currentSession) {
+      currentSession.title = data.updatedTitle;
+      const titleEl = document.getElementById('chat-session-title');
+      if (titleEl) titleEl.textContent = data.updatedTitle;
+      const activeItem = document.querySelector(`.session-item[data-id="${currentSession.id}"]`);
+      if (activeItem) {
+        activeItem.dataset.title = data.updatedTitle;
+        const titleSpan = activeItem.querySelector('.session-title');
+        if (titleSpan) titleSpan.textContent = data.updatedTitle;
+      }
       await loadSessions();
-    } else {
-      const payload = { sessionId: currentSession.id, message: finalText, model };
-      if (imageUrls.length) payload.imageUrls = imageUrls;
-      if (documents.length) payload.documents = documents;
-      if (collabMode) payload.collab = true;
-
-      data = await apiFetch('/api/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-
-      if (data.updatedTitle && currentSession) {
-        currentSession.title = data.updatedTitle;
-        const titleEl = document.getElementById('chat-session-title');
-        if (titleEl) titleEl.textContent = data.updatedTitle;
-        const activeItem = document.querySelector(`.session-item[data-id="${currentSession.id}"]`);
-        if (activeItem) {
-          activeItem.dataset.title = data.updatedTitle;
-          const titleSpan = activeItem.querySelector('.session-title');
-          if (titleSpan) titleSpan.textContent = data.updatedTitle;
-        }
-        await loadSessions();
-        if (typeof loadFacts === 'function') {
-          loadFacts().catch(() => {});
-        }
+      if (typeof loadFacts === 'function') {
+        loadFacts().catch(() => {});
       }
     }
 
@@ -2392,12 +2338,12 @@ async function uploadImageFile(file, label) {
 // HQ / WORKSPACE VIEW ROUTER
 // ═══════════════════════════════════════════════════════
 
-function showView(name) {
+function showView(name, opts = {}) {
   if (typeof closeMobileSidebar === 'function') closeMobileSidebar();
-  // Toggle OFF if clicking the view that is already active (back to chat so you can type)
+  // Toggle OFF if clicking the view that is already active (unless force: true)
   const activeView = document.querySelector('.view.active');
   const activeId = activeView ? activeView.id.replace('view-', '') : '';
-  const next = (name && name === activeId) ? '' : (name || '');
+  const next = (!opts.force && name && name === activeId) ? '' : (name || '');
   document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + next));
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.view === next));
   // Remember where the user left off so we can reopen it after reload.
@@ -2406,14 +2352,12 @@ function showView(name) {
 }
 
 // Reopen wherever the user was before closing/reloading the page.
-// Safe views only (no PIN / interactive flows); chat personas + last
-// conversation resume automatically.
 async function restoreWorkspaceState() {
   const view = localStorage.getItem('bob_last_view') || '';
-  const p = localStorage.getItem('bob_persona') || '';
-  const sidKey = p === 'builder' ? 'bob_builder_session' : 'bob_chat_session';
-  const sid = localStorage.getItem(sidKey) || '';
-  if (p && p !== 'bob') setPersona('builder');
+  const savedHq = localStorage.getItem('bob_hq_section') === 'builder' ? 'builder' : 'bob';
+  currentHqSection = savedHq;
+  syncHqSwitchUI();
+  const sid = localStorage.getItem('bob_chat_session') || '';
   if (['hackathons', 'stalking', 'seo', 'routines', 'live', 'memory', 'files', 'keys', 'hq', 'reel-web'].includes(view)) {
     openHqCard(view);
     return;
@@ -2422,10 +2366,10 @@ async function restoreWorkspaceState() {
   try {
     await loadSessions();
     const row = document.querySelector(`.session-item[data-id="${sid}"]`);
-    if (!row) { localStorage.removeItem(sidKey); return; }
+    if (!row) { localStorage.removeItem('bob_chat_session'); return; }
     await selectSession({ id: sid, title: row.dataset.title });
   } catch (err) {
-    localStorage.removeItem(sidKey);
+    localStorage.removeItem('bob_chat_session');
   }
 }
 function closeViews() { showView(''); if (keysRefreshTimer) { clearInterval(keysRefreshTimer); keysRefreshTimer = null; } }
@@ -2449,7 +2393,6 @@ document.querySelectorAll('.view .side-panel').forEach(p => p.classList.remove('
 document.getElementById('sidebar-session-label').addEventListener('click', () => { closeViews(); document.getElementById('message-input').focus(); });
 
 // ── Bob + Builder collaboration state ───────────────
-// (toggled from the "Bob the Builder" HQ card)
 let collabMode = localStorage.getItem('bob_collab_mode') === '1';
 function setCollabMode(on) {
   collabMode = !!on;
@@ -2457,17 +2400,6 @@ function setCollabMode(on) {
   document.body.classList.toggle('collab-on', collabMode);
 }
 window.setCollabMode = setCollabMode;
-
-// Start a NEW Builder collaboration session. Bob the Builder asks the Master
-// for the plan first — it won't proceed without explicit permission/input.
-async function startBobBuilderCollab() {
-  setCollabMode(true);
-  closeViews();
-  setPersona('builder');
-  await createNewSession();           // fresh Builder project
-  // Builder already has a welcome prompt that asks for the project idea;
-  // the collab flag ensures Bob may delegate to Builder when useful.
-}
 
 // ── Generic app modal ────────────────────────────────
 const appModal      = document.getElementById('app-modal');
@@ -4178,11 +4110,10 @@ async function loadHQSummary() {
   const grid = document.getElementById('hq-grid');
   const titleEl = document.querySelector('#view-hq .view-title');
   const subEl = document.querySelector('#view-hq .view-sub');
+  syncHqSwitchUI();
 
-  // ── Builder HQ: totally separate from Bob HQ ──
-  // Builder persona me koi Bob card nahi dikhega. Builder ke apne cards yahan
-  // render hote hain (proper working setup, ek-ek karke banenge).
-  if (currentPersona === 'builder') {
+  // ── Builder HQ: separate HQ section (shared single Bob chat) ──
+  if (currentHqSection === 'builder') {
     if (titleEl) titleEl.textContent = '🏗️ Builder HQ';
     if (subEl) subEl.textContent = 'Builder workspace — development tools, code generation & testing suites.';
 
@@ -4336,7 +4267,7 @@ function openHqCard(id) {
   if (id === 'seo') { showView('seo'); loadSeoSites(); return; }
   if (id === 'routines') { showView('routines'); loadRoutines(); return; }
   if (id === 'live') { showView('live'); loadLive(); return; }
-  if (id === 'hq') { showView('hq'); loadHQSummary(); return; }
+  if (id === 'hq') { showView('hq', { force: true }); loadHQSummary(); return; }
 }
 
 // ═══════════════════════════════════════════════════════

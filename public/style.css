@@ -562,13 +562,13 @@ input:focus, textarea:focus, select:focus {
   flex-shrink: 0;
   background: rgba(8,9,12,0.62);
   backdrop-filter: blur(10px);
-  position: relative; z-index: 31;   /* keep persona switch reachable above workspace views */
+  position: relative; z-index: 31;   /* keep HQ switch reachable above workspace views */
 }
 .icon-btn { background: none; border: none; color: var(--text2); cursor: pointer; padding: 6px; border-radius: var(--radius-sm); display: flex; align-items: center; transition: background var(--transition), color var(--transition), transform 0.15s; }
 .icon-btn:hover { background: var(--surface); color: var(--text); }
 .icon-btn:active { transform: scale(0.9); }
 
-/* Persona switch (Bob ⇄ Builder) */
+/* HQ Section switch (Bob HQ / Builder HQ) */
 .persona-switch {
   display: inline-flex;
   align-items: center;
@@ -594,6 +594,7 @@ input:focus, textarea:focus, select:focus {
   cursor: pointer;
   transition: background var(--transition), color var(--transition), box-shadow var(--transition);
 }
+.persona-btn { white-space: nowrap; }
 .persona-btn .persona-orb { font-size: 13px; line-height: 1; }
 .persona-btn:hover { color: var(--text); }
 .persona-btn.active {
@@ -608,7 +609,7 @@ input:focus, textarea:focus, select:focus {
    #toggle-memory-btn, #toggle-files-btn, #toggle-vault-btn) were removed: none
    of those IDs exist in index.html or app.js any more — the sidebar was reduced
    to a single "Home HQ" nav button and everything else is reached via HQ cards. */
-body.persona-builder #model-selector { display: none !important; }
+/* Unified chat keeps model picker always visible. */
 
 .model-select {
   background: var(--surface);
@@ -624,6 +625,8 @@ body.persona-builder #model-selector { display: none !important; }
 .model-select:hover { border-color: var(--border2); background: var(--surface2); color: var(--text); }
 .model-select:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-glow); outline: none; }
 
+.topbar-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; margin-left: auto; }
+.chat-title-wrap { flex: 1; min-width: 0; }
 .chat-title { flex: 1; font-size: 14px; font-weight: 500; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ── Messages ───────────────────────────────────────── */
@@ -1838,6 +1841,7 @@ body.persona-builder #model-selector { display: none !important; }
 }
 
 /* -- Views container & router ------------------------- */
+.workspace-stage { flex: 1; position: relative; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
 .views { position: absolute; inset: 0; display: block; z-index: 20; pointer-events: none; }
 .views .view.active { pointer-events: auto; }
 .view {
