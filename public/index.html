@@ -61,6 +61,9 @@
         Don't have an account?
         <a href="#" id="goto-register">Create one</a>
       </p>
+      <p class="login-footer" style="margin-top:8px; font-size:12px; opacity:0.8;">
+        <a href="/privacy">Privacy Policy</a> · <a href="/terms">Terms of Service</a>
+      </p>
     </div>
   </div>
 
@@ -156,6 +159,9 @@
           </button>
           <button type="button" class="persona-btn" data-hq="builder" title="Shift to Builder HQ">
             <span class="persona-orb builder">🏗️</span>Builder HQ
+          </button>
+          <button type="button" class="persona-btn" data-hq="automate" title="Shift to Automate HQ">
+            <span class="persona-orb automate">⚡</span>Automate HQ
           </button>
         </div>
         <div class="chat-title-wrap" style="display:flex; align-items:center; gap:6px; min-width:0; overflow:hidden;">
@@ -1069,6 +1075,132 @@
           </div>
         </section>
 
+        <!-- YouTube Automate System Workspace (Automate HQ) -->
+        <section class="view view-workspace" id="view-yt-automate">
+          <div class="view-header">
+            <div>
+              <h2 class="view-title">📺 YouTube Automate System</h2>
+              <p class="view-sub">Daily trending discovery (5–8/day) · FFmpeg 9:16 mid-focus &amp; Brag hook edit · Burned subtitles · Auto-upload &amp; public response niche audit.</p>
+            </div>
+            <button class="view-close icon-btn" title="Close (back to HQ)">✕</button>
+          </div>
+          <div class="view-body tester-body">
+            <!-- YouTube OAuth Connection Card -->
+            <div class="brag-options-card" style="margin-bottom:14px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+                <div>
+                  <h3 style="margin:0 0 4px 0;font-size:15px;">🔗 Connected YouTube Channel</h3>
+                  <p id="yt-auto-conn-status" class="tester-meta-text" style="margin:0;">Checking YouTube OAuth connection…</p>
+                </div>
+                <div style="display:flex;gap:8px;align-items:center;">
+                  <button type="button" id="yt-auto-connect-btn" class="btn-accent btn-small">Connect YouTube Channel</button>
+                  <button type="button" id="yt-auto-disconnect-btn" class="btn-small btn-danger hidden">Disconnect</button>
+                  <button type="button" id="yt-auto-oauth-help-btn" class="btn-small">❓ OAuth Setup Guide</button>
+                </div>
+              </div>
+              <div id="yt-auto-oauth-guide" class="hidden" style="margin-top:12px;padding:12px;border-radius:8px;background:var(--surface2);font-size:12.5px;line-height:1.55;">
+                <strong>5-Minute Google Cloud OAuth Setup:</strong>
+                <ol style="margin:6px 0 0 18px;padding:0;">
+                  <li>Open <strong>Google Cloud Console</strong> → Create/select project → Enable <strong>YouTube Data API v3</strong> &amp; <strong>YouTube Analytics API</strong>.</li>
+                  <li>Configure <strong>OAuth Consent Screen</strong> (External) → Add scopes: <code>youtube.upload</code>, <code>youtube.readonly</code>, <code>yt-analytics.readonly</code> → Add your YouTube email under <strong>Test Users</strong>.</li>
+                  <li>Create <strong>OAuth Client ID (Web Application)</strong> → Add Redirect URI: <code>https://&lt;your-bob-domain&gt;/api/clips/youtube/callback</code>.</li>
+                  <li>Set <code>YOUTUBE_CLIENT_ID</code>, <code>YOUTUBE_CLIENT_SECRET</code>, and optionally <code>YOUTUBE_API_KEY</code> in your server <code>.env</code> / Vercel env vars, then click <strong>Connect YouTube Channel</strong>.</li>
+                </ol>
+              </div>
+            </div>
+
+            <!-- Controls & Daily Automation Settings -->
+            <div class="brag-options-card" style="margin-bottom:14px;">
+              <div class="brag-options-grid">
+                <div class="brag-field">
+                  <label for="yt-auto-count">Daily Clips (5–8)</label>
+                  <input type="number" id="yt-auto-count" class="form-control" min="1" max="8" value="6" />
+                </div>
+                <div class="brag-field">
+                  <label for="yt-auto-region">Region</label>
+                  <select id="yt-auto-region" class="form-control">
+                    <option value="IN">India (IN)</option>
+                    <option value="US">Global / US (US)</option>
+                    <option value="GB">UK (GB)</option>
+                  </select>
+                </div>
+                <div class="brag-field">
+                  <label for="yt-auto-privacy">Upload Privacy</label>
+                  <select id="yt-auto-privacy" class="form-control">
+                    <option value="private">Private (Review First)</option>
+                    <option value="unlisted">Unlisted</option>
+                    <option value="public">Public (Auto-Publish)</option>
+                  </select>
+                </div>
+                <div class="brag-field" style="display:flex;flex-direction:column;justify-content:flex-end;gap:6px;">
+                  <label class="brag-check"><input type="checkbox" id="yt-auto-brag-overlay" checked /> Brag Hook Banner &amp; Progress Bar</label>
+                  <label class="brag-check"><input type="checkbox" id="yt-auto-optimize-niches" checked /> Auto-Optimize Niches via Audit</label>
+                </div>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;">
+                <button type="button" id="yt-auto-save-settings-btn" class="btn-small">💾 Save Settings</button>
+                <button type="button" id="yt-auto-daily-run-btn" class="btn-accent btn-small">🚀 Run Daily Trending Batch Now</button>
+                <button type="button" id="yt-auto-audit-btn" class="btn-small">📊 Audit Public Response &amp; Niches</button>
+              </div>
+            </div>
+
+            <!-- Manual URL Clipper -->
+            <div class="tester-input-bar" style="margin-bottom:14px;">
+              <input type="url" id="yt-auto-url-input" class="form-control" placeholder="Or paste any YouTube URL to clip &amp; edit immediately..." />
+              <button type="button" id="yt-auto-clip-url-btn" class="btn-accent tester-run-btn">✂️ Clip &amp; Upload</button>
+            </div>
+
+            <!-- Niche Audit Insight Banner -->
+            <div id="yt-auto-audit-box" class="brag-options-card" style="margin-bottom:14px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                <strong style="font-size:13.5px;">🧠 Niche Weights &amp; Public Response Audit</strong>
+                <span id="yt-auto-weights-line" class="brag-credit-hint">Equal exploration across 5 niches</span>
+              </div>
+              <pre id="yt-auto-audit-insight" class="brag-pre" style="margin:0;white-space:pre-wrap;">Week 1 exploration active: equal weights across Tech/AI, Podcasts/Business, Finance, Mindset, and Trending Commentary. Run Audit after uploads collect views to auto-shift weights.</pre>
+            </div>
+
+            <!-- 2-Column Clips History & Detail -->
+            <div class="tester-grid">
+              <div class="tester-history-col">
+                <div class="tester-col-header">
+                  <h3>🎞️ Clips Pipeline</h3>
+                  <button type="button" id="yt-auto-refresh-btn" class="btn-small">↻ Refresh</button>
+                </div>
+                <div id="yt-auto-history-list" class="brag-history-list">
+                  <div class="empty-msg">No clips generated yet. Click "Run Daily Trending Batch Now" or paste a YouTube URL above.</div>
+                </div>
+              </div>
+
+              <div class="tester-detail-col">
+                <div id="yt-auto-detail-empty" class="empty-msg">Select a clip from the left to preview video, caption, hashtags, and public audit metrics.</div>
+                <div id="yt-auto-detail-content" class="tester-detail-content hidden">
+                  <div class="tester-detail-banner">
+                    <div>
+                      <h3 id="yt-auto-detail-title">Clip</h3>
+                      <p id="yt-auto-detail-meta" class="tester-meta-text"></p>
+                    </div>
+                    <div class="tester-detail-actions">
+                      <a id="yt-auto-yt-link" class="btn-small btn-accent hidden" target="_blank" rel="noopener">▶️ Open on YouTube</a>
+                      <a id="yt-auto-download-link" class="btn-small hidden" target="_blank" rel="noopener" download="short.mp4">⬇️ Download MP4</a>
+                    </div>
+                  </div>
+                  <div class="tester-card brag-player-card">
+                    <video id="yt-auto-video-player" class="brag-video-player" controls playsinline preload="metadata"></video>
+                  </div>
+                  <div class="tester-card">
+                    <h4>✍️ Generated Title, Caption &amp; Hashtags</h4>
+                    <pre id="yt-auto-caption-pre" class="brag-pre"></pre>
+                  </div>
+                  <div class="tester-card">
+                    <h4>📊 Public Response Audit</h4>
+                    <pre id="yt-auto-clip-audit-pre" class="brag-pre"></pre>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
         <!-- Reel Knowledge Web (Obsidian Mind Map) workspace -->
         <section class="view view-workspace" id="view-reel-web">
           <div class="view-header">
@@ -1397,6 +1529,132 @@
                   <div class="tester-card">
                     <h4>📝 Brag Plan &amp; Storyboard</h4>
                     <pre id="brag-plan-pre" class="brag-pre brag-plan-pre"></pre>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- YouTube Automate System Workspace (Automate HQ) -->
+        <section class="view view-workspace" id="view-yt-automate">
+          <div class="view-header">
+            <div>
+              <h2 class="view-title">📺 YouTube Automate System</h2>
+              <p class="view-sub">Daily trending discovery (5–8/day) · FFmpeg 9:16 mid-focus &amp; Brag hook edit · Burned subtitles · Auto-upload &amp; public response niche audit.</p>
+            </div>
+            <button class="view-close icon-btn" title="Close (back to HQ)">✕</button>
+          </div>
+          <div class="view-body tester-body">
+            <!-- YouTube OAuth Connection Card -->
+            <div class="brag-options-card" style="margin-bottom:14px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+                <div>
+                  <h3 style="margin:0 0 4px 0;font-size:15px;">🔗 Connected YouTube Channel</h3>
+                  <p id="yt-auto-conn-status" class="tester-meta-text" style="margin:0;">Checking YouTube OAuth connection…</p>
+                </div>
+                <div style="display:flex;gap:8px;align-items:center;">
+                  <button type="button" id="yt-auto-connect-btn" class="btn-accent btn-small">Connect YouTube Channel</button>
+                  <button type="button" id="yt-auto-disconnect-btn" class="btn-small btn-danger hidden">Disconnect</button>
+                  <button type="button" id="yt-auto-oauth-help-btn" class="btn-small">❓ OAuth Setup Guide</button>
+                </div>
+              </div>
+              <div id="yt-auto-oauth-guide" class="hidden" style="margin-top:12px;padding:12px;border-radius:8px;background:var(--surface2);font-size:12.5px;line-height:1.55;">
+                <strong>5-Minute Google Cloud OAuth Setup:</strong>
+                <ol style="margin:6px 0 0 18px;padding:0;">
+                  <li>Open <strong>Google Cloud Console</strong> → Create/select project → Enable <strong>YouTube Data API v3</strong> &amp; <strong>YouTube Analytics API</strong>.</li>
+                  <li>Configure <strong>OAuth Consent Screen</strong> (External) → Add scopes: <code>youtube.upload</code>, <code>youtube.readonly</code>, <code>yt-analytics.readonly</code> → Add your YouTube email under <strong>Test Users</strong>.</li>
+                  <li>Create <strong>OAuth Client ID (Web Application)</strong> → Add Redirect URI: <code>https://&lt;your-bob-domain&gt;/api/clips/youtube/callback</code>.</li>
+                  <li>Set <code>YOUTUBE_CLIENT_ID</code>, <code>YOUTUBE_CLIENT_SECRET</code>, and optionally <code>YOUTUBE_API_KEY</code> in your server <code>.env</code> / Vercel env vars, then click <strong>Connect YouTube Channel</strong>.</li>
+                </ol>
+              </div>
+            </div>
+
+            <!-- Controls & Daily Automation Settings -->
+            <div class="brag-options-card" style="margin-bottom:14px;">
+              <div class="brag-options-grid">
+                <div class="brag-field">
+                  <label for="yt-auto-count">Daily Clips (5–8)</label>
+                  <input type="number" id="yt-auto-count" class="form-control" min="1" max="8" value="6" />
+                </div>
+                <div class="brag-field">
+                  <label for="yt-auto-region">Region</label>
+                  <select id="yt-auto-region" class="form-control">
+                    <option value="IN">India (IN)</option>
+                    <option value="US">Global / US (US)</option>
+                    <option value="GB">UK (GB)</option>
+                  </select>
+                </div>
+                <div class="brag-field">
+                  <label for="yt-auto-privacy">Upload Privacy</label>
+                  <select id="yt-auto-privacy" class="form-control">
+                    <option value="private">Private (Review First)</option>
+                    <option value="unlisted">Unlisted</option>
+                    <option value="public">Public (Auto-Publish)</option>
+                  </select>
+                </div>
+                <div class="brag-field" style="display:flex;flex-direction:column;justify-content:flex-end;gap:6px;">
+                  <label class="brag-check"><input type="checkbox" id="yt-auto-brag-overlay" checked /> Brag Hook Banner &amp; Progress Bar</label>
+                  <label class="brag-check"><input type="checkbox" id="yt-auto-optimize-niches" checked /> Auto-Optimize Niches via Audit</label>
+                </div>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;">
+                <button type="button" id="yt-auto-save-settings-btn" class="btn-small">💾 Save Settings</button>
+                <button type="button" id="yt-auto-daily-run-btn" class="btn-accent btn-small">🚀 Run Daily Trending Batch Now</button>
+                <button type="button" id="yt-auto-audit-btn" class="btn-small">📊 Audit Public Response &amp; Niches</button>
+              </div>
+            </div>
+
+            <!-- Manual URL Clipper -->
+            <div class="tester-input-bar" style="margin-bottom:14px;">
+              <input type="url" id="yt-auto-url-input" class="form-control" placeholder="Or paste any YouTube URL to clip &amp; edit immediately..." />
+              <button type="button" id="yt-auto-clip-url-btn" class="btn-accent tester-run-btn">✂️ Clip &amp; Upload</button>
+            </div>
+
+            <!-- Niche Audit Insight Banner -->
+            <div id="yt-auto-audit-box" class="brag-options-card" style="margin-bottom:14px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                <strong style="font-size:13.5px;">🧠 Niche Weights &amp; Public Response Audit</strong>
+                <span id="yt-auto-weights-line" class="brag-credit-hint">Equal exploration across 5 niches</span>
+              </div>
+              <pre id="yt-auto-audit-insight" class="brag-pre" style="margin:0;white-space:pre-wrap;">Week 1 exploration active: equal weights across Tech/AI, Podcasts/Business, Finance, Mindset, and Trending Commentary. Run Audit after uploads collect views to auto-shift weights.</pre>
+            </div>
+
+            <!-- 2-Column Clips History & Detail -->
+            <div class="tester-grid">
+              <div class="tester-history-col">
+                <div class="tester-col-header">
+                  <h3>🎞️ Clips Pipeline</h3>
+                  <button type="button" id="yt-auto-refresh-btn" class="btn-small">↻ Refresh</button>
+                </div>
+                <div id="yt-auto-history-list" class="brag-history-list">
+                  <div class="empty-msg">No clips generated yet. Click "Run Daily Trending Batch Now" or paste a YouTube URL above.</div>
+                </div>
+              </div>
+
+              <div class="tester-detail-col">
+                <div id="yt-auto-detail-empty" class="empty-msg">Select a clip from the left to preview video, caption, hashtags, and public audit metrics.</div>
+                <div id="yt-auto-detail-content" class="tester-detail-content hidden">
+                  <div class="tester-detail-banner">
+                    <div>
+                      <h3 id="yt-auto-detail-title">Clip</h3>
+                      <p id="yt-auto-detail-meta" class="tester-meta-text"></p>
+                    </div>
+                    <div class="tester-detail-actions">
+                      <a id="yt-auto-yt-link" class="btn-small btn-accent hidden" target="_blank" rel="noopener">▶️ Open on YouTube</a>
+                      <a id="yt-auto-download-link" class="btn-small hidden" target="_blank" rel="noopener" download="short.mp4">⬇️ Download MP4</a>
+                    </div>
+                  </div>
+                  <div class="tester-card brag-player-card">
+                    <video id="yt-auto-video-player" class="brag-video-player" controls playsinline preload="metadata"></video>
+                  </div>
+                  <div class="tester-card">
+                    <h4>✍️ Generated Title, Caption &amp; Hashtags</h4>
+                    <pre id="yt-auto-caption-pre" class="brag-pre"></pre>
+                  </div>
+                  <div class="tester-card">
+                    <h4>📊 Public Response Audit</h4>
+                    <pre id="yt-auto-clip-audit-pre" class="brag-pre"></pre>
                   </div>
                 </div>
               </div>

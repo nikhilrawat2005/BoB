@@ -1807,7 +1807,7 @@ function syncHqSwitchUI() {
 }
 
 function shiftHqSection(section, { openHq = true } = {}) {
-  const next = section === 'builder' ? 'builder' : 'bob';
+  const next = section === 'builder' ? 'builder' : (section === 'automate' ? 'automate' : 'bob');
   currentHqSection = next;
   localStorage.setItem('bob_hq_section', next);
   syncHqSwitchUI();
@@ -4204,6 +4204,46 @@ async function loadHQSummary() {
     return;
   }
 
+  // ── Automate HQ: third HQ section for autonomous pipelines ──
+  if (currentHqSection === 'automate') {
+    if (titleEl) titleEl.textContent = '⚡ Automate HQ';
+    if (subEl) subEl.textContent = 'Autonomous content & growth pipelines — daily discovery, AI editing, auto-publishing & self-auditing loops.';
+
+    let ytClips = {};
+    try {
+      const data = await apiFetch('/api/hq/summary?fresh=true');
+      ytClips = data?.cards?.ytClips || {};
+    } catch {}
+
+    const ytMeta = `${ytClips.youtubeConnected ? `Connected: ${ytClips.channelTitle || 'YouTube'}` : 'YouTube Not Connected'} · ${ytClips.dailyCount || 6}/day · done ${ytClips.completed || 0} · running ${ytClips.running || 0}`;
+
+    const automateCards = [
+      hqCard({
+        id: 'yt-automate',
+        icon: '📺',
+        title: 'YouTube Automate System',
+        color: ytClips.youtubeConnected ? ((ytClips.running || 0) > 0 ? 'amber' : 'green') : 'amber',
+        badge: ytClips.youtubeConnected ? 'Connected' : 'Setup Needed',
+        meta: ytMeta,
+        items: (ytClips.items || []).slice(0, 3).map(c => ({
+          text: c.title,
+          sub: `${c.niche || 'general'} · ${c.status}${c.youtubeUrl ? ' · Published' : ''}`,
+          dot: c.status === 'done' ? 'green' : (c.status === 'running' || c.status === 'queued' ? 'amber' : 'grey')
+        })).concat(ytClips.items?.length ? [] : [
+          { text: 'Daily 5–8 Trending Video Finder', sub: 'Multi-niche Week 1 → Auto-optimized Week 2+', dot: 'green' },
+          { text: '9:16 Mid-Focus + Burned Subtitles + Brag Hook', sub: 'Caption, hashtags & auto YouTube upload + audit', dot: 'green' }
+        ]),
+        action: 'Open YouTube Automate'
+      }),
+    ];
+
+    grid.innerHTML = `<div class="hq-grid-inner">${automateCards.join('')}</div>`;
+    grid.querySelectorAll('[data-open]').forEach(card => {
+      card.addEventListener('click', () => openHqCard(card.dataset.open));
+    });
+    return;
+  }
+
   if (titleEl) titleEl.textContent = '🏠 Bob HQ';
   if (subEl) subEl.textContent = 'Interconnected headquarters — saare modules ek nazar me, har ek ka apna alag mind.';
 
@@ -4264,6 +4304,7 @@ function openHqCard(id) {
   if (id === 'website-tester') { showView('website-tester'); initWebsiteTesterWorkspace(); return; }
   if (id === 'reel-web') { showView('reel-web'); initReelWebWorkspace(); return; }
   if (id === 'brag-video') { showView('brag-video'); initBragWorkspace(); return; }
+  if (id === 'yt-automate') { showView('yt-automate'); initYtAutomateWorkspace(); return; }
   if (id === 'seo') { showView('seo'); loadSeoSites(); return; }
   if (id === 'routines') { showView('routines'); loadRoutines(); return; }
   if (id === 'live') { showView('live'); loadLive(); return; }
@@ -10684,5 +10725,265 @@ async function deleteCurrentBragJob() {
     await loadBragJobs(false);
   } catch (err) {
     alert('Delete failed: ' + err.message);
+  }
+}
+
+// ═══════════════════════════════════════════════════════
+// YOUTUBE AUTOMATE SYSTEM (Automate HQ)
+// ═══════════════════════════════════════════════════════
+
+let ytAutoInitialized = false;
+let ytAutoJobsCache = [];
+let ytAutoCurrentJobId = null;
+
+function initYtAutomateWorkspace() {
+  if (!ytAutoInitialized) {
+    ytAutoInitialized = true;
+    document.getElementById('yt-auto-connect-btn')?.addEventListener('click', connectYtChannel);
+    document.getElementById('yt-auto-disconnect-btn')?.addEventListener('click', disconnectYtChannel);
+    document.getElementById('yt-auto-oauth-help-btn')?.addEventListener('click', () => {
+      document.getElementById('yt-auto-oauth-guide')?.classList.toggle('hidden');
+    });
+    document.getElementById('yt-auto-save-settings-btn')?.addEventListener('click', saveYtAutoSettings);
+    document.getElementById('yt-auto-daily-run-btn')?.addEventListener('click', triggerYtDailyRun);
+    document.getElementById('yt-auto-audit-btn')?.addEventListener('click', triggerYtAudit);
+    document.getElementById('yt-auto-clip-url-btn')?.addEventListener('click', triggerYtManualClip);
+    document.getElementById('yt-auto-refresh-btn')?.addEventListener('click', () => loadYtAutoJobs());
+  }
+  loadYtConnectionStatus();
+  loadYtAutoSettings();
+  loadYtAutoJobs();
+}
+
+async function loadYtConnectionStatus() {
+  const statusEl = document.getElementById('yt-auto-conn-status');
+  const connBtn = document.getElementById('yt-auto-connect-btn');
+  const discBtn = document.getElementById('yt-auto-disconnect-btn');
+  try {
+    const res = await apiFetch('/api/clips/youtube/status');
+    if (res.connected) {
+      if (statusEl) statusEl.textContent = `✅ Connected to "${res.channelTitle}" (${res.subscriberCount || 0} subscribers)`;
+      if (connBtn) connBtn.textContent = 'Reconnect Channel';
+      discBtn?.classList.remove('hidden');
+    } else {
+      if (statusEl) {
+        statusEl.textContent = res.oauthConfigured
+          ? '⚠️ Not connected yet. Click "Connect YouTube Channel" to authorize uploads & analytics.'
+          : '⚠️ Set YOUTUBE_CLIENT_ID & YOUTUBE_CLIENT_SECRET first (see OAuth Setup Guide).';
+      }
+      if (connBtn) connBtn.textContent = 'Connect YouTube Channel';
+      discBtn?.classList.add('hidden');
+    }
+  } catch (err) {
+    if (statusEl) statusEl.textContent = `Status error: ${err.message}`;
+  }
+}
+
+async function connectYtChannel() {
+  try {
+    const res = await apiFetch('/api/clips/youtube/auth');
+    if (res.authUrl) {
+      window.open(res.authUrl, '_blank', 'width=600,height=720');
+    }
+  } catch (err) {
+    alert('YouTube OAuth Error: ' + err.message);
+  }
+}
+
+async function disconnectYtChannel() {
+  if (!confirm('Disconnect YouTube channel?')) return;
+  try {
+    await apiFetch('/api/clips/youtube/disconnect', { method: 'POST', body: '{}' });
+    loadYtConnectionStatus();
+  } catch (err) {
+    alert(err.message);
+  }
+}
+
+async function loadYtAutoSettings() {
+  try {
+    const res = await apiFetch('/api/clips/settings');
+    const s = res.settings || {};
+    const countEl = document.getElementById('yt-auto-count');
+    const regEl = document.getElementById('yt-auto-region');
+    const privEl = document.getElementById('yt-auto-privacy');
+    const bragEl = document.getElementById('yt-auto-brag-overlay');
+    const optEl = document.getElementById('yt-auto-optimize-niches');
+    if (countEl) countEl.value = s.dailyCount || 6;
+    if (regEl) regEl.value = s.regionCode || 'IN';
+    if (privEl) privEl.value = s.privacyStatus || 'private';
+    if (bragEl) bragEl.checked = s.useBragOverlay !== false;
+    if (optEl) optEl.checked = s.autoOptimizeNiches !== false;
+
+    if (s.nicheWeights) {
+      const weightsEl = document.getElementById('yt-auto-weights-line');
+      if (weightsEl) {
+        weightsEl.textContent = Object.entries(s.nicheWeights).map(([k, v]) => `${k}: ${v}%`).join(' · ');
+      }
+    }
+    if (s.lastAuditReport?.aiInsight) {
+      const insEl = document.getElementById('yt-auto-audit-insight');
+      if (insEl) insEl.textContent = s.lastAuditReport.aiInsight;
+    }
+  } catch (_) {}
+}
+
+async function saveYtAutoSettings() {
+  try {
+    const payload = {
+      dailyCount: Number(document.getElementById('yt-auto-count')?.value || 6),
+      regionCode: document.getElementById('yt-auto-region')?.value || 'IN',
+      privacyStatus: document.getElementById('yt-auto-privacy')?.value || 'private',
+      useBragOverlay: Boolean(document.getElementById('yt-auto-brag-overlay')?.checked),
+      autoOptimizeNiches: Boolean(document.getElementById('yt-auto-optimize-niches')?.checked),
+    };
+    await apiFetch('/api/clips/settings', { method: 'POST', body: JSON.stringify(payload) });
+    alert('YouTube Automate settings saved!');
+  } catch (err) {
+    alert('Save failed: ' + err.message);
+  }
+}
+
+async function triggerYtDailyRun() {
+  const btn = document.getElementById('yt-auto-daily-run-btn');
+  if (btn) btn.disabled = true;
+  try {
+    const count = Number(document.getElementById('yt-auto-count')?.value || 6);
+    const res = await apiFetch('/api/clips/daily-run', {
+      method: 'POST',
+      body: JSON.stringify({ count }),
+    });
+    alert(`Discovered ${res.discoveredCount || 0} trending videos & queued clip jobs!`);
+    await loadYtAutoJobs();
+  } catch (err) {
+    alert('Daily run failed: ' + err.message);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function triggerYtAudit() {
+  const btn = document.getElementById('yt-auto-audit-btn');
+  if (btn) btn.disabled = true;
+  try {
+    const res = await apiFetch('/api/clips/audit', { method: 'POST', body: '{}' });
+    const rep = res.report || {};
+    const insEl = document.getElementById('yt-auto-audit-insight');
+    if (insEl) insEl.textContent = rep.aiInsight || rep.message || 'Audit complete.';
+    await loadYtAutoSettings();
+    await loadYtAutoJobs();
+  } catch (err) {
+    alert('Audit failed: ' + err.message);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function triggerYtManualClip() {
+  const input = document.getElementById('yt-auto-url-input');
+  const url = input?.value?.trim();
+  if (!url) return alert('Paste a YouTube video URL first.');
+  try {
+    const job = await apiFetch('/api/clips', {
+      method: 'POST',
+      body: JSON.stringify({ sourceUrl: url }),
+    });
+    if (input) input.value = '';
+    ytAutoCurrentJobId = job.jobId;
+    await loadYtAutoJobs();
+  } catch (err) {
+    alert('Clip failed: ' + err.message);
+  }
+}
+
+async function loadYtAutoJobs() {
+  const listEl = document.getElementById('yt-auto-history-list');
+  try {
+    const res = await apiFetch('/api/clips');
+    ytAutoJobsCache = res.jobs || [];
+    if (!listEl) return;
+    if (ytAutoJobsCache.length === 0) {
+      listEl.innerHTML = '<div class="empty-msg">No clips yet. Run Daily Trending Batch or paste a URL above.</div>';
+      return;
+    }
+    listEl.innerHTML = ytAutoJobsCache.map((j) => {
+      const active = j.jobId === ytAutoCurrentJobId ? ' active' : '';
+      const dot = j.status === 'done' ? 'green' : (j.status === 'error' ? 'red' : 'amber');
+      return `<div class="brag-history-item${active}" data-clip-id="${escHtml(j.jobId)}">
+        <div style="display:flex;align-items:center;gap:6px;">
+          <span class="hq-dot ${dot}"></span>
+          <strong style="font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(j.clipTitle || j.sourceTitle || j.videoId)}</strong>
+        </div>
+        <div class="tester-meta-text" style="font-size:11.5px;margin-top:3px;">
+          ${escHtml(j.niche || 'general')} · ${escHtml(j.progress?.label || j.status)}
+        </div>
+      </div>`;
+    }).join('');
+    listEl.querySelectorAll('[data-clip-id]').forEach((el) => {
+      el.addEventListener('click', () => {
+        const found = ytAutoJobsCache.find((x) => x.jobId === el.dataset.clipId);
+        if (found) renderYtAutoDetail(found);
+      });
+    });
+    if (ytAutoCurrentJobId) {
+      const sel = ytAutoJobsCache.find((x) => x.jobId === ytAutoCurrentJobId);
+      if (sel) renderYtAutoDetail(sel);
+    } else if (ytAutoJobsCache[0]) {
+      renderYtAutoDetail(ytAutoJobsCache[0]);
+    }
+  } catch (err) {
+    if (listEl) listEl.innerHTML = `<div class="empty-msg">Error: ${escHtml(err.message)}</div>`;
+  }
+}
+
+function renderYtAutoDetail(job) {
+  ytAutoCurrentJobId = job.jobId;
+  document.getElementById('yt-auto-detail-empty')?.classList.add('hidden');
+  document.getElementById('yt-auto-detail-content')?.classList.remove('hidden');
+
+  const titleEl = document.getElementById('yt-auto-detail-title');
+  const metaEl = document.getElementById('yt-auto-detail-meta');
+  const ytLink = document.getElementById('yt-auto-yt-link');
+  const dlLink = document.getElementById('yt-auto-download-link');
+  const player = document.getElementById('yt-auto-video-player');
+  const capPre = document.getElementById('yt-auto-caption-pre');
+  const audPre = document.getElementById('yt-auto-clip-audit-pre');
+
+  if (titleEl) titleEl.textContent = job.clipTitle || job.sourceTitle || 'Clip';
+  if (metaEl) {
+    metaEl.textContent = `Niche: ${job.niche || 'general'} · Window: ${job.clipStartSec ?? '?'}s–${job.clipEndSec ?? '?'}s · Privacy: ${job.privacyStatus || 'private'} · Status: ${job.status}`;
+  }
+  if (ytLink) {
+    if (job.youtubeUrl) {
+      ytLink.href = job.youtubeUrl;
+      ytLink.classList.remove('hidden');
+    } else ytLink.classList.add('hidden');
+  }
+  if (dlLink) {
+    if (job.clipVideoUrl) {
+      dlLink.href = job.clipVideoUrl;
+      dlLink.classList.remove('hidden');
+    } else dlLink.classList.add('hidden');
+  }
+  if (player) {
+    if (job.clipVideoUrl) {
+      player.src = job.clipVideoUrl;
+      if (job.posterUrl) player.poster = job.posterUrl;
+      player.classList.remove('hidden');
+    } else {
+      player.removeAttribute('src');
+      player.classList.add('hidden');
+    }
+  }
+  if (capPre) {
+    const tags = Array.isArray(job.hashtags) ? job.hashtags.join(' ') : '';
+    capPre.textContent = `Title: ${job.clipTitle || '(pending)'}\n\nCaption:\n${job.caption || '(pending)'}\n\nHashtags:\n${tags || '(pending)'}\n\nSource: ${job.sourceUrl || ''}`;
+  }
+  if (audPre) {
+    if (job.audit) {
+      audPre.textContent = `${job.audit.summary}\nAudited: ${job.audit.auditedAt}\nTop Comments:\n${(job.audit.topComments || []).map((c) => `- ${c}`).join('\n') || '(none yet)'}`;
+    } else {
+      audPre.textContent = 'Not audited yet. Run "Audit Public Response & Niches" after YouTube collects views.';
+    }
   }
 }

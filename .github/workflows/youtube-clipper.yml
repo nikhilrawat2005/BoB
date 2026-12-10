@@ -1,0 +1,73 @@
+name: Bob YouTube Clipper Worker
+
+on:
+  workflow_dispatch:
+    inputs:
+      jobId:
+        required: true
+        type: string
+      userId:
+        required: true
+        type: string
+      sourceUrl:
+        required: true
+        type: string
+      niche:
+        required: false
+        default: 'general'
+        type: string
+      useBragOverlay:
+        required: false
+        default: 'true'
+        type: string
+      callbackUrl:
+        required: true
+        type: string
+
+jobs:
+  clip-and-upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Notify backend runner booted
+        if: always()
+        run: |
+          curl -sS -X POST "${{ github.event.inputs.callbackUrl }}" \
+            -H "Content-Type: application/json" \
+            -H "x-worker-secret: ${{ secrets.CLIP_WORKER_SECRET || secrets.BRAG_WORKER_SECRET || secrets.TESTER_WORKER_SECRET }}" \
+            -d '{"event":"progress","jobId":"${{ github.event.inputs.jobId }}","userId":"${{ github.event.inputs.userId }}","phase":1,"stepMessage":"Phase 1: GitHub 16GB Runner booted — installing FFmpeg & yt-dlp..."}' || true
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install FFmpeg, DejaVu Fonts, and yt-dlp
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends ffmpeg fonts-dejavu-core
+          sudo curl -fsSL https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux -o /usr/local/bin/yt-dlp
+          sudo chmod a+rx /usr/local/bin/yt-dlp
+
+      - name: Execute YouTube Clipping & Upload Pipeline
+        working-directory: src/worker
+        env:
+          JOB_ID: ${{ github.event.inputs.jobId }}
+          USER_ID: ${{ github.event.inputs.userId }}
+          SOURCE_URL: ${{ github.event.inputs.sourceUrl }}
+          NICHE: ${{ github.event.inputs.niche }}
+          USE_BRAG_OVERLAY: ${{ github.event.inputs.useBragOverlay }}
+          CALLBACK_URL: ${{ github.event.inputs.callbackUrl }}
+          CLIP_WORKER_SECRET: ${{ secrets.CLIP_WORKER_SECRET }}
+          BRAG_WORKER_SECRET: ${{ secrets.BRAG_WORKER_SECRET }}
+          TESTER_WORKER_SECRET: ${{ secrets.TESTER_WORKER_SECRET }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_CLIPS_BUCKET: ${{ secrets.SUPABASE_CLIPS_BUCKET || 'clips' }}
+          CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
+          CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
+          CLOUDINARY_API_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
+        run: node runClipJob.js

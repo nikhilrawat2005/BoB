@@ -4,6 +4,7 @@ const SUPABASE_URL = (process.env.SUPABASE_URL || '').trim().replace(/\/$/, '');
 const SUPABASE_SERVICE_ROLE_KEY = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
 const SUPABASE_ANON_KEY = (process.env.SUPABASE_ANON_KEY || '').trim();
 const SUPABASE_BRAG_BUCKET = (process.env.SUPABASE_BRAG_BUCKET || 'brag-videos').trim();
+const SUPABASE_CLIPS_BUCKET = (process.env.SUPABASE_CLIPS_BUCKET || 'clips').trim();
 
 let supabaseAdmin = null;
 
@@ -213,10 +214,94 @@ async function listBragJobsFromSupabase(userId, limit = 20) {
   }
 }
 
+async function ensureClipsBucket(client) {
+  if (!client) return false;
+  try {
+    const { data: buckets, error } = await client.storage.listBuckets();
+    if (!error && Array.isArray(buckets)) {
+      if (buckets.some((b) => b.name === SUPABASE_CLIPS_BUCKET)) return true;
+      await client.storage.createBucket(SUPABASE_CLIPS_BUCKET, {
+        public: true,
+        fileSizeLimit: 104857600,
+      }).catch(() => {});
+      return true;
+    }
+  } catch (err) {
+    console.warn('[supabase] ensureClipsBucket warning:', err.message);
+  }
+  return false;
+}
+
+async function uploadClipAssetToSupabase(buffer, storagePath, contentType) {
+  const client = getSupabaseAdmin();
+  if (!client) return null;
+  await ensureClipsBucket(client);
+  const { error: upErr } = await client.storage
+    .from(SUPABASE_CLIPS_BUCKET)
+    .upload(storagePath, buffer, { contentType, upsert: true });
+  if (upErr) throw new Error(`Supabase clip upload failed (${storagePath}): ${upErr.message}`);
+  const { data } = client.storage.from(SUPABASE_CLIPS_BUCKET).getPublicUrl(storagePath);
+  return {
+    url: data?.publicUrl || `${SUPABASE_URL}/storage/v1/object/public/${SUPABASE_CLIPS_BUCKET}/${storagePath}`,
+    bucket: SUPABASE_CLIPS_BUCKET,
+    path: storagePath,
+  };
+}
+
+async function upsertClipJobInSupabase(job) {
+  const client = getSupabaseAdmin();
+  if (!client || !job?.jobId || !job?.userId) return false;
+  try {
+    const row = {
+      id: job.jobId,
+      user_id: job.userId,
+      source_url: job.sourceUrl || '',
+      video_id: job.videoId || '',
+      source_title: job.sourceTitle || null,
+      niche: job.niche || 'general',
+      region_code: job.regionCode || 'IN',
+      clip_start_sec: job.clipStartSec ?? null,
+      clip_end_sec: job.clipEndSec ?? null,
+      clip_title: job.clipTitle || null,
+      caption: job.caption || null,
+      hashtags: Array.isArray(job.hashtags) ? job.hashtags : [],
+      status: job.status || 'queued',
+      phase: Number(job.progress?.phase || 0),
+      step_message: job.progress?.label || null,
+      clip_video_url: job.clipVideoUrl || null,
+      poster_url: job.posterUrl || null,
+      youtube_video_id: job.youtubeVideoId || null,
+      youtube_url: job.youtubeUrl || null,
+      privacy_status: job.privacyStatus || 'private',
+      audit_score: job.audit?.score ?? null,
+      audit_views: job.audit?.views ?? 0,
+      audit_likes: job.audit?.likes ?? 0,
+      audit_comments: job.audit?.comments ?? 0,
+      audit_summary: job.audit?.summary || null,
+      size_bytes: job.sizeBytes || null,
+      storage_provider: job.storageProvider || null,
+      error: job.error || null,
+      created_at: job.startedAt || new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+      finished_at: job.finishedAt || null,
+    };
+    const { error } = await client.from('clip_jobs').upsert(row, { onConflict: 'id' });
+    if (error) {
+      console.warn('[supabase] clip_jobs upsert warning:', error.message);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.warn('[supabase] clip_jobs upsert exception:', err.message);
+    return false;
+  }
+}
+
 module.exports = {
   SUPABASE_URL,
   SUPABASE_ANON_KEY,
   SUPABASE_BRAG_BUCKET,
+  SUPABASE_CLIPS_BUCKET,
   getSupabaseAdmin,
   isSupabaseConfigured,
   uploadBragAssetToSupabase,
@@ -224,4 +309,6 @@ module.exports = {
   deleteBragJobInSupabase,
   getBragJobFromSupabase,
   listBragJobsFromSupabase,
+  uploadClipAssetToSupabase,
+  upsertClipJobInSupabase,
 };

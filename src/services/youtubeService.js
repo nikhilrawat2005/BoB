@@ -144,4 +144,58 @@ async function getYouTubeContext(url) {
   };
 }
 
-module.exports = { extractVideoId, fetchTranscript, getYouTubeContext };
+/**
+ * Fetches timestamped transcript segments for clipping ([{ text, startSec, durationSec }]).
+ * Clamps overlapping rolling-caption durations against the next segment's startSec so
+ * subtitles never cascade-delay behind speech.
+ */
+async function fetchTimestampedTranscript(videoId) {
+  try {
+    let transcriptItems;
+    try {
+      transcriptItems = await YoutubeTranscript.fetchTranscript(videoId, { lang: 'en' });
+    } catch {
+      transcriptItems = await YoutubeTranscript.fetchTranscript(videoId);
+    }
+    if (!transcriptItems || transcriptItems.length === 0) return [];
+    const raw = transcriptItems
+      .map((item) => {
+        // youtube-transcript returns offset and duration in milliseconds
+        const rawOffset = Number(item.offset || 0);
+        const rawDur = Number(item.duration || 0);
+        const startSec = rawOffset / 1000;
+        const durationSec = rawDur / 1000;
+        return {
+          text: String(item.text || '').replace(/\[.*?\]/g, '').replace(/\s+/g, ' ').trim(),
+          startSec: Number(startSec.toFixed(2)),
+          durationSec: Number(Math.max(0.35, durationSec).toFixed(2)),
+        };
+      })
+      .filter((seg) => seg.text.length > 0)
+      .sort((a, b) => a.startSec - b.startSec);
+
+    return raw.map((seg, idx) => {
+      const next = raw[idx + 1];
+      let endSec = seg.startSec + Math.min(seg.durationSec, 3.8);
+      if (next && next.startSec > seg.startSec + 0.25) {
+        endSec = Math.min(endSec, next.startSec - 0.02);
+      }
+      const clampedDur = Math.max(0.25, endSec - seg.startSec);
+      return {
+        ...seg,
+        durationSec: Number(clampedDur.toFixed(2)),
+      };
+    });
+  } catch (err) {
+    console.error(`[youtubeService] Timestamped transcript failed for ${videoId}:`, err.message);
+    return [];
+  }
+}
+
+module.exports = {
+  extractVideoId,
+  fetchTranscript,
+  fetchTimestampedTranscript,
+  fetchVideoMetadata,
+  getYouTubeContext,
+};

@@ -23,6 +23,7 @@ const resumeRoute        = require('./routes/resume');
 const websiteTesterRoute = require('./routes/websiteTester');
 const reelWebRoute       = require('./routes/reelWeb');
 const bragRoute          = require('./routes/brag');
+const clipsRoute         = require('./routes/clips');
 
 const app = express();
 
@@ -40,6 +41,14 @@ app.use((req, res, next) => {
 
 // Serve the frontend from public/
 app.use(express.static(path.join(__dirname, '../public')));
+
+app.get('/privacy', (req, res) => {
+  res.sendFile(path.join(__dirname, '../public/privacy.html'));
+});
+
+app.get('/terms', (req, res) => {
+  res.sendFile(path.join(__dirname, '../public/terms.html'));
+});
 
 // Health check — useful to verify the deploy is alive
 app.get('/api/health', (req, res) => res.json({ status: 'ok', service: 'bob-backend' }));
@@ -124,6 +133,7 @@ app.use('/api/resume',        resumeRoute);
 app.use('/api/website-tester', websiteTesterRoute);
 app.use('/api/reel-web',      reelWebRoute);
 app.use('/api/brag',          bragRoute);
+app.use('/api/clips',         clipsRoute);
 
 // 404 handler for unknown API routes
 app.use('/api', (req, res) => {

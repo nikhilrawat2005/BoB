@@ -1,0 +1,22 @@
+name: Bob Daily YouTube Clipper Cron
+
+on:
+  schedule:
+    # 04:00 UTC = 09:30 IST (daily 5-8 trending clips + public response audit)
+    - cron: '0 4 * * *'
+  workflow_dispatch:
+
+jobs:
+  trigger-daily-clips:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Bob Daily Discovery, Audit & Clipping
+        run: |
+          URL="${BOB_URL:-https://bob-backend.vercel.app}"
+          curl -sS -o /dev/null -w "daily-clipper HTTP %{http_code}\n" \
+            -X POST \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
+            -H "Content-Type: application/json" \
+            "$URL/api/clips/cron-daily"
+        env:
+          BOB_URL: ${{ secrets.BOB_URL }}

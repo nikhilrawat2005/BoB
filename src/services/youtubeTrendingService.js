@@ -1,0 +1,324 @@
+/**
+ * YouTube Trending Discovery Service
+ * -----------------------------------
+ * Finds 5–8 clip-worthy trending YouTube videos daily across configurable niches.
+ * Week 1 explores evenly across multiple niches; Week 2+ shifts weights toward
+ * the winning niches scored by youtubeAuditService.
+ */
+
+const httpFetch = typeof globalThis.fetch === 'function' ? globalThis.fetch : require('node-fetch');
+const { db } = require('../config/firebase');
+const llmService = require('./llmService');
+
+const DEFAULT_NICHES = {
+  tech_ai: {
+    label: 'Tech & AI',
+    queries: ['AI news breakthrough explained podcast', 'tech founder interview viral insight', 'new AI tool demo coding'],
+  },
+  podcasts_business: {
+    label: 'Podcasts & Business',
+    queries: ['business podcast clip entrepreneurship', 'startup founder advice podcast', 'marketing psychology breakdown'],
+  },
+  finance_money: {
+    label: 'Finance & Investing',
+    queries: ['stock market investing mindset podcast', 'personal finance wealth habits', 'economy breakdown explained'],
+  },
+  motivation_mindset: {
+    label: 'Mindset & Self-Growth',
+    queries: ['discipline mindset speech interview', 'psychology productivity habits', 'high performance habits interview'],
+  },
+  trending_culture: {
+    label: 'Trending & Commentary',
+    queries: ['viral internet story breakdown', 'trending documentary commentary', 'creator economy insights'],
+  },
+};
+
+function parseIsoDurationToSec(iso) {
+  const m = String(iso || '').match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/);
+  if (!m) return 0;
+  return (Number(m[1] || 0) * 3600) + (Number(m[2] || 0) * 60) + Number(m[3] || 0);
+}
+
+async function getUserClipSettings(userId) {
+  if (!db || !userId) {
+    return {
+      dailyCount: 6,
+      regionCode: 'IN',
+      privacyStatus: 'private',
+      useBragOverlay: true,
+      autoOptimizeNiches: true,
+      nicheWeights: {
+        tech_ai: 20,
+        podcasts_business: 20,
+        finance_money: 20,
+        motivation_mindset: 20,
+        trending_culture: 20,
+      },
+    };
+  }
+  const snap = await db.collection('users').doc(userId).collection('clipSettings').doc('config').get();
+  const data = snap.exists ? snap.data() : {};
+  return {
+    dailyCount: Math.min(8, Math.max(1, Number(data.dailyCount || 6))),
+    regionCode: String(data.regionCode || 'IN').toUpperCase(),
+    privacyStatus: ['public', 'unlisted', 'private'].includes(data.privacyStatus) ? data.privacyStatus : 'private',
+    useBragOverlay: data.useBragOverlay !== false,
+    autoOptimizeNiches: data.autoOptimizeNiches !== false,
+    nicheWeights: data.nicheWeights || {
+      tech_ai: 20,
+      podcasts_business: 20,
+      finance_money: 20,
+      motivation_mindset: 20,
+      trending_culture: 20,
+    },
+    startedAt: data.startedAt || new Date().toISOString(),
+  };
+}
+
+async function getRecentlyClippedVideoIds(userId) {
+  const ids = new Set();
+  if (!db || !userId) return ids;
+  try {
+    const snap = await db.collection('users').doc(userId).collection('clipJobs')
+      .orderBy('startedAt', 'desc')
+      .limit(120)
+      .get();
+    snap.forEach((doc) => {
+      const d = doc.data();
+      if (d?.videoId) ids.add(d.videoId);
+    });
+  } catch (err) {
+    console.warn('[youtubeTrending] history read warning:', err.message);
+  }
+  return ids;
+}
+
+function pickNicheSlots(count, nicheWeights) {
+  const entries = Object.entries(nicheWeights || {}).filter(([k]) => DEFAULT_NICHES[k]);
+  if (entries.length === 0) {
+    return Array.from({ length: count }, (_, i) => Object.keys(DEFAULT_NICHES)[i % Object.keys(DEFAULT_NICHES).length]);
+  }
+  const total = entries.reduce((acc, [, w]) => acc + Math.max(1, Number(w || 1)), 0);
+  const slots = [];
+  for (let i = 0; i < count; i++) {
+    let r = Math.random() * total;
+    let chosen = entries[0][0];
+    for (const [k, w] of entries) {
+      r -= Math.max(1, Number(w || 1));
+      if (r <= 0) {
+        chosen = k;
+        break;
+      }
+    }
+    slots.push(chosen);
+  }
+  return slots;
+}
+
+async function fetchTrendingViaYouTubeApi({ apiKey, regionCode, query, maxResults = 12 }) {
+  if (!apiKey) return [];
+  const publishedAfter = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString();
+  const params = new URLSearchParams({
+    part: 'snippet',
+    type: 'video',
+    videoDuration: 'medium', // 4-20 min ideal for clipping
+    videoCaption: 'closedCaption',
+    order: 'viewCount',
+    regionCode,
+    publishedAfter,
+    maxResults: String(maxResults),
+    q: query,
+    key: apiKey,
+  });
+
+  const searchRes = await httpFetch(`https://www.googleapis.com/youtube/v3/search?${params.toString()}`);
+  if (!searchRes.ok) {
+    const txt = await searchRes.text();
+    throw new Error(`YouTube Search API ${searchRes.status}: ${txt.slice(0, 200)}`);
+  }
+  const searchJson = await searchRes.json();
+  const ids = (searchJson.items || []).map((i) => i.id?.videoId).filter(Boolean);
+  if (ids.length === 0) return [];
+
+  const detailsParams = new URLSearchParams({
+    part: 'snippet,contentDetails,statistics',
+    id: ids.join(','),
+    key: apiKey,
+  });
+  const detRes = await httpFetch(`https://www.googleapis.com/youtube/v3/videos?${detailsParams.toString()}`);
+  if (!detRes.ok) return [];
+  const detJson = await detRes.json();
+
+  return (detJson.items || []).map((v) => ({
+    videoId: v.id,
+    url: `https://www.youtube.com/watch?v=${v.id}`,
+    title: v.snippet?.title || '',
+    channelTitle: v.snippet?.channelTitle || '',
+    categoryId: v.snippet?.categoryId || '',
+    durationSec: parseIsoDurationToSec(v.contentDetails?.duration),
+    viewCount: Number(v.statistics?.viewCount || 0),
+    likeCount: Number(v.statistics?.likeCount || 0),
+    liveBroadcastContent: v.snippet?.liveBroadcastContent || 'none',
+  }));
+}
+
+async function fetchTrendingPopularViaApi({ apiKey, regionCode }) {
+  if (!apiKey) return [];
+  const params = new URLSearchParams({
+    part: 'snippet,contentDetails,statistics',
+    chart: 'mostPopular',
+    regionCode,
+    maxResults: '25',
+    key: apiKey,
+  });
+  const res = await httpFetch(`https://www.googleapis.com/youtube/v3/videos?${params.toString()}`);
+  if (!res.ok) return [];
+  const json = await res.json();
+  return (json.items || []).map((v) => ({
+    videoId: v.id,
+    url: `https://www.youtube.com/watch?v=${v.id}`,
+    title: v.snippet?.title || '',
+    channelTitle: v.snippet?.channelTitle || '',
+    categoryId: v.snippet?.categoryId || '',
+    durationSec: parseIsoDurationToSec(v.contentDetails?.duration),
+    viewCount: Number(v.statistics?.viewCount || 0),
+    likeCount: Number(v.statistics?.likeCount || 0),
+    liveBroadcastContent: v.snippet?.liveBroadcastContent || 'none',
+  }));
+}
+
+/**
+ * Fallback discovery when YOUTUBE_API_KEY is not set: scrapes YouTube search results HTML
+ * for clip-worthy videos (no API key needed).
+ */
+async function fetchSearchFallbackNoKey(query) {
+  try {
+    const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}&sp=CAMSAhAB`; // sorted by view count, videos only
+    const res = await httpFetch(url, {
+      headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
+    });
+    if (!res.ok) return [];
+    const html = await res.text();
+    const matches = [...html.matchAll(/"videoId":"([a-zA-Z0-9_-]{11})".*?"title":\{"runs":\[\{"text":"([^"]+)"/g)];
+    const seen = new Set();
+    const out = [];
+    for (const m of matches) {
+      if (seen.has(m[1])) continue;
+      seen.add(m[1]);
+      out.push({
+        videoId: m[1],
+        url: `https://www.youtube.com/watch?v=${m[1]}`,
+        title: m[2],
+        channelTitle: '',
+        categoryId: '',
+        durationSec: 300,
+        viewCount: 0,
+        likeCount: 0,
+        liveBroadcastContent: 'none',
+      });
+      if (out.length >= 10) break;
+    }
+    return out;
+  } catch (err) {
+    console.warn('[youtubeTrending] search fallback failed:', err.message);
+    return [];
+  }
+}
+
+async function rankCandidatesWithLLM(candidates, targetCount) {
+  if (candidates.length <= targetCount) return candidates;
+  try {
+    const compact = candidates.slice(0, 25).map((c, idx) => ({
+      idx,
+      title: c.title,
+      channel: c.channelTitle,
+      niche: c.niche,
+      views: c.viewCount,
+      durationSec: c.durationSec,
+    }));
+    const resp = await llmService.callLLM({
+      role: 'research',
+      messages: [
+        { role: 'system', content: 'You select the best YouTube videos for short-form vertical clipping (30-58s Shorts). Avoid music videos, silent gameplay, or clickbait with no spoken substance. Prefer podcasts, interviews, tech breakdowns, strong storytelling, and debates. Return ONLY valid JSON: {"selectedIndices":[0,1,...]}.' },
+        { role: 'user', content: `Pick the top ${targetCount} videos:\n${JSON.stringify(compact)}` },
+      ],
+      max_tokens: 300,
+      temperature: 0.2,
+    });
+    const raw = typeof resp === 'string' ? resp : (resp?.text || resp?.content || '');
+    const m = raw.match(/\{[\s\S]*\}/);
+    if (m) {
+      const parsed = JSON.parse(m[0]);
+      if (Array.isArray(parsed.selectedIndices)) {
+        const picked = parsed.selectedIndices
+          .map((i) => candidates[Number(i)])
+          .filter(Boolean);
+        if (picked.length > 0) return picked.slice(0, targetCount);
+      }
+    }
+  } catch (err) {
+    console.warn('[youtubeTrending] LLM ranking fallback:', err.message);
+  }
+  return candidates.slice(0, targetCount);
+}
+
+/**
+ * Discovers 5–8 trending, clip-worthy YouTube videos for today's run.
+ */
+async function findDailyTrendingVideos(userId, opts = {}) {
+  const settings = await getUserClipSettings(userId);
+  const count = Math.min(8, Math.max(1, Number(opts.count || settings.dailyCount || 6)));
+  const regionCode = String(opts.regionCode || settings.regionCode || 'IN').toUpperCase();
+  const apiKey = (process.env.YOUTUBE_API_KEY || '').trim();
+
+  const seenIds = await getRecentlyClippedVideoIds(userId);
+  const slots = pickNicheSlots(count, settings.nicheWeights);
+  const uniqueNiches = [...new Set(slots)];
+
+  const rawPool = [];
+  for (const nicheKey of uniqueNiches) {
+    const nicheDef = DEFAULT_NICHES[nicheKey] || DEFAULT_NICHES.tech_ai;
+    const query = nicheDef.queries[Math.floor(Math.random() * nicheDef.queries.length)];
+    let items = [];
+    if (apiKey) {
+      items = await fetchTrendingViaYouTubeApi({ apiKey, regionCode, query, maxResults: 10 }).catch(() => []);
+    }
+    if (items.length === 0) {
+      items = await fetchSearchFallbackNoKey(query);
+    }
+    for (const item of items) {
+      rawPool.push({ ...item, niche: nicheKey });
+    }
+  }
+
+  if (apiKey && rawPool.length < count * 2) {
+    const popular = await fetchTrendingPopularViaApi({ apiKey, regionCode }).catch(() => []);
+    for (const item of popular) {
+      rawPool.push({ ...item, niche: 'trending_culture' });
+    }
+  }
+
+  const filtered = [];
+  const batchIds = new Set();
+  for (const v of rawPool) {
+    if (!v.videoId || seenIds.has(v.videoId) || batchIds.has(v.videoId)) continue;
+    if (v.liveBroadcastContent && v.liveBroadcastContent !== 'none') continue;
+    if (v.categoryId === '10') continue; // Skip Music category
+    if (v.durationSec > 0 && (v.durationSec < 120 || v.durationSec > 5400)) continue; // 2 min to 90 min
+    batchIds.add(v.videoId);
+    filtered.push(v);
+  }
+
+  const selected = await rankCandidatesWithLLM(filtered, count);
+  return {
+    settings,
+    videos: selected,
+    totalCandidates: filtered.length,
+  };
+}
+
+module.exports = {
+  DEFAULT_NICHES,
+  getUserClipSettings,
+  findDailyTrendingVideos,
+};

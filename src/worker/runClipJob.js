@@ -1,0 +1,626 @@
+#!/usr/bin/env node
+
+/**
+ * Ephemeral YouTube Clipper & Shorts Editor Worker (GitHub 16GB Runner)
+ * ----------------------------------------------------------------------
+ * 1. Fetches video metadata + timestamped VTT captions via yt-dlp
+ * 2. Calls Bob webhook (`plan_segment`) so Bob's LLM picks the best 30-58s
+ *    sensible clip + viral title, hook banner, caption, and hashtags
+ * 3. Downloads only the chosen clip window via yt-dlp `--download-sections`
+ * 4. Edits into 1080x1920 (9:16) mid-focus vertical Short with:
+ *    - Centered subject framing + subtle brightness/contrast polish
+ *    - Loudness-normalized audio (`loudnorm`)
+ *    - Stylized ASS burned-in subtitles in Shorts safe zone
+ *    - Optional Brag-style top hook banner (first 3.5s) + animated bottom progress bar
+ * 5. Uploads rendered MP4 + poster to Supabase (`clips` bucket) / Cloudinary
+ * 6. Triggers Bob webhook `upload_youtube` to publish to the connected channel
+ */
+
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+const crypto = require('crypto');
+const http = require('http');
+const https = require('https');
+const { execFileSync } = require('child_process');
+const { URL } = require('url');
+
+const WORKER_SECRET = process.env.CLIP_WORKER_SECRET || process.env.BRAG_WORKER_SECRET || process.env.TESTER_WORKER_SECRET || '';
+const JOB_ID = process.env.JOB_ID || `clip_local_${Date.now()}`;
+const USER_ID = process.env.USER_ID || 'local_user';
+const SOURCE_URL = process.env.SOURCE_URL || '';
+const NICHE = process.env.NICHE || 'general';
+const USE_BRAG_OVERLAY = process.env.USE_BRAG_OVERLAY !== 'false';
+const CALLBACK_URL = process.env.CALLBACK_URL || '';
+const SKIP_YOUTUBE_UPLOAD = process.env.SKIP_YOUTUBE_UPLOAD === 'true';
+const LOCAL_OUTPUT_PATH = process.env.LOCAL_OUTPUT_PATH || '';
+
+const SUPABASE_URL = (process.env.SUPABASE_URL || '').trim().replace(/\/$/, '');
+const SUPABASE_SERVICE_ROLE_KEY = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+const SUPABASE_CLIPS_BUCKET = (process.env.SUPABASE_CLIPS_BUCKET || 'clips').trim();
+
+const CLOUDINARY_CLOUD_NAME = (process.env.CLOUDINARY_CLOUD_NAME || '').trim();
+const CLOUDINARY_API_KEY = (process.env.CLOUDINARY_API_KEY || '').trim();
+const CLOUDINARY_API_SECRET = (process.env.CLOUDINARY_API_SECRET || '').trim();
+
+function postJson(targetUrl, payload, extraHeaders = {}, timeoutMs = 110000) {
+  return new Promise((resolve, reject) => {
+    if (!targetUrl) return resolve({ ok: true, localSkip: true });
+    const parsed = new URL(targetUrl);
+    const body = JSON.stringify(payload);
+    const lib = parsed.protocol === 'https:' ? https : http;
+    const req = lib.request(
+      {
+        hostname: parsed.hostname,
+        port: parsed.port || (parsed.protocol === 'https:' ? 443 : 80),
+        path: parsed.pathname + parsed.search,
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Content-Length': Buffer.byteLength(body),
+          'x-worker-secret': WORKER_SECRET,
+          ...extraHeaders,
+        },
+        timeout: timeoutMs,
+      },
+      (res) => {
+        let raw = '';
+        res.on('data', (c) => { raw += c; });
+        res.on('end', () => {
+          try {
+            const json = raw ? JSON.parse(raw) : {};
+            if (res.statusCode >= 400) return reject(new Error(json.error || `HTTP ${res.statusCode}`));
+            resolve(json);
+          } catch {
+            if (res.statusCode >= 400) return reject(new Error(`HTTP ${res.statusCode}: ${raw.slice(0, 200)}`));
+            resolve({ raw });
+          }
+        });
+      }
+    );
+    req.on('error', reject);
+    req.on('timeout', () => { req.destroy(new Error('Webhook request timed out')); });
+    req.write(body);
+    req.end();
+  });
+}
+
+async function reportProgress(phase, stepMessage) {
+  console.log(`[Phase ${phase}] ${stepMessage}`);
+  if (!CALLBACK_URL) return;
+  await postJson(CALLBACK_URL, {
+    event: 'progress',
+    jobId: JOB_ID,
+    userId: USER_ID,
+    status: 'running',
+    phase,
+    stepMessage,
+  }).catch((e) => console.warn('[progress] warn:', e.message));
+}
+
+function parseVttTime(str) {
+  const parts = String(str || '').trim().split(':');
+  if (parts.length === 3) {
+    return Number(parts[0]) * 3600 + Number(parts[1]) * 60 + parseFloat(parts[2].replace(',', '.'));
+  }
+  if (parts.length === 2) {
+    return Number(parts[0]) * 60 + parseFloat(parts[1].replace(',', '.'));
+  }
+  return 0;
+}
+
+function parseVttToSegments(vttText) {
+  const lines = String(vttText || '').split(/\r?\n/);
+  const cues = [];
+  let i = 0;
+  let lastLineText = '';
+
+  while (i < lines.length) {
+    const line = lines[i].trim();
+    const m = line.match(/^(\d{1,2}:\d{2}(?::\d{2})?[.,]\d{3})\s*-->\s*(\d{1,2}:\d{2}(?::\d{2})?[.,]\d{3})/);
+    if (m) {
+      const startSec = parseVttTime(m[1]);
+      const endSec = parseVttTime(m[2]);
+      i += 1;
+      const textParts = [];
+      // In WebVTT, a cue ends at a truly empty line ('') or the next timestamp header ('-->').
+      // YouTube uses a single-space line (' ') as row 1 placeholder after pauses, so do not break on .trim() === ''.
+      while (i < lines.length && lines[i] !== '' && !/-->/.test(lines[i])) {
+        const trimmed = lines[i].trim();
+        if (trimmed) textParts.push(trimmed);
+        i += 1;
+      }
+
+      // Skip 10ms YouTube transition cues
+      if (endSec - startSec < 0.08) {
+        continue;
+      }
+
+      // YouTube rolling VTT puts previous line on row 1 and new <c>-tagged line on row 2
+      const taggedLine = textParts.find((l) => /<\d{1,2}:\d{2}/.test(l) || /<c>/.test(l));
+      const candidateLines = taggedLine
+        ? [taggedLine]
+        : textParts.filter((l) => {
+            const plain = l.replace(/<[^>]+>/g, '').replace(/\[.*?\]/g, '').replace(/\s+/g, ' ').trim();
+            return plain && plain !== lastLineText;
+          });
+
+      const clean = candidateLines
+        .join(' ')
+        .replace(/<[^>]+>/g, '')
+        .replace(/\[.*?\]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      if (clean && clean !== lastLineText) {
+        lastLineText = clean;
+        cues.push({
+          startSec: Number(startSec.toFixed(2)),
+          durationSec: Number(Math.max(0.25, endSec - startSec).toFixed(2)),
+          text: clean,
+        });
+      }
+      continue;
+    }
+    i += 1;
+  }
+
+  // Clamp rolling durations against next cue's startSec so cues never overlap
+  return cues.map((cue, idx) => {
+    const next = cues[idx + 1];
+    let end = cue.startSec + Math.min(cue.durationSec, 3.8);
+    if (next && next.startSec > cue.startSec + 0.2) {
+      end = Math.min(end, next.startSec - 0.02);
+    }
+    return {
+      ...cue,
+      durationSec: Number(Math.max(0.2, end - cue.startSec).toFixed(2)),
+    };
+  });
+}
+
+function formatAssTime(sec) {
+  const s = Math.max(0, sec);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const rem = (s % 60).toFixed(2).padStart(5, '0');
+  return `${h}:${String(m).padStart(2, '0')}:${rem}`;
+}
+
+function escapeAssText(txt) {
+  return String(txt || '')
+    .replace(/\\/g, '\\\\')
+    .replace(/\{/g, '(')
+    .replace(/\}/g, ')')
+    .replace(/\r?\n/g, ' ');
+}
+
+function formatKaraokeText(text, durSec) {
+  const words = escapeAssText(text).split(/\s+/).filter(Boolean);
+  if (words.length === 0) return '';
+  const totalCs = Math.max(20, Math.round(durSec * 100));
+  const weights = words.map((w) => Math.max(2, w.replace(/[^a-zA-Z0-9]/g, '').length));
+  const totalWeight = weights.reduce((a, b) => a + b, 0);
+  let usedCs = 0;
+  return words
+    .map((word, idx) => {
+      const cs = idx === words.length - 1
+        ? Math.max(8, totalCs - usedCs)
+        : Math.max(8, Math.round((totalCs * weights[idx]) / totalWeight));
+      usedCs += cs;
+      return `{\\k${cs}}${word}`;
+    })
+    .join(' ');
+}
+
+function buildAssSubtitles(segments, clipStartSec, clipEndSec, customSubtitles = null, hookBanner = '', niche = '') {
+  const header = `[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,DejaVu Sans,62,&H0015CCFA,&H00FFFFFF,&H00090D16,&HA0050811,-1,0,0,0,100,100,0,0,1,5,3,2,64,64,435,1
+Style: Hook,DejaVu Sans,54,&H00FFFFFF,&H00FFFFFF,&H000F172A,&HC80B1220,-1,0,0,0,100,100,1,0,3,20,0,8,56,56,280,1
+Style: Badge,DejaVu Sans,28,&H00F8BD38,&H00FFFFFF,&H000F172A,&HD80F172A,-1,0,0,0,100,100,3,0,3,12,0,8,60,60,210,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+`;
+
+  const clipDur = Math.max(5, clipEndSec - clipStartSec);
+  const events = [];
+
+  if (hookBanner) {
+    const cleanNiche = String(niche || 'HIGHLIGHT').replace(/_/g, ' ').toUpperCase();
+    const badgeLabel = `${cleanNiche}  •  CLIP`;
+    const hookEnd = formatAssTime(clipDur);
+    events.push(`Dialogue: 2,0:00:00.00,${hookEnd},Badge,,0,0,0,,{\\fad(200,250)}${escapeAssText(badgeLabel)}`);
+    events.push(`Dialogue: 2,0:00:00.00,${hookEnd},Hook,,0,0,0,,{\\fad(200,250)}${escapeAssText(hookBanner.toUpperCase())}`);
+  }
+
+  if (Array.isArray(customSubtitles) && customSubtitles.length > 0) {
+    const subRows = [];
+    for (const sub of customSubtitles) {
+      const s = Math.max(0, Number(sub.startSec || 0));
+      const e = Math.min(clipDur, Math.max(s + 0.18, Number(sub.endSec || s + 1.5)));
+      if (s >= clipDur || e <= s) continue;
+      // Never push the next subtitle later; trim previous end if slight overlap exists
+      if (subRows.length > 0 && s < subRows[subRows.length - 1].e) {
+        const prev = subRows[subRows.length - 1];
+        prev.e = Math.max(prev.s + 0.12, s - 0.01);
+      }
+      subRows.push({ s, e, text: sub.text });
+    }
+    for (const row of subRows) {
+      const kText = formatKaraokeText(row.text, row.e - row.s);
+      events.push(`Dialogue: 0,${formatAssTime(row.s)},${formatAssTime(row.e)},Default,,0,0,0,,${kText}`);
+    }
+    if (subRows.length > 0) return header + events.join('\n') + '\n';
+  }
+
+  const filtered = segments.filter((s) => (s.startSec + s.durationSec) > clipStartSec && s.startSec < clipEndSec);
+
+  for (let sIdx = 0; sIdx < filtered.length; sIdx += 1) {
+    const seg = filtered[sIdx];
+    const nextSeg = filtered[sIdx + 1];
+    const relStart = Math.max(0, seg.startSec - clipStartSec);
+    let relEnd = Math.min(clipDur, (seg.startSec + seg.durationSec) - clipStartSec);
+    if (nextSeg) {
+      const nextRelStart = Math.max(0, nextSeg.startSec - clipStartSec);
+      if (nextRelStart > relStart + 0.18) {
+        relEnd = Math.min(relEnd, nextRelStart - 0.02);
+      }
+    }
+    if (relEnd - relStart < 0.2) continue;
+
+    // Split long lines into crisp 3-4 word chunks for Shorts readability
+    const words = seg.text.split(/\s+/).filter(Boolean);
+    if (words.length <= 4) {
+      events.push(`Dialogue: 0,${formatAssTime(relStart)},${formatAssTime(relEnd)},Default,,0,0,0,,${formatKaraokeText(words.join(' '), relEnd - relStart)}`);
+    } else {
+      const chunks = [];
+      for (let idx = 0; idx < words.length; idx += 3) {
+        chunks.push(words.slice(idx, idx + 3).join(' '));
+      }
+      const chunkDur = (relEnd - relStart) / chunks.length;
+      chunks.forEach((c, idx) => {
+        const cs = relStart + idx * chunkDur;
+        const ce = idx === chunks.length - 1 ? relEnd : cs + chunkDur;
+        events.push(`Dialogue: 0,${formatAssTime(cs)},${formatAssTime(ce)},Default,,0,0,0,,${formatKaraokeText(c, ce - cs)}`);
+      });
+    }
+  }
+
+  if (events.length === 0) {
+    events.push(`Dialogue: 0,0:00:00.50,0:00:04.00,Default,,0,0,0,,${escapeAssText('Watch till the end')}`);
+  }
+
+  return header + events.join('\n') + '\n';
+}
+
+async function uploadToSupabase(filePath, storagePath, contentType) {
+  if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) return null;
+  const buf = fs.readFileSync(filePath);
+  const uploadUrl = `${SUPABASE_URL}/storage/v1/object/${SUPABASE_CLIPS_BUCKET}/${storagePath}`;
+  const res = await fetch(uploadUrl, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+      apikey: SUPABASE_SERVICE_ROLE_KEY,
+      'Content-Type': contentType,
+      'x-upsert': 'true',
+    },
+    body: buf,
+  });
+  if (!res.ok) {
+    const t = await res.text();
+    throw new Error(`Supabase upload error (${res.status}): ${t.slice(0, 200)}`);
+  }
+  return {
+    url: `${SUPABASE_URL}/storage/v1/object/public/${SUPABASE_CLIPS_BUCKET}/${storagePath}`,
+    provider: 'supabase',
+    sizeBytes: buf.length,
+  };
+}
+
+async function uploadToCloudinary(filePath, resourceType = 'video') {
+  if (!CLOUDINARY_CLOUD_NAME || !CLOUDINARY_API_KEY || !CLOUDINARY_API_SECRET) return null;
+  const timestamp = Math.floor(Date.now() / 1000);
+  const folder = `bob-clips/${USER_ID}`;
+  const sigBase = `folder=${folder}&timestamp=${timestamp}${CLOUDINARY_API_SECRET}`;
+  const signature = crypto.createHash('sha1').update(sigBase).digest('hex');
+
+  const form = new FormData();
+  const buf = fs.readFileSync(filePath);
+  form.append('file', new Blob([buf]), path.basename(filePath));
+  form.append('api_key', CLOUDINARY_API_KEY);
+  form.append('timestamp', String(timestamp));
+  form.append('folder', folder);
+  form.append('signature', signature);
+
+  const res = await fetch(`https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/${resourceType}/upload`, {
+    method: 'POST',
+    body: form,
+  });
+  const json = await res.json();
+  if (!res.ok || !json.secure_url) throw new Error(json.error?.message || 'Cloudinary upload failed');
+  return { url: json.secure_url, provider: 'cloudinary', sizeBytes: buf.length };
+}
+
+function escapeDrawtext(txt) {
+  return String(txt || '')
+    .replace(/\\/g, '\\\\')
+    .replace(/:/g, '\\:')
+    .replace(/'/g, "\\'")
+    .replace(/%/g, '\\%');
+}
+
+function runYtDlp(args, opts = {}) {
+  const fullArgs = ['--force-ipv4', '--js-runtimes', 'node', '--remote-components', 'ejs:github', ...args];
+  const explicitBin = process.env.YT_DLP_BIN;
+  if (explicitBin && fs.existsSync(explicitBin)) {
+    return execFileSync(explicitBin, fullArgs, opts);
+  }
+  try {
+    return execFileSync('yt-dlp', fullArgs, opts);
+  } catch (e) {
+    if (e.code === 'ENOENT') {
+      return execFileSync('python', ['-m', 'yt_dlp', ...fullArgs], opts);
+    }
+    throw e;
+  }
+}
+
+async function main() {
+  if (!SOURCE_URL) throw new Error('SOURCE_URL env variable is required');
+  const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-clip-'));
+  console.log(`[runClipJob] Working in ${workDir} for ${SOURCE_URL}`);
+
+  try {
+    await reportProgress(1, 'Phase 1: Fetching video metadata & timestamped captions...');
+
+    let sourceTitle = 'YouTube Video';
+    try {
+      sourceTitle = runYtDlp(['--get-title', '--no-playlist', SOURCE_URL], {
+        cwd: workDir,
+        encoding: 'utf8',
+        timeout: 45000,
+      }).trim() || sourceTitle;
+    } catch (e) {
+      console.warn('[yt-dlp] title fetch warn:', e.message);
+    }
+
+    // Extract VTT captions via yt-dlp (check .vtt even if one sub-lang hits HTTP 429)
+    let segments = [];
+    try {
+      runYtDlp(
+        ['--write-auto-sub', '--write-sub', '--sub-lang', 'hi,en,hi.*,en.*', '--sub-format', 'vtt', '--skip-download', '-o', 'subs', '--no-playlist', SOURCE_URL],
+        { cwd: workDir, encoding: 'utf8', timeout: 60000 }
+      );
+    } catch (e) {
+      console.warn('[yt-dlp] subtitle fetch warn:', e.message);
+    }
+    try {
+      const vttFiles = fs.readdirSync(workDir).filter((f) => f.endsWith('.vtt'));
+      const preferredVtt = vttFiles.find((f) => /\.en\./i.test(f)) || vttFiles[0];
+      if (preferredVtt) {
+        segments = parseVttToSegments(fs.readFileSync(path.join(workDir, preferredVtt), 'utf8'));
+      }
+    } catch (e) {
+      console.warn('[yt-dlp] vtt read warn:', e.message);
+    }
+
+    await reportProgress(2, 'Phase 2: AI selecting best hook segment, caption & hashtags...');
+    let plan = {
+      startSec: 15,
+      endSec: 60,
+      clipTitle: sourceTitle.slice(0, 85),
+      hookBanner: 'MUST WATCH',
+      caption: `${sourceTitle}\n\nWhat do you think?`,
+      hashtags: ['#Shorts', '#Trending'],
+    };
+
+    if (CALLBACK_URL) {
+      const planRes = await postJson(CALLBACK_URL, {
+        event: 'plan_segment',
+        jobId: JOB_ID,
+        userId: USER_ID,
+        sourceTitle,
+        segments,
+      });
+      if (planRes?.plan) plan = planRes.plan;
+      if ((!segments || segments.length === 0) && Array.isArray(planRes?.segments)) {
+        segments = planRes.segments;
+      }
+    }
+
+    const startSec = Math.max(0, Number(plan.startSec || 0));
+    const endSec = Math.max(startSec + 20, Number(plan.endSec || startSec + 45));
+    const clipDur = Number((endSec - startSec).toFixed(2));
+
+    await reportProgress(3, `Phase 3: Downloading clip section (${startSec}s - ${endSec}s)...`);
+    const rawMp4 = path.join(workDir, 'raw.mp4');
+    runYtDlp(
+      [
+        '-f', 'bestvideo[height<=1080][vcodec^=avc1][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best',
+        '--merge-output-format', 'mp4',
+        '--download-sections', `*${startSec}-${endSec}`,
+        '--force-keyframes-at-cuts',
+        '--no-playlist',
+        '-o', rawMp4,
+        SOURCE_URL,
+      ],
+      { cwd: workDir, stdio: 'inherit', timeout: 240000 }
+    );
+
+    if (!fs.existsSync(rawMp4)) throw new Error('yt-dlp did not produce raw.mp4');
+
+    await reportProgress(4, 'Phase 4: Applying framed border studio edit, karaoke subtitles & HD polish...');
+    const assPath = path.join(workDir, 'subtitles.ass');
+    const hookBannerText = USE_BRAG_OVERLAY ? (plan.hookBanner || 'KEY INSIGHT') : '';
+    fs.writeFileSync(assPath, buildAssSubtitles(segments, startSec, endSec, plan.subtitles, hookBannerText, NICHE), 'utf8');
+
+    const finalMp4 = path.join(workDir, 'final_short.mp4');
+    const escapedAss = assPath.replace(/\\/g, '/').replace(/:/g, '\\:');
+
+    let srcWidth = 1920;
+    let srcHeight = 1080;
+    try {
+      const probeRaw = execFileSync(
+        'ffprobe',
+        ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'json', rawMp4],
+        { cwd: workDir, encoding: 'utf8', timeout: 15000 }
+      );
+      const probeJson = JSON.parse(probeRaw);
+      srcWidth = Number(probeJson?.streams?.[0]?.width || 1920);
+      srcHeight = Number(probeJson?.streams?.[0]?.height || 1080);
+    } catch {}
+
+    const fadeOutStart = Math.max(1, Number((clipDur - 0.3).toFixed(2)));
+    const isLandscape = srcWidth >= srcHeight;
+    const fgW = 988;
+    const fgH = isLandscape ? 800 : 1240;
+    const fgX = 46;
+    const fgY = isLandscape ? 490 : 320;
+    const fgCrop = isLandscape
+      ? (srcWidth / srcHeight >= 1.35
+          ? `crop=ih*1.235:ih:(iw-ih*1.235)/2+20*sin(t*0.45):0`
+          : `crop=iw:iw*0.81:0:(ih-iw*0.81)/2`)
+      : `crop=iw:min(ih\\,iw*1.255):0:(ih-min(ih\\,iw*1.255))/2`;
+
+    const bgCrop = isLandscape ? 'crop=ih*9/16:ih:(iw-ih*9/16)/2:0' : 'crop=iw:iw*16/9:0:(ih-iw*16/9)/2';
+
+    const filterStages = [
+      `[0:v]split=2[bg_src][fg_src]`,
+      `[bg_src]${bgCrop},scale=540:960:flags=bilinear,gblur=sigma=24,scale=1080:1920:flags=bilinear,setsar=1,eq=brightness=-0.22:saturation=1.18,vignette=PI/4[bg]`,
+      `[fg_src]${fgCrop},scale=${fgW}:${fgH}:flags=lanczos,setsar=1,eq=contrast=1.06:saturation=1.14:brightness=0.02,unsharp=5:5:0.55:3:3:0.2[fg]`,
+      `color=c=#050811@0.90:s=${fgW + 24}x${fgH + 24}[shadow]`,
+      `color=c=#38BDF8@0.95:s=${fgW + 12}x${fgH + 12}[border]`,
+      `color=c=#0B1120:s=${fgW + 4}x${fgH + 4}[hairline]`,
+      `[bg][shadow]overlay=${fgX - 12}:${fgY - 12}:shortest=1[s1]`,
+      `[s1][border]overlay=${fgX - 6}:${fgY - 6}:shortest=1[s2]`,
+      `[s2][hairline]overlay=${fgX - 2}:${fgY - 2}:shortest=1[s3]`,
+      `[s3][fg]overlay=${fgX}:${fgY}:shortest=1[framed]`,
+      `color=c=#38BDF8@0.45:s=1080x4[top_edge]`,
+      `color=c=#38BDF8@0.35:s=4x1920[left_edge]`,
+      `color=c=#38BDF8@0.35:s=4x1920[right_edge]`,
+      `[framed][top_edge]overlay=0:0:shortest=1[e1]`,
+      `[e1][left_edge]overlay=0:0:shortest=1[e2]`,
+      `[e2][right_edge]overlay=W-4:0:shortest=1[edged]`,
+    ];
+
+    if (USE_BRAG_OVERLAY) {
+      filterStages.push(
+        `color=c=#38BDF8@0.95:s=1080x12[bar]`,
+        `[edged][bar]overlay=x='-w+(w*min(1\\,t/${clipDur}))':y=H-12:shortest=1,setsar=1,fade=t=in:st=0:d=0.25,fade=t=out:st=${fadeOutStart}:d=0.3,ass='${escapedAss}'[vout]`
+      );
+    } else {
+      filterStages.push(
+        `[edged]setsar=1,fade=t=in:st=0:d=0.25,fade=t=out:st=${fadeOutStart}:d=0.3,ass='${escapedAss}'[vout]`
+      );
+    }
+
+    execFileSync(
+      'ffmpeg',
+      [
+        '-y',
+        '-i', rawMp4,
+        '-filter_complex', filterStages.join(';'),
+        '-map', '[vout]',
+        '-map', '0:a?',
+        '-af', `loudnorm=I=-14:TP=-1.5:LRA=11,afade=t=in:st=0:d=0.2,afade=t=out:st=${fadeOutStart}:d=0.3`,
+        '-ar', '48000',
+        '-c:v', 'libx264',
+        '-preset', 'medium',
+        '-crf', '17',
+        '-profile:v', 'high',
+        '-level', '4.2',
+        '-pix_fmt', 'yuv420p',
+        '-c:a', 'aac',
+        '-b:a', '192k',
+        '-movflags', '+faststart',
+        finalMp4,
+      ],
+      { cwd: workDir, stdio: 'inherit', timeout: 360000 }
+    );
+
+    const posterJpg = path.join(workDir, 'poster.jpg');
+    execFileSync('ffmpeg', ['-y', '-ss', '1.5', '-i', finalMp4, '-vframes', '1', '-q:v', '3', posterJpg], {
+      cwd: workDir,
+      stdio: 'ignore',
+      timeout: 30000,
+    });
+
+    if (LOCAL_OUTPUT_PATH) {
+      fs.mkdirSync(path.dirname(LOCAL_OUTPUT_PATH), { recursive: true });
+      fs.copyFileSync(finalMp4, LOCAL_OUTPUT_PATH);
+      if (fs.existsSync(posterJpg)) {
+        fs.copyFileSync(posterJpg, LOCAL_OUTPUT_PATH.replace(/\.mp4$/i, '_poster.jpg'));
+      }
+      console.log('[runClipJob] Saved local copy to:', LOCAL_OUTPUT_PATH);
+    }
+
+    await reportProgress(5, 'Phase 5: Uploading rendered Short & publishing to YouTube...');
+
+    let videoUpload = await uploadToSupabase(finalMp4, `${USER_ID}/${JOB_ID}/short.mp4`, 'video/mp4').catch(() => null);
+    if (!videoUpload) videoUpload = await uploadToCloudinary(finalMp4, 'video').catch(() => null);
+
+    let posterUpload = fs.existsSync(posterJpg)
+      ? await uploadToSupabase(posterJpg, `${USER_ID}/${JOB_ID}/poster.jpg`, 'image/jpeg').catch(() => null)
+      : null;
+    if (!posterUpload && fs.existsSync(posterJpg)) {
+      posterUpload = await uploadToCloudinary(posterJpg, 'image').catch(() => null);
+    }
+
+    let youtubeVideoId = null;
+    let youtubeUrl = null;
+    if (!SKIP_YOUTUBE_UPLOAD && CALLBACK_URL && videoUpload?.url) {
+      const ytRes = await postJson(CALLBACK_URL, {
+        event: 'upload_youtube',
+        jobId: JOB_ID,
+        userId: USER_ID,
+        clipVideoUrl: videoUpload.url,
+        clipTitle: plan.clipTitle,
+      }, {}, 180000);
+      youtubeVideoId = ytRes?.youtubeVideoId || null;
+      youtubeUrl = ytRes?.youtubeUrl || null;
+    }
+
+    if (CALLBACK_URL) {
+      await postJson(CALLBACK_URL, {
+        event: 'done',
+        jobId: JOB_ID,
+        userId: USER_ID,
+        clipVideoUrl: videoUpload?.url || null,
+        posterUrl: posterUpload?.url || null,
+        sizeBytes: videoUpload?.sizeBytes || fs.statSync(finalMp4).size,
+        storageProvider: videoUpload?.provider || 'local',
+        youtubeVideoId,
+        youtubeUrl,
+      });
+    }
+
+    console.log('[runClipJob] Completed:', {
+      jobId: JOB_ID,
+      clipTitle: plan.clipTitle,
+      clipVideoUrl: videoUpload?.url || finalMp4,
+      youtubeUrl,
+    });
+  } catch (err) {
+    console.error('[runClipJob] Failed:', err.message);
+    if (CALLBACK_URL) {
+      await postJson(CALLBACK_URL, {
+        event: 'error',
+        jobId: JOB_ID,
+        userId: USER_ID,
+        error: err.message,
+      }).catch(() => {});
+    }
+    process.exitCode = 1;
+  }
+}
+
+main();
