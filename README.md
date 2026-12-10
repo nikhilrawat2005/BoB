@@ -43,7 +43,7 @@ Personal Companion • Memory Hub • File Vault • AI Resume/ATS Engine • CT
 | **Firestore Isolation** | `users/{uid}/sessions`, `facts`, `memoryMonths`, `hackathons`, `stalking`, `routines`, `files`, `resume_profile` | `users/{uid}/builderSessions`, `builderProjects`, `builderTasks`, `reelNodes`, `reelEdges`, `reelSources`, `reelJobs`, `websiteTests`, `seoSites` |
 | **OpenRouter Key Bag** | **Bob Key Bag** (`BOB_API_KEY` + first half of `OPENROUTER_API_KEY1..99`), Queue A ⇄ Queue B | **Builder Key Bag** (`BUILDER_API_KEY*` + second half of `OPENROUTER_API_KEY1..99`), Queue A ⇄ Queue B |
 | **Primary Model Lane** | `CHAT_MODEL` (`google/gemini-2.5-flash-lite`), `VISION_MODEL`, `REVIEW_MODEL`, `STRONG_MODEL` | `BUILDER_MODEL` (`deepseek/deepseek-v4.1-flash`), `SEO_STRONG_MODEL`, `STRONG_MODEL` + Gemini Burst Bag |
-| **Knowledge & Context** | Personal facts, monthly/weekly memory, file vault, live weather/news/stocks, scraped URLs & YouTube/IG links | `AI-Website-Engineering-System/` playbooks, live GitHub repo self-read, ephemeral media/browser telemetry |
+| **Knowledge & Context** | Personal facts, monthly/weekly memory, file vault, live weather/news/stocks, scraped URLs & YouTube/IG links | Live GitHub repo self-read, ephemeral media/browser telemetry |
 | **Cross-Brain Bridge** | Delegates planning tasks to Builder via `POST /api/builder/delegate` (posts result + notification) | Reads Bob's personal profile snapshot (`buildBobProfile`) and queries Bob's LLM via ````bobquery ...```` (`consultBob`) |
 
 ---
@@ -120,8 +120,8 @@ Switching to **🏗️ Builder** activates an isolated persona, dedicated key ba
 
 ### 1. 🛠️ Builder Chat, 2-Phase CTO Workflow & Project Exporter
 - **Routes**: `/api/builder` (`builderService`, `builderKnowledgeService`, `builderTaskService`, `repoService`)
-- **Playbook-Driven Engineering Brain (`AI-Website-Engineering-System/`)**:
-  - Dynamically resolves project taxonomy (`saas-product`, `commerce`, `service-business`, `local-service`, `lifestyle-brand`, `content-learning`, `showcase`, `community-cause`) and injects curated industry systems, color-palette guides, font-pairing guides, and platform-stack guides.
+- **Engineering Brain (`builderKnowledgeService`)**:
+  - Resolves project taxonomy (`saas-product`, `commerce`, `service-business`, `local-service`, `lifestyle-brand`, `content-learning`, `showcase`, `community-cause`) and guides architecture, color palettes, typography, and stack choices.
 - **Strict 2-Phase Workflow**:
   1. **Phase 1 — Architectural Consultation (Default)**: Refuses to blindly dump code. Proposes HEX palettes, typography, stack trade-offs, DB schemas, edge cases, and clarifying questions while persisting key decisions via `📌 NOTE / 📌 DECISION` markers.
   2. **Phase 2 — Full Codebase Generation (Explicit Trigger Only)**: When commanded (`"code banao"`, `"start building"`, `"generate files"`, `"prompt pack do"`), outputs complete runnable files in ````<lang> filename=<path>```` blocks.
@@ -200,8 +200,7 @@ bob-backend/
 │       ├── testerCore.js              # Headless Chromium crawler, Axe WCAG, click/form forensics
 │       └── testerWorkerServer.js      # Stateless HTTP worker server (Render Docker fallback)
 ├── public/                            # Vanilla HTML5/CSS/JS SPA (Bob & Builder HQ, Mind Map, Resume, SEO, Tester UIs)
-├── AI-Website-Engineering-System/     # Bob the Builder's engineering, industry, design & template playbooks
-├── .github/workflows/                 # 6 GitHub Actions workflows (cron pumps + ephemeral dispatch workers)
+├── .github/workflows/                 # GitHub Actions workflows (cron pumps + ephemeral dispatch workers)
 ├── scripts/                           # Utility & maintenance scripts
 ├── Dockerfile.render                  # Docker image for Render Playwright fallback worker
 ├── render.yaml                        # Render service blueprint
