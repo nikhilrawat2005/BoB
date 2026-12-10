@@ -1,14 +1,15 @@
 <div align="center">
 
-# 🤖 BOB & 🏗️ BOB THE BUILDER
-### Autonomous Personal AI Companion & Full-Stack Engineering Suite
+# 🤖 BOB, 🏗️ BOB THE BUILDER & ⚡ AUTOMATE HQ
+### Autonomous Personal AI Companion, Engineering Suite & YouTube Shorts Studio
 
-**One Node.js backend. Two isolated AI brains. Zero compromise.**  
-Personal Companion • Memory Hub • File Vault • AI Resume/ATS Engine • CTO Architect • Reel Knowledge Web • Playwright Website Tester • SEO & Keyword Engine
+**One Node.js backend. Three specialized HQs. Zero compromise.**  
+Personal Companion • Memory Hub • File Vault • AI Resume/ATS Engine • CTO Architect • Reel Knowledge Web • Playwright Website Tester • SEO & Keyword Engine • `/brag` Launch Video Studio • YouTube Automate Shorts Clipper
 
 [![Node.js](https://img.shields.io/badge/Node.js-18%2B-339933?logo=node.js&logoColor=white)](package.json)
 [![Express](https://img.shields.io/badge/Express-4.19-000000?logo=express&logoColor=white)](src/server.js)
 [![Firebase](https://img.shields.io/badge/Firebase-Auth%20%2B%20Firestore-FFCA28?logo=firebase&logoColor=black)](src/config/firebase.js)
+[![Supabase](https://img.shields.io/badge/Supabase-Postgres%20%2B%20Storage-3ECF8E?logo=supabase&logoColor=black)](src/config/supabase.js)
 [![Cloudinary](https://img.shields.io/badge/Cloudinary-Media%20%26%20File%20Vault-3448C5?logo=cloudinary&logoColor=white)](src/config/cloudinary.js)
 [![OpenRouter](https://img.shields.io/badge/OpenRouter-Dual--Queue%20Key%20Bags-8A2BE2)](src/services/llmService.js)
 [![Gemini](https://img.shields.io/badge/Google%20Gemini-Burst%20Pool-4285F4?logo=google&logoColor=white)](src/services/geminiPoolService.js)
@@ -20,31 +21,31 @@ Personal Companion • Memory Hub • File Vault • AI Resume/ATS Engine • CT
 
 ---
 
-> **Bob** is a **single-owner personal AI and engineering system** — built for one master user, not as a generic SaaS template. The app uses a **strict Dual-Brain architecture** with a topbar persona switcher (`🧑 Bob` ⇄ `🏗️ Builder`), isolated Firestore collections, dedicated OpenRouter key bags, and completely separate **Bob HQ** and **Builder HQ** dashboards.
+> **Bob** is a **single-owner personal AI, engineering, and content automation system** — built for one master user, not as a generic SaaS template. The app uses a **Dual-Brain architecture** with a topbar persona switcher (`🧑 Bob` ⇄ `🏗️ Builder`), isolated Firestore collections, dedicated OpenRouter key bags, and three specialized command dashboards: **Bob HQ**, **Builder HQ**, and **Automate HQ**.
 
 ---
 
 ## ⚡ Engineering & Resume Highlights (TL;DR)
 
-- **Core Stack**: `Node.js`, `Express`, `Firebase (Auth + Firestore)`, `Cloudinary`, `Playwright`, `@axe-core/playwright`, `OpenRouter LLM`, `Google Gemini`, `PDFKit`, `Cheerio`, `yt-dlp`, `ffmpeg`, `GitHub Actions`, `Docker`, `Vercel`
+- **Core Stack**: `Node.js`, `Express`, `Firebase (Auth + Firestore)`, `Supabase (Postgres + Storage)`, `Cloudinary`, `Playwright`, `@axe-core/playwright`, `OpenRouter LLM`, `Google Gemini`, `PDFKit`, `Cheerio`, `yt-dlp`, `FFmpeg`, `Hyperframes`, `GitHub Actions`, `Docker`, `Vercel`
 - **Dual-Brain AI Orchestration & 3-Block Key Bags**: Isolated **Bob** and **Bob the Builder** personas backed by dual-queue OpenRouter bags (`Bob` + `Builder`, Queue A Active ⇄ Queue B Cooldown) and a 30-key **Gemini Burst Pool** with capability-aware model routing (`resolveModel()`), 5-pillar Memory Hub, and SHA-256 deduplicated Cloudinary File Vault.
+- **Automate HQ — YouTube Trending Clipper & Shorts Uploader**: Daily multi-niche trending discovery + manual URL clipping rendered on 16 GB GitHub Actions runners (`yt-dlp` 4K/1440p capture + Vision AI facecam split-screen framing + Roman Hinglish ASS karaoke subtitles + `libx264` CRF 16 `bt709` encoding), uploaded to Supabase (`clips` bucket) and published via YouTube OAuth 2.0 with automated audience-response audits that optimize niche weights.
+- **Launch Video (`/brag`) Studio**: Hyperframes-based automated launch video generator (`runBragJob.js`) with AI Director Brief refiner (`/api/brag/master-prompt`), Supabase `brag_jobs` / `brag-videos` persistence, and Cloudinary fallback.
 - **Autonomous Playwright Website QA Tester**: 6-phase real Chromium audit pipeline running on 16 GB GitHub Actions runners (with stateless Render Docker fallback), combining `mail.tm` OTP/credential auth, desktop & mobile WebP capture, `@axe-core/playwright` WCAG 2.1 AA audits, dead-button/form-fuzzing forensics, Vision AI triage, and on-demand PDF bug reports.
 - **Reel Knowledge Web (Zero-Retained-Media Mind Map)**: Ephemeral `yt-dlp` + `ffmpeg` Instagram Reel ingestion (including `/share/` & `instagr.am` links) with 7-stage per-work key routing (`reelKeyRouter`), Audio STT + Frame Vision OCR, GitHub/website enrichment, and incremental Obsidian-style Firestore Knowledge Graph Q&A.
 - **1-Page ATS Resume Builder & Cap-Free SEO Engine**: Multi-source GitHub + OCR credential ingestion with Google X-Y-Z bullet synthesis, strict 1-page PDFKit layout, and deterministic self-healing audit alongside a parallel BFS SEO crawler, Google Ads/GSC keyword tracker, and safe Self-Edit engine.
 
 ---
 
-## 🧭 Dual-Brain Overview: Bob vs. Bob the Builder
+## 🧭 Command Centers Overview: Bob HQ vs. Builder HQ vs. Automate HQ
 
-| Dimension | 🤖 **Bob** (Personal Engineering Companion) | 🏗️ **Bob the Builder** (CTO, Architect & QA/SEO Suite) |
-|---|---|---|
-| **Role & Focus** | Daily personal companion: memory, resumes, hackathons, developer radar, files, routines, live data, research, self-edits | Senior technical co-founder, codebase generator, autonomous browser QA tester, Reel knowledge mapper, SEO & keyword engine |
-| **HQ Dashboard** | **Bob HQ**: Resume Audit & Builder, Keys Limit, Hackathons, Developer Radar, Routines, Memory, Files, Hackathon Radar | **Builder HQ**: Reel Knowledge Web, Autonomous AI Website Tester, SEO & Keyword Diagnostics (+ Builder Chat & `.zip` Workspace) |
-| **Firestore Isolation** | `users/{uid}/sessions`, `facts`, `memoryMonths`, `hackathons`, `stalking`, `routines`, `files`, `resume_profile` | `users/{uid}/builderSessions`, `builderProjects`, `builderTasks`, `reelNodes`, `reelEdges`, `reelSources`, `reelJobs`, `websiteTests`, `seoSites` |
-| **OpenRouter Key Bag** | **Bob Key Bag** (`BOB_API_KEY` + first half of `OPENROUTER_API_KEY1..99`), Queue A ⇄ Queue B | **Builder Key Bag** (`BUILDER_API_KEY*` + second half of `OPENROUTER_API_KEY1..99`), Queue A ⇄ Queue B |
-| **Primary Model Lane** | `CHAT_MODEL` (`google/gemini-2.5-flash-lite`), `VISION_MODEL`, `REVIEW_MODEL`, `STRONG_MODEL` | `BUILDER_MODEL` (`deepseek/deepseek-v4.1-flash`), `SEO_STRONG_MODEL`, `STRONG_MODEL` + Gemini Burst Bag |
-| **Knowledge & Context** | Personal facts, monthly/weekly memory, file vault, live weather/news/stocks, scraped URLs & YouTube/IG links | Live GitHub repo self-read, ephemeral media/browser telemetry |
-| **Cross-Brain Bridge** | Delegates planning tasks to Builder via `POST /api/builder/delegate` (posts result + notification) | Reads Bob's personal profile snapshot (`buildBobProfile`) and queries Bob's LLM via ````bobquery ...```` (`consultBob`) |
+| Dimension | 🤖 **Bob HQ** (Personal Companion) | 🏗️ **Builder HQ** (CTO, QA & SEO Suite) | ⚡ **Automate HQ** (YouTube & Video Studio) |
+|---|---|---|---|
+| **Role & Focus** | Daily companion: memory, resumes, hackathons, developer radar, files, routines, live data, research, self-edits | Senior technical co-founder, codebase generator, autonomous browser QA tester, Reel mind map, SEO & keyword engine | Automated YouTube Shorts pipeline: trending discovery, 4K split-screen editing, Hinglish karaoke captions, OAuth upload & performance audits |
+| **Modules** | Resume Audit & Builder, Keys Limit, Hackathons, Developer Radar, Routines, Memory, Files, Hackathon Radar | Reel Knowledge Web, Autonomous AI Website Tester, SEO & Keyword Diagnostics, `/brag` Launch Video Studio (+ Builder Chat & `.zip` Workspace) | YouTube Automate System (OAuth Connect, Niche Weights, Daily Batch Trigger, Manual Clip Job, Public Response Audit) |
+| **Storage & State** | Firestore (`sessions`, `facts`, `hackathons`, `stalking`, `routines`, `files`, `resume_profile`) + Cloudinary | Firestore (`builderSessions`, `builderProjects`, `reel*`, `websiteTests`, `seoSites`) + Supabase `brag_jobs` (`brag-videos`) | Firestore (`clipJobs`, `clipSettings`, `integrations/youtube`) + Supabase `clip_jobs` (`clips` bucket) |
+| **OpenRouter Key Bag** | **Bob Key Bag** (`BOB_API_KEY` + first half of `OPENROUTER_API_KEY1..99`) | **Builder Key Bag** (`BUILDER_API_KEY*` + second half of `OPENROUTER_API_KEY1..99`) | Research & Vision lanes (`clipService` planner + `detectFacecamLayoutWithVision`) |
+| **Cross-Brain Bridge** | Delegates planning tasks to Builder via `POST /api/builder/delegate` | Reads Bob's profile (`buildBobProfile`) and queries Bob via ````bobquery ...```` | Consumes Bob's LLM/Vision pools & GitHub 16 GB worker webhooks |
 
 ---
 
@@ -116,7 +117,7 @@ All personal productivity, career, research, and daily assistant modules live un
 
 ## 🏗️ Part 2: Bob the Builder — CTO, Architect & Autonomous Engineering Suite
 
-Switching to **🏗️ Builder** activates an isolated persona, dedicated key bag, project workspace, and three specialized autonomous engineering suites inside **Builder HQ**.
+Switching to **🏗️ Builder** activates an isolated persona, dedicated key bag, project workspace, and specialized autonomous engineering suites inside **Builder HQ**.
 
 ### 1. 🛠️ Builder Chat, 2-Phase CTO Workflow & Project Exporter
 - **Routes**: `/api/builder` (`builderService`, `builderKnowledgeService`, `builderTaskService`, `repoService`)
@@ -169,6 +170,51 @@ Switching to **🏗️ Builder** activates an isolated persona, dedicated key ba
   - **Live Rank Tracking**: Integrates **Google Search Console** (OAuth refresh token or Firebase service-account token exchange + `POST /api/keywords/:siteId/verify-gsc`) and **SerpAPI** fallback, plus daily cron refreshes (`POST /api/keywords/refresh-all` via `.github/workflows/keyword-rankings.yml`).
   - **Competitor & Gap Insights**: Discovers competitors via `BRAVE_API_KEY` + scraping (`POST /api/keywords/:siteId/competitors`) and runs strategic brainstorm/gap insights on `SEO_STRONG_MODEL` (`STRONG` lane).
 
+### 5. 🎬 Launch Video (`/brag`) Studio
+- **Routes**: `/api/brag` (`bragService`)
+- **Worker**: `.github/workflows/brag-video.yml` → `src/worker/runBragJob.js`
+- **Storage & Persistence**: `supabase/brag_schema.sql` (`brag_jobs` table + public `brag-videos` bucket), with Firestore + Cloudinary fallback when Supabase is unset.
+- **Capabilities**:
+  - Converts rough descriptions or live URLs into structured Director Briefs (`POST /api/brag/master-prompt`).
+  - Renders 15–60s launch videos via Hyperframes + headless Chromium + FFmpeg on 16 GB GitHub Actions runners (or optional Render orchestrator) in `landscape`, `vertical`, or `square` formats.
+
+---
+
+## ⚡ Part 3: Automate HQ — YouTube Trending Clipper & Shorts Studio
+
+Switching to **⚡ Automate HQ** opens the **YouTube Automate System** for automated daily viral Shorts creation, rendering, publishing, and audience-response optimization.
+
+### 1. 📺 YouTube OAuth 2.0 & Compliance Pages
+- **Routes**: `GET /api/clips/youtube/auth`, `GET /api/clips/youtube/callback`, `GET /api/clips/youtube/status`, `POST /api/clips/youtube/disconnect` (`youtubeUploadService.js`)
+- **Legal & OAuth Consent Pages**: Public `GET /privacy` ([`public/privacy.html`](public/privacy.html)) and `GET /terms` ([`public/terms.html`](public/terms.html)) served directly by Express.
+- Connects the user's YouTube channel with `youtube.upload`, `youtube.readonly`, and `yt-analytics.readonly` scopes, persists encrypted/access-managed tokens in Firestore, and auto-refreshes tokens on upload/audit.
+
+### 2. 🔥 Daily Trending Discovery & AI Highlight Planner
+- **Routes**: `POST /api/clips/daily-run`, `POST /api/clips/cron-daily`, `POST /api/clips`, `GET /api/clips/settings`, `POST /api/clips/settings`
+- **Trending Discovery (`youtubeTrendingService.js`)**:
+  - Discovers 5–8 clip-worthy trending videos daily across 5 configurable niches (`tech_ai`, `podcasts_business`, `finance_money`, `motivation_mindset`, `trending_culture`) using `YOUTUBE_API_KEY` (with resilient HTML search fallback when unset), deduplicates recently clipped video IDs, and ranks candidates with LLM.
+  - Triggered automatically every day at `04:00 UTC` (09:30 IST) via `.github/workflows/daily-clipper.yml` (`POST /api/clips/cron-daily`).
+- **AI Segment & Hinglish Karaoke Subtitle Engine (`clipService.js`)**:
+  - Normalizes YouTube VTT rolling captions (`parseVttToSegments` + `normalizeTranscriptSegments`) with strict non-overlapping timestamps.
+  - Selects a continuous 32–54s mid-video highlight (avoiding early intros), crafts a punchy Shorts title, top hook banner, caption, hashtags, and performs a 1-to-1 transliteration pass to generate crisp **Roman-script Hinglish / English** karaoke subtitle chunks.
+
+### 3. 🎥 4K Split-Screen Vertical Renderer (`runClipJob.js`)
+- **Worker**: `.github/workflows/youtube-clipper.yml` → `src/worker/runClipJob.js` (16 GB GitHub Actions runner with FFmpeg, `fonts-dejavu-core`, and `yt-dlp`).
+- **5-Phase Rendering & Publishing Pipeline**:
+  1. **Phase 1 (Metadata & Captions)**: Fetches title and VTT subtitles (`hi,en,hi.*,en.*`) via `yt-dlp`.
+  2. **Phase 2 (AI Segment Plan)**: Calls `/api/clips/webhook` (`plan_segment`) to select the highlight window, hook, hashtags, and synced Hinglish lines.
+  3. **Phase 3 (4K / 1440p Section Download)**: Downloads only the target slice via `yt-dlp --download-sections --force-keyframes-at-cuts` with `bestvideo[height<=2160]+bestaudio/...` into `raw.mkv` — preserving 4K (`3840x2160`) / 1440p VP9/AV1 bitrate and crisp webcam resolution.
+  4. **Phase 4 (Vision Facecam Split-Screen & Broadcast Encoding)**:
+     - Extracts a probe frame and calls `detect_layout` (`detectFacecamLayoutWithVision`) to detect creator webcam bounding boxes.
+     - **Split-Screen Mode** (when webcam is detected): Gold-bordered top creator facecam (`688x404`, adaptive `hqdn3d` denoise + `lanczos+accurate_rnd+full_chroma_int` + luma-only `unsharp`), cyan-bordered bottom gameplay (`1008x810`, clamped with a `3%` gap away from the webcam box so no webcam sliver enters gameplay), atmospheric blurred ambient background (`gblur=sigma=28`, soft `vignette=PI/6`), top niche badge + bold hook banner, close-to-screen ASS karaoke subtitles (`MarginV=445`), and an animated bottom progress bar.
+     - **Single-Frame Mode** (podcasts/interviews/vertical sources): Centered cyan-bordered dynamic crop (`996x780` landscape or `996x1240` vertical) with subtle pan, blurred ambient backdrop, and Shorts-safe karaoke captions.
+     - **Broadcast H.264 + Audio Polish**: Encodes `1080x1920` MP4 at source frame rate (up to 60 fps) using `libx264 -preset medium -crf 16 -maxrate 11M -bufsize 22M -aq-mode 3 -bf 3` with explicit `bt709` color tags (staying cleanly under Supabase's 100 MiB bucket limit) and `loudnorm=I=-14:TP=-1.5:LRA=11` stereo 48 kHz AAC audio.
+  5. **Phase 5 (Storage & Resumable YouTube Upload)**: Uploads MP4 + poster JPEG to Supabase `clips` bucket (`supabase/clips_schema.sql`, with Cloudinary fallback) and publishes to the connected YouTube channel via `upload_youtube` (`private` / `unlisted` / `public`).
+
+### 4. 📊 Public Response Audit & Auto-Niche Optimization
+- **Routes**: `POST /api/clips/audit` (`youtubeAuditService.js`)
+- Pulls live views, likes, comments, and top audience comments for uploaded Shorts, computes engagement-weighted scores, runs an AI audience-response summary, and automatically shifts `nicheWeights` toward winning niches after the exploration period.
+
 ---
 
 ## 🔑 3-Block Key Bag & Smart Model Routing
@@ -176,7 +222,7 @@ Switching to **🏗️ Builder** activates an isolated persona, dedicated key ba
 Managed in `src/services/llmService.js` and `src/services/geminiPoolService.js`, inspected via `GET /api/keys`:
 
 1. **Block 1 — Bob Key Bag**: `BOB_API_KEY` + first half of `OPENROUTER_API_KEY1..99` (`Queue A: Active` ⇄ `Queue B: Cooldown/Rest`, persisted to Firestore `keyStates`).
-2. **Block 2 — Builder Key Bag**: `BUILDER_API_KEY` / `BUILDER_API_KEY1..99` + second half of `OPENROUTER_API_KEY1..99` (isolated from Bob so heavy Builder/Reel/SEO workloads never starve Bob chat).
+2. **Block 2 — Builder Key Bag**: `BUILDER_API_KEY` / `BUILDER_API_KEY1..99` + second half of `OPENROUTER_API_KEY1..99` (isolated from Bob so heavy Builder/Reel/SEO/Clip workloads never starve Bob chat).
 3. **Block 3 — Gemini Burst Bag**: Up to 30 `GEMINI_API_KEY1..30` keys (plus optional `geminikeys.txt`) with per-key rate-limit tracking, daily quota reset, parallel dispatch (`runParallelGemini`), and OpenRouter fallback.
 - **Capability-Aware `resolveModel()`**: Checks `MODEL_CAPS` (vision support, context window up to 1M, cost tier) and `DEAD_MODELS` so attaching images to a text-only hint or exceeding context automatically shifts to a capable live slug.
 - **Health & Inspection**: `GET /api/keys` (masked health), `GET /api/keys/verify-models`, `GET /api/keys/route-preview`, `POST /api/keys/reset`.
@@ -188,19 +234,26 @@ Managed in `src/services/llmService.js` and `src/services/geminiPoolService.js`,
 ```
 bob-backend/
 ├── src/
-│   ├── server.js                      # Express entrypoint, security headers, static SPA, 19 route mounts
-│   ├── config/                        # firebase.js (Admin SDK + Firestore), cloudinary.js
+│   ├── server.js                      # Express entrypoint, security headers, static SPA, /privacy & /terms, 21 route mounts
+│   ├── config/                        # firebase.js (Admin + Firestore), cloudinary.js, supabase.js (Postgres + Storage)
 │   ├── middleware/auth.js             # Firebase ID token verification (requireAuth)
-│   ├── routes/                        # Thin Express routers (chat, builder, reelWeb, websiteTester, seo, keywords, resume, ...)
-│   ├── services/                      # 38+ service modules (LLM bags, Gemini pool, memory, files, resume, QA, SEO, Reel Web)
-│   └── worker/                        # Ephemeral Playwright & Reel workers (excluded from Vercel lambda)
+│   ├── routes/                        # 21 thin Express routers (chat, builder, brag, clips, reelWeb, websiteTester, seo, keywords, resume, ...)
+│   ├── services/                      # 40+ service modules (LLM bags, Gemini pool, clip/YouTube services, brag, QA, SEO, Reel Web, ...)
+│   └── worker/                        # Ephemeral GitHub Actions workers (excluded from Vercel lambda)
 │       ├── package.json               # playwright, @axe-core/playwright, sharp, express
+│       ├── runClipJob.js              # Ephemeral 4K yt-dlp + Vision facecam + FFmpeg ASS karaoke Shorts worker
+│       ├── runBragJob.js              # Ephemeral Hyperframes launch video renderer
 │       ├── runReelIngest.js           # Ephemeral yt-dlp + ffmpeg Instagram Reel extractor
 │       ├── runTesterJob.js            # GitHub Actions CLI runner for Website Tester
 │       ├── testerCore.js              # Headless Chromium crawler, Axe WCAG, click/form forensics
 │       └── testerWorkerServer.js      # Stateless HTTP worker server (Render Docker fallback)
-├── public/                            # Vanilla HTML5/CSS/JS SPA (Bob & Builder HQ, Mind Map, Resume, SEO, Tester UIs)
-├── .github/workflows/                 # GitHub Actions workflows (cron pumps + ephemeral dispatch workers)
+├── public/                            # Vanilla HTML5/CSS/JS SPA (Bob HQ, Builder HQ, Automate HQ, Mind Map, Resume, SEO, Tester)
+│   ├── index.html & app.js            # Unified 3-HQ dashboard + Automate HQ UI
+│   ├── privacy.html & terms.html      # Public Privacy Policy & Terms of Service (/privacy, /terms)
+├── supabase/
+│   ├── brag_schema.sql                # Postgres brag_jobs table + public brag-videos bucket + RLS policies
+│   └── clips_schema.sql               # Postgres clip_jobs table + public clips bucket (100 MiB) + RLS policies
+├── .github/workflows/                 # GitHub Actions cron pumps & 16 GB ephemeral dispatch workers
 ├── scripts/                           # Utility & maintenance scripts
 ├── Dockerfile.render                  # Docker image for Render Playwright fallback worker
 ├── render.yaml                        # Render service blueprint
@@ -214,6 +267,7 @@ bob-backend/
 
 ## 📊 Data Model
 
+### Firestore (`users/{userId}/...`)
 ```
 users/{userId}/
 ├── sessions/{sessionId}/messages      # Bob chat sessions & rolling weekly summaries
@@ -233,17 +287,26 @@ users/{userId}/
 ├── reelNodes/{nodeId}                 # Mind map concept/tool nodes + userNotes
 ├── reelEdges/{edgeId}                 # Typed relationships between nodes
 ├── websiteTests/{testId}              # Website Tester progress, WebP evidence, findings & PDF link
-└── seoSites/{siteId}                  # Audits, crawl metrics, score history, keywordData, SEO chat
+├── seoSites/{siteId}                  # Audits, crawl metrics, score history, keywordData, SEO chat
+├── bragJobs/{jobId}                   # /brag Launch Video Studio job state & rendered URLs
+├── clipJobs/{jobId}                   # Automate HQ YouTube clip job state, plan, storage & YT upload URL
+├── clipSettings/config                # Daily batch count, regionCode, privacyStatus, nicheWeights
+└── integrations/youtube               # Connected YouTube channel metadata & OAuth refresh/access tokens
 ```
+
+### Supabase (Optional Postgres + Public Storage)
+- `public.brag_jobs` + `brag-videos` storage bucket (`supabase/brag_schema.sql`)
+- `public.clip_jobs` + `clips` storage bucket (`supabase/clips_schema.sql`)
 
 ---
 
 ## 📡 API Endpoints
 
-All `/api/*` endpoints (except `/api/health`, `/api/config`, `/api/auth/set-password`, `/api/website-tester/webhook`, `/api/reel-web/webhook`, and `CRON_SECRET`-authenticated pump/tick endpoints) require `Authorization: Bearer <firebase-id-token>`.
+All `/api/*` endpoints (except `/api/health`, `/api/config`, `/api/auth/set-password`, worker webhooks `/api/website-tester/webhook`, `/api/reel-web/webhook`, `/api/brag/webhook`, `/api/clips/webhook`, `/api/clips/youtube/callback`, and `CRON_SECRET`-authenticated pump/tick/cron endpoints) require `Authorization: Bearer <firebase-id-token>`.
 
 | Route Group | Purpose |
 |---|---|
+| `GET /privacy` • `GET /terms` | Public Privacy Policy & Terms of Service pages (for Google OAuth verification) |
 | `GET /api/health` • `GET /api/config` | Service health check & public Firebase client SDK config |
 | `POST /api/auth/set-password` | Set/reset password for `ALLOWED_EMAILS` and issue custom token |
 | `/api/chat` • `/api/sessions` | Bob multimodal chat, proactive greeting, session CRUD & summaries |
@@ -260,6 +323,8 @@ All `/api/*` endpoints (except `/api/health`, `/api/config`, `/api/auth/set-pass
 | `/api/reel-web` | Reel ingestion, `/upload-fallback`, `/keys`, `/graph`, node/source CRUD, `/ask-all` & `/nodes/:id/ask` |
 | `/api/website-tester` | Start/list/status/rerun/delete browser audits, `/webhook`, on-demand `/:id/pdf` |
 | `/api/seo` • `/api/keywords` | Cap-free SEO audits, action/fix plans, HTML report, chat; keyword research, competitors & GSC |
+| `/api/brag` | Launch Video (`/brag`) Studio jobs, `/master-prompt`, `/webhook`, render status |
+| `/api/clips` | Automate HQ YouTube OAuth (`/youtube/auth`, `/callback`, `/status`, `/disconnect`), `/settings`, `/daily-run`, `/cron-daily`, `/audit`, `/webhook`, manual clip jobs |
 
 ---
 
@@ -271,6 +336,9 @@ All `/api/*` endpoints (except `/api/health`, `/api/config`, `/api/auth/set-pass
 | `.github/workflows/briefing.yml` | Daily (`30 3 * * *` / 08:30 IST) | Hits `POST /api/live/briefing` for morning weather/news/markets/hackathon briefing |
 | `.github/workflows/task-pump.yml` | Every 5 min (`*/5 * * * *`) | Advances `/api/builder/tasks/pump`, `/api/routines/pump`, and `/api/seo/pump` |
 | `.github/workflows/keyword-rankings.yml` | Daily (`30 5 * * *`) | Hits `POST /api/keywords/refresh-all` for scheduled rank tracking |
+| `.github/workflows/daily-clipper.yml` | Daily (`0 4 * * *` / 09:30 IST) | Hits `POST /api/clips/cron-daily` for daily 5–8 trending Shorts & response audit |
+| `.github/workflows/youtube-clipper.yml` | `workflow_dispatch` | 16 GB `yt-dlp` 4K + Vision facecam + FFmpeg ASS karaoke renderer → Supabase/YouTube upload |
+| `.github/workflows/brag-video.yml` | `workflow_dispatch` | 16 GB Hyperframes + Chromium + FFmpeg launch video renderer → Supabase/Cloudinary |
 | `.github/workflows/reel-ingest.yml` | `workflow_dispatch` (sequential) | Ephemeral `yt-dlp` + `ffmpeg` Instagram Reel ingestion → webhook → immediate cleanup |
 | `.github/workflows/website-tester.yml` | `workflow_dispatch` | 16 GB Playwright Chromium + `@axe-core/playwright` audit runner → webhook |
 
@@ -282,7 +350,7 @@ All `/api/*` endpoints (except `/api/health`, `/api/config`, `/api/auth/set-pass
 git clone https://github.com/nikhilrawat2005/BoB.git
 cd bob-backend
 npm install
-cp .env.example .env   # fill Firebase, Cloudinary, OpenRouter, Gemini & GitHub tokens
+cp .env.example .env   # fill Firebase, Supabase, Cloudinary, OpenRouter, Gemini, GitHub & YouTube keys
 npm run dev            # or npm start
 ```
 
@@ -290,18 +358,21 @@ Open `http://localhost:3000`.
 
 ### Key Environment Variables (see [`.env.example`](.env.example) for the complete list)
 - **LLM Pools & Models**: `OPENROUTER_API_KEY1..N`, `BOB_API_KEY`, `BUILDER_API_KEY1..N`, `BUILDER_API_KEY`, `GEMINI_API_KEY1..30`, `CHAT_MODEL`, `BUILDER_MODEL`, `VISION_MODEL`, `REVIEW_MODEL`, `SEO_MODEL`, `STRONG_MODEL`, `SEO_STRONG_MODEL`
-- **Firebase & Auth**: `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`, `FIREBASE_CLIENT_API_KEY` (+ client SDK vars), `ALLOWED_EMAILS`, `SHARED_ADMIN_ID`
-- **Storage & Cron**: `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `CRON_SECRET`
-- **Workers (Builder Suite)**: `GITHUB_TOKEN`, `GITHUB_REPO`, `GITHUB_BRANCH`, `TESTER_WORKER_MODE` (`github` | `render`), `TESTER_WORKER_SECRET`, `RENDER_TESTER_WORKER_URL`, `REEL_WORKER_SECRET`, `REEL_USE_BUILDER_OPENROUTER`, `REEL_*_OPENROUTER_KEY`, `REEL_*_GEMINI_KEY`
+- **Firebase & Auth**: `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`, `FIREBASE_CLIENT_API_KEY` (+ client SDK vars), `ALLOWED_EMAILS`, `SHARED_ADMIN_ID`, `PRIMARY_USER_ID`
+- **Storage & Cron**: `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_BRAG_BUCKET`, `SUPABASE_CLIPS_BUCKET`, `CRON_SECRET`
+- **Workers (Builder & Video Studio)**: `GITHUB_TOKEN`, `GITHUB_REPO`, `GITHUB_BRANCH`, `TESTER_WORKER_MODE` (`github` | `render`), `TESTER_WORKER_SECRET`, `RENDER_TESTER_WORKER_URL`, `REEL_WORKER_SECRET`, `BRAG_WORKER_SECRET`, `GITHUB_BRAG_WORKFLOW`, `PUBLIC_BOB_BASE_URL`
+- **Automate HQ (YouTube Clipper)**: `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`, `YOUTUBE_REDIRECT_URI`, `YOUTUBE_API_KEY`, `GITHUB_CLIP_WORKFLOW`, `CLIP_WORKER_SECRET`
 - **SEO & Keywords (Optional)**: `GOOGLE_ADS_DEVELOPER_TOKEN`, `GOOGLE_ADS_CUSTOMER_ID`, `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `GOOGLE_OAUTH_REFRESH_TOKEN`, `SERPAPI_KEY`, `BRAVE_API_KEY`
 
 ---
 
 ## 🚢 Deployment
 
-1. **Main Backend (Vercel)**: Push `main` → import repo in Vercel → add `.env` variables → Vercel deploys `src/server.js` + `public/` (`vercel.json` excludes `src/worker/**`).
-2. **GitHub Actions Secrets**: Set `BOB_URL`, `CRON_SECRET`, `TESTER_WORKER_SECRET`, `REEL_WORKER_SECRET` (optional), and `IG_COOKIES_B64` (optional burner fallback) in GitHub Repository Secrets.
-3. **Optional Render Playwright Fallback**: Deploy `Dockerfile.render` / `render.yaml` and set `RENDER_TESTER_WORKER_URL` + `TESTER_WORKER_MODE=render` if needed.
+1. **Main Backend (Vercel)**: Push `main` → import repo in Vercel → add `.env` variables (set `YOUTUBE_REDIRECT_URI=https://<your-domain>/api/clips/youtube/callback` and `PUBLIC_BOB_BASE_URL=https://<your-domain>`) → Vercel deploys `src/server.js` + `public/` (`vercel.json` excludes `src/worker/**`).
+2. **Supabase Setup (for `/brag` & Automate HQ)**: Run [`supabase/brag_schema.sql`](supabase/brag_schema.sql) and [`supabase/clips_schema.sql`](supabase/clips_schema.sql) in the Supabase SQL Editor to create `brag_jobs`, `clip_jobs`, and public storage buckets (`brag-videos`, `clips`).
+3. **GitHub Actions Secrets**: Set `BOB_URL` (`https://<your-domain>`), `CRON_SECRET`, `TESTER_WORKER_SECRET`, `REEL_WORKER_SECRET`, `BRAG_WORKER_SECRET`, `CLIP_WORKER_SECRET`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_BRAG_BUCKET`, `SUPABASE_CLIPS_BUCKET`, `CLOUDINARY_*`, and `IG_COOKIES_B64` (optional burner fallback) in GitHub Repository Secrets.
+4. **Google Cloud Console (YouTube Automate)**: Enable **YouTube Data API v3** and **YouTube Analytics API**, configure OAuth Consent Screen (using `/privacy` and `/terms`), and register both local and production callback URLs under Authorized Redirect URIs.
+5. **Optional Render Playwright Fallback**: Deploy `Dockerfile.render` / `render.yaml` and set `RENDER_TESTER_WORKER_URL` + `TESTER_WORKER_MODE=render` if needed.
 
 ---
 
@@ -309,8 +380,8 @@ Open `http://localhost:3000`.
 
 - **Never commit `.env` or Firebase service-account JSON keys** — keep only `.env.example` placeholders in git.
 - `ALLOWED_EMAILS` strictly gates `/api/auth/set-password`.
-- `CRON_SECRET` protects `/api/scheduler/tick`, `/api/builder/tasks/pump`, `/api/routines/pump`, `/api/seo/pump`, `/api/keywords/refresh-all`, and `/api/live/briefing`.
-- `TESTER_WORKER_SECRET` / `REEL_WORKER_SECRET` authenticate worker webhooks (`x-worker-secret`); Website Tester `authConfig` credentials remain transient in memory and are never persisted to Firestore.
+- `CRON_SECRET` protects `/api/scheduler/tick`, `/api/builder/tasks/pump`, `/api/routines/pump`, `/api/seo/pump`, `/api/keywords/refresh-all`, `/api/live/briefing`, and `/api/clips/cron-daily`.
+- `TESTER_WORKER_SECRET` / `REEL_WORKER_SECRET` / `BRAG_WORKER_SECRET` / `CLIP_WORKER_SECRET` authenticate worker webhooks (`x-worker-secret`); Website Tester `authConfig` credentials remain transient in memory and are never persisted to Firestore.
 - `/api/keys` returns masked `last4` metadata and health only — never raw secrets.
 
 ---
