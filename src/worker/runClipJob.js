@@ -213,7 +213,14 @@ function formatKaraokeText(text, durSec) {
     .join(' ');
 }
 
-function buildAssSubtitles(segments, clipStartSec, clipEndSec, customSubtitles = null, hookBanner = '', niche = '') {
+function buildAssSubtitles(segments, clipStartSec, clipEndSec, customSubtitles = null, hookBanner = '', niche = '', layoutOpts = {}) {
+  const isSplitFacecam = Boolean(layoutOpts.isSplitFacecam);
+  const subMarginV = isSplitFacecam ? 495 : 705;
+  const subFontSize = isSplitFacecam ? 58 : 62;
+  const badgeMarginV = isSplitFacecam ? 90 : 195;
+  const hookMarginV = isSplitFacecam ? 148 : 260;
+  const hookFontSize = isSplitFacecam ? 50 : 54;
+
   const header = `[Script Info]
 ScriptType: v4.00+
 PlayResX: 1080
@@ -222,9 +229,9 @@ WrapStyle: 0
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Default,DejaVu Sans,62,&H0015CCFA,&H00FFFFFF,&H00090D16,&HA0050811,-1,0,0,0,100,100,0,0,1,5,3,2,64,64,435,1
-Style: Hook,DejaVu Sans,54,&H00FFFFFF,&H00FFFFFF,&H000F172A,&HC80B1220,-1,0,0,0,100,100,1,0,3,20,0,8,56,56,280,1
-Style: Badge,DejaVu Sans,28,&H00F8BD38,&H00FFFFFF,&H000F172A,&HD80F172A,-1,0,0,0,100,100,3,0,3,12,0,8,60,60,210,1
+Style: Default,DejaVu Sans,${subFontSize},&H0015CCFA,&H00FFFFFF,&H00050811,&HC8050811,-1,0,0,0,100,100,0,0,1,6,3,2,64,64,${subMarginV},1
+Style: Hook,DejaVu Sans,${hookFontSize},&H00FFFFFF,&H00FFFFFF,&H000F172A,&HD80B1220,-1,0,0,0,100,100,1,0,3,18,0,8,56,56,${hookMarginV},1
+Style: Badge,DejaVu Sans,26,&H00F8BD38,&H00FFFFFF,&H000F172A,&HE00F172A,-1,0,0,0,100,100,3,0,3,10,0,8,60,60,${badgeMarginV},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -458,13 +465,7 @@ async function main() {
 
     if (!fs.existsSync(rawMp4)) throw new Error('yt-dlp did not produce raw.mp4');
 
-    await reportProgress(4, 'Phase 4: Applying framed border studio edit, karaoke subtitles & HD polish...');
-    const assPath = path.join(workDir, 'subtitles.ass');
-    const hookBannerText = USE_BRAG_OVERLAY ? (plan.hookBanner || 'KEY INSIGHT') : '';
-    fs.writeFileSync(assPath, buildAssSubtitles(segments, startSec, endSec, plan.subtitles, hookBannerText, NICHE), 'utf8');
-
-    const finalMp4 = path.join(workDir, 'final_short.mp4');
-    const escapedAss = assPath.replace(/\\/g, '/').replace(/:/g, '\\:');
+    await reportProgress(4, 'Phase 4: Inspecting frame layout, framing facecam & rendering HD Short...');
 
     let srcWidth = 1920;
     let srcHeight = 1080;
@@ -479,38 +480,128 @@ async function main() {
       srcHeight = Number(probeJson?.streams?.[0]?.height || 1080);
     } catch {}
 
-    const fadeOutStart = Math.max(1, Number((clipDur - 0.3).toFixed(2)));
     const isLandscape = srcWidth >= srcHeight;
-    const fgW = 988;
-    const fgH = isLandscape ? 800 : 1240;
-    const fgX = 46;
-    const fgY = isLandscape ? 490 : 320;
-    const fgCrop = isLandscape
-      ? (srcWidth / srcHeight >= 1.35
-          ? `crop=ih*1.235:ih:(iw-ih*1.235)/2+20*sin(t*0.45):0`
-          : `crop=iw:iw*0.81:0:(ih-iw*0.81)/2`)
-      : `crop=iw:min(ih\\,iw*1.255):0:(ih-min(ih\\,iw*1.255))/2`;
+    let layout = { hasFacecam: false };
+    if (isLandscape && CALLBACK_URL) {
+      try {
+        const probeFrame = path.join(workDir, 'layout_probe.jpg');
+        const probeSec = Math.min(4, Math.max(1, Number((clipDur * 0.25).toFixed(1))));
+        execFileSync(
+          'ffmpeg',
+          ['-y', '-ss', String(probeSec), '-i', rawMp4, '-vframes', '1', '-vf', 'scale=960:-2', '-q:v', '4', probeFrame],
+          { cwd: workDir, stdio: 'ignore', timeout: 20000 }
+        );
+        if (fs.existsSync(probeFrame)) {
+          const b64 = fs.readFileSync(probeFrame).toString('base64');
+          const layoutRes = await postJson(
+            CALLBACK_URL,
+            { event: 'detect_layout', jobId: JOB_ID, userId: USER_ID, imageDataUrl: `data:image/jpeg;base64,${b64}` },
+            {},
+            30000
+          );
+          if (layoutRes?.layout?.hasFacecam) {
+            layout = layoutRes.layout;
+            console.log('[runClipJob] Facecam layout detected:', layout);
+          }
+        }
+      } catch (e) {
+        console.warn('[runClipJob] layout probe warn:', e.message);
+      }
+    }
 
+    const isSplitFacecam = Boolean(isLandscape && layout.hasFacecam);
+    const assPath = path.join(workDir, 'subtitles.ass');
+    const hookBannerText = USE_BRAG_OVERLAY ? (plan.hookBanner || 'KEY INSIGHT') : '';
+    fs.writeFileSync(
+      assPath,
+      buildAssSubtitles(segments, startSec, endSec, plan.subtitles, hookBannerText, NICHE, { isSplitFacecam }),
+      'utf8'
+    );
+
+    const finalMp4 = path.join(workDir, 'final_short.mp4');
+    const escapedAss = assPath.replace(/\\/g, '/').replace(/:/g, '\\:');
+
+    const even = (n) => Math.max(2, Math.round(n / 2) * 2);
+    const fadeOutStart = Math.max(1, Number((clipDur - 0.3).toFixed(2)));
     const bgCrop = isLandscape ? 'crop=ih*9/16:ih:(iw-ih*9/16)/2:0' : 'crop=iw:iw*16/9:0:(ih-iw*16/9)/2';
 
-    const filterStages = [
-      `[0:v]split=2[bg_src][fg_src]`,
-      `[bg_src]${bgCrop},scale=540:960:flags=bilinear,gblur=sigma=24,scale=1080:1920:flags=bilinear,setsar=1,eq=brightness=-0.22:saturation=1.18,vignette=PI/4[bg]`,
-      `[fg_src]${fgCrop},scale=${fgW}:${fgH}:flags=lanczos,setsar=1,eq=contrast=1.06:saturation=1.14:brightness=0.02,unsharp=5:5:0.55:3:3:0.2[fg]`,
-      `color=c=#050811@0.90:s=${fgW + 24}x${fgH + 24}[shadow]`,
-      `color=c=#38BDF8@0.95:s=${fgW + 12}x${fgH + 12}[border]`,
-      `color=c=#0B1120:s=${fgW + 4}x${fgH + 4}[hairline]`,
-      `[bg][shadow]overlay=${fgX - 12}:${fgY - 12}:shortest=1[s1]`,
-      `[s1][border]overlay=${fgX - 6}:${fgY - 6}:shortest=1[s2]`,
-      `[s2][hairline]overlay=${fgX - 2}:${fgY - 2}:shortest=1[s3]`,
-      `[s3][fg]overlay=${fgX}:${fgY}:shortest=1[framed]`,
+    const filterStages = [];
+    if (isSplitFacecam) {
+      // Split-screen: Top creator facecam box + bottom wide gameplay box + close subtitles inside bottom rim
+      const camW = Math.min(srcWidth, Math.max(160, even((srcWidth * Number(layout.wPct || 19)) / 100)));
+      const camH = Math.min(srcHeight, Math.max(120, even((srcHeight * Number(layout.hPct || 21)) / 100)));
+      const camX = Math.max(0, Math.min(srcWidth - camW, even((srcWidth * Number(layout.xPct || 79)) / 100)));
+      const camY = Math.max(0, Math.min(srcHeight - camH, even((srcHeight * Number(layout.yPct || 11)) / 100)));
+
+      const boxCamW = 660;
+      const boxCamH = 430;
+      const boxCamX = 210;
+      const boxCamY = 245;
+
+      const fgW = 996;
+      const fgH = 740;
+      const fgX = 42;
+      const fgY = 705;
+      const mainSrcW = Math.min(srcWidth, even(srcHeight * (fgW / fgH)));
+      const isRightCam = String(layout.corner || '').includes('right') || Number(layout.xPct || 0) > 50;
+      const maxMainX = Math.max(0, srcWidth - mainSrcW);
+      const mainSrcX = isRightCam
+        ? Math.min(maxMainX, even(Math.max(0, camX - mainSrcW) * 0.5))
+        : Math.max(0, even(maxMainX * 0.85));
+
+      filterStages.push(
+        `[0:v]split=3[bg_src][cam_src][fg_src]`,
+        `[bg_src]${bgCrop},scale=540:960:flags=bilinear,gblur=sigma=24,scale=1080:1920:flags=bilinear,setsar=1,eq=brightness=-0.24:saturation=1.18,vignette=PI/4[bg]`,
+        `[cam_src]crop=${camW}:${camH}:${camX}:${camY},scale=${boxCamW}:${boxCamH}:force_original_aspect_ratio=increase:flags=lanczos,crop=${boxCamW}:${boxCamH},setsar=1,eq=contrast=1.06:saturation=1.12:brightness=0.02,unsharp=5:5:0.75:3:3:0.3[cam]`,
+        `[fg_src]crop=${mainSrcW}:${even(srcHeight)}:${mainSrcX}:0,scale=${fgW}:${fgH}:flags=lanczos,setsar=1,eq=contrast=1.06:saturation=1.14:brightness=0.02,unsharp=5:5:0.55:3:3:0.2[fg]`,
+        `color=c=#050811@0.92:s=${boxCamW + 20}x${boxCamH + 20}[cam_shadow]`,
+        `color=c=#FACC15@0.96:s=${boxCamW + 10}x${boxCamH + 10}[cam_border]`,
+        `color=c=#0B1120:s=${boxCamW + 4}x${boxCamH + 4}[cam_hairline]`,
+        `color=c=#050811@0.92:s=${fgW + 20}x${fgH + 20}[fg_shadow]`,
+        `color=c=#38BDF8@0.95:s=${fgW + 10}x${fgH + 10}[fg_border]`,
+        `color=c=#0B1120:s=${fgW + 4}x${fgH + 4}[fg_hairline]`,
+        `[bg][cam_shadow]overlay=${boxCamX - 10}:${boxCamY - 10}:shortest=1[c1]`,
+        `[c1][cam_border]overlay=${boxCamX - 5}:${boxCamY - 5}:shortest=1[c2]`,
+        `[c2][cam_hairline]overlay=${boxCamX - 2}:${boxCamY - 2}:shortest=1[c3]`,
+        `[c3][cam]overlay=${boxCamX}:${boxCamY}:shortest=1[with_cam]`,
+        `[with_cam][fg_shadow]overlay=${fgX - 10}:${fgY - 10}:shortest=1[s1]`,
+        `[s1][fg_border]overlay=${fgX - 5}:${fgY - 5}:shortest=1[s2]`,
+        `[s2][fg_hairline]overlay=${fgX - 2}:${fgY - 2}:shortest=1[s3]`,
+        `[s3][fg]overlay=${fgX}:${fgY}:shortest=1[framed]`
+      );
+    } else {
+      const fgW = 996;
+      const fgH = isLandscape ? 780 : 1240;
+      const fgX = 42;
+      const fgY = isLandscape ? 460 : 320;
+      const fgCrop = isLandscape
+        ? (srcWidth / srcHeight >= 1.35
+            ? `crop=ih*1.277:ih:(iw-ih*1.277)/2+18*sin(t*0.45):0`
+            : `crop=iw:iw*0.783:0:(ih-iw*0.783)/2`)
+        : `crop=iw:min(ih\\,iw*1.245):0:(ih-min(ih\\,iw*1.245))/2`;
+
+      filterStages.push(
+        `[0:v]split=2[bg_src][fg_src]`,
+        `[bg_src]${bgCrop},scale=540:960:flags=bilinear,gblur=sigma=24,scale=1080:1920:flags=bilinear,setsar=1,eq=brightness=-0.22:saturation=1.18,vignette=PI/4[bg]`,
+        `[fg_src]${fgCrop},scale=${fgW}:${fgH}:flags=lanczos,setsar=1,eq=contrast=1.06:saturation=1.14:brightness=0.02,unsharp=5:5:0.55:3:3:0.2[fg]`,
+        `color=c=#050811@0.90:s=${fgW + 24}x${fgH + 24}[shadow]`,
+        `color=c=#38BDF8@0.95:s=${fgW + 12}x${fgH + 12}[border]`,
+        `color=c=#0B1120:s=${fgW + 4}x${fgH + 4}[hairline]`,
+        `[bg][shadow]overlay=${fgX - 12}:${fgY - 12}:shortest=1[s1]`,
+        `[s1][border]overlay=${fgX - 6}:${fgY - 6}:shortest=1[s2]`,
+        `[s2][hairline]overlay=${fgX - 2}:${fgY - 2}:shortest=1[s3]`,
+        `[s3][fg]overlay=${fgX}:${fgY}:shortest=1[framed]`
+      );
+    }
+
+    filterStages.push(
       `color=c=#38BDF8@0.45:s=1080x4[top_edge]`,
       `color=c=#38BDF8@0.35:s=4x1920[left_edge]`,
       `color=c=#38BDF8@0.35:s=4x1920[right_edge]`,
       `[framed][top_edge]overlay=0:0:shortest=1[e1]`,
       `[e1][left_edge]overlay=0:0:shortest=1[e2]`,
-      `[e2][right_edge]overlay=W-4:0:shortest=1[edged]`,
-    ];
+      `[e2][right_edge]overlay=W-4:0:shortest=1[edged]`
+    );
 
     if (USE_BRAG_OVERLAY) {
       filterStages.push(

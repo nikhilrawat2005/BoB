@@ -384,11 +384,76 @@ async function planClipSegmentWithLLM({ sourceTitle, niche, segments = [] }) {
   return plan;
 }
 
+/**
+ * Inspects a single frame of the downloaded source video using Vision LLM to detect
+ * whether a creator webcam/facecam overlay box exists and where to crop gameplay cleanly.
+ */
+async function detectFacecamLayoutWithVision(imageDataUrl) {
+  if (!imageDataUrl) return { hasFacecam: false };
+  try {
+    const prompt = [
+      'Inspect this 16:9 video frame.',
+      'Is there a separate creator webcam / facecam picture-in-picture overlay box (showing a person speaking/reacting, usually in one of the corners)?',
+      'If YES, return ONLY valid JSON using a 0..1000 normalized bounding box [ymin, xmin, ymax, xmax] tightly around the ENTIRE webcam/facecam rectangle (exclude unrelated game HUD text outside the webcam box):',
+      '{"hasFacecam": true, "box_1000": [ymin, xmin, ymax, xmax], "corner": "top-right"|"top-left"|"bottom-right"|"bottom-left"}',
+      'Example: if the webcam box is in the top-right from 80% to 98% horizontally and 11% to 33% vertically, return {"hasFacecam": true, "box_1000": [110, 800, 330, 980], "corner": "top-right"}.',
+      'If NO separate webcam overlay exists (e.g. full-screen person, podcast, movie, or pure screen capture), return ONLY:',
+      '{"hasFacecam": false}',
+    ].join('\n');
+
+    const resp = await llmService.callLLMWithVision({
+      imageUrls: [imageDataUrl],
+      messages: [{ role: 'user', content: prompt }],
+      max_tokens: 250,
+      temperature: 0.1,
+    });
+
+    const raw = typeof resp === 'string' ? resp : (resp?.text || resp?.content || '');
+    const m = raw.match(/\{[\s\S]*\}/);
+    if (!m) return { hasFacecam: false };
+    const parsed = JSON.parse(m[0]);
+    if (!parsed.hasFacecam || !Array.isArray(parsed.box_1000) || parsed.box_1000.length !== 4) {
+      return { hasFacecam: false };
+    }
+
+    let [ymin, xmin, ymax, xmax] = parsed.box_1000.map(Number);
+    // Normalize if model returned 0..1 floats or 0..100 percentages
+    if (Math.max(ymin, xmin, ymax, xmax) <= 1.05) {
+      ymin *= 1000; xmin *= 1000; ymax *= 1000; xmax *= 1000;
+    } else if (Math.max(ymin, xmin, ymax, xmax) <= 100 && xmax <= 100 && ymax <= 100) {
+      ymin *= 10; xmin *= 10; ymax *= 10; xmax *= 10;
+    }
+
+    const xPct = Math.max(0, Math.min(88, xmin / 10));
+    const yPct = Math.max(0, Math.min(88, ymin / 10));
+    const wPct = Math.max(10, Math.min(45, (xmax - xmin) / 10));
+    const hPct = Math.max(12, Math.min(45, (ymax - ymin) / 10));
+    if (wPct <= 0 || hPct <= 0) return { hasFacecam: false };
+
+    return {
+      hasFacecam: true,
+      xPct: Number(xPct.toFixed(2)),
+      yPct: Number(yPct.toFixed(2)),
+      wPct: Number(Math.min(wPct, 100 - xPct).toFixed(2)),
+      hPct: Number(Math.min(hPct, 100 - yPct).toFixed(2)),
+      corner: parsed.corner || (xPct > 50 ? (yPct > 50 ? 'bottom-right' : 'top-right') : (yPct > 50 ? 'bottom-left' : 'top-left')),
+    };
+  } catch (err) {
+    console.warn('[clipService] detectFacecamLayoutWithVision warn:', err.message);
+    return { hasFacecam: false };
+  }
+}
+
 async function handleWorkerWebhook(body = {}) {
   const { event, jobId, userId } = body;
   if (!jobId || !userId) throw new Error('jobId and userId are required');
 
   const existing = (await getClipJob(userId, jobId)) || { jobId, userId };
+
+  if (event === 'detect_layout') {
+    const layout = await detectFacecamLayoutWithVision(body.imageDataUrl);
+    return { ok: true, layout };
+  }
 
   if (event === 'plan_segment') {
     let segments = Array.isArray(body.segments) ? body.segments : [];
@@ -535,6 +600,7 @@ module.exports = {
   startClipJob,
   runDailyDiscoveryAndClip,
   planClipSegmentWithLLM,
+  detectFacecamLayoutWithVision,
   handleWorkerWebhook,
   getClipJob,
   listClipJobs,
