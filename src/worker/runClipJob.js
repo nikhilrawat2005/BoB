@@ -215,10 +215,10 @@ function formatKaraokeText(text, durSec) {
 
 function buildAssSubtitles(segments, clipStartSec, clipEndSec, customSubtitles = null, hookBanner = '', niche = '', layoutOpts = {}) {
   const isSplitFacecam = Boolean(layoutOpts.isSplitFacecam);
-  const subMarginV = isSplitFacecam ? 495 : 705;
-  const subFontSize = isSplitFacecam ? 58 : 62;
-  const badgeMarginV = isSplitFacecam ? 90 : 195;
-  const hookMarginV = isSplitFacecam ? 148 : 260;
+  const subMarginV = isSplitFacecam ? 445 : 705;
+  const subFontSize = isSplitFacecam ? 56 : 62;
+  const badgeMarginV = isSplitFacecam ? 88 : 195;
+  const hookMarginV = isSplitFacecam ? 146 : 260;
   const hookFontSize = isSplitFacecam ? 50 : 54;
 
   const header = `[Script Info]
@@ -229,9 +229,9 @@ WrapStyle: 0
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Default,DejaVu Sans,${subFontSize},&H0015CCFA,&H00FFFFFF,&H00050811,&HC8050811,-1,0,0,0,100,100,0,0,1,6,3,2,64,64,${subMarginV},1
-Style: Hook,DejaVu Sans,${hookFontSize},&H00FFFFFF,&H00FFFFFF,&H000F172A,&HD80B1220,-1,0,0,0,100,100,1,0,3,18,0,8,56,56,${hookMarginV},1
-Style: Badge,DejaVu Sans,26,&H00F8BD38,&H00FFFFFF,&H000F172A,&HE00F172A,-1,0,0,0,100,100,3,0,3,10,0,8,60,60,${badgeMarginV},1
+Style: Default,DejaVu Sans,${subFontSize},&H0015CCFA,&H00FFFFFF,&H00050811,&HC0050811,-1,0,0,0,100,100,0,0,1,5,2,2,64,64,${subMarginV},1
+Style: Hook,DejaVu Sans,${hookFontSize},&H00FFFFFF,&H00FFFFFF,&H00050811,&HD0050811,-1,0,0,0,100,100,1,0,1,5,3,8,56,56,${hookMarginV},1
+Style: Badge,DejaVu Sans,25,&H00F8BD38,&H00FFFFFF,&H000F172A,&H000F172A,-1,0,0,0,100,100,3,0,3,10,0,8,60,60,${badgeMarginV},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -449,21 +449,21 @@ async function main() {
     const clipDur = Number((endSec - startSec).toFixed(2));
 
     await reportProgress(3, `Phase 3: Downloading clip section (${startSec}s - ${endSec}s)...`);
-    const rawMp4 = path.join(workDir, 'raw.mp4');
+    const rawMp4 = path.join(workDir, 'raw.mkv');
     runYtDlp(
       [
-        '-f', 'bestvideo[height<=1080][vcodec^=avc1][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best',
-        '--merge-output-format', 'mp4',
+        '-f', 'bestvideo[height<=2160]+bestaudio/bestvideo[height<=1440]+bestaudio/bestvideo[height<=1080]+bestaudio/best',
+        '--merge-output-format', 'mkv',
         '--download-sections', `*${startSec}-${endSec}`,
         '--force-keyframes-at-cuts',
         '--no-playlist',
         '-o', rawMp4,
         SOURCE_URL,
       ],
-      { cwd: workDir, stdio: 'inherit', timeout: 240000 }
+      { cwd: workDir, stdio: 'inherit', timeout: 300000 }
     );
 
-    if (!fs.existsSync(rawMp4)) throw new Error('yt-dlp did not produce raw.mp4');
+    if (!fs.existsSync(rawMp4)) throw new Error('yt-dlp did not produce raw.mkv');
 
     await reportProgress(4, 'Phase 4: Inspecting frame layout, framing facecam & rendering HD Short...');
 
@@ -533,27 +533,36 @@ async function main() {
       const camX = Math.max(0, Math.min(srcWidth - camW, even((srcWidth * Number(layout.xPct || 79)) / 100)));
       const camY = Math.max(0, Math.min(srcHeight - camH, even((srcHeight * Number(layout.yPct || 11)) / 100)));
 
-      const boxCamW = 660;
-      const boxCamH = 430;
-      const boxCamX = 210;
-      const boxCamY = 245;
+      const boxCamW = 688;
+      const boxCamH = 404;
+      const boxCamX = 196;
+      const boxCamY = 248;
 
-      const fgW = 996;
-      const fgH = 740;
-      const fgX = 42;
-      const fgY = 705;
-      const mainSrcW = Math.min(srcWidth, even(srcHeight * (fgW / fgH)));
+      const fgW = 1008;
+      const fgH = 810;
+      const fgX = 36;
+      const fgY = 684;
       const isRightCam = String(layout.corner || '').includes('right') || Number(layout.xPct || 0) > 50;
+      const camGapPx = Math.round(srcWidth * 0.03);
+      const targetMainSrcW = even(srcHeight * (fgW / fgH));
+      const safeRightBound = even(Math.max(srcWidth * 0.55, camX - camGapPx));
+      const safeLeftBound = even(Math.max(srcWidth * 0.55, srcWidth - (camX + camW + camGapPx)));
+      const mainSrcW = isRightCam
+        ? Math.min(srcWidth, targetMainSrcW, safeRightBound)
+        : Math.min(srcWidth, targetMainSrcW, safeLeftBound);
       const maxMainX = Math.max(0, srcWidth - mainSrcW);
-      const mainSrcX = isRightCam
-        ? Math.min(maxMainX, even(Math.max(0, camX - mainSrcW) * 0.5))
-        : Math.max(0, even(maxMainX * 0.85));
+      const mainSrcX = isRightCam ? 0 : maxMainX;
+
+      const camNeedsUpscale = camH < boxCamH * 0.85 || camW < boxCamW * 0.85;
+      const camFilterChain = camNeedsUpscale
+        ? `crop=${camW}:${camH}:${camX}:${camY},hqdn3d=1.2:1.2:2.5:2.5,scale=${boxCamW}:${boxCamH}:force_original_aspect_ratio=increase:flags=lanczos+accurate_rnd+full_chroma_int,crop=${boxCamW}:${boxCamH},setsar=1,eq=contrast=1.05:saturation=1.10:brightness=0.02,unsharp=5:5:0.60:3:3:0.0`
+        : `crop=${camW}:${camH}:${camX}:${camY},scale=${boxCamW}:${boxCamH}:force_original_aspect_ratio=increase:flags=lanczos+accurate_rnd+full_chroma_int,crop=${boxCamW}:${boxCamH},setsar=1,eq=contrast=1.05:saturation=1.10:brightness=0.02,unsharp=5:5:0.45:3:3:0.0`;
 
       filterStages.push(
         `[0:v]split=3[bg_src][cam_src][fg_src]`,
-        `[bg_src]${bgCrop},scale=540:960:flags=bilinear,gblur=sigma=24,scale=1080:1920:flags=bilinear,setsar=1,eq=brightness=-0.24:saturation=1.18,vignette=PI/4[bg]`,
-        `[cam_src]crop=${camW}:${camH}:${camX}:${camY},scale=${boxCamW}:${boxCamH}:force_original_aspect_ratio=increase:flags=lanczos,crop=${boxCamW}:${boxCamH},setsar=1,eq=contrast=1.06:saturation=1.12:brightness=0.02,unsharp=5:5:0.75:3:3:0.3[cam]`,
-        `[fg_src]crop=${mainSrcW}:${even(srcHeight)}:${mainSrcX}:0,scale=${fgW}:${fgH}:flags=lanczos,setsar=1,eq=contrast=1.06:saturation=1.14:brightness=0.02,unsharp=5:5:0.55:3:3:0.2[fg]`,
+        `[bg_src]${bgCrop},scale=540:960:flags=bilinear,gblur=sigma=28,scale=1080:1920:flags=bilinear,setsar=1,eq=brightness=-0.12:contrast=0.96:saturation=1.22,vignette=PI/6[bg]`,
+        `[cam_src]${camFilterChain}[cam]`,
+        `[fg_src]crop=${mainSrcW}:${even(srcHeight)}:${mainSrcX}:0,scale=${fgW}:${fgH}:force_original_aspect_ratio=increase:flags=lanczos+accurate_rnd+full_chroma_int,crop=${fgW}:${fgH},setsar=1,eq=contrast=1.05:saturation=1.12:brightness=0.02,unsharp=5:5:0.45:3:3:0.0[fg]`,
         `color=c=#050811@0.92:s=${boxCamW + 20}x${boxCamH + 20}[cam_shadow]`,
         `color=c=#FACC15@0.96:s=${boxCamW + 10}x${boxCamH + 10}[cam_border]`,
         `color=c=#0B1120:s=${boxCamW + 4}x${boxCamH + 4}[cam_hairline]`,
@@ -582,8 +591,8 @@ async function main() {
 
       filterStages.push(
         `[0:v]split=2[bg_src][fg_src]`,
-        `[bg_src]${bgCrop},scale=540:960:flags=bilinear,gblur=sigma=24,scale=1080:1920:flags=bilinear,setsar=1,eq=brightness=-0.22:saturation=1.18,vignette=PI/4[bg]`,
-        `[fg_src]${fgCrop},scale=${fgW}:${fgH}:flags=lanczos,setsar=1,eq=contrast=1.06:saturation=1.14:brightness=0.02,unsharp=5:5:0.55:3:3:0.2[fg]`,
+        `[bg_src]${bgCrop},scale=540:960:flags=bilinear,gblur=sigma=28,scale=1080:1920:flags=bilinear,setsar=1,eq=brightness=-0.12:contrast=0.96:saturation=1.22,vignette=PI/6[bg]`,
+        `[fg_src]${fgCrop},scale=${fgW}:${fgH}:flags=lanczos+accurate_rnd+full_chroma_int,setsar=1,eq=contrast=1.05:saturation=1.12:brightness=0.02,unsharp=5:5:0.45:3:3:0.0[fg]`,
         `color=c=#050811@0.90:s=${fgW + 24}x${fgH + 24}[shadow]`,
         `color=c=#38BDF8@0.95:s=${fgW + 12}x${fgH + 12}[border]`,
         `color=c=#0B1120:s=${fgW + 4}x${fgH + 4}[hairline]`,
@@ -626,10 +635,18 @@ async function main() {
         '-ar', '48000',
         '-c:v', 'libx264',
         '-preset', 'medium',
-        '-crf', '17',
+        '-crf', '16',
+        '-maxrate', '11M',
+        '-bufsize', '22M',
+        '-aq-mode', '3',
+        '-bf', '3',
         '-profile:v', 'high',
         '-level', '4.2',
         '-pix_fmt', 'yuv420p',
+        '-colorspace', 'bt709',
+        '-color_primaries', 'bt709',
+        '-color_trc', 'bt709',
+        '-color_range', 'tv',
         '-c:a', 'aac',
         '-b:a', '192k',
         '-movflags', '+faststart',
