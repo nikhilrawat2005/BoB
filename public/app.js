@@ -10842,6 +10842,13 @@ async function loadStudioOverview(opts = {}) {
     renderYtKpis(ytAutoJobsCache);
   } catch (err) {
     if (!opts.silent) console.warn('[studio] overview failed:', err.message);
+    const errEl = document.getElementById('studio-last-error');
+    if (errEl) {
+      errEl.textContent = `Studio data could not load: ${err.message}`;
+      errEl.classList.remove('hidden');
+    }
+    const label = document.getElementById('studio-loop-label');
+    if (label) label.textContent = 'Studio is not reachable. Deploy the latest backend and press Refresh Studio.';
   }
 }
 
@@ -10881,14 +10888,30 @@ function renderStudioOverview(data) {
     progressText.textContent = `${uploaded} / ${limit} uploads completed today · ${Number(data.readyCount || 0)} ready · ${Number(stats.videosCollected || 0)} videos collected`;
   }
 
+  const ready = Number(data.readyCount || 0);
+  const videosCollected = Number(stats.videosCollected || 0);
+  const videoLimit = Number(settings.dailyVideoLimit || 10);
+  const gapMinutes = Number(settings.uploadGapMinutes || 30);
+  const startHour = String(settings.uploadStartHourIst ?? 8).padStart(2, '0');
+  const clipsMade = Number(stats.totalClips ?? stats.clipsPlanned ?? 0);
+
   const nextEl = document.getElementById('studio-next-action');
   if (nextEl) nextEl.textContent = data.nextActionLabel || (running ? 'Running now' : '—');
   const uploadCount = document.getElementById('studio-upload-count');
   if (uploadCount) uploadCount.textContent = `${uploaded} / ${limit}`;
   const readyCount = document.getElementById('studio-ready-count');
-  if (readyCount) readyCount.textContent = String(Number(data.readyCount || 0));
+  if (readyCount) readyCount.textContent = String(ready);
   const videoCount = document.getElementById('studio-video-count');
-  if (videoCount) videoCount.textContent = `${Number(stats.videosCollected || 0)} / ${Number(settings.dailyVideoLimit || 10)}`;
+  if (videoCount) videoCount.textContent = `${videosCollected} / ${videoLimit}`;
+
+  const collectState = document.getElementById('studio-collect-state');
+  if (collectState) collectState.textContent = `${videosCollected} / ${videoLimit} videos stored`;
+  const generateState = document.getElementById('studio-generate-state');
+  if (generateState) generateState.textContent = `${clipsMade} clips made · ${Number(stats.clipsReady || 0)} ready`;
+  const uploadState = document.getElementById('studio-upload-state');
+  if (uploadState) uploadState.textContent = `${ready} ready · ${uploaded} / ${limit} uploaded`;
+  const loopState = document.getElementById('studio-loop-state');
+  if (loopState) loopState.textContent = `${limit} uploads/day · ${startHour}:00 IST · ${gapMinutes} min gap`;
 
   const errEl = document.getElementById('studio-last-error');
   if (errEl) {
@@ -10904,17 +10927,23 @@ function renderStudioOverview(data) {
   if (loopBtn) {
     const strong = loopBtn.querySelector('strong');
     const small = loopBtn.querySelector('small');
+    const cta = loopBtn.querySelector('.studio-loop-cta');
     if (running) {
       if (strong) strong.textContent = 'Loop Running';
       if (small) small.textContent = 'Use Pause Loop to stop at this point';
+      if (cta) cta.textContent = 'Running';
       loopBtn.disabled = true;
     } else if (completed) {
       if (strong) strong.textContent = 'Done for Today';
       if (small) small.textContent = 'Next cycle starts at 00:15 IST';
+      if (cta) cta.textContent = 'Done';
       loopBtn.disabled = true;
     } else {
       if (strong) strong.textContent = paused ? 'Resume Daily Loop' : 'Start Daily Loop';
-      if (small) small.textContent = paused ? 'Continue from the exact paused step' : 'Collect → render → upload on schedule';
+      if (small) small.textContent = paused
+        ? 'Continue from the exact paused step'
+        : `${limit} public uploads from ${startHour}:00 IST every ${gapMinutes} min`;
+      if (cta) cta.textContent = paused ? 'Resume' : 'Start';
       loopBtn.disabled = false;
     }
   }
@@ -10937,6 +10966,10 @@ function renderStudioOverview(data) {
 function renderStudioPipeline(pipeline) {
   const el = document.getElementById('studio-pipeline');
   if (!el) return;
+  if (!pipeline.length) {
+    el.innerHTML = '<div class="studio-empty">Pipeline will appear after the first video is collected.</div>';
+    return;
+  }
   el.innerHTML = pipeline.map((p) => `
     <div class="studio-pipeline-item ${escHtml(p.key)}">
       <strong>${Number(p.count || 0)}</strong>
@@ -10948,6 +10981,10 @@ function renderStudioPipeline(pipeline) {
 function renderStudioUploadSlots(slots) {
   const el = document.getElementById('studio-upload-slots');
   if (!el) return;
+  if (!slots.length) {
+    el.innerHTML = '<div class="studio-empty">Upload times will appear after the first daily collection.</div>';
+    return;
+  }
   el.innerHTML = slots.map((s) => {
     const labels = { uploaded: 'Uploaded', next: 'Next', scheduled: 'Scheduled', open: 'Open' };
     return `<div class="studio-slot ${escHtml(s.status)}">
@@ -11166,18 +11203,6 @@ async function loadYtAutoSettings() {
     if (regEl) regEl.value = s.regionCode || 'IN';
     if (bragEl) bragEl.checked = s.useBragOverlay !== false;
     if (optEl) optEl.checked = s.autoOptimizeNiches !== false;
-
-    const startLabel = formatHourSlotLabel(s.scheduleStartHourIst ?? 9);
-    const gapH = s.scheduleGapHours ?? 2;
-    const subEl = document.getElementById('yt-studio-schedule-sub');
-    const badgeEl = document.getElementById('yt-schedule-badge');
-    if ((s.publishMode || 'scheduled') === 'scheduled') {
-      if (subEl) subEl.textContent = `Overnight render at 02:00 AM IST · Staggered Shorts starting ${startLabel} IST (+${gapH}h gap) · Auto niche optimization`;
-      if (badgeEl) badgeEl.textContent = `Night Render 02:00 AM · ${startLabel} +${gapH}h`;
-    } else {
-      if (subEl) subEl.textContent = `Overnight render at 02:00 AM IST · Mode: ${s.publishMode} · Auto niche optimization`;
-      if (badgeEl) badgeEl.textContent = `Mode: ${s.publishMode}`;
-    }
 
     renderYtNicheBars(s.nicheWeights, s.lastAuditReport?.nicheScores);
     if (s.lastAuditReport?.aiInsight) {

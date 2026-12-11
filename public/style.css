@@ -7290,7 +7290,23 @@ body.collab-on .collab-state { color: #fff; background: var(--green); }
 }
 
 /* -- Studio Control Center ----------------------------------------------- */
+/* The Studio body is a scrolling flex column. Without this, the browser
+   shrinks the command center to a few pixels (it has overflow:hidden) and the
+   action buttons become invisible on shorter screens. */
+.view-workspace .view-body.yt-studio-body {
+  padding: 20px;
+}
+
+.yt-studio-body > * {
+  flex-shrink: 0;
+}
+
+#view-yt-automate .yt-analytics-row {
+  grid-template-columns: 1fr;
+}
+
 .studio-command-center {
+  min-height: min-content;
   position: relative;
   overflow: hidden;
   background: linear-gradient(135deg, rgba(56, 189, 248, 0.10), rgba(139, 92, 246, 0.08) 45%, rgba(16, 185, 129, 0.06));
@@ -7397,19 +7413,20 @@ body.collab-on .collab-state { color: #fff; background: var(--green); }
 
 .studio-action-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
 }
 
 .studio-action-btn {
   display: flex;
-  align-items: center;
-  gap: 10px;
+  align-items: flex-start;
+  gap: 11px;
+  min-height: 82px;
   text-align: left;
   border: 1px solid rgba(56, 189, 248, 0.18);
   background: rgba(8, 10, 16, 0.55);
   border-radius: 12px;
-  padding: 11px 12px;
+  padding: 12px;
   color: var(--text, #f2f5f9);
   cursor: pointer;
   transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
@@ -7426,10 +7443,18 @@ body.collab-on .collab-state { color: #fff; background: var(--green); }
   cursor: not-allowed;
 }
 
+.studio-action-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
 .studio-action-btn strong {
   display: block;
-  font-size: 12.5px;
-  font-weight: 650;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.25;
 }
 
 .studio-action-btn small {
@@ -7440,16 +7465,24 @@ body.collab-on .collab-state { color: #fff; background: var(--green); }
   line-height: 1.35;
 }
 
-.studio-action-btn.studio-loop-btn {
-  border-color: rgba(16, 185, 129, 0.34);
-  background: rgba(16, 185, 129, 0.07);
+.studio-action-copy em {
+  display: block;
+  margin-top: 7px;
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: #38bdf8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .studio-step-num {
   flex-shrink: 0;
-  width: 26px;
-  height: 26px;
-  border-radius: 8px;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
   display: grid;
   place-items: center;
   font-size: 12px;
@@ -7458,8 +7491,112 @@ body.collab-on .collab-state { color: #fff; background: var(--green); }
   background: linear-gradient(135deg, #38bdf8, #8b5cf6);
 }
 
-.studio-loop-btn .studio-step-num {
-  background: linear-gradient(135deg, #10b981, #34d399);
+.studio-action-collect .studio-step-num {
+  background: linear-gradient(135deg, #38bdf8, #0ea5e9);
+}
+
+.studio-action-generate .studio-step-num {
+  background: linear-gradient(135deg, #a78bfa, #7c3aed);
+  color: #fff;
+}
+
+.studio-action-generate .studio-action-copy em {
+  color: #a78bfa;
+}
+
+.studio-action-upload .studio-step-num {
+  background: linear-gradient(135deg, #34d399, #10b981);
+}
+
+.studio-action-upload .studio-action-copy em {
+  color: #34d399;
+}
+
+/* The daily loop is intentionally separate from the three manual steps. */
+.studio-loop-bar {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: 100%;
+  padding: 13px 15px;
+  border-radius: 12px;
+  border: 1px solid rgba(16, 185, 129, 0.38);
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.13), rgba(56, 189, 248, 0.06));
+  color: var(--text, #f2f5f9);
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.studio-loop-bar:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: rgba(16, 185, 129, 0.65);
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.2), rgba(56, 189, 248, 0.09));
+}
+
+.studio-loop-bar:disabled {
+  opacity: 0.62;
+  cursor: not-allowed;
+}
+
+.studio-loop-icon {
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  font-size: 23px;
+  font-weight: 800;
+  line-height: 1;
+  color: #04150e;
+  background: linear-gradient(135deg, #34d399, #10b981);
+  box-shadow: 0 0 18px rgba(16, 185, 129, 0.22);
+}
+
+.studio-loop-copy {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.studio-loop-copy strong {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 750;
+  line-height: 1.25;
+}
+
+.studio-loop-copy small {
+  display: block;
+  margin-top: 2px;
+  font-size: 10.5px;
+  line-height: 1.35;
+  color: var(--text3, #868f9e);
+}
+
+.studio-loop-copy em {
+  display: block;
+  margin-top: 5px;
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 700;
+  color: #34d399;
+}
+
+.studio-loop-cta {
+  flex-shrink: 0;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.18);
+  border: 1px solid rgba(16, 185, 129, 0.42);
+  color: #34d399;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 .studio-loop-meta {
@@ -7776,21 +7913,35 @@ body.collab-on .collab-state { color: #fff; background: var(--green); }
   border-radius: 9px;
 }
 
+.studio-pipeline > .studio-empty,
+.studio-upload-slots > .studio-empty,
+.studio-clips-grid > .studio-empty {
+  grid-column: 1 / -1;
+}
+
 @media (max-width: 900px) {
-  .studio-action-grid,
   .studio-loop-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .studio-two-col { grid-template-columns: 1fr; }
   .studio-clips-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
+@media (max-width: 700px) {
+  .view-workspace .view-body.yt-studio-body { padding: 14px; }
+  .studio-action-grid { grid-template-columns: 1fr; }
+  .studio-action-btn { min-height: 0; }
+  .studio-loop-bar { align-items: flex-start; }
+  .studio-loop-cta { margin-top: 5px; }
+}
+
 @media (max-width: 600px) {
-  .studio-action-grid,
   .studio-loop-meta,
   .studio-clips-grid { grid-template-columns: 1fr; }
   .studio-pipeline { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .studio-upload-slots { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .studio-video-row { grid-template-columns: 24px minmax(0, 1fr) 70px; }
   .studio-video-count { display: none; }
+  .studio-loop-bar { flex-wrap: wrap; }
+  .studio-loop-cta { width: 100%; text-align: center; }
 }
 
 .studio-video-row,

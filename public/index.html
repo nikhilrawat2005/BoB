@@ -1114,23 +1114,41 @@
               <div class="studio-progress-caption" id="studio-progress-text">0 / 6 uploads completed today</div>
 
               <div class="studio-action-grid">
-                <button type="button" id="studio-collect-btn" class="studio-action-btn">
+                <button type="button" id="studio-collect-btn" class="studio-action-btn studio-action-collect">
                   <span class="studio-step-num">1</span>
-                  <span><strong>Collect 10 Links</strong><small>Find trending videos and store them</small></span>
+                  <span class="studio-action-copy">
+                    <strong>Collect Links</strong>
+                    <small>Find up to 10 trending videos</small>
+                    <em id="studio-collect-state">0 / 10 videos stored</em>
+                  </span>
                 </button>
-                <button type="button" id="studio-generate-btn" class="studio-action-btn">
+                <button type="button" id="studio-generate-btn" class="studio-action-btn studio-action-generate">
                   <span class="studio-step-num">2</span>
-                  <span><strong>Generate Clips</strong><small>Make as many clips as each video supports</small></span>
+                  <span class="studio-action-copy">
+                    <strong>Generate Clips</strong>
+                    <small>Make as many clips as each video supports</small>
+                    <em id="studio-generate-state">0 clips made</em>
+                  </span>
                 </button>
-                <button type="button" id="studio-upload-btn" class="studio-action-btn">
+                <button type="button" id="studio-upload-btn" class="studio-action-btn studio-action-upload">
                   <span class="studio-step-num">3</span>
-                  <span><strong>Upload Next Clip</strong><small>Publish one Short, then close</small></span>
-                </button>
-                <button type="button" id="studio-loop-btn" class="studio-action-btn studio-loop-btn">
-                  <span class="studio-step-num">∞</span>
-                  <span><strong>Start Daily Loop</strong><small>Collect → render → upload on schedule</small></span>
+                  <span class="studio-action-copy">
+                    <strong>Upload One Clip</strong>
+                    <small>Publish one Short, then close</small>
+                    <em id="studio-upload-state">0 ready · 0 / 6 uploaded</em>
+                  </span>
                 </button>
               </div>
+
+              <button type="button" id="studio-loop-btn" class="studio-loop-bar">
+                <span class="studio-loop-icon">&#8734;</span>
+                <span class="studio-loop-copy">
+                  <strong>Start Daily Loop</strong>
+                  <small>Collect → render → 6 public uploads from 08:00 IST, every 30 minutes</small>
+                  <em id="studio-loop-state">Loop is off · 6 uploads/day</em>
+                </span>
+                <span class="studio-loop-cta">Start</span>
+              </button>
 
               <div class="studio-loop-meta">
                 <div class="studio-meta-item"><span>Next action</span><strong id="studio-next-action">—</strong></div>
@@ -1291,13 +1309,12 @@
             <!-- Action & Quick Clip Bar -->
             <div class="yt-action-bar">
               <div class="yt-url-input-wrap">
-                <input type="url" id="yt-auto-url-input" class="form-control" placeholder="Paste any YouTube URL to clip in 4K split-screen & schedule..." />
-                <button type="button" id="yt-auto-clip-url-btn" class="btn-accent tester-run-btn">Clip &amp; Schedule</button>
+                <input type="url" id="yt-auto-url-input" class="form-control" placeholder="Optional: paste one YouTube URL for a one-off clip..." />
+                <button type="button" id="yt-auto-clip-url-btn" class="btn-accent tester-run-btn">One-off Clip</button>
               </div>
               <div class="yt-quick-btns">
-                <button type="button" id="yt-auto-daily-run-btn" class="btn-small">Run Night Batch Now</button>
-                <button type="button" id="yt-auto-audit-btn" class="btn-small">Audit Response</button>
-                <button type="button" id="yt-auto-refresh-btn" class="btn-small" title="Refresh clips & stats">Refresh</button>
+                <button type="button" id="yt-auto-audit-btn" class="btn-small">Refresh Analytics</button>
+                <button type="button" id="yt-auto-refresh-btn" class="btn-small" title="Refresh clips & stats">Refresh List</button>
               </div>
             </div>
 
@@ -1305,19 +1322,11 @@
             <div class="yt-analytics-row">
               <div class="yt-panel-card">
                 <div class="yt-panel-head">
-                  <h3>Daily Upload Schedule (IST)</h3>
-                  <span class="yt-panel-badge" id="yt-schedule-badge">Night Render 02:00 AM · +2h Slots</span>
-                </div>
-                <div id="yt-schedule-slots" class="yt-schedule-slots"></div>
-              </div>
-
-              <div class="yt-panel-card">
-                <div class="yt-panel-head">
                   <h3>Niche Performance &amp; Response</h3>
                   <span class="yt-panel-badge" id="yt-auto-weights-line">Equal exploration (20% each)</span>
                 </div>
                 <div id="yt-niche-bars" class="yt-niche-bars"></div>
-                <p id="yt-auto-audit-insight" class="yt-audit-insight">Run "Audit Response" after Shorts collect views to score audience engagement and boost winning niches.</p>
+                <p id="yt-auto-audit-insight" class="yt-audit-insight">Refresh analytics after Shorts collect views to score audience engagement and boost winning niches.</p>
               </div>
             </div>
 
