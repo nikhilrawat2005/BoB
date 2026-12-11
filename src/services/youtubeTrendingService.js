@@ -165,6 +165,7 @@ async function fetchTrendingViaYouTubeApi({ apiKey, regionCode, query, maxResult
     durationSec: parseIsoDurationToSec(v.contentDetails?.duration),
     viewCount: Number(v.statistics?.viewCount || 0),
     likeCount: Number(v.statistics?.likeCount || 0),
+    caption: v.contentDetails?.caption || 'false',
     liveBroadcastContent: v.snippet?.liveBroadcastContent || 'none',
   }));
 }
@@ -190,6 +191,7 @@ async function fetchTrendingPopularViaApi({ apiKey, regionCode }) {
     durationSec: parseIsoDurationToSec(v.contentDetails?.duration),
     viewCount: Number(v.statistics?.viewCount || 0),
     likeCount: Number(v.statistics?.likeCount || 0),
+    caption: v.contentDetails?.caption || 'false',
     liveBroadcastContent: v.snippet?.liveBroadcastContent || 'none',
   }));
 }
@@ -311,6 +313,7 @@ async function findDailyTrendingVideos(userId, opts = {}) {
     if (!v.videoId || seenIds.has(v.videoId) || batchIds.has(v.videoId)) continue;
     if (v.liveBroadcastContent && v.liveBroadcastContent !== 'none') continue;
     if (v.categoryId === '10') continue; // Skip Music category
+    if (v.caption && v.caption !== 'true') continue; // Skip videos with captions disabled
     if (v.durationSec > 0 && (v.durationSec < 120 || v.durationSec > 5400)) continue; // 2 min to 90 min
     batchIds.add(v.videoId);
     filtered.push(v);
