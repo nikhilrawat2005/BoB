@@ -64,7 +64,7 @@ async function getUserClipSettings(userId) {
   const snap = await db.collection('users').doc(userId).collection('clipSettings').doc('config').get();
   const data = snap.exists ? snap.data() : {};
   return {
-    dailyCount: Math.min(8, Math.max(1, Number(data.dailyCount || 6))),
+    dailyCount: Math.min(10, Math.max(1, Number(data.dailyCount || 6))),
     regionCode: String(data.regionCode || 'IN').toUpperCase(),
     privacyStatus: ['public', 'unlisted', 'private'].includes(data.privacyStatus) ? data.privacyStatus : 'public',
     publishMode: ['scheduled', 'immediate', 'private_draft'].includes(data.publishMode) ? data.publishMode : 'scheduled',
@@ -289,7 +289,7 @@ async function rankCandidatesWithLLM(candidates, targetCount) {
  */
 async function findDailyTrendingVideos(userId, opts = {}) {
   const settings = await getUserClipSettings(userId);
-  const count = Math.min(8, Math.max(1, Number(opts.count || settings.dailyCount || 6)));
+  const count = Math.min(10, Math.max(1, Number(opts.count || settings.dailyCount || 6)));
   const regionCode = String(opts.regionCode || settings.regionCode || 'IN').toUpperCase();
   const apiKey = (process.env.YOUTUBE_API_KEY || '').trim();
 

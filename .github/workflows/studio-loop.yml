@@ -1,0 +1,25 @@
+name: Studio Loop Tick
+
+on:
+  schedule:
+    # Every 10 minutes. GitHub may delay scheduled runs during peak load.
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Tick enabled studio loops
+        env:
+          BASE_URL: ${{ secrets.PUBLIC_BOB_BASE_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$BASE_URL" ]; then
+            echo "PUBLIC_BOB_BASE_URL secret is not set"; exit 1
+          fi
+          curl -fsS -X POST "${BASE_URL%/}/api/studio/cron-tick" \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            -H "Content-Type: application/json" \
+            -d '{}'

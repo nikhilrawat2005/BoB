@@ -23,6 +23,15 @@ on:
       callbackUrl:
         required: true
         type: string
+      # JSON: { startSec, endSec, title, hook, caption, hashtags }
+      clipPlan:
+        required: false
+        default: ''
+        type: string
+      skipYoutubeUpload:
+        required: false
+        default: 'false'
+        type: string
 
 jobs:
   clip-and-upload:
@@ -61,6 +70,8 @@ jobs:
           NICHE: ${{ github.event.inputs.niche }}
           USE_BRAG_OVERLAY: ${{ github.event.inputs.useBragOverlay }}
           CALLBACK_URL: ${{ github.event.inputs.callbackUrl }}
+          CLIP_PLAN: ${{ github.event.inputs.clipPlan }}
+          SKIP_YOUTUBE_UPLOAD: ${{ github.event.inputs.skipYoutubeUpload }}
           CLIP_WORKER_SECRET: ${{ secrets.CLIP_WORKER_SECRET }}
           BRAG_WORKER_SECRET: ${{ secrets.BRAG_WORKER_SECRET }}
           TESTER_WORKER_SECRET: ${{ secrets.TESTER_WORKER_SECRET }}

@@ -60,6 +60,19 @@ async function dispatchClipWorkflow(job, baseUrl) {
       niche: job.niche || 'general',
       useBragOverlay: String(job.useBragOverlay !== false),
       callbackUrl,
+      // GitHub allows at most 10 workflow_dispatch inputs, so the planned
+      // segment is sent as one compact JSON string instead of seven inputs.
+      clipPlan: job.clipStartSec != null
+        ? JSON.stringify({
+          startSec: job.clipStartSec,
+          endSec: job.clipEndSec,
+          title: String(job.clipTitle || '').replace(/\s+/g, ' ').slice(0, 95),
+          hook: String(job.hookBanner || '').replace(/\s+/g, ' ').slice(0, 60),
+          caption: String(job.caption || '').replace(/\s+/g, ' ').slice(0, 1400),
+          hashtags: Array.isArray(job.hashtags) ? job.hashtags.join(' ').slice(0, 300) : '',
+        })
+        : '',
+      skipYoutubeUpload: String(Boolean(job.deferUpload)),
     },
   };
 
@@ -189,6 +202,122 @@ async function startClipJob(userId, payload = {}, baseUrl = '') {
   }
 
   return job;
+}
+
+/**
+ * Creates a clip job from a segment that the Studio planner already selected.
+ * The GitHub worker renders the clip only; the Studio uploads it later from the
+ * ready queue so the loop can be paused/resumed without cancelling uploads.
+ */
+async function createPlannedClipJob(userId, payload = {}, baseUrl = '') {
+  const sourceUrl = String(payload.sourceUrl || payload.url || '').trim();
+  const videoId = payload.videoId || youtubeService.extractVideoId(sourceUrl);
+  if (!videoId) throw new Error('Valid YouTube video URL is required.');
+
+  const plan = payload.segment || payload.plan || {};
+  const startSec = Number(plan.startSec);
+  const endSec = Number(plan.endSec);
+  if (!Number.isFinite(startSec) || !Number.isFinite(endSec) || endSec - startSec < 12) {
+    throw new Error('A valid planned segment (startSec/endSec) is required.');
+  }
+
+  const jobId = `clip_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`;
+  const hashtags = Array.isArray(plan.hashtags) && plan.hashtags.length > 0
+    ? plan.hashtags
+    : ['#Shorts', '#Trending'];
+
+  const job = {
+    jobId,
+    userId,
+    sourceUrl: `https://www.youtube.com/watch?v=${videoId}`,
+    videoId,
+    sourceVideoId: payload.sourceVideoId || videoId,
+    sourceTitle: String(payload.sourceTitle || plan.sourceTitle || `YouTube Video (${videoId})`).slice(0, 180),
+    niche: payload.niche || 'general',
+    runId: payload.runId || null,
+    clipIndex: Number(payload.clipIndex || 0),
+    clipCount: Number(payload.clipCount || 1),
+    clipStartSec: Number(startSec.toFixed(1)),
+    clipEndSec: Number(endSec.toFixed(1)),
+    clipTitle: String(plan.clipTitle || payload.sourceTitle || 'Trending Short').slice(0, 95),
+    hookBanner: String(plan.hookBanner || 'WATCH THIS').slice(0, 60),
+    caption: String(plan.caption || '').slice(0, 1600),
+    hashtags: hashtags.slice(0, 10),
+    publishMode: 'immediate',
+    privacyStatus: ['public', 'unlisted', 'private'].includes(payload.privacyStatus)
+      ? payload.privacyStatus
+      : 'public',
+    useBragOverlay: payload.useBragOverlay !== false,
+    autoUpload: false,
+    deferUpload: true,
+    status: 'queued',
+    progress: { phase: 0, label: 'Queued — dispatching render worker...', done: 0, total: 5 },
+    startedAt: new Date().toISOString(),
+    createdAt: new Date().toISOString(),
+  };
+
+  await saveClipJob(job);
+
+  if (baseUrl) {
+    try {
+      await dispatchClipWorkflow(job, baseUrl);
+    } catch (err) {
+      await saveClipJob({
+        ...job,
+        status: 'error',
+        error: `Dispatch failed: ${err.message}`,
+        progress: { phase: 0, label: `Dispatch failed: ${err.message}`, done: 0, total: 5 },
+      });
+      throw err;
+    }
+  }
+
+  return job;
+}
+
+/**
+ * Uploads one rendered clip from the ready queue to the configured channel.
+ * Uses public privacy and no scheduled publishAt so the Studio controls timing.
+ */
+async function uploadClipJob(userId, jobId) {
+  const job = await getClipJob(userId, jobId);
+  if (!job) throw new Error('Clip job not found');
+  if (job.youtubeVideoId) return { ...job, alreadyUploaded: true };
+  if (!job.clipVideoUrl) throw new Error('Clip video is not rendered yet.');
+
+  const conn = await youtubeUpload.getConnectionStatus(userId);
+  if (!conn.connected) throw new Error('YouTube channel is not connected.');
+
+  const vidRes = await httpFetch(job.clipVideoUrl);
+  if (!vidRes.ok) throw new Error(`Failed to fetch rendered clip (${vidRes.status})`);
+  const videoBuffer = Buffer.from(await vidRes.arrayBuffer());
+
+  const hashtagsStr = Array.isArray(job.hashtags) ? job.hashtags.join(' ') : '#Shorts';
+  const fullDescription = `${job.caption || ''}\n\n${hashtagsStr}\n\nSource: ${job.sourceUrl || ''}`.trim();
+  const uploadResult = await youtubeUpload.uploadShortToYouTube({
+    userId,
+    videoBuffer,
+    title: job.clipTitle || job.sourceTitle,
+    description: fullDescription,
+    tags: job.hashtags || ['Shorts'],
+    privacyStatus: job.privacyStatus || 'public',
+    publishAt: null,
+  });
+
+  const now = new Date().toISOString();
+  const updated = {
+    ...job,
+    status: 'uploaded',
+    youtubeVideoId: uploadResult.youtubeVideoId,
+    youtubeUrl: uploadResult.youtubeUrl,
+    privacyStatus: uploadResult.privacyStatus,
+    scheduledPublishAt: null,
+    uploadedAt: now,
+    finishedAt: now,
+    progress: { phase: 5, label: 'Uploaded to YouTube', done: 5, total: 5 },
+  };
+  await saveClipJob(updated);
+  return updated;
 }
 
 /**
@@ -460,6 +589,142 @@ async function planClipSegmentWithLLM({ sourceTitle, niche, segments = [] }) {
   return plan;
 }
 
+function buildFallbackClipPlans(normSegments, sourceTitle, niche, maxClips) {
+  const last = normSegments[normSegments.length - 1];
+  const duration = last ? last.startSec + last.durationSec : 0;
+  if (duration < 25) return [];
+
+  const desired = Math.max(1, Math.min(maxClips, Math.floor(duration / 150)));
+  const spacing = duration / (desired + 1);
+  const clipLen = Math.min(50, Math.max(28, spacing * 0.62));
+  const plans = [];
+
+  for (let i = 0; i < desired; i += 1) {
+    let start = spacing * (i + 1) - clipLen / 2;
+    if (duration > 180) start = Math.max(30, start);
+    start = Math.max(0, Math.min(Math.max(0, duration - clipLen - 1), start));
+    const end = Math.min(duration - 0.5, start + clipLen);
+    if (end - start < 22) continue;
+    plans.push({
+      startSec: Number(start.toFixed(1)),
+      endSec: Number(end.toFixed(1)),
+      clipTitle: `${String(sourceTitle || 'Trending Clip').slice(0, 70)} — Part ${i + 1}`,
+      hookBanner: 'MUST WATCH',
+      caption: `${sourceTitle || 'Trending insight'}\n\nFollow for daily clips!`,
+      hashtags: ['#Shorts', '#Trending', '#Insights'],
+      niche,
+    });
+  }
+
+  return plans;
+}
+
+/**
+ * Picks multiple non-overlapping clips from one transcript. The model decides
+ * how many strong moments a video has (up to maxClips), so short videos produce
+ * fewer clips and long videos can produce the full batch.
+ */
+async function planMultipleClipSegmentsWithLLM({ sourceTitle, niche, segments = [], maxClips = 5 }) {
+  const normSegments = normalizeTranscriptSegments(segments);
+  const last = normSegments[normSegments.length - 1];
+  const duration = last ? last.startSec + last.durationSec : 0;
+  if (normSegments.length === 0 || duration < 20) return [];
+
+  const blocks = [];
+  let cur = null;
+  for (const s of normSegments) {
+    if (!cur || (s.startSec - cur.startSec) >= 4.0) {
+      if (cur) blocks.push(cur);
+      cur = { startSec: s.startSec, text: s.text };
+    } else {
+      cur.text += ' ' + s.text;
+    }
+  }
+  if (cur) blocks.push(cur);
+
+  const step = blocks.length > 420 ? Math.ceil(blocks.length / 420) : 1;
+  const sampled = blocks.filter((_, idx) => idx % step === 0);
+  const compactSegments = sampled.map((s) => `[${s.startSec.toFixed(1)}s] ${s.text}`).join('\n');
+  const safeMax = Math.max(1, Math.min(5, Number(maxClips) || 5));
+
+  const systemPrompt = [
+    'You are an expert viral YouTube Shorts editor.',
+    `From the transcript, choose up to ${safeMax} NON-OVERLAPPING highlight clips.`,
+    'Choose as many strong, self-contained moments as the video genuinely supports (1 to ' + safeMax + '). A 2-minute video may support only 1; a 10+ minute video usually supports 3-5.',
+    'Each clip must be 30-54 seconds long, with a strong opening hook and a satisfying ending.',
+    'Never choose the 0s-45s intro greeting when the video is longer than 3 minutes.',
+    'Clips must not overlap and must be ordered from earliest to latest in the source video.',
+    'For each clip craft: clipTitle (<=85 chars), hookBanner (3-5 words, ALL CAPS), caption (2 sentences + CTA), hashtags (6-8 tags, always include #Shorts).',
+    'Return ONLY a valid JSON array: [{"startSec":number,"endSec":number,"clipTitle":string,"hookBanner":string,"caption":string,"hashtags":string[]}]',
+  ].join('\n');
+
+  let parsed = [];
+  try {
+    const resp = await llmService.callLLM({
+      role: 'research',
+      messages: [
+        { role: 'system', content: systemPrompt },
+        {
+          role: 'user',
+          content: `Video Title: ${sourceTitle}\nNiche: ${niche}\nVideo duration: ${Math.round(duration)}s\n\nTranscript:\n${compactSegments.slice(0, 22000)}`,
+        },
+      ],
+      max_tokens: 1800,
+      temperature: 0.3,
+    });
+    const raw = typeof resp === 'string' ? resp : (resp?.text || resp?.content || '');
+    const m = raw.match(/\[[\s\S]*\]/);
+    if (m) {
+      const arr = JSON.parse(m[0]);
+      if (Array.isArray(arr)) parsed = arr;
+    }
+  } catch (err) {
+    console.warn('[clipService] multi-clip plan warn:', err.message);
+  }
+
+  const accepted = [];
+  const sorted = parsed
+    .map((p) => ({
+      startSec: Number(p?.startSec),
+      endSec: Number(p?.endSec),
+      clipTitle: String(p?.clipTitle || '').trim(),
+      hookBanner: String(p?.hookBanner || '').trim(),
+      caption: String(p?.caption || '').trim(),
+      hashtags: Array.isArray(p?.hashtags) ? p.hashtags : [],
+    }))
+    .filter((p) => Number.isFinite(p.startSec) && Number.isFinite(p.endSec))
+    .sort((a, b) => a.startSec - b.startSec);
+
+  for (const p of sorted) {
+    let start = Math.max(0, Math.min(duration - 20, p.startSec));
+    let end = Math.max(start + 20, Math.min(duration, p.endSec));
+    if (end - start < 22) end = Math.min(duration, start + 40);
+    if (end - start > 56) end = start + 52;
+    if (end <= start + 12) continue;
+    if (duration > 180 && start < 30) {
+      start = 30;
+      end = Math.min(duration, start + Math.max(30, end - p.startSec));
+    }
+    if (accepted.some((q) => start < q.endSec + 1 && end > q.startSec - 1)) continue;
+
+    const hashtags = p.hashtags.map((h) => String(h).trim()).filter(Boolean);
+    if (!hashtags.some((h) => h.toLowerCase() === '#shorts')) hashtags.unshift('#Shorts');
+    accepted.push({
+      startSec: Number(start.toFixed(1)),
+      endSec: Number(end.toFixed(1)),
+      clipTitle: (p.clipTitle || `${String(sourceTitle || 'Trending Clip').slice(0, 70)} — Clip ${accepted.length + 1}`).slice(0, 90),
+      hookBanner: (p.hookBanner || 'WATCH THIS').slice(0, 50),
+      caption: (p.caption || `${sourceTitle || 'Trending insight'}\n\nFollow for daily clips!`).slice(0, 1500),
+      hashtags: hashtags.slice(0, 8),
+      niche,
+    });
+    if (accepted.length >= safeMax) break;
+  }
+
+  if (accepted.length > 0) return accepted;
+  return buildFallbackClipPlans(normSegments, sourceTitle, niche, safeMax);
+}
+
 /**
  * Inspects a single frame of the downloaded source video using Vision LLM to detect
  * whether a creator webcam/facecam overlay box exists and where to crop gameplay cleanly.
@@ -611,17 +876,21 @@ async function handleWorkerWebhook(body = {}) {
   }
 
   if (event === 'done') {
+    const renderedOnly = Boolean(existing.deferUpload) && !body.youtubeVideoId && !existing.youtubeVideoId;
     await saveClipJob({
       ...existing,
-      status: 'done',
+      status: renderedOnly ? 'rendered' : 'done',
       clipVideoUrl: body.clipVideoUrl || existing.clipVideoUrl || null,
       posterUrl: body.posterUrl || existing.posterUrl || null,
       sizeBytes: body.sizeBytes || null,
       storageProvider: body.storageProvider || null,
       youtubeVideoId: body.youtubeVideoId || existing.youtubeVideoId || null,
       youtubeUrl: body.youtubeUrl || existing.youtubeUrl || null,
-      finishedAt: new Date().toISOString(),
-      progress: { phase: 5, label: 'Clip ready & published!', done: 5, total: 5 },
+      renderedAt: renderedOnly ? new Date().toISOString() : existing.renderedAt,
+      finishedAt: renderedOnly ? null : new Date().toISOString(),
+      progress: renderedOnly
+        ? { phase: 5, label: 'Clip rendered — ready for Studio upload', done: 5, total: 5 }
+        : { phase: 5, label: 'Clip ready & published!', done: 5, total: 5 },
     });
     return { ok: true };
   }
@@ -644,7 +913,7 @@ async function saveUserClipSettings(userId, updates = {}) {
   if (!db || !userId) throw new Error('Database not initialized');
   const current = await youtubeTrending.getUserClipSettings(userId);
   const next = {
-    dailyCount: updates.dailyCount !== undefined ? Math.min(8, Math.max(1, Number(updates.dailyCount))) : current.dailyCount,
+    dailyCount: updates.dailyCount !== undefined ? Math.min(10, Math.max(1, Number(updates.dailyCount))) : current.dailyCount,
     regionCode: updates.regionCode ? String(updates.regionCode).toUpperCase().slice(0, 2) : current.regionCode,
     publishMode: ['scheduled', 'immediate', 'private_draft'].includes(updates.publishMode)
       ? updates.publishMode
@@ -740,8 +1009,11 @@ async function retryClipJob(userId, jobId, baseUrl = '') {
 
 module.exports = {
   startClipJob,
+  createPlannedClipJob,
+  uploadClipJob,
   runDailyDiscoveryAndClip,
   planClipSegmentWithLLM,
+  planMultipleClipSegmentsWithLLM,
   detectFacecamLayoutWithVision,
   handleWorkerWebhook,
   getClipJob,

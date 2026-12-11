@@ -1097,11 +1097,102 @@
           </div>
 
           <div class="view-body tester-body yt-studio-body">
+            <!-- Studio Loop Command Center -->
+            <div class="studio-command-center">
+              <div class="studio-command-head">
+                <div>
+                  <div class="studio-eyebrow">DAILY SHORTS FACTORY</div>
+                  <h3 class="studio-command-title">Studio Control</h3>
+                  <p class="studio-command-sub" id="studio-loop-label">Loop is off — start it to collect, render and upload automatically.</p>
+                </div>
+                <span class="studio-status-badge" id="studio-loop-badge">OFF</span>
+              </div>
+
+              <div class="studio-progress-track">
+                <div class="studio-progress-fill" id="studio-progress-fill" style="width:0%"></div>
+              </div>
+              <div class="studio-progress-caption" id="studio-progress-text">0 / 6 uploads completed today</div>
+
+              <div class="studio-action-grid">
+                <button type="button" id="studio-collect-btn" class="studio-action-btn">
+                  <span class="studio-step-num">1</span>
+                  <span><strong>Collect 10 Links</strong><small>Find trending videos and store them</small></span>
+                </button>
+                <button type="button" id="studio-generate-btn" class="studio-action-btn">
+                  <span class="studio-step-num">2</span>
+                  <span><strong>Generate Clips</strong><small>Make as many clips as each video supports</small></span>
+                </button>
+                <button type="button" id="studio-upload-btn" class="studio-action-btn">
+                  <span class="studio-step-num">3</span>
+                  <span><strong>Upload Next Clip</strong><small>Publish one Short, then close</small></span>
+                </button>
+                <button type="button" id="studio-loop-btn" class="studio-action-btn studio-loop-btn">
+                  <span class="studio-step-num">∞</span>
+                  <span><strong>Start Daily Loop</strong><small>Collect → render → upload on schedule</small></span>
+                </button>
+              </div>
+
+              <div class="studio-loop-meta">
+                <div class="studio-meta-item"><span>Next action</span><strong id="studio-next-action">—</strong></div>
+                <div class="studio-meta-item"><span>Uploads today</span><strong id="studio-upload-count">0 / 6</strong></div>
+                <div class="studio-meta-item"><span>Ready to upload</span><strong id="studio-ready-count">0</strong></div>
+                <div class="studio-meta-item"><span>Videos collected</span><strong id="studio-video-count">0 / 10</strong></div>
+              </div>
+
+              <div class="studio-command-footer">
+                <span class="studio-error hidden" id="studio-last-error"></span>
+                <div class="studio-footer-actions">
+                  <button type="button" id="studio-pause-btn" class="btn-small hidden">Pause Loop</button>
+                  <button type="button" id="studio-refresh-btn" class="btn-small">Refresh Studio</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Pipeline + Upload Timeline -->
+            <div class="studio-two-col">
+              <div class="studio-panel">
+                <div class="studio-panel-head">
+                  <h3>Clip Pipeline</h3>
+                  <span class="studio-panel-note" id="studio-pipeline-note">Today</span>
+                </div>
+                <div id="studio-pipeline" class="studio-pipeline"></div>
+              </div>
+              <div class="studio-panel">
+                <div class="studio-panel-head">
+                  <h3>Upload Timeline</h3>
+                  <span class="studio-panel-note">IST · 30 min gap</span>
+                </div>
+                <div id="studio-upload-slots" class="studio-upload-slots"></div>
+              </div>
+            </div>
+
+            <!-- Collected Videos Queue -->
+            <div class="studio-panel">
+              <div class="studio-panel-head">
+                <h3>Video Queue</h3>
+                <span class="studio-panel-note" id="studio-video-note">0 videos collected today</span>
+              </div>
+              <div id="studio-videos-list" class="studio-videos-list">
+                <div class="studio-empty">No videos collected yet. Use “Collect 10 Links” or start the daily loop.</div>
+              </div>
+            </div>
+
+            <!-- Studio Clips -->
+            <div class="studio-panel">
+              <div class="studio-panel-head">
+                <h3>Today’s Clips</h3>
+                <span class="studio-panel-note" id="studio-clips-note">0 clips</span>
+              </div>
+              <div id="studio-clips-grid" class="studio-clips-grid">
+                <div class="studio-empty">No clips generated yet. Collect videos, then generate clips.</div>
+              </div>
+            </div>
+
             <!-- 4 KPI Cards -->
             <div class="yt-kpi-grid">
               <div class="yt-kpi-card">
                 <div class="yt-kpi-top">
-                  <span class="yt-kpi-label">Shorts Pipeline</span>
+                  <span class="yt-kpi-label">Clips Today</span>
                   <svg class="yt-kpi-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
                 </div>
                 <div class="yt-kpi-value" id="yt-kpi-shorts">0</div>
@@ -1125,7 +1216,7 @@
               </div>
               <div class="yt-kpi-card">
                 <div class="yt-kpi-top">
-                  <span class="yt-kpi-label">Avg Score &amp; Top Niche</span>
+                  <span class="yt-kpi-label">Upload Quota &amp; Channel</span>
                   <svg class="yt-kpi-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
                 </div>
                 <div class="yt-kpi-value" id="yt-kpi-score">—</div>
@@ -1136,12 +1227,20 @@
             <!-- Collapsible Settings Drawer -->
             <div id="yt-auto-settings-drawer" class="brag-options-card hidden">
               <div class="yt-drawer-head">
-                <strong>Automation Schedule &amp; Settings</strong>
+                <strong>Studio &amp; Automation Settings</strong>
               </div>
               <div class="brag-options-grid">
                 <div class="brag-field">
-                  <label for="yt-auto-count">Daily Shorts (1–8)</label>
-                  <input type="number" id="yt-auto-count" class="form-control" min="1" max="8" value="6" />
+                  <label for="yt-auto-count">Videos to collect (1–10)</label>
+                  <input type="number" id="yt-auto-count" class="form-control" min="1" max="10" value="10" />
+                </div>
+                <div class="brag-field">
+                  <label for="studio-auto-uploads">Uploads per day (1–6)</label>
+                  <input type="number" id="studio-auto-uploads" class="form-control" min="1" max="6" value="6" />
+                </div>
+                <div class="brag-field">
+                  <label for="studio-auto-gap-min">Gap between uploads (minutes)</label>
+                  <input type="number" id="studio-auto-gap-min" class="form-control" min="10" max="180" step="5" value="30" />
                 </div>
                 <div class="brag-field">
                   <label for="yt-auto-publish-mode">Publish Schedule</label>
@@ -1152,10 +1251,10 @@
                   </select>
                 </div>
                 <div class="brag-field">
-                  <label for="yt-auto-start-hour">First Slot (IST Hour)</label>
+                  <label for="yt-auto-start-hour">First Upload (IST Hour)</label>
                   <select id="yt-auto-start-hour" class="form-control">
-                    <option value="8">08:00 AM IST</option>
-                    <option value="9" selected>09:00 AM IST (Recommended)</option>
+                    <option value="8" selected>08:00 AM IST</option>
+                    <option value="9">09:00 AM IST</option>
                     <option value="10">10:00 AM IST</option>
                     <option value="11">11:00 AM IST</option>
                     <option value="12">12:00 PM IST</option>

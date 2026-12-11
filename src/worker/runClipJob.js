@@ -34,6 +34,21 @@ const USE_BRAG_OVERLAY = process.env.USE_BRAG_OVERLAY !== 'false';
 const CALLBACK_URL = process.env.CALLBACK_URL || '';
 const SKIP_YOUTUBE_UPLOAD = process.env.SKIP_YOUTUBE_UPLOAD === 'true';
 const LOCAL_OUTPUT_PATH = process.env.LOCAL_OUTPUT_PATH || '';
+let CLIP_PLAN = {};
+try {
+  CLIP_PLAN = process.env.CLIP_PLAN ? JSON.parse(process.env.CLIP_PLAN) : {};
+} catch (err) {
+  console.warn('[runClipJob] Ignoring invalid CLIP_PLAN JSON:', err.message);
+}
+const CLIP_START_SEC = Number(CLIP_PLAN.startSec ?? process.env.CLIP_START_SEC ?? '');
+const CLIP_END_SEC = Number(CLIP_PLAN.endSec ?? process.env.CLIP_END_SEC ?? '');
+const CLIP_TITLE = CLIP_PLAN.title || process.env.CLIP_TITLE || '';
+const CLIP_HOOK = CLIP_PLAN.hook || process.env.CLIP_HOOK || '';
+const CLIP_CAPTION = CLIP_PLAN.caption || process.env.CLIP_CAPTION || '';
+const CLIP_HASHTAGS = Array.isArray(CLIP_PLAN.hashtags)
+  ? CLIP_PLAN.hashtags.join(' ')
+  : (CLIP_PLAN.hashtags || process.env.CLIP_HASHTAGS || '');
+const HAS_PLANNED_CLIP = Number.isFinite(CLIP_START_SEC) && Number.isFinite(CLIP_END_SEC) && CLIP_END_SEC > CLIP_START_SEC + 8;
 
 const SUPABASE_URL = (process.env.SUPABASE_URL || '').trim().replace(/\/$/, '');
 const SUPABASE_SERVICE_ROLE_KEY = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
@@ -430,7 +445,22 @@ async function main() {
       hashtags: ['#Shorts', '#Trending'],
     };
 
-    if (CALLBACK_URL) {
+    if (HAS_PLANNED_CLIP) {
+      const plannedHashtags = CLIP_HASHTAGS
+        .split(/[,\s]+/)
+        .map((h) => h.trim())
+        .filter(Boolean)
+        .map((h) => (h.startsWith('#') ? h : `#${h}`));
+      plan = {
+        startSec: CLIP_START_SEC,
+        endSec: CLIP_END_SEC,
+        clipTitle: (CLIP_TITLE || sourceTitle).slice(0, 85),
+        hookBanner: (CLIP_HOOK || 'MUST WATCH').slice(0, 50),
+        caption: CLIP_CAPTION || `${sourceTitle}\n\nWhat do you think?`,
+        hashtags: plannedHashtags.length ? plannedHashtags : ['#Shorts', '#Trending'],
+      };
+      console.log(`[runClipJob] Using pre-planned Studio segment ${CLIP_START_SEC}s-${CLIP_END_SEC}s`);
+    } else if (CALLBACK_URL) {
       const planRes = await postJson(CALLBACK_URL, {
         event: 'plan_segment',
         jobId: JOB_ID,

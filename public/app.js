@@ -10738,6 +10738,9 @@ async function deleteCurrentBragJob() {
 let ytAutoInitialized = false;
 let ytAutoJobsCache = [];
 let ytAutoCurrentJobId = null;
+let ytStudioOverview = null;
+let ytStudioPollTimer = null;
+let ytStudioBusy = false;
 let ytAutoSettingsCache = {
   dailyCount: 6,
   publishMode: 'scheduled',
@@ -10785,9 +10788,297 @@ function initYtAutomateWorkspace() {
     document.getElementById('yt-auto-audit-btn')?.addEventListener('click', triggerYtAudit);
     document.getElementById('yt-auto-clip-url-btn')?.addEventListener('click', triggerYtManualClip);
     document.getElementById('yt-auto-refresh-btn')?.addEventListener('click', () => loadYtAutoJobs());
+    document.getElementById('studio-collect-btn')?.addEventListener('click', triggerStudioCollect);
+    document.getElementById('studio-generate-btn')?.addEventListener('click', triggerStudioGenerate);
+    document.getElementById('studio-upload-btn')?.addEventListener('click', triggerStudioUpload);
+    document.getElementById('studio-loop-btn')?.addEventListener('click', triggerStudioLoop);
+    document.getElementById('studio-pause-btn')?.addEventListener('click', triggerStudioPause);
+    document.getElementById('studio-refresh-btn')?.addEventListener('click', () => loadStudioOverview());
+  }
+  if (!ytStudioPollTimer) {
+    ytStudioPollTimer = setInterval(() => {
+      const view = document.getElementById('view-yt-automate');
+      if (view?.classList.contains('active')) loadStudioOverview({ silent: true });
+    }, 15000);
   }
   loadYtConnectionStatus();
-  loadYtAutoSettings().then(() => loadYtAutoJobs());
+  loadYtAutoSettings().then(() => {
+    loadYtAutoJobs();
+    loadStudioOverview();
+  });
+}
+
+function studioWhen(ms) {
+  if (!ms) return '—';
+  try {
+    return new Intl.DateTimeFormat('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      hour: '2-digit',
+      minute: '2-digit',
+      day: '2-digit',
+      month: 'short',
+    }).format(new Date(Number(ms))) + ' IST';
+  } catch (_) {
+    return new Date(Number(ms)).toLocaleString();
+  }
+}
+
+function setStudioBusy(busy) {
+  ytStudioBusy = busy;
+  ['studio-collect-btn', 'studio-generate-btn', 'studio-upload-btn', 'studio-loop-btn', 'studio-pause-btn'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.disabled = busy;
+  });
+  if (!busy && ytStudioOverview) renderStudioOverview(ytStudioOverview);
+}
+
+async function loadStudioOverview(opts = {}) {
+  if (ytStudioBusy) return;
+  try {
+    const data = await apiFetch('/api/studio/overview');
+    ytStudioOverview = data;
+    window.ytStudioOverview = data;
+    renderStudioOverview(data);
+    renderYtKpis(ytAutoJobsCache);
+  } catch (err) {
+    if (!opts.silent) console.warn('[studio] overview failed:', err.message);
+  }
+}
+
+function renderStudioOverview(data) {
+  const loop = data.loop || {};
+  const stats = data.stats || {};
+  const quota = data.quota || {};
+  const settings = data.settings || {};
+  const running = Boolean(loop.enabled) && !['paused', 'completed_today'].includes(loop.status);
+  const paused = loop.status === 'paused';
+  const completed = loop.status === 'completed_today';
+
+  const badge = document.getElementById('studio-loop-badge');
+  if (badge) {
+    badge.className = 'studio-status-badge' + (running ? ' on' : paused ? ' paused' : completed ? ' done' : '');
+    badge.textContent = running ? 'RUNNING' : paused ? 'PAUSED' : completed ? 'DONE TODAY' : 'OFF';
+  }
+
+  const label = document.getElementById('studio-loop-label');
+  if (label) {
+    label.textContent = running
+      ? `${loop.stepLabel || 'Loop running'}${loop.nextActionAt ? ` · Next: ${studioWhen(loop.nextActionAt)}` : ''}`
+      : paused
+        ? `${loop.stepLabel || 'Loop paused'} — resume to continue from this exact point.`
+        : completed
+          ? 'All uploads for today are complete. The next cycle starts at 00:15 IST.'
+          : 'Loop is off — start it to collect, render and upload automatically.';
+  }
+
+  const limit = Number(quota.dailyUploadLimit || settings.dailyUploadLimit || 6);
+  const uploaded = Number(quota.uploadsToday || 0);
+  const pct = limit > 0 ? Math.min(100, Math.round((uploaded / limit) * 100)) : 0;
+  const fill = document.getElementById('studio-progress-fill');
+  if (fill) fill.style.width = `${pct}%`;
+  const progressText = document.getElementById('studio-progress-text');
+  if (progressText) {
+    progressText.textContent = `${uploaded} / ${limit} uploads completed today · ${Number(data.readyCount || 0)} ready · ${Number(stats.videosCollected || 0)} videos collected`;
+  }
+
+  const nextEl = document.getElementById('studio-next-action');
+  if (nextEl) nextEl.textContent = data.nextActionLabel || (running ? 'Running now' : '—');
+  const uploadCount = document.getElementById('studio-upload-count');
+  if (uploadCount) uploadCount.textContent = `${uploaded} / ${limit}`;
+  const readyCount = document.getElementById('studio-ready-count');
+  if (readyCount) readyCount.textContent = String(Number(data.readyCount || 0));
+  const videoCount = document.getElementById('studio-video-count');
+  if (videoCount) videoCount.textContent = `${Number(stats.videosCollected || 0)} / ${Number(settings.dailyVideoLimit || 10)}`;
+
+  const errEl = document.getElementById('studio-last-error');
+  if (errEl) {
+    if (data.lastError) {
+      errEl.textContent = data.lastError;
+      errEl.classList.remove('hidden');
+    } else {
+      errEl.classList.add('hidden');
+    }
+  }
+
+  const loopBtn = document.getElementById('studio-loop-btn');
+  if (loopBtn) {
+    const strong = loopBtn.querySelector('strong');
+    const small = loopBtn.querySelector('small');
+    if (running) {
+      if (strong) strong.textContent = 'Loop Running';
+      if (small) small.textContent = 'Use Pause Loop to stop at this point';
+      loopBtn.disabled = true;
+    } else if (completed) {
+      if (strong) strong.textContent = 'Done for Today';
+      if (small) small.textContent = 'Next cycle starts at 00:15 IST';
+      loopBtn.disabled = true;
+    } else {
+      if (strong) strong.textContent = paused ? 'Resume Daily Loop' : 'Start Daily Loop';
+      if (small) small.textContent = paused ? 'Continue from the exact paused step' : 'Collect → render → upload on schedule';
+      loopBtn.disabled = false;
+    }
+  }
+  const pauseBtn = document.getElementById('studio-pause-btn');
+  if (pauseBtn) pauseBtn.classList.toggle('hidden', !running);
+
+  const subEl = document.getElementById('yt-studio-schedule-sub');
+  if (subEl) {
+    subEl.textContent = `Collect ${Number(settings.dailyVideoLimit || 10)} videos daily · render overnight · ${limit} public uploads from ${String(settings.uploadStartHourIst ?? 8).padStart(2, '0')}:00 IST every ${Number(settings.uploadGapMinutes || 30)} min · pause/resume keeps your place`;
+  }
+  const badgeEl = document.getElementById('yt-schedule-badge');
+  if (badgeEl) badgeEl.textContent = `${limit} uploads · ${Number(settings.uploadGapMinutes || 30)} min gap`;
+
+  renderStudioPipeline(data.pipeline || []);
+  renderStudioUploadSlots(data.uploadSlots || []);
+  renderStudioVideos(data.recentVideos || [], stats, settings);
+  renderStudioClips(data.recentClips || []);
+}
+
+function renderStudioPipeline(pipeline) {
+  const el = document.getElementById('studio-pipeline');
+  if (!el) return;
+  el.innerHTML = pipeline.map((p) => `
+    <div class="studio-pipeline-item ${escHtml(p.key)}">
+      <strong>${Number(p.count || 0)}</strong>
+      <span>${escHtml(p.label)}</span>
+    </div>
+  `).join('');
+}
+
+function renderStudioUploadSlots(slots) {
+  const el = document.getElementById('studio-upload-slots');
+  if (!el) return;
+  el.innerHTML = slots.map((s) => {
+    const labels = { uploaded: 'Uploaded', next: 'Next', scheduled: 'Scheduled', open: 'Open' };
+    return `<div class="studio-slot ${escHtml(s.status)}">
+      <div class="studio-slot-time">${escHtml(s.label)}</div>
+      <div class="studio-slot-state">${labels[s.status] || s.status}</div>
+    </div>`;
+  }).join('');
+}
+
+function renderStudioVideos(videos, stats, settings) {
+  const el = document.getElementById('studio-videos-list');
+  const note = document.getElementById('studio-video-note');
+  if (note) note.textContent = `${Number(stats.videosCollected || videos.length)} / ${Number(settings.dailyVideoLimit || 10)} collected today`;
+  if (!el) return;
+  if (!videos.length) {
+    el.innerHTML = '<div class="studio-empty">No videos collected yet. Use “Collect 10 Links” or start the daily loop.</div>';
+    return;
+  }
+  el.innerHTML = videos.map((v, i) => {
+    const status = String(v.status || 'collected');
+    const clips = Number(v.clipCount || 0);
+    return `<a class="studio-video-row" href="${escHtml(v.url || `https://www.youtube.com/watch?v=${v.videoId}`)}" target="_blank" rel="noopener" title="${escHtml(v.error || v.title || '')}">
+      <div class="studio-video-rank">${i + 1}</div>
+      <div class="studio-video-main">
+        <div class="studio-video-title">${escHtml(v.title || v.videoId)}</div>
+        <div class="studio-video-meta">${escHtml(v.channelTitle || 'YouTube')} · ${formatCompactCount(v.viewCount || 0)} views${v.durationSec ? ` · ${Math.round(Number(v.durationSec) / 60)} min` : ''}</div>
+      </div>
+      <span class="studio-pill ${escHtml(status)}">${escHtml(status.replace(/_/g, ' '))}</span>
+      <span class="studio-video-count">${clips} ${clips === 1 ? 'clip' : 'clips'}</span>
+    </a>`;
+  }).join('');
+}
+
+function renderStudioClips(clips) {
+  const el = document.getElementById('studio-clips-grid');
+  const note = document.getElementById('studio-clips-note');
+  if (note) note.textContent = `${clips.length} clip${clips.length === 1 ? '' : 's'} today`;
+  if (!el) return;
+  if (!clips.length) {
+    el.innerHTML = '<div class="studio-empty">No clips generated yet. Collect videos, then generate clips.</div>';
+    return;
+  }
+  el.innerHTML = clips.map((j) => {
+    const status = String(j.status || 'queued');
+    const statusClass = status === 'rendered' ? 'clips_ready' : (status === 'uploaded' || status === 'done') ? 'clips_ready' : status === 'error' ? 'error' : 'clipping';
+    const thumb = j.posterUrl
+      ? `<img src="${escHtml(j.posterUrl)}" alt="" loading="lazy" />`
+      : j.clipVideoUrl
+        ? `<video src="${escHtml(j.clipVideoUrl)}" muted playsinline preload="metadata"></video>`
+        : `<div class="studio-clip-placeholder">${status === 'error' ? 'Render failed' : 'Rendering…'}</div>`;
+    const views = Number(j.audit?.views || 0);
+    const likes = Number(j.audit?.likes || 0);
+    const comments = Number(j.audit?.comments || 0);
+    const link = j.youtubeUrl
+      ? `<a href="${escHtml(j.youtubeUrl)}" target="_blank" rel="noopener">YouTube ↗</a>`
+      : `<span>${escHtml(status.replace(/_/g, ' '))}</span>`;
+    return `<div class="studio-clip-card">
+      <div class="studio-clip-thumb">${thumb}</div>
+      <div class="studio-clip-body">
+        <div class="studio-clip-title">${escHtml(j.title || 'Short')}</div>
+        <div class="studio-clip-row">
+          <span class="studio-pill ${escHtml(statusClass)}">${escHtml(status.replace(/_/g, ' '))}</span>
+          ${link}
+        </div>
+        <div class="studio-clip-metrics">
+          <span>${formatCompactCount(views)} views</span>
+          <span>${formatCompactCount(likes)} likes</span>
+          <span>${formatCompactCount(comments)} comments</span>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+async function runStudioAction(btn, fn) {
+  if (ytStudioBusy) return;
+  setStudioBusy(true);
+  let result = null;
+  try {
+    result = await fn();
+  } catch (err) {
+    alert('Studio action failed: ' + err.message);
+  } finally {
+    setStudioBusy(false);
+  }
+  if (result) await loadStudioOverview();
+  return result;
+}
+
+async function triggerStudioCollect() {
+  await runStudioAction(document.getElementById('studio-collect-btn'), async () => {
+    const res = await apiFetch('/api/studio/collect', { method: 'POST', body: '{}' });
+    alert(`Collected ${res.added?.length || 0} new links. Total today: ${res.videos?.length || 0} videos.`);
+    return res;
+  });
+}
+
+async function triggerStudioGenerate() {
+  await runStudioAction(document.getElementById('studio-generate-btn'), async () => {
+    const res = await apiFetch('/api/studio/generate-clips', { method: 'POST', body: JSON.stringify({ limit: 2 }) });
+    const skipMsg = res.skipped?.length ? ` Skipped ${res.skipped.length} without captions.` : '';
+    alert(`Processed ${res.processed || 0} videos and created ${res.created || 0} clip jobs.${skipMsg}`);
+    return res;
+  });
+}
+
+async function triggerStudioUpload() {
+  await runStudioAction(document.getElementById('studio-upload-btn'), async () => {
+    const res = await apiFetch('/api/studio/upload-next', { method: 'POST', body: '{}' });
+    if (res.skipped) alert(res.reason || 'Nothing to upload yet.');
+    else alert(`Uploaded: ${res.job?.clipTitle || res.job?.sourceTitle || 'Short'} (${res.uploadsToday}/${res.limit} today)`);
+    return res;
+  });
+}
+
+async function triggerStudioLoop() {
+  const btn = document.getElementById('studio-loop-btn');
+  await runStudioAction(btn, async () => {
+    const res = await apiFetch('/api/studio/loop/start', { method: 'POST', body: '{}' });
+    const tickErr = res.tick?.error ? ` First tick warning: ${res.tick.error}` : '';
+    alert(`Daily loop is on. It will continue from the current point.${tickErr}`);
+    return res;
+  });
+}
+
+async function triggerStudioPause() {
+  await runStudioAction(document.getElementById('studio-pause-btn'), async () => {
+    const res = await apiFetch('/api/studio/loop/pause', { method: 'POST', body: '{}' });
+    alert(`Loop paused: ${res.loop?.stepLabel || 'saved current position'}.`);
+    return res;
+  });
 }
 
 async function loadYtConnectionStatus() {
@@ -10830,7 +11121,15 @@ async function loadYtAutoSettings() {
     const s = res.settings || {};
     ytAutoSettingsCache = { ...ytAutoSettingsCache, ...s };
 
+    let studioSettings = null;
+    try {
+      const studioRes = await apiFetch('/api/studio/settings');
+      studioSettings = studioRes.settings || null;
+    } catch (_) {}
+
     const countEl = document.getElementById('yt-auto-count');
+    const studioUploadsEl = document.getElementById('studio-auto-uploads');
+    const studioGapEl = document.getElementById('studio-auto-gap-min');
     const modeEl = document.getElementById('yt-auto-publish-mode');
     const startEl = document.getElementById('yt-auto-start-hour');
     const gapEl = document.getElementById('yt-auto-gap-hours');
@@ -10838,9 +11137,11 @@ async function loadYtAutoSettings() {
     const bragEl = document.getElementById('yt-auto-brag-overlay');
     const optEl = document.getElementById('yt-auto-optimize-niches');
 
-    if (countEl) countEl.value = s.dailyCount || 6;
+    if (countEl) countEl.value = studioSettings?.dailyVideoLimit || s.dailyCount || 10;
+    if (studioUploadsEl) studioUploadsEl.value = studioSettings?.dailyUploadLimit || 6;
+    if (studioGapEl) studioGapEl.value = studioSettings?.uploadGapMinutes || 30;
     if (modeEl) modeEl.value = s.publishMode || 'scheduled';
-    if (startEl) startEl.value = String(s.scheduleStartHourIst ?? 9);
+    if (startEl) startEl.value = String(studioSettings?.uploadStartHourIst ?? s.scheduleStartHourIst ?? 8);
     if (gapEl) gapEl.value = String(s.scheduleGapHours ?? 2);
     if (regEl) regEl.value = s.regionCode || 'IN';
     if (bragEl) bragEl.checked = s.useBragOverlay !== false;
@@ -10957,6 +11258,28 @@ function renderYtScheduleSlots(jobs = []) {
 }
 
 function renderYtKpis(jobs = []) {
+  if (ytStudioOverview?.stats && ytStudioOverview?.quota) {
+    const s = ytStudioOverview.stats;
+    const q = ytStudioOverview.quota;
+    const kpiShorts = document.getElementById('yt-kpi-shorts');
+    const kpiShortsSub = document.getElementById('yt-kpi-shorts-sub');
+    const kpiViews = document.getElementById('yt-kpi-views');
+    const kpiViewsSub = document.getElementById('yt-kpi-views-sub');
+    const kpiEngagement = document.getElementById('yt-kpi-engagement');
+    const kpiEngSub = document.getElementById('yt-kpi-engagement-sub');
+    const kpiScore = document.getElementById('yt-kpi-score');
+    const kpiTopNiche = document.getElementById('yt-kpi-top-niche');
+    if (kpiShorts) kpiShorts.textContent = String(Number(s.clipsPlanned || 0));
+    if (kpiShortsSub) kpiShortsSub.textContent = `${Number(s.clipsReady || 0)} ready · ${Number(s.clipsUploaded || 0)} uploaded · ${Number(s.clipsFailed || 0)} failed`;
+    if (kpiViews) kpiViews.textContent = formatCompactCount(s.views || 0);
+    if (kpiViewsSub) kpiViewsSub.textContent = `${formatCompactCount(s.likes || 0)} likes · ${formatCompactCount(s.comments || 0)} comments`;
+    if (kpiEngagement) kpiEngagement.textContent = `${Number(s.engagement || 0)}%`;
+    if (kpiEngSub) kpiEngSub.textContent = `${formatCompactCount(s.subscriberCount || 0)} subscribers`;
+    if (kpiScore) kpiScore.textContent = `${Number(q.uploadsToday || 0)}/${Number(q.dailyUploadLimit || 0)}`;
+    if (kpiTopNiche) kpiTopNiche.textContent = `${formatCompactCount(s.clipsReady || 0)} ready · Next ${ytStudioOverview.nextActionLabel || '—'}`;
+    return;
+  }
+
   const total = jobs.length;
   const nowMs = Date.now();
   const liveCount = jobs.filter((j) => j.youtubeUrl && (!j.scheduledPublishAt || new Date(j.scheduledPublishAt).getTime() <= nowMs)).length;
@@ -11002,7 +11325,20 @@ async function saveYtAutoSettings() {
       autoOptimizeNiches: Boolean(document.getElementById('yt-auto-optimize-niches')?.checked),
     };
     await apiFetch('/api/clips/settings', { method: 'POST', body: JSON.stringify(payload) });
+
+    await apiFetch('/api/studio/settings', {
+      method: 'POST',
+      body: JSON.stringify({
+        dailyVideoLimit: Number(document.getElementById('yt-auto-count')?.value || 10),
+        dailyUploadLimit: Number(document.getElementById('studio-auto-uploads')?.value || 6),
+        uploadGapMinutes: Number(document.getElementById('studio-auto-gap-min')?.value || 30),
+        uploadStartHourIst: Number(document.getElementById('yt-auto-start-hour')?.value ?? 8),
+        privacyStatus: 'public',
+      }),
+    });
+
     await loadYtAutoSettings();
+    await loadStudioOverview();
     renderYtScheduleSlots(ytAutoJobsCache);
     document.getElementById('yt-auto-settings-drawer')?.classList.add('hidden');
   } catch (err) {

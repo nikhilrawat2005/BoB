@@ -1,0 +1,1118 @@
+const { db } = require('../config/firebase');
+const clipService = require('./clipService');
+const youtubeTrendingService = require('./youtubeTrendingService');
+const youtubeUploadService = require('./youtubeUploadService');
+const youtubeService = require('./youtubeService');
+
+const IST_OFFSET_MS = 330 * 60 * 1000;
+const MINUTE_MS = 60 * 1000;
+
+const DEFAULT_STUDIO_SETTINGS = Object.freeze({
+  dailyVideoLimit: 10,
+  maxClipsPerVideo: 5,
+  dailyUploadLimit: 6,
+  uploadStartHourIst: 8,
+  uploadGapMinutes: 30,
+  privacyStatus: 'public',
+  timezone: 'Asia/Kolkata',
+  loopEnabled: false,
+});
+
+const DEFAULT_LOOP_STATE = Object.freeze({
+  enabled: false,
+  status: 'idle',
+  step: 'idle',
+  stepLabel: 'Loop is off',
+  nextActionAt: null,
+  nextActionLabel: 'Turn the loop on',
+  pausedAt: null,
+  pausedFromStatus: null,
+  startedAt: null,
+  runId: null,
+  runDate: null,
+  collectedCount: 0,
+  generatedCount: 0,
+  uploadedCount: 0,
+  failedCount: 0,
+  lastCollectAt: null,
+  lastGenerateAt: null,
+  lastUploadAt: null,
+  lastTickAt: null,
+  lastError: null,
+  lockUntil: null,
+});
+
+const TICK_LOCKS = new Set();
+
+function requireDb() {
+  if (!db) throw new Error('Firestore is not configured on this server.');
+}
+
+function clampInt(value, min, max, fallback) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, Math.round(n)));
+}
+
+function pad(n) {
+  return String(n).padStart(2, '0');
+}
+
+function istParts(date = new Date()) {
+  const d = new Date(date.getTime() + IST_OFFSET_MS);
+  return {
+    year: d.getUTCFullYear(),
+    month: d.getUTCMonth(),
+    day: d.getUTCDate(),
+    hour: d.getUTCHours(),
+    minute: d.getUTCMinutes(),
+  };
+}
+
+function istDateKey(date = new Date()) {
+  const p = istParts(date);
+  return `${p.year}-${pad(p.month + 1)}-${pad(p.day)}`;
+}
+
+function istStartOfDay(date = new Date(), hour = 0, minute = 0) {
+  const p = istParts(date);
+  return Date.UTC(p.year, p.month, p.day, hour, minute, 0, 0) - IST_OFFSET_MS;
+}
+
+function nextIstDayStart(date = new Date(), hour = 0, minute = 0) {
+  return istStartOfDay(new Date(date.getTime() + 24 * 60 * MINUTE_MS), hour, minute);
+}
+
+function formatIstTime(ms) {
+  if (!ms) return '—';
+  const d = new Date(Number(ms) + IST_OFFSET_MS);
+  return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+}
+
+function formatIstDateTime(ms) {
+  if (!ms) return '—';
+  const d = new Date(Number(ms) + IST_OFFSET_MS);
+  return `${pad(d.getUTCDate())} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getUTCMonth()]} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())} IST`;
+}
+
+function toMs(value) {
+  if (!value) return 0;
+  const ms = value instanceof Date ? value.getTime() : new Date(value).getTime();
+  return Number.isFinite(ms) ? ms : 0;
+}
+
+function sanitizeSettings(raw = {}) {
+  return {
+    dailyVideoLimit: clampInt(raw.dailyVideoLimit, 1, 10, DEFAULT_STUDIO_SETTINGS.dailyVideoLimit),
+    maxClipsPerVideo: clampInt(raw.maxClipsPerVideo, 1, 5, DEFAULT_STUDIO_SETTINGS.maxClipsPerVideo),
+    dailyUploadLimit: clampInt(raw.dailyUploadLimit, 1, 6, DEFAULT_STUDIO_SETTINGS.dailyUploadLimit),
+    uploadStartHourIst: clampInt(raw.uploadStartHourIst, 0, 22, DEFAULT_STUDIO_SETTINGS.uploadStartHourIst),
+    uploadGapMinutes: clampInt(raw.uploadGapMinutes, 10, 180, DEFAULT_STUDIO_SETTINGS.uploadGapMinutes),
+    privacyStatus: ['public', 'unlisted', 'private'].includes(raw.privacyStatus)
+      ? raw.privacyStatus
+      : DEFAULT_STUDIO_SETTINGS.privacyStatus,
+    timezone: 'Asia/Kolkata',
+    loopEnabled: Boolean(raw.loopEnabled),
+  };
+}
+
+function ensureRunState(state, dateKey = istDateKey()) {
+  if (state.runDate === dateKey && state.runId) return state;
+  const paused = state.status === 'paused';
+  return {
+    ...state,
+    runId: `run_${dateKey}`,
+    runDate: dateKey,
+    collectedCount: 0,
+    generatedCount: 0,
+    uploadedCount: 0,
+    failedCount: 0,
+    lastCollectAt: null,
+    lastGenerateAt: null,
+    lastUploadAt: null,
+    lastError: null,
+    status: paused ? 'paused' : (state.enabled ? 'collecting' : 'idle'),
+    step: paused ? 'paused' : (state.enabled ? 'collecting' : 'idle'),
+    stepLabel: paused ? state.stepLabel : (state.enabled ? 'New day — collecting fresh links' : 'Loop is off'),
+    nextActionAt: state.enabled ? Date.now() : null,
+    nextActionLabel: state.enabled ? 'Starting now' : 'Turn the loop on',
+  };
+}
+
+function loopRef(userId) {
+  return db.collection('studioLoops').doc(userId);
+}
+
+function userRef(userId) {
+  return db.collection('users').doc(userId);
+}
+
+function videosRef(userId) {
+  return userRef(userId).collection('studioVideos');
+}
+
+function settingsRef(userId) {
+  return userRef(userId).collection('studioSettings').doc('config');
+}
+
+function runRef(userId, runId) {
+  return userRef(userId).collection('studioRuns').doc(runId);
+}
+
+async function getStudioSettings(userId) {
+  requireDb();
+  const snap = await settingsRef(userId).get();
+  const data = snap.exists ? snap.data() : {};
+  return { ...sanitizeSettings(data), userId, updatedAt: data.updatedAt || null };
+}
+
+async function saveStudioSettings(userId, updates = {}) {
+  requireDb();
+  const current = await getStudioSettings(userId);
+  const next = sanitizeSettings({ ...current, ...updates });
+  await settingsRef(userId).set({ ...next, userId, updatedAt: new Date().toISOString() }, { merge: true });
+
+  // Keep the legacy clip settings in sync for manual clip creation and the old
+  // Automate panel. The Studio still owns its own limits.
+  try {
+    await clipService.saveUserClipSettings(userId, {
+      dailyCount: next.dailyVideoLimit,
+      privacyStatus: next.privacyStatus,
+      scheduleStartHourIst: next.uploadStartHourIst,
+    });
+  } catch (err) {
+    console.warn('[studio] legacy settings sync warn:', err.message);
+  }
+
+  return { ...next, userId };
+}
+
+async function getLoopState(userId) {
+  requireDb();
+  const snap = await loopRef(userId).get();
+  return {
+    ...DEFAULT_LOOP_STATE,
+    ...(snap.exists ? snap.data() : {}),
+    userId,
+  };
+}
+
+async function saveLoopState(state, opts = {}) {
+  requireDb();
+  const snap = await loopRef(state.userId).get();
+  const latest = snap.exists ? snap.data() : null;
+  const latestPaused = latest?.status === 'paused' && latest?.enabled === false;
+  const incomingPaused = state.status === 'paused' || state.enabled === false;
+
+  // A tick may be in flight when the user taps Pause. Work already in progress
+  // can finish, but its stale state must never switch the loop back on.
+  let next = state;
+  if (latestPaused && !incomingPaused && !opts.allowResume) {
+    next = {
+      ...state,
+      enabled: false,
+      status: 'paused',
+      step: 'paused',
+      stepLabel: latest.stepLabel || state.stepLabel || 'Paused',
+      pausedAt: latest.pausedAt || state.pausedAt || null,
+      pausedFromStatus: latest.pausedFromStatus || state.pausedFromStatus || null,
+      nextActionAt: latest.nextActionAt ?? state.nextActionAt ?? null,
+      nextActionLabel: latest.nextActionLabel || 'Resume to continue from this point',
+    };
+  }
+
+  const clean = {
+    ...next,
+    userId: state.userId,
+    updatedAt: new Date().toISOString(),
+  };
+  delete clean.lockUntil;
+  await loopRef(state.userId).set(clean, { merge: true });
+  return clean;
+}
+
+async function listStudioVideos(userId, limit = 200) {
+  requireDb();
+  const snap = await videosRef(userId).orderBy('collectedAt', 'desc').limit(limit).get();
+  return snap.docs.map((d) => ({ videoId: d.id, ...d.data() }));
+}
+
+async function listTodayVideos(userId, runId) {
+  const all = await listStudioVideos(userId, 250);
+  return all.filter((v) => v.runId === runId);
+}
+
+async function upsertRun(userId, state, extra = {}) {
+  requireDb();
+  const now = new Date().toISOString();
+  await runRef(userId, state.runId).set({
+    runId: state.runId,
+    date: state.runDate,
+    status: state.status,
+    videosCollected: Number(extra.videosCollected || 0),
+    clipsGenerated: Number(extra.clipsGenerated || 0),
+    uploadsToday: Number(extra.uploadsToday || 0),
+    lastError: state.lastError || null,
+    updatedAt: now,
+    ...extra,
+  }, { merge: true });
+}
+
+async function acquireLoopLock(userId, ttlMs = 4 * MINUTE_MS) {
+  requireDb();
+  return db.runTransaction(async (tx) => {
+    const ref = loopRef(userId);
+    const snap = await tx.get(ref);
+    const data = snap.exists ? snap.data() : {};
+    const lockUntil = toMs(data.lockUntil);
+    if (lockUntil > Date.now()) return false;
+    tx.set(ref, { lockUntil: new Date(Date.now() + ttlMs).toISOString() }, { merge: true });
+    return true;
+  });
+}
+
+async function releaseLoopLock(userId) {
+  try {
+    await loopRef(userId).set({ lockUntil: null }, { merge: true });
+  } catch (_) {
+    // A released lock is best-effort; the TTL will expire anyway.
+  }
+}
+
+async function collectVideos(userId, opts = {}) {
+  const settings = opts.settings || await getStudioSettings(userId);
+  let state = ensureRunState(await getLoopState(userId), istDateKey());
+
+  const existing = await listTodayVideos(userId, state.runId);
+  const remaining = Math.max(0, settings.dailyVideoLimit - existing.length);
+  if (remaining === 0) {
+    state = {
+      ...state,
+      collectedCount: existing.length,
+      lastCollectAt: state.lastCollectAt || new Date().toISOString(),
+    };
+    await saveLoopState(state);
+    return { added: [], videos: existing, remaining: 0, message: 'Daily video limit already collected.' };
+  }
+
+  const requestCount = Math.min(10, remaining + Math.min(4, remaining));
+  const found = await youtubeTrendingService.findDailyTrendingVideos(userId, { count: requestCount });
+  const existingIds = new Set(existing.map((v) => v.videoId));
+  const recentJobs = await clipService.listClipJobs(userId, 200);
+  const jobVideoIds = new Set(recentJobs.map((j) => j.videoId || j.sourceVideoId).filter(Boolean));
+
+  const batch = db.batch();
+  const added = [];
+  for (const v of (found.videos || [])) {
+    if (added.length >= remaining) break;
+    if (!v.videoId || existingIds.has(v.videoId) || jobVideoIds.has(v.videoId)) continue;
+    const now = new Date().toISOString();
+    const doc = {
+      videoId: v.videoId,
+      url: v.url || `https://www.youtube.com/watch?v=${v.videoId}`,
+      title: v.title || `YouTube Video (${v.videoId})`,
+      channelTitle: v.channelTitle || '',
+      durationSec: Number(v.durationSec || 0),
+      viewCount: Number(v.viewCount || 0),
+      likeCount: Number(v.likeCount || 0),
+      caption: v.caption || null,
+      niche: v.niche || 'general',
+      status: 'collected',
+      runId: state.runId,
+      runDate: state.runDate,
+      clipCount: 0,
+      clipJobIds: [],
+      error: null,
+      collectedAt: now,
+      updatedAt: now,
+    };
+    batch.set(videosRef(userId).doc(v.videoId), doc, { merge: true });
+    added.push(doc);
+  }
+  if (added.length > 0) await batch.commit();
+
+  const videos = await listTodayVideos(userId, state.runId);
+  const nowIso = new Date().toISOString();
+  state = {
+    ...state,
+    collectedCount: videos.length,
+    lastCollectAt: nowIso,
+    nextActionAt: Date.now() + 3000,
+    nextActionLabel: 'Starting clip generation',
+    lastError: null,
+  };
+  if (state.enabled && videos.length >= settings.dailyVideoLimit) {
+    state.status = 'generating';
+    state.step = 'generating';
+    state.stepLabel = 'Videos collected — generating clips';
+  }
+  await saveLoopState(state);
+  await upsertRun(userId, state, {
+    videosCollected: videos.length,
+    startedAt: state.startedAt || nowIso,
+  });
+
+  return {
+    added,
+    videos,
+    remaining: Math.max(0, settings.dailyVideoLimit - videos.length),
+    totalCandidates: found.totalCandidates || 0,
+  };
+}
+
+async function generateClips(userId, baseUrl, opts = {}) {
+  const settings = opts.settings || await getStudioSettings(userId);
+  let state = ensureRunState(await getLoopState(userId), istDateKey());
+  const videos = await listTodayVideos(userId, state.runId);
+  const jobs = await clipService.listClipJobs(userId, 300);
+  const jobsByVideo = new Map();
+  for (const job of jobs) {
+    const id = job.videoId || job.sourceVideoId;
+    if (!id) continue;
+    if (!jobsByVideo.has(id)) jobsByVideo.set(id, []);
+    jobsByVideo.get(id).push(job);
+  }
+
+  // Reconcile stale video docs that already have clip jobs (for example after a
+  // process restart between creating the job and updating the video record).
+  // Otherwise the loop would keep trying to "generate" the same video forever.
+  for (const video of videos) {
+    const existing = jobsByVideo.get(video.videoId) || [];
+    if (existing.length === 0 || video.status === 'clips_ready') continue;
+    const active = existing.filter((j) => j.status !== 'error');
+    const firstError = existing.find((j) => j.status === 'error');
+    await videosRef(userId).doc(video.videoId).set({
+      status: active.length > 0 ? 'clips_ready' : 'error',
+      clipCount: existing.length,
+      clipJobIds: existing.map((j) => j.jobId).filter(Boolean),
+      error: active.length > 0 ? null : (firstError?.error || video.error || 'Clip jobs failed.'),
+      updatedAt: new Date().toISOString(),
+      generatedAt: active.length > 0 ? (video.generatedAt || new Date().toISOString()) : null,
+    }, { merge: true });
+  }
+
+  const pending = videos.filter((v) => {
+    if (!['collected', 'clipping', 'error'].includes(v.status)) return false;
+    const existing = jobsByVideo.get(v.videoId) || [];
+    if (existing.length > 0) return false;
+    return true;
+  });
+
+  const limit = Math.max(1, Math.min(5, Number(opts.limit) || 1));
+  const selected = pending.slice(0, limit);
+  const createdJobs = [];
+  const skipped = [];
+  const errors = [];
+
+  for (const video of selected) {
+    const nowIso = new Date().toISOString();
+    await videosRef(userId).doc(video.videoId).set({
+      status: 'clipping',
+      updatedAt: nowIso,
+      error: null,
+    }, { merge: true });
+
+    let segments = [];
+    try {
+      segments = await youtubeService.fetchTimestampedTranscript(video.videoId);
+    } catch (err) {
+      segments = [];
+    }
+
+    if (!segments || segments.length === 0) {
+      const reason = 'No captions/transcript available for this video.';
+      await videosRef(userId).doc(video.videoId).set({
+        status: 'skipped',
+        error: reason,
+        updatedAt: new Date().toISOString(),
+      }, { merge: true });
+      skipped.push({ videoId: video.videoId, title: video.title, reason });
+      continue;
+    }
+
+    let plans = [];
+    try {
+      plans = await clipService.planMultipleClipSegmentsWithLLM({
+        sourceTitle: video.title,
+        niche: video.niche || 'general',
+        segments,
+        maxClips: settings.maxClipsPerVideo,
+      });
+    } catch (err) {
+      plans = [];
+      errors.push({ videoId: video.videoId, error: `Planner failed: ${err.message}` });
+    }
+
+    if (!plans || plans.length === 0) {
+      await videosRef(userId).doc(video.videoId).set({
+        status: 'skipped',
+        error: 'No suitable clip segments were found.',
+        updatedAt: new Date().toISOString(),
+      }, { merge: true });
+      skipped.push({ videoId: video.videoId, title: video.title, reason: 'No suitable segments found.' });
+      continue;
+    }
+
+    const videoJobs = [];
+    for (let i = 0; i < plans.length; i += 1) {
+      try {
+        const job = await clipService.createPlannedClipJob(userId, {
+          sourceUrl: video.url,
+          videoId: video.videoId,
+          sourceVideoId: video.videoId,
+          sourceTitle: video.title,
+          niche: video.niche || 'general',
+          runId: state.runId,
+          clipIndex: i,
+          clipCount: plans.length,
+          segment: plans[i],
+          privacyStatus: settings.privacyStatus,
+        }, baseUrl);
+        videoJobs.push(job);
+        createdJobs.push(job);
+      } catch (err) {
+        errors.push({ videoId: video.videoId, clipIndex: i, error: err.message });
+      }
+    }
+
+    const finalStatus = videoJobs.length > 0 ? 'clips_ready' : 'error';
+    await videosRef(userId).doc(video.videoId).set({
+      status: finalStatus,
+      clipCount: videoJobs.length,
+      clipJobIds: videoJobs.map((j) => j.jobId),
+      error: videoJobs.length === 0 ? (errors[errors.length - 1]?.error || 'Could not create clip jobs.') : null,
+      updatedAt: new Date().toISOString(),
+      generatedAt: videoJobs.length > 0 ? new Date().toISOString() : null,
+    }, { merge: true });
+  }
+
+  const afterVideos = await listTodayVideos(userId, state.runId);
+  const afterJobs = await clipService.listClipJobs(userId, 300);
+  const todayJobs = afterJobs.filter((j) => j.runId === state.runId);
+  const freshJobsByVideo = new Map();
+  for (const job of afterJobs) {
+    const id = job.videoId || job.sourceVideoId;
+    if (!id) continue;
+    if (!freshJobsByVideo.has(id)) freshJobsByVideo.set(id, []);
+    freshJobsByVideo.get(id).push(job);
+  }
+  const remaining = afterVideos.filter((v) => {
+    if (!['collected', 'clipping', 'error'].includes(v.status)) return false;
+    return !(freshJobsByVideo.get(v.videoId) || []).length;
+  }).length;
+
+  state = {
+    ...state,
+    generatedCount: todayJobs.length,
+    failedCount: afterVideos.filter((v) => v.status === 'skipped' || v.status === 'error').length,
+    collectedCount: afterVideos.length,
+    lastGenerateAt: new Date().toISOString(),
+    nextActionAt: remaining > 0 ? Date.now() + 2 * MINUTE_MS : null,
+    nextActionLabel: remaining > 0 ? 'Generating next video' : 'Starting upload schedule',
+    lastError: errors.length > 0 ? errors[errors.length - 1].error : null,
+  };
+  if (remaining === 0 && state.enabled && state.status === 'generating') {
+    state.status = 'uploading';
+    state.step = 'uploading';
+    state.stepLabel = 'Clips ready — upload schedule active';
+  }
+  await saveLoopState(state);
+  await upsertRun(userId, state, {
+    videosCollected: afterVideos.length,
+    clipsGenerated: todayJobs.length,
+  });
+
+  return {
+    processed: selected.length,
+    created: createdJobs.length,
+    jobs: createdJobs,
+    skipped,
+    errors,
+    pending: remaining,
+    videos: afterVideos,
+  };
+}
+
+function uploadsTodayFor(jobs, dateKey) {
+  return jobs.filter((j) => j.uploadedAt && istDateKey(new Date(j.uploadedAt)) === dateKey).length;
+}
+
+function computeNextUploadAt(now, settings, uploadsToday, lastUploadAt) {
+  const start = istStartOfDay(now, settings.uploadStartHourIst, 0);
+  if (uploadsToday >= settings.dailyUploadLimit) {
+    return {
+      at: nextIstDayStart(now, settings.uploadStartHourIst, 0),
+      label: `Tomorrow at ${formatIstTime(nextIstDayStart(now, settings.uploadStartHourIst, 0))} IST`,
+    };
+  }
+  let at = start + uploadsToday * settings.uploadGapMinutes * MINUTE_MS;
+  if (lastUploadAt) {
+    at = Math.max(at, toMs(lastUploadAt) + settings.uploadGapMinutes * MINUTE_MS);
+  }
+  if (at <= Date.now()) {
+    return { at: Date.now(), label: 'Ready now' };
+  }
+  return { at, label: `Scheduled ${formatIstDateTime(at)}` };
+}
+
+function buildUploadSlots(settings, uploadsToday, now = new Date(), state = {}) {
+  const start = istStartOfDay(now, settings.uploadStartHourIst, 0);
+  const slots = [];
+  for (let i = 0; i < settings.dailyUploadLimit; i += 1) {
+    const at = start + i * settings.uploadGapMinutes * MINUTE_MS;
+    let status = 'open';
+    if (i < uploadsToday) status = 'uploaded';
+    else if (i === uploadsToday) {
+      status = state.enabled && toMs(state.nextActionAt) <= Date.now() ? 'next' : 'scheduled';
+    }
+    slots.push({
+      index: i,
+      at,
+      atIso: new Date(at).toISOString(),
+      label: formatIstTime(at),
+      status,
+    });
+  }
+  return slots;
+}
+
+async function uploadNext(userId, baseUrl) {
+  const settings = await getStudioSettings(userId);
+  let state = ensureRunState(await getLoopState(userId), istDateKey());
+  const dateKey = istDateKey();
+  const jobs = await clipService.listClipJobs(userId, 300);
+  const uploadsToday = uploadsTodayFor(jobs, dateKey);
+
+  if (uploadsToday >= settings.dailyUploadLimit) {
+    return { skipped: true, reason: 'Daily upload limit reached.', uploadsToday, limit: settings.dailyUploadLimit };
+  }
+
+  const ready = jobs
+    .filter((j) => j.status === 'rendered' && j.clipVideoUrl && !j.youtubeVideoId)
+    .sort((a, b) => toMs(a.createdAt) - toMs(b.createdAt));
+  if (ready.length === 0) {
+    return { skipped: true, reason: 'No rendered clips are ready to upload.', uploadsToday };
+  }
+
+  const job = ready[0];
+  const updated = await clipService.uploadClipJob(userId, job.jobId);
+  const nowIso = new Date().toISOString();
+  const next = computeNextUploadAt(new Date(), settings, uploadsToday + 1, nowIso);
+  state = {
+    ...state,
+    uploadedCount: uploadsToday + 1,
+    lastUploadAt: nowIso,
+    nextActionAt: next.at,
+    nextActionLabel: next.label,
+    lastError: null,
+  };
+  await saveLoopState(state);
+  await upsertRun(userId, state, {
+    uploadsToday: uploadsToday + 1,
+    lastUploadedJobId: job.jobId,
+  });
+  return {
+    uploaded: true,
+    job: updated,
+    uploadsToday: uploadsToday + 1,
+    limit: settings.dailyUploadLimit,
+    nextActionAt: next.at,
+    nextActionLabel: next.label,
+  };
+}
+
+function stepForStatus(status) {
+  const map = {
+    idle: 'Loop is off',
+    collecting: 'Collecting links',
+    generating: 'Generating clips',
+    waiting: 'Waiting for the next upload',
+    uploading: 'Uploading clips',
+    completed_today: 'Today’s uploads are complete',
+    paused: 'Paused',
+    error: 'Needs attention',
+  };
+  return map[status] || status;
+}
+
+async function runLoopTick(userId, baseUrl) {
+  if (TICK_LOCKS.has(userId)) return { skipped: true, reason: 'Tick already running for this studio.' };
+  TICK_LOCKS.add(userId);
+  let locked = false;
+  try {
+    locked = await acquireLoopLock(userId);
+    if (!locked) return { skipped: true, reason: 'Loop is already being processed.' };
+
+    const settings = await getStudioSettings(userId);
+    const dateKey = istDateKey();
+    let state = ensureRunState(await getLoopState(userId), dateKey);
+    if (!state.enabled) {
+      await saveLoopState(state);
+      return { skipped: true, reason: 'Loop is paused.', state };
+    }
+
+    const now = new Date();
+    const nowMs = now.getTime();
+    let videos = await listTodayVideos(userId, state.runId);
+    let jobs = await clipService.listClipJobs(userId, 300);
+    const jobVideoIdsFor = (list) => new Set(
+      list.map((j) => j.videoId || j.sourceVideoId).filter(Boolean)
+    );
+    let jobVideoIds = jobVideoIdsFor(jobs);
+    let uploadsToday = uploadsTodayFor(jobs, dateKey);
+    let ready = jobs.filter((j) => j.status === 'rendered' && j.clipVideoUrl && !j.youtubeVideoId);
+    const startMs = istStartOfDay(now, settings.uploadStartHourIst, 0);
+    let action = 'wait';
+    let detail = null;
+
+    const saveAndSync = async (extra = {}) => {
+      state.lastTickAt = new Date().toISOString();
+      state.collectedCount = videos.length;
+      state.generatedCount = jobs.filter((j) => j.runId === state.runId).length;
+      state.uploadedCount = uploadsToday;
+      state.failedCount = videos.filter((v) => v.status === 'skipped' || v.status === 'error').length;
+      await saveLoopState(state);
+      await upsertRun(userId, state, {
+        videosCollected: videos.length,
+        clipsGenerated: state.generatedCount,
+        uploadsToday,
+        ...extra,
+      });
+    };
+
+    if (state.status === 'collecting' || state.status === 'idle') {
+      if (videos.length >= settings.dailyVideoLimit) {
+        state.status = 'generating';
+        state.step = 'generating';
+        state.stepLabel = 'Videos already collected — generating clips';
+        state.nextActionAt = nowMs;
+        state.nextActionLabel = 'Ready to generate';
+      } else if (toMs(state.nextActionAt) > nowMs) {
+        state.step = 'collecting';
+        state.stepLabel = `Waiting to collect links at ${formatIstTime(state.nextActionAt)}`;
+        state.nextActionLabel = `Collect at ${formatIstTime(state.nextActionAt)}`;
+        await saveAndSync();
+        return { action: 'wait', state };
+      } else {
+        detail = await collectVideos(userId, { settings });
+        videos = detail.videos || await listTodayVideos(userId, state.runId);
+        action = 'collect';
+        state.status = 'generating';
+        state.step = 'generating';
+        state.stepLabel = `${videos.length} links collected — generating clips next`;
+        state.nextActionAt = nowMs + 3000;
+        state.nextActionLabel = 'Starting clip generation';
+        await saveAndSync();
+        return { action, detail, state };
+      }
+    }
+
+    if (state.status === 'generating') {
+      const pending = videos.filter((v) => {
+        if (!['collected', 'clipping', 'error'].includes(v.status)) return false;
+        return !jobVideoIds.has(v.videoId);
+      });
+      if (toMs(state.nextActionAt) > nowMs) {
+        state.stepLabel = `Waiting to generate the next clip set at ${formatIstTime(state.nextActionAt)}`;
+        state.nextActionLabel = `Generate at ${formatIstTime(state.nextActionAt)}`;
+        await saveAndSync();
+        return { action: 'wait', state };
+      }
+      if (pending.length === 0) {
+        const next = computeNextUploadAt(now, settings, uploadsToday, state.lastUploadAt);
+        state.status = ready.length > 0 ? 'uploading' : 'waiting';
+        state.step = state.status;
+        state.stepLabel = ready.length > 0
+          ? 'Clips ready — waiting for the upload window'
+          : 'No clips ready yet — waiting for renders';
+        state.nextActionAt = ready.length > 0 ? Math.max(startMs, next.at) : nowMs + 5 * MINUTE_MS;
+        state.nextActionLabel = ready.length > 0 ? next.label : 'Checking for rendered clips';
+        await saveAndSync();
+        return { action: 'wait', state };
+      }
+
+      detail = await generateClips(userId, baseUrl, { settings, limit: 1 });
+      videos = detail.videos || await listTodayVideos(userId, state.runId);
+      jobs = await clipService.listClipJobs(userId, 300);
+      jobVideoIds = jobVideoIdsFor(jobs);
+      uploadsToday = uploadsTodayFor(jobs, dateKey);
+      ready = jobs.filter((j) => j.status === 'rendered' && j.clipVideoUrl && !j.youtubeVideoId);
+      action = 'generate';
+      const stillPending = videos.filter((v) => {
+        if (!['collected', 'clipping', 'error'].includes(v.status)) return false;
+        return !jobVideoIds.has(v.videoId);
+      });
+      if (stillPending.length > 0) {
+        state.status = 'generating';
+        state.step = 'generating';
+        state.stepLabel = `Generated ${detail.created} clips — ${stillPending.length} videos left`;
+        state.nextActionAt = nowMs + 2 * MINUTE_MS;
+        state.nextActionLabel = 'Generating next video';
+      } else if (ready.length > 0) {
+        const next = computeNextUploadAt(now, settings, uploadsToday, state.lastUploadAt);
+        state.status = 'uploading';
+        state.step = 'uploading';
+        state.stepLabel = 'All clips generated — upload schedule active';
+        state.nextActionAt = Math.max(startMs, next.at);
+        state.nextActionLabel = next.label;
+      } else {
+        state.status = 'waiting';
+        state.step = 'waiting';
+        state.stepLabel = 'Clips are rendering — waiting for the first ready clip';
+        state.nextActionAt = nowMs + 5 * MINUTE_MS;
+        state.nextActionLabel = 'Checking for rendered clips';
+      }
+      await saveAndSync();
+      return { action, detail, state };
+    }
+
+    if (state.status === 'completed_today') {
+      const nextDay = nextIstDayStart(now, 0, 15);
+      state.nextActionAt = nextDay;
+      state.nextActionLabel = `Next cycle ${formatIstDateTime(nextDay)}`;
+      state.stepLabel = 'All uploads done — next cycle starts tomorrow at 00:15 IST';
+      await saveAndSync();
+      return { action: 'wait', state };
+    }
+
+    if (state.status === 'uploading' || state.status === 'waiting') {
+      if (uploadsToday >= settings.dailyUploadLimit) {
+        state.status = 'completed_today';
+        state.step = 'completed_today';
+        state.stepLabel = `All ${settings.dailyUploadLimit} uploads done — next cycle tomorrow at 00:15 IST`;
+        state.nextActionAt = nextIstDayStart(now, 0, 15);
+        state.nextActionLabel = `Next cycle ${formatIstDateTime(state.nextActionAt)}`;
+        await saveAndSync();
+        return { action: 'completed', state };
+      }
+
+      if (ready.length === 0) {
+        const pending = videos.filter((v) => {
+          if (!['collected', 'clipping', 'error'].includes(v.status)) return false;
+          return !jobVideoIds.has(v.videoId);
+        });
+        if (pending.length > 0) {
+          state.status = 'generating';
+          state.step = 'generating';
+          state.stepLabel = 'New video clips are needed — generating now';
+          state.nextActionAt = nowMs;
+          state.nextActionLabel = 'Ready to generate';
+        } else if (nowMs < startMs) {
+          state.status = 'waiting';
+          state.step = 'waiting';
+          state.stepLabel = `Waiting for the upload window at ${formatIstTime(startMs)} IST`;
+          state.nextActionAt = startMs;
+          state.nextActionLabel = `Uploads start at ${formatIstTime(startMs)} IST`;
+        } else {
+          state.status = 'waiting';
+          state.step = 'waiting';
+          state.stepLabel = 'No rendered clips yet — checking again shortly';
+          state.nextActionAt = nowMs + 5 * MINUTE_MS;
+          state.nextActionLabel = 'Checking for rendered clips';
+        }
+        await saveAndSync();
+        return { action: 'wait', state };
+      }
+
+      if (nowMs < startMs) {
+        state.status = 'waiting';
+        state.step = 'waiting';
+        state.stepLabel = `Clips ready — uploads start at ${formatIstTime(startMs)} IST`;
+        state.nextActionAt = startMs;
+        state.nextActionLabel = `Uploads start at ${formatIstTime(startMs)} IST`;
+        await saveAndSync();
+        return { action: 'wait', state };
+      }
+
+      const next = computeNextUploadAt(now, settings, uploadsToday, state.lastUploadAt);
+      if (nowMs < next.at) {
+        state.status = 'uploading';
+        state.step = 'uploading';
+        state.stepLabel = `Next upload at ${formatIstTime(next.at)} IST (${uploadsToday}/${settings.dailyUploadLimit} done)`;
+        state.nextActionAt = next.at;
+        state.nextActionLabel = next.label;
+        await saveAndSync();
+        return { action: 'wait', state };
+      }
+
+      try {
+        detail = await uploadNext(userId, baseUrl);
+        action = detail.uploaded ? 'upload' : 'wait';
+        jobs = await clipService.listClipJobs(userId, 300);
+        uploadsToday = uploadsTodayFor(jobs, dateKey);
+        if (detail.uploaded) {
+          state.lastUploadAt = detail.job?.uploadedAt || new Date().toISOString();
+        }
+        const after = computeNextUploadAt(new Date(), settings, uploadsToday, state.lastUploadAt);
+        state.status = uploadsToday >= settings.dailyUploadLimit ? 'completed_today' : 'uploading';
+        state.step = state.status;
+        if (!detail.uploaded) {
+          state.stepLabel = detail.reason || 'Upload skipped — checking again shortly';
+          state.nextActionAt = nowMs + 5 * MINUTE_MS;
+          state.nextActionLabel = 'Checking upload queue';
+        } else {
+          state.stepLabel = uploadsToday >= settings.dailyUploadLimit
+            ? `All ${settings.dailyUploadLimit} uploads done — next cycle tomorrow`
+            : `Uploaded ${uploadsToday}/${settings.dailyUploadLimit} — next at ${formatIstTime(after.at)} IST`;
+          state.nextActionAt = uploadsToday >= settings.dailyUploadLimit ? nextIstDayStart(now, 0, 15) : after.at;
+          state.nextActionLabel = uploadsToday >= settings.dailyUploadLimit
+            ? `Next cycle ${formatIstDateTime(state.nextActionAt)}`
+            : after.label;
+        }
+        state.lastError = null;
+      } catch (err) {
+        state.status = 'uploading';
+        state.step = 'uploading';
+        state.lastError = err.message;
+        state.stepLabel = `Upload failed — retrying shortly: ${err.message}`;
+        state.nextActionAt = nowMs + 5 * MINUTE_MS;
+        state.nextActionLabel = 'Retrying upload';
+        action = 'error';
+      }
+      await saveAndSync();
+      return { action, detail, state };
+    }
+
+    state.step = stepForStatus(state.status);
+    state.stepLabel = state.stepLabel || stepForStatus(state.status);
+    await saveAndSync();
+    return { action: 'wait', state };
+  } catch (err) {
+    try {
+      const current = await getLoopState(userId);
+      const failed = {
+        ...current,
+        status: current.enabled ? 'waiting' : current.status,
+        step: current.enabled ? 'waiting' : current.step,
+        stepLabel: `Loop error — retrying shortly: ${err.message}`,
+        lastError: err.message,
+        nextActionAt: Date.now() + 5 * MINUTE_MS,
+        nextActionLabel: 'Retrying shortly',
+        lastTickAt: new Date().toISOString(),
+      };
+      await saveLoopState(failed);
+    } catch (_) {}
+    throw err;
+  } finally {
+    if (locked) await releaseLoopLock(userId);
+    TICK_LOCKS.delete(userId);
+  }
+}
+
+async function startLoop(userId, baseUrl) {
+  const settings = await getStudioSettings(userId);
+  let state = ensureRunState(await getLoopState(userId), istDateKey());
+  const videos = await listTodayVideos(userId, state.runId);
+  const jobs = await clipService.listClipJobs(userId, 300);
+  const jobVideoIds = new Set(jobs.map((j) => j.videoId || j.sourceVideoId).filter(Boolean));
+  const pending = videos.filter((v) => {
+    if (!['collected', 'clipping', 'error'].includes(v.status)) return false;
+    return !jobVideoIds.has(v.videoId);
+  });
+
+  let status = 'collecting';
+  if (videos.length >= settings.dailyVideoLimit && pending.length > 0) status = 'generating';
+  else if (videos.length >= settings.dailyVideoLimit) status = 'uploading';
+
+  state = {
+    ...state,
+    enabled: true,
+    status,
+    step: status,
+    stepLabel: status === 'collecting'
+      ? 'Loop started — collecting trending links'
+      : status === 'generating'
+        ? 'Loop resumed — generating clips'
+        : 'Loop resumed — upload schedule active',
+    pausedAt: null,
+    pausedFromStatus: null,
+    startedAt: state.startedAt || new Date().toISOString(),
+    nextActionAt: Date.now(),
+    nextActionLabel: 'Starting now',
+    lastError: null,
+  };
+  await saveLoopState(state, { allowResume: true });
+  await upsertRun(userId, state, {
+    videosCollected: videos.length,
+    clipsGenerated: jobs.filter((j) => j.runId === state.runId).length,
+    uploadsToday: uploadsTodayFor(jobs, istDateKey()),
+    startedAt: state.startedAt,
+  });
+
+  let tick = null;
+  if (baseUrl) {
+    try {
+      tick = await runLoopTick(userId, baseUrl);
+    } catch (err) {
+      tick = { error: err.message };
+    }
+  }
+  const latest = await getLoopState(userId);
+  return { loop: latest, tick };
+}
+
+async function pauseLoop(userId) {
+  let state = await getLoopState(userId);
+  const previous = state.status === 'paused'
+    ? (state.pausedFromStatus || 'idle')
+    : state.status;
+  state = {
+    ...state,
+    enabled: false,
+    status: 'paused',
+    step: 'paused',
+    stepLabel: `Paused at: ${state.stepLabel || stepForStatus(previous)}`,
+    pausedAt: new Date().toISOString(),
+    pausedFromStatus: previous,
+    nextActionLabel: 'Resume to continue from this point',
+    updatedAt: new Date().toISOString(),
+  };
+  await saveLoopState(state);
+  return state;
+}
+
+async function getOverview(userId) {
+  const settings = await getStudioSettings(userId);
+  let state = ensureRunState(await getLoopState(userId), istDateKey());
+  const dateKey = istDateKey();
+  const videos = await listTodayVideos(userId, state.runId);
+  const jobs = await clipService.listClipJobs(userId, 300);
+  const todayJobs = jobs.filter((j) => j.runId === state.runId);
+  const uploadsToday = uploadsTodayFor(jobs, dateKey);
+  const ready = jobs.filter((j) => j.status === 'rendered' && j.clipVideoUrl && !j.youtubeVideoId);
+
+  let channel = { connected: false };
+  try {
+    channel = await youtubeUploadService.getConnectionStatus(userId);
+  } catch (err) {
+    channel = { connected: false, error: err.message };
+  }
+
+  const withAudit = jobs.filter((j) => j.audit);
+  const totals = withAudit.reduce((acc, j) => {
+    acc.views += Number(j.audit?.views || 0);
+    acc.likes += Number(j.audit?.likes || 0);
+    acc.comments += Number(j.audit?.comments || 0);
+    return acc;
+  }, { views: 0, likes: 0, comments: 0 });
+
+  const pipeline = [
+    { key: 'queued', label: 'Queued', count: todayJobs.filter((j) => j.status === 'queued').length },
+    { key: 'rendering', label: 'Rendering', count: todayJobs.filter((j) => j.status === 'rendering').length },
+    { key: 'rendered', label: 'Ready', count: todayJobs.filter((j) => j.status === 'rendered').length },
+    { key: 'uploaded', label: 'Uploaded', count: todayJobs.filter((j) => ['uploaded', 'done'].includes(j.status)).length },
+    { key: 'error', label: 'Failed', count: todayJobs.filter((j) => j.status === 'error').length },
+  ];
+  const next = state.enabled
+    ? computeNextUploadAt(new Date(), settings, uploadsToday, state.lastUploadAt)
+    : { at: null, label: 'Loop is paused' };
+
+  state = {
+    ...state,
+    collectedCount: videos.length,
+    generatedCount: todayJobs.length,
+    uploadedCount: uploadsToday,
+    failedCount: videos.filter((v) => v.status === 'skipped' || v.status === 'error').length,
+    nextActionAt: state.enabled ? (state.nextActionAt || next.at) : null,
+    nextActionLabel: state.enabled ? (state.nextActionLabel || next.label) : 'Loop is paused',
+  };
+
+  return {
+    serverTime: new Date().toISOString(),
+    dateKey,
+    loop: { ...state, isPaused: state.status === 'paused' },
+    settings,
+    channel: {
+      connected: Boolean(channel.connected),
+      channelTitle: channel.channelTitle || '',
+      thumbnailUrl: channel.thumbnailUrl || '',
+      subscriberCount: Number(channel.subscriberCount || 0),
+    },
+    stats: {
+      videosCollected: videos.length,
+      totalVideos: videos.length,
+      clipsPlanned: todayJobs.length,
+      clipsReady: ready.length,
+      clipsUploaded: uploadsToday,
+      clipsFailed: todayJobs.filter((j) => j.status === 'error').length,
+      totalClips: jobs.length,
+      totalUploads: jobs.filter((j) => j.youtubeVideoId).length,
+      views: totals.views,
+      likes: totals.likes,
+      comments: totals.comments,
+      engagement: totals.views > 0 ? Number((((totals.likes + totals.comments) / totals.views) * 100).toFixed(2)) : 0,
+      subscriberCount: Number(channel.subscriberCount || 0),
+    },
+    quota: {
+      dailyUploadLimit: settings.dailyUploadLimit,
+      uploadsToday,
+      remaining: Math.max(0, settings.dailyUploadLimit - uploadsToday),
+    },
+    pipeline,
+    uploadSlots: buildUploadSlots(settings, uploadsToday, new Date(), state),
+    recentVideos: videos.slice().sort((a, b) => toMs(b.collectedAt) - toMs(a.collectedAt)).slice(0, 12),
+    recentClips: todayJobs
+      .slice()
+      .sort((a, b) => toMs(b.createdAt) - toMs(a.createdAt))
+      .slice(0, 24)
+      .map((j) => ({
+        jobId: j.jobId,
+        title: j.clipTitle || j.sourceTitle,
+        status: j.status,
+        clipIndex: j.clipIndex,
+        clipCount: j.clipCount,
+        clipStartSec: j.clipStartSec,
+        clipEndSec: j.clipEndSec,
+        clipVideoUrl: j.clipVideoUrl || null,
+        posterUrl: j.posterUrl || null,
+        youtubeUrl: j.youtubeUrl || null,
+        youtubeVideoId: j.youtubeVideoId || null,
+        uploadedAt: j.uploadedAt || null,
+        createdAt: j.createdAt || null,
+        error: j.error || null,
+        audit: j.audit || null,
+      })),
+    nextActionAt: state.nextActionAt,
+    nextActionLabel: state.nextActionLabel,
+    readyCount: ready.length,
+    lastError: state.lastError || null,
+  };
+}
+
+async function retryStudioClip(userId, jobId, baseUrl) {
+  return clipService.retryClipJob(userId, jobId, baseUrl);
+}
+
+async function runLoopTickForAll(baseUrl) {
+  requireDb();
+  const snap = await db.collection('studioLoops').where('enabled', '==', true).limit(20).get();
+  const results = [];
+  for (const doc of snap.docs) {
+    try {
+      const result = await runLoopTick(doc.id, baseUrl);
+      results.push({ userId: doc.id, ...result });
+    } catch (err) {
+      results.push({ userId: doc.id, error: err.message });
+    }
+  }
+  return results;
+}
+
+module.exports = {
+  DEFAULT_STUDIO_SETTINGS,
+  getStudioSettings,
+  saveStudioSettings,
+  getLoopState,
+  startLoop,
+  pauseLoop,
+  collectVideos,
+  generateClips,
+  uploadNext,
+  runLoopTick,
+  runLoopTickForAll,
+  getOverview,
+  retryStudioClip,
+  buildUploadSlots,
+  formatIstTime,
+  formatIstDateTime,
+};
