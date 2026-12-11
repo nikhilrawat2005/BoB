@@ -183,13 +183,13 @@ async function fetchTrendingViaYouTubeApi({ apiKey, regionCode, query, maxResult
   }));
 }
 
-async function fetchTrendingPopularViaApi({ apiKey, regionCode }) {
+async function fetchTrendingPopularViaApi({ apiKey, regionCode, maxResults = 25 }) {
   if (!apiKey) return [];
   const params = new URLSearchParams({
     part: 'snippet,contentDetails,statistics',
     chart: 'mostPopular',
     regionCode,
-    maxResults: '25',
+    maxResults: String(maxResults),
     key: apiKey,
   });
   const res = await httpFetch(`https://www.googleapis.com/youtube/v3/videos?${params.toString()}`);
@@ -298,7 +298,18 @@ async function findDailyTrendingVideos(userId, opts = {}) {
   const uniqueNiches = [...new Set(slots)];
 
   const rawPool = [];
-  for (const nicheKey of uniqueNiches) {
+  if (apiKey) {
+    // YouTube quota is tight: each upload costs 1,600 units and search costs
+    // 100 units per call. Start with the most-popular chart (1 unit), then only
+    // run two targeted searches so six uploads + discovery stay in budget.
+    const popular = await fetchTrendingPopularViaApi({ apiKey, regionCode, maxResults: 50 }).catch(() => []);
+    for (const item of popular) {
+      rawPool.push({ ...item, niche: 'trending_culture' });
+    }
+  }
+
+  const searchNiches = apiKey ? uniqueNiches.slice(0, 2) : uniqueNiches;
+  for (const nicheKey of searchNiches) {
     const nicheDef = DEFAULT_NICHES[nicheKey] || DEFAULT_NICHES.tech_ai;
     const query = nicheDef.queries[Math.floor(Math.random() * nicheDef.queries.length)];
     let items = [];
@@ -310,13 +321,6 @@ async function findDailyTrendingVideos(userId, opts = {}) {
     }
     for (const item of items) {
       rawPool.push({ ...item, niche: nicheKey });
-    }
-  }
-
-  if (apiKey && rawPool.length < count * 2) {
-    const popular = await fetchTrendingPopularViaApi({ apiKey, regionCode }).catch(() => []);
-    for (const item of popular) {
-      rawPool.push({ ...item, niche: 'trending_culture' });
     }
   }
 

@@ -11047,10 +11047,30 @@ async function triggerStudioCollect() {
 
 async function triggerStudioGenerate() {
   await runStudioAction(document.getElementById('studio-generate-btn'), async () => {
-    const res = await apiFetch('/api/studio/generate-clips', { method: 'POST', body: JSON.stringify({ limit: 2 }) });
-    const skipMsg = res.skipped?.length ? ` Skipped ${res.skipped.length} without captions.` : '';
-    alert(`Processed ${res.processed || 0} videos and created ${res.created || 0} clip jobs.${skipMsg}`);
-    return res;
+    let processed = 0;
+    let created = 0;
+    let skipped = 0;
+    let pending = 1;
+    let rounds = 0;
+
+    // The API processes a small batch per request so it stays inside the
+    // serverless timeout. Keep calling until every collected video has jobs.
+    while (pending > 0 && rounds < 8) {
+      const res = await apiFetch('/api/studio/generate-clips', {
+        method: 'POST',
+        body: JSON.stringify({ limit: 2 }),
+      });
+      processed += Number(res.processed || 0);
+      created += Number(res.created || 0);
+      skipped += Number(res.skipped?.length || 0);
+      pending = Number(res.pending || 0);
+      rounds += 1;
+      if (!res.processed && !res.created) break;
+    }
+
+    const skipMsg = skipped ? ` Skipped ${skipped} without captions/suitable segments.` : '';
+    alert(`Processed ${processed} videos and created ${created} clip jobs.${skipMsg}`);
+    return { processed, created, pending };
   });
 }
 

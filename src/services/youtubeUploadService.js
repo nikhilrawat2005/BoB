@@ -10,6 +10,11 @@ const httpFetch = typeof globalThis.fetch === 'function' ? globalThis.fetch : re
 
 let cachedAccessToken = null;
 let cachedAccessTokenExpiresAt = 0;
+// Channel stats are shown by the Studio overview poll. Cache them so frequent
+// UI refreshes do not burn the daily YouTube Data API quota.
+let cachedChannelInfo = null;
+let cachedChannelInfoExpiresAt = 0;
+const CHANNEL_INFO_TTL_MS = 30 * 60 * 1000;
 
 function getCredentialConfig() {
   const clientId = (process.env.YOUTUBE_CLIENT_ID || '').trim();
@@ -77,8 +82,17 @@ async function getConnectionStatus() {
   if (!credentialsConfigured) {
     return { connected: false, credentialsConfigured: false };
   }
+  if (cachedChannelInfo && Date.now() < cachedChannelInfoExpiresAt) {
+    return {
+      connected: true,
+      credentialsConfigured: true,
+      ...cachedChannelInfo,
+    };
+  }
   const accessToken = await getValidAccessToken();
   const channel = await fetchChannelInfo(accessToken);
+  cachedChannelInfo = channel;
+  cachedChannelInfoExpiresAt = Date.now() + CHANNEL_INFO_TTL_MS;
   return {
     connected: true,
     credentialsConfigured: true,

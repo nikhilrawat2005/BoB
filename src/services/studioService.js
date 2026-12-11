@@ -2,6 +2,7 @@ const { db } = require('../config/firebase');
 const clipService = require('./clipService');
 const youtubeTrendingService = require('./youtubeTrendingService');
 const youtubeUploadService = require('./youtubeUploadService');
+const youtubeAuditService = require('./youtubeAuditService');
 const youtubeService = require('./youtubeService');
 
 const IST_OFFSET_MS = 330 * 60 * 1000;
@@ -767,6 +768,21 @@ async function runLoopTick(userId, baseUrl) {
     }
 
     if (state.status === 'completed_today') {
+      const auditAttemptDate = state.lastAuditAttemptAt
+        ? istDateKey(new Date(state.lastAuditAttemptAt))
+        : null;
+      if (auditAttemptDate !== dateKey) {
+        state.lastAuditAttemptAt = new Date().toISOString();
+        try {
+          const report = await youtubeAuditService.auditRecentUploads(userId);
+          state.lastAuditAt = report.auditedAt || new Date().toISOString();
+          state.lastAuditError = null;
+        } catch (err) {
+          // Auditing needs a connected channel and YouTube API quota. Never let
+          // it stop the daily loop; try again on the next cycle.
+          state.lastAuditError = err.message;
+        }
+      }
       const nextDay = nextIstDayStart(now, 0, 15);
       state.nextActionAt = nextDay;
       state.nextActionLabel = `Next cycle ${formatIstDateTime(nextDay)}`;
