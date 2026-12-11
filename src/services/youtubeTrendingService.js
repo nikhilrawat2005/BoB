@@ -44,7 +44,10 @@ async function getUserClipSettings(userId) {
     return {
       dailyCount: 6,
       regionCode: 'IN',
-      privacyStatus: 'private',
+      privacyStatus: 'public',
+      publishMode: 'scheduled',
+      scheduleStartHourIst: 9,
+      scheduleGapHours: 2,
       useBragOverlay: true,
       autoOptimizeNiches: true,
       nicheWeights: {
@@ -61,7 +64,10 @@ async function getUserClipSettings(userId) {
   return {
     dailyCount: Math.min(8, Math.max(1, Number(data.dailyCount || 6))),
     regionCode: String(data.regionCode || 'IN').toUpperCase(),
-    privacyStatus: ['public', 'unlisted', 'private'].includes(data.privacyStatus) ? data.privacyStatus : 'private',
+    privacyStatus: ['public', 'unlisted', 'private'].includes(data.privacyStatus) ? data.privacyStatus : 'public',
+    publishMode: ['scheduled', 'immediate', 'private_draft'].includes(data.publishMode) ? data.publishMode : 'scheduled',
+    scheduleStartHourIst: Math.min(22, Math.max(0, Number(data.scheduleStartHourIst ?? 9))),
+    scheduleGapHours: Math.min(6, Math.max(1, Number(data.scheduleGapHours ?? 2))),
     useBragOverlay: data.useBragOverlay !== false,
     autoOptimizeNiches: data.autoOptimizeNiches !== false,
     nicheWeights: data.nicheWeights || {
@@ -71,6 +77,7 @@ async function getUserClipSettings(userId) {
       motivation_mindset: 20,
       trending_culture: 20,
     },
+    lastAuditReport: data.lastAuditReport || null,
     startedAt: data.startedAt || new Date().toISOString(),
   };
 }

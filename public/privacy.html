@@ -122,13 +122,13 @@
     <p>
       This Privacy Policy explains how <strong>BoB YouTube Automation</strong> ("BoB", "we", "our", or "us"), hosted at
       <a href="https://bob-jade-tau.vercel.app/">https://bob-jade-tau.vercel.app/</a>, collects, uses, stores, and protects
-      information when you sign in and connect your Google / YouTube account.
+      information when you sign in and use the server-configured Google / YouTube channel.
     </p>
 
     <h2>1. Information We Collect</h2>
     <ul>
       <li><strong>Account Information:</strong> Your email address, display name, and user identifier provided during authentication (Email/Password or Google Sign-In via Firebase Authentication).</li>
-      <li><strong>Google &amp; YouTube OAuth Data:</strong> When you connect your YouTube channel through Google OAuth 2.0, we receive an OAuth access token, refresh token, and basic channel metadata (channel ID, channel title, and channel thumbnail) strictly to perform actions you initiate.</li>
+      <li><strong>Google &amp; YouTube Data:</strong> The server uses its configured YouTube credentials and short-lived access tokens to publish and audit clips on one configured channel. Basic channel metadata (channel ID, title, thumbnail, and subscriber count) is retrieved from the YouTube Data API for display in the studio.</li>
       <li><strong>Clip &amp; Automation Data:</strong> Source video URLs, generated Shorts video files, titles, captions, hashtags, and public video performance metrics (views, likes, and comment counts) for clips created inside your workspace.</li>
     </ul>
 
@@ -147,14 +147,14 @@
 
     <h2>3. Data Storage &amp; Security</h2>
     <p>
-      Authentication records and OAuth tokens are stored securely in Firebase Firestore and Supabase with restricted server-side access over HTTPS/TLS. Temporary media processing happens in isolated ephemeral worker environments and is deleted once rendering completes.
+      Authentication records are stored in Firebase. YouTube client credentials and the refresh token are configured only in the server environment; short-lived access tokens are cached in server memory and are not stored in Firestore. Clip records and media use the configured Supabase storage. Temporary media processing happens in isolated ephemeral worker environments and is deleted once rendering completes.
     </p>
 
     <h2>4. Data Retention, Revocation &amp; Deletion</h2>
     <p>
-      You may disconnect your YouTube channel at any time from Automate HQ or revoke BoB's access directly via your
+      The configured channel can be changed by updating or removing its server environment credentials. You can also revoke BoB's access directly via your
       <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">Google Account Permissions</a>
-      page. To request complete deletion of your account data or stored tokens, contact us at
+      page. To request complete deletion of your account data, contact us at
       <a href="mailto:nikhil2005114@gmail.com">nikhil2005114@gmail.com</a>.
     </p>
 

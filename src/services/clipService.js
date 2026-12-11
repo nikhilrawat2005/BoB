@@ -2,7 +2,7 @@
  * YouTube Clipper & Shorts Automation Orchestrator
  * ------------------------------------------------
  * Coordinates daily trending discovery, AI segment/caption/hashtag planning,
- * 16GB GitHub Actions FFmpeg+Hyperframes rendering, and YouTube OAuth uploads.
+ * 16GB GitHub Actions FFmpeg+Hyperframes rendering, and server-configured YouTube uploads.
  */
 
 const crypto = require('crypto');
@@ -90,6 +90,43 @@ async function dispatchClipWorkflow(job, baseUrl) {
   throw lastErr || new Error('GitHub dispatch failed');
 }
 
+const IST_OFFSET_MS = 330 * 60 * 1000;
+
+function formatIstSlotLabel(utcMs) {
+  const ist = new Date(utcMs + IST_OFFSET_MS);
+  const h24 = ist.getUTCHours();
+  const min = String(ist.getUTCMinutes()).padStart(2, '0');
+  const ampm = h24 >= 12 ? 'PM' : 'AM';
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return `${String(h12).padStart(2, '0')}:${min} ${ampm} IST`;
+}
+
+/**
+ * Computes the future UTC ISO publishAt timestamp for staggered IST slots
+ * (e.g., 09:00 AM, 11:00 AM, 01:00 PM, 03:00 PM, 05:00 PM, 07:00 PM IST).
+ * When run overnight at 02:00 AM IST, all slots land on the same morning/afternoon.
+ * When run mid-day, past slots automatically advance to the next valid future slot.
+ */
+function computeStaggeredPublishAt(slotIndex = 0, startHourIst = 9, gapHours = 2) {
+  const nowMs = Date.now();
+  const minFutureMs = nowMs + 5 * 60 * 1000;
+  const istNow = new Date(nowMs + IST_OFFSET_MS);
+  const baseIstMidnightUtcMs =
+    Date.UTC(istNow.getUTCFullYear(), istNow.getUTCMonth(), istNow.getUTCDate(), 0, 0, 0) - IST_OFFSET_MS;
+
+  const firstSlotMs = baseIstMidnightUtcMs + startHourIst * 3600 * 1000;
+  let offsetSteps = 0;
+  while (firstSlotMs + offsetSteps * gapHours * 3600 * 1000 < minFutureMs && offsetSteps < 24) {
+    offsetSteps += 1;
+  }
+
+  const slotUtcMs = firstSlotMs + (offsetSteps + Math.max(0, Number(slotIndex) || 0)) * gapHours * 3600 * 1000;
+  return {
+    publishAtIso: new Date(slotUtcMs).toISOString(),
+    slotLabel: formatIstSlotLabel(slotUtcMs),
+  };
+}
+
 async function startClipJob(userId, payload = {}, baseUrl = '') {
   const sourceUrl = String(payload.sourceUrl || payload.url || '').trim();
   const videoId = youtubeService.extractVideoId(sourceUrl);
@@ -99,6 +136,19 @@ async function startClipJob(userId, payload = {}, baseUrl = '') {
   const meta = await youtubeService.fetchVideoMetadata(videoId).catch(() => null);
   const jobId = `clip_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`;
 
+  const publishMode = payload.publishMode || settings.publishMode || 'scheduled';
+  let scheduledPublishAt = payload.scheduledPublishAt || null;
+  let scheduleSlotLabel = payload.scheduleSlotLabel || null;
+  if (!scheduledPublishAt && payload.scheduleNextSlot && publishMode === 'scheduled') {
+    const slot = computeStaggeredPublishAt(0, settings.scheduleStartHourIst ?? 9, settings.scheduleGapHours ?? 2);
+    scheduledPublishAt = slot.publishAtIso;
+    scheduleSlotLabel = slot.slotLabel;
+  }
+
+  const privacyStatus = ['public', 'unlisted', 'private'].includes(payload.privacyStatus)
+    ? payload.privacyStatus
+    : (publishMode === 'private_draft' ? 'private' : settings.privacyStatus);
+
   const job = {
     jobId,
     userId,
@@ -107,9 +157,10 @@ async function startClipJob(userId, payload = {}, baseUrl = '') {
     sourceTitle: payload.title || meta?.title || `YouTube Video (${videoId})`,
     niche: payload.niche || 'general',
     regionCode: settings.regionCode,
-    privacyStatus: ['public', 'unlisted', 'private'].includes(payload.privacyStatus)
-      ? payload.privacyStatus
-      : settings.privacyStatus,
+    publishMode,
+    privacyStatus,
+    scheduledPublishAt,
+    scheduleSlotLabel,
     useBragOverlay: payload.useBragOverlay !== undefined ? Boolean(payload.useBragOverlay) : settings.useBragOverlay,
     autoUpload: payload.autoUpload !== false,
     status: 'queued',
@@ -151,15 +202,26 @@ async function runDailyDiscoveryAndClip(userId, baseUrl, opts = {}) {
   }
 
   const { settings, videos } = await youtubeTrending.findDailyTrendingVideos(userId, opts);
+  const publishMode = settings.publishMode || 'scheduled';
+  const startHourIst = settings.scheduleStartHourIst ?? 9;
+  const gapHours = settings.scheduleGapHours ?? 2;
+
   const jobs = [];
-  for (const v of videos) {
+  for (let i = 0; i < videos.length; i += 1) {
+    const v = videos[i];
+    const slot = publishMode === 'scheduled'
+      ? computeStaggeredPublishAt(i, startHourIst, gapHours)
+      : { publishAtIso: null, slotLabel: null };
     const job = await startClipJob(
       userId,
       {
         sourceUrl: v.url,
         title: v.title,
         niche: v.niche,
-        privacyStatus: settings.privacyStatus,
+        publishMode,
+        privacyStatus: publishMode === 'private_draft' ? 'private' : settings.privacyStatus,
+        scheduledPublishAt: slot.publishAtIso,
+        scheduleSlotLabel: slot.slotLabel,
         useBragOverlay: settings.useBragOverlay,
       },
       baseUrl
@@ -500,7 +562,8 @@ async function handleWorkerWebhook(body = {}) {
       title: body.clipTitle || existing.clipTitle || existing.sourceTitle,
       description: fullDescription,
       tags: existing.hashtags || ['Shorts'],
-      privacyStatus: existing.privacyStatus || 'private',
+      privacyStatus: existing.privacyStatus || 'public',
+      publishAt: existing.scheduledPublishAt || null,
     });
 
     await saveClipJob({
@@ -508,6 +571,7 @@ async function handleWorkerWebhook(body = {}) {
       youtubeVideoId: uploadResult.youtubeVideoId,
       youtubeUrl: uploadResult.youtubeUrl,
       privacyStatus: uploadResult.privacyStatus,
+      scheduledPublishAt: uploadResult.scheduledPublishAt || existing.scheduledPublishAt || null,
     });
 
     return { ok: true, ...uploadResult };
@@ -563,6 +627,15 @@ async function saveUserClipSettings(userId, updates = {}) {
   const next = {
     dailyCount: updates.dailyCount !== undefined ? Math.min(8, Math.max(1, Number(updates.dailyCount))) : current.dailyCount,
     regionCode: updates.regionCode ? String(updates.regionCode).toUpperCase().slice(0, 2) : current.regionCode,
+    publishMode: ['scheduled', 'immediate', 'private_draft'].includes(updates.publishMode)
+      ? updates.publishMode
+      : (current.publishMode || 'scheduled'),
+    scheduleStartHourIst: updates.scheduleStartHourIst !== undefined
+      ? Math.min(22, Math.max(0, Number(updates.scheduleStartHourIst)))
+      : (current.scheduleStartHourIst ?? 9),
+    scheduleGapHours: updates.scheduleGapHours !== undefined
+      ? Math.min(6, Math.max(1, Number(updates.scheduleGapHours)))
+      : (current.scheduleGapHours ?? 2),
     privacyStatus: ['public', 'unlisted', 'private'].includes(updates.privacyStatus) ? updates.privacyStatus : current.privacyStatus,
     useBragOverlay: updates.useBragOverlay !== undefined ? Boolean(updates.useBragOverlay) : current.useBragOverlay,
     autoOptimizeNiches: updates.autoOptimizeNiches !== undefined ? Boolean(updates.autoOptimizeNiches) : current.autoOptimizeNiches,
@@ -575,22 +648,38 @@ async function saveUserClipSettings(userId, updates = {}) {
 
 async function getClipSummaryForHQ(userId) {
   const [jobs, ytConn, settings] = await Promise.all([
-    listClipJobs(userId, 10).catch(() => []),
+    listClipJobs(userId, 20).catch(() => []),
     youtubeUpload.getConnectionStatus(userId).catch(() => ({ connected: false })),
-    youtubeTrending.getUserClipSettings(userId).catch(() => ({ dailyCount: 6 })),
+    youtubeTrending.getUserClipSettings(userId).catch(() => ({ dailyCount: 6, publishMode: 'scheduled', scheduleStartHourIst: 9, scheduleGapHours: 2 })),
   ]);
+  const totalViews = jobs.reduce((acc, j) => acc + Number(j.audit?.views || 0), 0);
+  const totalLikes = jobs.reduce((acc, j) => acc + Number(j.audit?.likes || 0), 0);
+  const totalComments = jobs.reduce((acc, j) => acc + Number(j.audit?.comments || 0), 0);
+  const nowMs = Date.now();
+  const scheduledUpcoming = jobs.filter((j) => j.scheduledPublishAt && new Date(j.scheduledPublishAt).getTime() > nowMs);
   return {
     count: jobs.length,
     completed: jobs.filter((j) => j.status === 'done').length,
     running: jobs.filter((j) => j.status === 'running' || j.status === 'queued').length,
+    scheduledCount: scheduledUpcoming.length,
+    totalViews,
+    totalLikes,
+    totalComments,
     youtubeConnected: ytConn.connected,
     channelTitle: ytConn.channelTitle || null,
+    channelThumbnailUrl: ytConn.thumbnailUrl || null,
+    subscriberCount: ytConn.subscriberCount || 0,
     dailyCount: settings.dailyCount || 6,
+    publishMode: settings.publishMode || 'scheduled',
+    scheduleStartHourIst: settings.scheduleStartHourIst ?? 9,
+    scheduleGapHours: settings.scheduleGapHours ?? 2,
     items: jobs.slice(0, 3).map((j) => ({
       jobId: j.jobId,
       title: j.clipTitle || j.sourceTitle || j.videoId,
       niche: j.niche,
       status: j.status,
+      scheduleSlotLabel: j.scheduleSlotLabel || null,
+      views: j.audit?.views || 0,
       youtubeUrl: j.youtubeUrl || null,
     })),
   };

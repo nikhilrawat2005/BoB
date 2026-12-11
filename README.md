@@ -29,7 +29,7 @@ Personal Companion • Memory Hub • File Vault • AI Resume/ATS Engine • CT
 
 - **Core Stack**: `Node.js`, `Express`, `Firebase (Auth + Firestore)`, `Supabase (Postgres + Storage)`, `Cloudinary`, `Playwright`, `@axe-core/playwright`, `OpenRouter LLM`, `Google Gemini`, `PDFKit`, `Cheerio`, `yt-dlp`, `FFmpeg`, `Hyperframes`, `GitHub Actions`, `Docker`, `Vercel`
 - **Dual-Brain AI Orchestration & 3-Block Key Bags**: Isolated **Bob** and **Bob the Builder** personas backed by dual-queue OpenRouter bags (`Bob` + `Builder`, Queue A Active ⇄ Queue B Cooldown) and a 30-key **Gemini Burst Pool** with capability-aware model routing (`resolveModel()`), 5-pillar Memory Hub, and SHA-256 deduplicated Cloudinary File Vault.
-- **Automate HQ — YouTube Trending Clipper & Shorts Uploader**: Daily multi-niche trending discovery + manual URL clipping rendered on 16 GB GitHub Actions runners (`yt-dlp` 4K/1440p capture + Vision AI facecam split-screen framing + Roman Hinglish ASS karaoke subtitles + `libx264` CRF 16 `bt709` encoding), uploaded to Supabase (`clips` bucket) and published via YouTube OAuth 2.0 with automated audience-response audits that optimize niche weights.
+- **Automate HQ — YouTube Trending Clipper & Shorts Uploader**: Daily multi-niche trending discovery + manual URL clipping rendered on 16 GB GitHub Actions runners (`yt-dlp` 4K/1440p capture + Vision AI facecam split-screen framing + Roman Hinglish ASS karaoke subtitles + `libx264` CRF 16 `bt709` encoding), uploaded to Supabase (`clips` bucket) and published to the server-configured YouTube channel with automated audience-response audits that optimize niche weights.
 - **Launch Video (`/brag`) Studio**: Hyperframes-based automated launch video generator (`runBragJob.js`) with AI Director Brief refiner (`/api/brag/master-prompt`), Supabase `brag_jobs` / `brag-videos` persistence, and Cloudinary fallback.
 - **Autonomous Playwright Website QA Tester**: 6-phase real Chromium audit pipeline running on 16 GB GitHub Actions runners (with stateless Render Docker fallback), combining `mail.tm` OTP/credential auth, desktop & mobile WebP capture, `@axe-core/playwright` WCAG 2.1 AA audits, dead-button/form-fuzzing forensics, Vision AI triage, and on-demand PDF bug reports.
 - **Reel Knowledge Web (Zero-Retained-Media Mind Map)**: Ephemeral `yt-dlp` + `ffmpeg` Instagram Reel ingestion (including `/share/` & `instagr.am` links) with 7-stage per-work key routing (`reelKeyRouter`), Audio STT + Frame Vision OCR, GitHub/website enrichment, and incremental Obsidian-style Firestore Knowledge Graph Q&A.
@@ -41,9 +41,9 @@ Personal Companion • Memory Hub • File Vault • AI Resume/ATS Engine • CT
 
 | Dimension | 🤖 **Bob HQ** (Personal Companion) | 🏗️ **Builder HQ** (CTO, QA & SEO Suite) | ⚡ **Automate HQ** (YouTube & Video Studio) |
 |---|---|---|---|
-| **Role & Focus** | Daily companion: memory, resumes, hackathons, developer radar, files, routines, live data, research, self-edits | Senior technical co-founder, codebase generator, autonomous browser QA tester, Reel mind map, SEO & keyword engine | Automated YouTube Shorts pipeline: trending discovery, 4K split-screen editing, Hinglish karaoke captions, OAuth upload & performance audits |
-| **Modules** | Resume Audit & Builder, Keys Limit, Hackathons, Developer Radar, Routines, Memory, Files, Hackathon Radar | Reel Knowledge Web, Autonomous AI Website Tester, SEO & Keyword Diagnostics, `/brag` Launch Video Studio (+ Builder Chat & `.zip` Workspace) | YouTube Automate System (OAuth Connect, Niche Weights, Daily Batch Trigger, Manual Clip Job, Public Response Audit) |
-| **Storage & State** | Firestore (`sessions`, `facts`, `hackathons`, `stalking`, `routines`, `files`, `resume_profile`) + Cloudinary | Firestore (`builderSessions`, `builderProjects`, `reel*`, `websiteTests`, `seoSites`) + Supabase `brag_jobs` (`brag-videos`) | Firestore (`clipJobs`, `clipSettings`, `integrations/youtube`) + Supabase `clip_jobs` (`clips` bucket) |
+| **Role & Focus** | Daily companion: memory, resumes, hackathons, developer radar, files, routines, live data, research, self-edits | Senior technical co-founder, codebase generator, autonomous browser QA tester, Reel mind map, SEO & keyword engine | Automated YouTube Shorts pipeline: trending discovery, 4K split-screen editing, Hinglish karaoke captions, server-configured channel publishing & performance audits |
+| **Modules** | Resume Audit & Builder, Keys Limit, Hackathons, Developer Radar, Routines, Memory, Files, Hackathon Radar | Reel Knowledge Web, Autonomous AI Website Tester, SEO & Keyword Diagnostics, `/brag` Launch Video Studio (+ Builder Chat & `.zip` Workspace) | YouTube Automate Studio (single configured channel, Niche Weights, Daily Batch Trigger, Manual Clip Job, Public Response Audit) |
+| **Storage & State** | Firestore (`sessions`, `facts`, `hackathons`, `stalking`, `routines`, `files`, `resume_profile`) + Cloudinary | Firestore (`builderSessions`, `builderProjects`, `reel*`, `websiteTests`, `seoSites`) + Supabase `brag_jobs` (`brag-videos`) | Firestore (`clipJobs`, `clipSettings`) + server environment YouTube credentials + Supabase `clip_jobs` (`clips` bucket) |
 | **OpenRouter Key Bag** | **Bob Key Bag** (`BOB_API_KEY` + first half of `OPENROUTER_API_KEY1..99`) | **Builder Key Bag** (`BUILDER_API_KEY*` + second half of `OPENROUTER_API_KEY1..99`) | Research & Vision lanes (`clipService` planner + `detectFacecamLayoutWithVision`) |
 | **Cross-Brain Bridge** | Delegates planning tasks to Builder via `POST /api/builder/delegate` | Reads Bob's profile (`buildBobProfile`) and queries Bob via ````bobquery ...```` | Consumes Bob's LLM/Vision pools & GitHub 16 GB worker webhooks |
 
@@ -184,10 +184,10 @@ Switching to **🏗️ Builder** activates an isolated persona, dedicated key ba
 
 Switching to **⚡ Automate HQ** opens the **YouTube Automate System** for automated daily viral Shorts creation, rendering, publishing, and audience-response optimization.
 
-### 1. 📺 YouTube OAuth 2.0 & Compliance Pages
-- **Routes**: `GET /api/clips/youtube/auth`, `GET /api/clips/youtube/callback`, `GET /api/clips/youtube/status`, `POST /api/clips/youtube/disconnect` (`youtubeUploadService.js`)
-- **Legal & OAuth Consent Pages**: Public `GET /privacy` ([`public/privacy.html`](public/privacy.html)) and `GET /terms` ([`public/terms.html`](public/terms.html)) served directly by Express.
-- Connects the user's YouTube channel with `youtube.upload`, `youtube.readonly`, and `yt-analytics.readonly` scopes, persists encrypted/access-managed tokens in Firestore, and auto-refreshes tokens on upload/audit.
+### 1. 📺 Single YouTube Channel
+- **Route**: `GET /api/clips/youtube/status` reports the channel configured on the server.
+- Configure `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`, and `YOUTUBE_REFRESH_TOKEN` in the server environment. The refresh token is used server-side and refreshed automatically; channel credentials are not stored per user in Firestore.
+- The studio reads channel status automatically. There is no in-app connect, disconnect, callback, or OAuth setup flow.
 
 ### 2. 🔥 Daily Trending Discovery & AI Highlight Planner
 - **Routes**: `POST /api/clips/daily-run`, `POST /api/clips/cron-daily`, `POST /api/clips`, `GET /api/clips/settings`, `POST /api/clips/settings`
@@ -291,7 +291,7 @@ users/{userId}/
 ├── bragJobs/{jobId}                   # /brag Launch Video Studio job state & rendered URLs
 ├── clipJobs/{jobId}                   # Automate HQ YouTube clip job state, plan, storage & YT upload URL
 ├── clipSettings/config                # Daily batch count, regionCode, privacyStatus, nicheWeights
-└── integrations/youtube               # Connected YouTube channel metadata & OAuth refresh/access tokens
+└── YouTube credentials                # Server environment only (client ID, client secret, refresh token)
 ```
 
 ### Supabase (Optional Postgres + Public Storage)
@@ -302,11 +302,11 @@ users/{userId}/
 
 ## 📡 API Endpoints
 
-All `/api/*` endpoints (except `/api/health`, `/api/config`, `/api/auth/set-password`, worker webhooks `/api/website-tester/webhook`, `/api/reel-web/webhook`, `/api/brag/webhook`, `/api/clips/webhook`, `/api/clips/youtube/callback`, and `CRON_SECRET`-authenticated pump/tick/cron endpoints) require `Authorization: Bearer <firebase-id-token>`.
+All `/api/*` endpoints (except `/api/health`, `/api/config`, `/api/auth/set-password`, worker webhooks `/api/website-tester/webhook`, `/api/reel-web/webhook`, `/api/brag/webhook`, `/api/clips/webhook`, and `CRON_SECRET`-authenticated pump/tick/cron endpoints) require `Authorization: Bearer <firebase-id-token>`.
 
 | Route Group | Purpose |
 |---|---|
-| `GET /privacy` • `GET /terms` | Public Privacy Policy & Terms of Service pages (for Google OAuth verification) |
+| `GET /privacy` • `GET /terms` | Public Privacy Policy & Terms of Service pages |
 | `GET /api/health` • `GET /api/config` | Service health check & public Firebase client SDK config |
 | `POST /api/auth/set-password` | Set/reset password for `ALLOWED_EMAILS` and issue custom token |
 | `/api/chat` • `/api/sessions` | Bob multimodal chat, proactive greeting, session CRUD & summaries |
@@ -324,7 +324,7 @@ All `/api/*` endpoints (except `/api/health`, `/api/config`, `/api/auth/set-pass
 | `/api/website-tester` | Start/list/status/rerun/delete browser audits, `/webhook`, on-demand `/:id/pdf` |
 | `/api/seo` • `/api/keywords` | Cap-free SEO audits, action/fix plans, HTML report, chat; keyword research, competitors & GSC |
 | `/api/brag` | Launch Video (`/brag`) Studio jobs, `/master-prompt`, `/webhook`, render status |
-| `/api/clips` | Automate HQ YouTube OAuth (`/youtube/auth`, `/callback`, `/status`, `/disconnect`), `/settings`, `/daily-run`, `/cron-daily`, `/audit`, `/webhook`, manual clip jobs |
+| `/api/clips` | Single configured YouTube channel status (`/youtube/status`), `/settings`, `/daily-run`, `/cron-daily`, `/audit`, `/webhook`, manual clip jobs |
 
 ---
 
@@ -361,17 +361,17 @@ Open `http://localhost:3000`.
 - **Firebase & Auth**: `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`, `FIREBASE_CLIENT_API_KEY` (+ client SDK vars), `ALLOWED_EMAILS`, `SHARED_ADMIN_ID`, `PRIMARY_USER_ID`
 - **Storage & Cron**: `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_BRAG_BUCKET`, `SUPABASE_CLIPS_BUCKET`, `CRON_SECRET`
 - **Workers (Builder & Video Studio)**: `GITHUB_TOKEN`, `GITHUB_REPO`, `GITHUB_BRANCH`, `TESTER_WORKER_MODE` (`github` | `render`), `TESTER_WORKER_SECRET`, `RENDER_TESTER_WORKER_URL`, `REEL_WORKER_SECRET`, `BRAG_WORKER_SECRET`, `GITHUB_BRAG_WORKFLOW`, `PUBLIC_BOB_BASE_URL`
-- **Automate HQ (YouTube Clipper)**: `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`, `YOUTUBE_REDIRECT_URI`, `YOUTUBE_API_KEY`, `GITHUB_CLIP_WORKFLOW`, `CLIP_WORKER_SECRET`
+- **Automate HQ (YouTube Clipper)**: `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`, `YOUTUBE_REFRESH_TOKEN`, `YOUTUBE_API_KEY`, `GITHUB_CLIP_WORKFLOW`, `CLIP_WORKER_SECRET`
 - **SEO & Keywords (Optional)**: `GOOGLE_ADS_DEVELOPER_TOKEN`, `GOOGLE_ADS_CUSTOMER_ID`, `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `GOOGLE_OAUTH_REFRESH_TOKEN`, `SERPAPI_KEY`, `BRAVE_API_KEY`
 
 ---
 
 ## 🚢 Deployment
 
-1. **Main Backend (Vercel)**: Push `main` → import repo in Vercel → add `.env` variables (set `YOUTUBE_REDIRECT_URI=https://<your-domain>/api/clips/youtube/callback` and `PUBLIC_BOB_BASE_URL=https://<your-domain>`) → Vercel deploys `src/server.js` + `public/` (`vercel.json` excludes `src/worker/**`).
+1. **Main Backend (Vercel)**: Push `main` → import repo in Vercel → add `.env` variables, including the single-channel YouTube credentials and `PUBLIC_BOB_BASE_URL=https://<your-domain>` → Vercel deploys `src/server.js` + `public/` (`vercel.json` excludes `src/worker/**`).
 2. **Supabase Setup (for `/brag` & Automate HQ)**: Run [`supabase/brag_schema.sql`](supabase/brag_schema.sql) and [`supabase/clips_schema.sql`](supabase/clips_schema.sql) in the Supabase SQL Editor to create `brag_jobs`, `clip_jobs`, and public storage buckets (`brag-videos`, `clips`).
 3. **GitHub Actions Secrets**: Set `BOB_URL` (`https://<your-domain>`), `CRON_SECRET`, `TESTER_WORKER_SECRET`, `REEL_WORKER_SECRET`, `BRAG_WORKER_SECRET`, `CLIP_WORKER_SECRET`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_BRAG_BUCKET`, `SUPABASE_CLIPS_BUCKET`, `CLOUDINARY_*`, and `IG_COOKIES_B64` (optional burner fallback) in GitHub Repository Secrets.
-4. **Google Cloud Console (YouTube Automate)**: Enable **YouTube Data API v3** and **YouTube Analytics API**, configure OAuth Consent Screen (using `/privacy` and `/terms`), and register both local and production callback URLs under Authorized Redirect URIs.
+4. **Google Cloud Console (YouTube Automate)**: Enable **YouTube Data API v3** for the Google credentials used to issue the configured refresh token.
 5. **Optional Render Playwright Fallback**: Deploy `Dockerfile.render` / `render.yaml` and set `RENDER_TESTER_WORKER_URL` + `TESTER_WORKER_MODE=render` if needed.
 
 ---

@@ -4215,25 +4215,28 @@ async function loadHQSummary() {
       ytClips = data?.cards?.ytClips || {};
     } catch {}
 
-    const ytMeta = `${ytClips.youtubeConnected ? `Connected: ${ytClips.channelTitle || 'YouTube'}` : 'YouTube Not Connected'} · ${ytClips.dailyCount || 6}/day · done ${ytClips.completed || 0} · running ${ytClips.running || 0}`;
+    const schedInfo = (ytClips.publishMode || 'scheduled') === 'scheduled'
+      ? `Night 02:00 AM IST · ${ytClips.scheduleStartHourIst ?? 9}:00 +${ytClips.scheduleGapHours ?? 2}h`
+      : 'Immediate upload';
+    const ytMeta = `${ytClips.youtubeConnected ? `Connected: ${ytClips.channelTitle || 'YouTube'}` : 'Channel Not Connected'} · ${ytClips.totalViews || 0} views · ${ytClips.scheduledCount || 0} scheduled · ${schedInfo}`;
 
     const automateCards = [
       hqCard({
         id: 'yt-automate',
         icon: '📺',
-        title: 'YouTube Automate System',
+        title: 'YouTube Automate Studio',
         color: ytClips.youtubeConnected ? ((ytClips.running || 0) > 0 ? 'amber' : 'green') : 'amber',
-        badge: ytClips.youtubeConnected ? 'Connected' : 'Setup Needed',
+        badge: ytClips.youtubeConnected ? 'Connected' : 'Not Configured',
         meta: ytMeta,
         items: (ytClips.items || []).slice(0, 3).map(c => ({
           text: c.title,
-          sub: `${c.niche || 'general'} · ${c.status}${c.youtubeUrl ? ' · Published' : ''}`,
+          sub: `${c.niche || 'general'} · ${c.scheduleSlotLabel || c.status}${c.views ? ` · ${c.views} views` : ''}`,
           dot: c.status === 'done' ? 'green' : (c.status === 'running' || c.status === 'queued' ? 'amber' : 'grey')
         })).concat(ytClips.items?.length ? [] : [
-          { text: 'Daily 5–8 Trending Video Finder', sub: 'Multi-niche Week 1 → Auto-optimized Week 2+', dot: 'green' },
-          { text: '9:16 Mid-Focus + Burned Subtitles + Brag Hook', sub: 'Caption, hashtags & auto YouTube upload + audit', dot: 'green' }
+          { text: 'Overnight 02:00 AM IST 4K Split-Screen Render', sub: 'Vision facecam + Hinglish karaoke + loudnorm audio', dot: 'green' },
+          { text: 'Staggered Publishing (09:00 AM +2h IST)', sub: 'Auto-scheduled Shorts + public response niche audit', dot: 'green' }
         ]),
-        action: 'Open YouTube Automate'
+        action: 'Open Studio Dashboard'
       }),
     ];
 
@@ -10735,14 +10738,47 @@ async function deleteCurrentBragJob() {
 let ytAutoInitialized = false;
 let ytAutoJobsCache = [];
 let ytAutoCurrentJobId = null;
+let ytAutoSettingsCache = {
+  dailyCount: 6,
+  publishMode: 'scheduled',
+  scheduleStartHourIst: 9,
+  scheduleGapHours: 2,
+  nicheWeights: {
+    tech_ai: 20,
+    podcasts_business: 20,
+    finance_money: 20,
+    motivation_mindset: 20,
+    trending_culture: 20,
+  },
+};
+
+const YT_NICHE_LABELS = {
+  tech_ai: 'Tech & AI',
+  podcasts_business: 'Podcasts & Biz',
+  finance_money: 'Finance',
+  motivation_mindset: 'Mindset',
+  trending_culture: 'Trending',
+};
+
+function formatCompactCount(num) {
+  const n = Number(num || 0);
+  if (n >= 1000000) return `${(n / 1000000).toFixed(1)}M`;
+  if (n >= 1000) return `${(n / 1000).toFixed(1)}K`;
+  return String(n);
+}
+
+function formatHourSlotLabel(hour24) {
+  const h = ((Number(hour24) % 24) + 24) % 24;
+  const ampm = h >= 12 ? 'PM' : 'AM';
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${String(h12).padStart(2, '0')}:00 ${ampm}`;
+}
 
 function initYtAutomateWorkspace() {
   if (!ytAutoInitialized) {
     ytAutoInitialized = true;
-    document.getElementById('yt-auto-connect-btn')?.addEventListener('click', connectYtChannel);
-    document.getElementById('yt-auto-disconnect-btn')?.addEventListener('click', disconnectYtChannel);
-    document.getElementById('yt-auto-oauth-help-btn')?.addEventListener('click', () => {
-      document.getElementById('yt-auto-oauth-guide')?.classList.toggle('hidden');
+    document.getElementById('yt-auto-toggle-settings-btn')?.addEventListener('click', () => {
+      document.getElementById('yt-auto-settings-drawer')?.classList.toggle('hidden');
     });
     document.getElementById('yt-auto-save-settings-btn')?.addEventListener('click', saveYtAutoSettings);
     document.getElementById('yt-auto-daily-run-btn')?.addEventListener('click', triggerYtDailyRun);
@@ -10751,52 +10787,40 @@ function initYtAutomateWorkspace() {
     document.getElementById('yt-auto-refresh-btn')?.addEventListener('click', () => loadYtAutoJobs());
   }
   loadYtConnectionStatus();
-  loadYtAutoSettings();
-  loadYtAutoJobs();
+  loadYtAutoSettings().then(() => loadYtAutoJobs());
 }
 
 async function loadYtConnectionStatus() {
+  const pillEl = document.getElementById('yt-auto-channel-pill');
   const statusEl = document.getElementById('yt-auto-conn-status');
-  const connBtn = document.getElementById('yt-auto-connect-btn');
-  const discBtn = document.getElementById('yt-auto-disconnect-btn');
+  const avatarEl = document.getElementById('yt-auto-channel-avatar');
   try {
     const res = await apiFetch('/api/clips/youtube/status');
     if (res.connected) {
-      if (statusEl) statusEl.textContent = `✅ Connected to "${res.channelTitle}" (${res.subscriberCount || 0} subscribers)`;
-      if (connBtn) connBtn.textContent = 'Reconnect Channel';
-      discBtn?.classList.remove('hidden');
-    } else {
+      pillEl?.classList.remove('disconnected');
+      pillEl?.classList.add('connected');
       if (statusEl) {
-        statusEl.textContent = res.oauthConfigured
-          ? '⚠️ Not connected yet. Click "Connect YouTube Channel" to authorize uploads & analytics.'
-          : '⚠️ Set YOUTUBE_CLIENT_ID & YOUTUBE_CLIENT_SECRET first (see OAuth Setup Guide).';
+        const subs = formatCompactCount(res.subscriberCount || 0);
+        statusEl.textContent = `${res.channelTitle || 'YouTube Channel'} · ${subs} subs · Connected`;
       }
-      if (connBtn) connBtn.textContent = 'Connect YouTube Channel';
-      discBtn?.classList.add('hidden');
+      if (avatarEl && res.thumbnailUrl) {
+        avatarEl.src = res.thumbnailUrl;
+        avatarEl.classList.remove('hidden');
+      } else {
+        avatarEl?.classList.add('hidden');
+      }
+    } else {
+      pillEl?.classList.remove('connected');
+      pillEl?.classList.add('disconnected');
+      avatarEl?.classList.add('hidden');
+      if (statusEl) {
+        statusEl.textContent = res.credentialsConfigured
+          ? 'YouTube channel unavailable'
+          : 'Add YouTube channel credentials to server environment';
+      }
     }
   } catch (err) {
     if (statusEl) statusEl.textContent = `Status error: ${err.message}`;
-  }
-}
-
-async function connectYtChannel() {
-  try {
-    const res = await apiFetch('/api/clips/youtube/auth');
-    if (res.authUrl) {
-      window.open(res.authUrl, '_blank', 'width=600,height=720');
-    }
-  } catch (err) {
-    alert('YouTube OAuth Error: ' + err.message);
-  }
-}
-
-async function disconnectYtChannel() {
-  if (!confirm('Disconnect YouTube channel?')) return;
-  try {
-    await apiFetch('/api/clips/youtube/disconnect', { method: 'POST', body: '{}' });
-    loadYtConnectionStatus();
-  } catch (err) {
-    alert(err.message);
   }
 }
 
@@ -10804,23 +10828,37 @@ async function loadYtAutoSettings() {
   try {
     const res = await apiFetch('/api/clips/settings');
     const s = res.settings || {};
+    ytAutoSettingsCache = { ...ytAutoSettingsCache, ...s };
+
     const countEl = document.getElementById('yt-auto-count');
+    const modeEl = document.getElementById('yt-auto-publish-mode');
+    const startEl = document.getElementById('yt-auto-start-hour');
+    const gapEl = document.getElementById('yt-auto-gap-hours');
     const regEl = document.getElementById('yt-auto-region');
-    const privEl = document.getElementById('yt-auto-privacy');
     const bragEl = document.getElementById('yt-auto-brag-overlay');
     const optEl = document.getElementById('yt-auto-optimize-niches');
+
     if (countEl) countEl.value = s.dailyCount || 6;
+    if (modeEl) modeEl.value = s.publishMode || 'scheduled';
+    if (startEl) startEl.value = String(s.scheduleStartHourIst ?? 9);
+    if (gapEl) gapEl.value = String(s.scheduleGapHours ?? 2);
     if (regEl) regEl.value = s.regionCode || 'IN';
-    if (privEl) privEl.value = s.privacyStatus || 'private';
     if (bragEl) bragEl.checked = s.useBragOverlay !== false;
     if (optEl) optEl.checked = s.autoOptimizeNiches !== false;
 
-    if (s.nicheWeights) {
-      const weightsEl = document.getElementById('yt-auto-weights-line');
-      if (weightsEl) {
-        weightsEl.textContent = Object.entries(s.nicheWeights).map(([k, v]) => `${k}: ${v}%`).join(' · ');
-      }
+    const startLabel = formatHourSlotLabel(s.scheduleStartHourIst ?? 9);
+    const gapH = s.scheduleGapHours ?? 2;
+    const subEl = document.getElementById('yt-studio-schedule-sub');
+    const badgeEl = document.getElementById('yt-schedule-badge');
+    if ((s.publishMode || 'scheduled') === 'scheduled') {
+      if (subEl) subEl.textContent = `Overnight render at 02:00 AM IST · Staggered Shorts starting ${startLabel} IST (+${gapH}h gap) · Auto niche optimization`;
+      if (badgeEl) badgeEl.textContent = `Night Render 02:00 AM · ${startLabel} +${gapH}h`;
+    } else {
+      if (subEl) subEl.textContent = `Overnight render at 02:00 AM IST · Mode: ${s.publishMode} · Auto niche optimization`;
+      if (badgeEl) badgeEl.textContent = `Mode: ${s.publishMode}`;
     }
+
+    renderYtNicheBars(s.nicheWeights, s.lastAuditReport?.nicheScores);
     if (s.lastAuditReport?.aiInsight) {
       const insEl = document.getElementById('yt-auto-audit-insight');
       if (insEl) insEl.textContent = s.lastAuditReport.aiInsight;
@@ -10828,17 +10866,145 @@ async function loadYtAutoSettings() {
   } catch (_) {}
 }
 
+function renderYtNicheBars(weights = {}, nicheScores = null) {
+  const container = document.getElementById('yt-niche-bars');
+  const lineEl = document.getElementById('yt-auto-weights-line');
+  if (!container) return;
+
+  const entries = Object.entries(weights || ytAutoSettingsCache.nicheWeights || {});
+  if (entries.length === 0) return;
+
+  const maxWeight = Math.max(25, ...entries.map(([, w]) => Number(w || 0)));
+  if (lineEl) {
+    const top = [...entries].sort((a, b) => Number(b[1]) - Number(a[1]))[0];
+    lineEl.textContent = top ? `Top weight: ${YT_NICHE_LABELS[top[0]] || top[0]} (${top[1]}%)` : '5 Niches Active';
+  }
+
+  container.innerHTML = entries.map(([key, pct]) => {
+    const label = YT_NICHE_LABELS[key] || key;
+    const views = nicheScores?.[key]?.views || 0;
+    const widthPct = Math.min(100, Math.round((Number(pct || 0) / maxWeight) * 100));
+    const rightTxt = views > 0 ? `${pct}% · ${formatCompactCount(views)}v` : `${pct}%`;
+    return `<div class="yt-niche-row">
+      <span class="yt-niche-name">${escHtml(label)}</span>
+      <div class="yt-niche-track"><div class="yt-niche-fill" style="width:${widthPct}%"></div></div>
+      <span class="yt-niche-val">${escHtml(rightTxt)}</span>
+    </div>`;
+  }).join('');
+}
+
+function renderYtScheduleSlots(jobs = []) {
+  const container = document.getElementById('yt-schedule-slots');
+  if (!container) return;
+
+  const count = Math.min(8, Math.max(1, Number(ytAutoSettingsCache.dailyCount || 6)));
+  const startH = Number(ytAutoSettingsCache.scheduleStartHourIst ?? 9);
+  const gapH = Number(ytAutoSettingsCache.scheduleGapHours ?? 2);
+  const nowMs = Date.now();
+
+  // Group recent scheduled/today jobs into slots
+  const recentJobs = jobs.slice(0, 12);
+  const slotsHtml = [];
+  for (let i = 0; i < count; i += 1) {
+    const slotHour = startH + i * gapH;
+    const label = formatHourSlotLabel(slotHour);
+    const shortLabel = label.replace(':00 ', '');
+    const matched = recentJobs.find((j) => j.scheduleSlotLabel && j.scheduleSlotLabel.startsWith(label.slice(0, 5)))
+      || recentJobs[i];
+
+    let stateClass = 'open';
+    let stateText = 'Open';
+    let titleText = 'Awaiting 02:00 AM batch';
+    let jobAttr = '';
+
+    if (matched) {
+      jobAttr = ` data-slot-job="${escHtml(matched.jobId)}"`;
+      titleText = matched.clipTitle || matched.sourceTitle || matched.videoId || 'Clip';
+      if (matched.status === 'running' || matched.status === 'queued') {
+        stateClass = 'rendering';
+        stateText = 'Rendering';
+      } else if (matched.youtubeUrl) {
+        const pubMs = matched.scheduledPublishAt ? new Date(matched.scheduledPublishAt).getTime() : 0;
+        if (pubMs > nowMs) {
+          stateClass = 'scheduled';
+          stateText = 'Scheduled';
+        } else {
+          stateClass = 'live';
+          stateText = 'Live';
+        }
+      } else if (matched.status === 'done') {
+        stateClass = 'scheduled';
+        stateText = 'Ready';
+      }
+    }
+
+    slotsHtml.push(`<div class="yt-slot-card"${jobAttr}>
+      <div class="yt-slot-top">
+        <span class="yt-slot-time">${escHtml(shortLabel)}</span>
+        <span class="yt-slot-state ${stateClass}">${escHtml(stateText)}</span>
+      </div>
+      <div class="yt-slot-title">${escHtml(titleText)}</div>
+    </div>`);
+  }
+
+  container.innerHTML = slotsHtml.join('');
+  container.querySelectorAll('[data-slot-job]').forEach((el) => {
+    el.addEventListener('click', () => {
+      const found = ytAutoJobsCache.find((x) => x.jobId === el.dataset.slotJob);
+      if (found) renderYtAutoDetail(found);
+    });
+  });
+}
+
+function renderYtKpis(jobs = []) {
+  const total = jobs.length;
+  const nowMs = Date.now();
+  const liveCount = jobs.filter((j) => j.youtubeUrl && (!j.scheduledPublishAt || new Date(j.scheduledPublishAt).getTime() <= nowMs)).length;
+  const schedCount = jobs.filter((j) => j.scheduledPublishAt && new Date(j.scheduledPublishAt).getTime() > nowMs).length;
+  const totalViews = jobs.reduce((s, j) => s + Number(j.audit?.views || 0), 0);
+  const totalLikes = jobs.reduce((s, j) => s + Number(j.audit?.likes || 0), 0);
+  const totalComments = jobs.reduce((s, j) => s + Number(j.audit?.comments || 0), 0);
+  const scored = jobs.filter((j) => typeof j.audit?.score === 'number');
+  const avgScore = scored.length > 0
+    ? (scored.reduce((s, j) => s + Number(j.audit.score), 0) / scored.length).toFixed(1)
+    : '—';
+
+  const weights = ytAutoSettingsCache.nicheWeights || {};
+  const topNicheEntry = Object.entries(weights).sort((a, b) => Number(b[1]) - Number(a[1]))[0];
+  const topNicheLabel = topNicheEntry ? `${YT_NICHE_LABELS[topNicheEntry[0]] || topNicheEntry[0]} (${topNicheEntry[1]}%)` : 'Exploring 5 niches';
+
+  const kpiShorts = document.getElementById('yt-kpi-shorts');
+  const kpiShortsSub = document.getElementById('yt-kpi-shorts-sub');
+  const kpiViews = document.getElementById('yt-kpi-views');
+  const kpiEngagement = document.getElementById('yt-kpi-engagement');
+  const kpiEngSub = document.getElementById('yt-kpi-engagement-sub');
+  const kpiScore = document.getElementById('yt-kpi-score');
+  const kpiTopNiche = document.getElementById('yt-kpi-top-niche');
+
+  if (kpiShorts) kpiShorts.textContent = String(total);
+  if (kpiShortsSub) kpiShortsSub.textContent = `${liveCount} live · ${schedCount} scheduled`;
+  if (kpiViews) kpiViews.textContent = formatCompactCount(totalViews);
+  if (kpiEngagement) kpiEngagement.textContent = formatCompactCount(totalLikes + totalComments);
+  if (kpiEngSub) kpiEngSub.textContent = `${formatCompactCount(totalLikes)} likes · ${formatCompactCount(totalComments)} comments`;
+  if (kpiScore) kpiScore.textContent = avgScore;
+  if (kpiTopNiche) kpiTopNiche.textContent = topNicheLabel;
+}
+
 async function saveYtAutoSettings() {
   try {
     const payload = {
       dailyCount: Number(document.getElementById('yt-auto-count')?.value || 6),
+      publishMode: document.getElementById('yt-auto-publish-mode')?.value || 'scheduled',
+      scheduleStartHourIst: Number(document.getElementById('yt-auto-start-hour')?.value ?? 9),
+      scheduleGapHours: Number(document.getElementById('yt-auto-gap-hours')?.value ?? 2),
       regionCode: document.getElementById('yt-auto-region')?.value || 'IN',
-      privacyStatus: document.getElementById('yt-auto-privacy')?.value || 'private',
       useBragOverlay: Boolean(document.getElementById('yt-auto-brag-overlay')?.checked),
       autoOptimizeNiches: Boolean(document.getElementById('yt-auto-optimize-niches')?.checked),
     };
     await apiFetch('/api/clips/settings', { method: 'POST', body: JSON.stringify(payload) });
-    alert('YouTube Automate settings saved!');
+    await loadYtAutoSettings();
+    renderYtScheduleSlots(ytAutoJobsCache);
+    document.getElementById('yt-auto-settings-drawer')?.classList.add('hidden');
   } catch (err) {
     alert('Save failed: ' + err.message);
   }
@@ -10853,7 +11019,7 @@ async function triggerYtDailyRun() {
       method: 'POST',
       body: JSON.stringify({ count }),
     });
-    alert(`Discovered ${res.discoveredCount || 0} trending videos & queued clip jobs!`);
+    alert(`Discovered ${res.discoveredCount || 0} trending videos & queued staggered Shorts!`);
     await loadYtAutoJobs();
   } catch (err) {
     alert('Daily run failed: ' + err.message);
@@ -10886,7 +11052,7 @@ async function triggerYtManualClip() {
   try {
     const job = await apiFetch('/api/clips', {
       method: 'POST',
-      body: JSON.stringify({ sourceUrl: url }),
+      body: JSON.stringify({ sourceUrl: url, scheduleNextSlot: true }),
     });
     if (input) input.value = '';
     ytAutoCurrentJobId = job.jobId;
@@ -10898,33 +11064,73 @@ async function triggerYtManualClip() {
 
 async function loadYtAutoJobs() {
   const listEl = document.getElementById('yt-auto-history-list');
+  const countEl = document.getElementById('yt-showcase-count');
   try {
     const res = await apiFetch('/api/clips');
     ytAutoJobsCache = res.jobs || [];
+    if (countEl) countEl.textContent = `${ytAutoJobsCache.length} clips`;
+    renderYtKpis(ytAutoJobsCache);
+    renderYtScheduleSlots(ytAutoJobsCache);
+
     if (!listEl) return;
     if (ytAutoJobsCache.length === 0) {
-      listEl.innerHTML = '<div class="empty-msg">No clips yet. Run Daily Trending Batch or paste a URL above.</div>';
+      listEl.innerHTML = '<div class="empty-msg">No clips yet. Click "Run Night Batch Now" or paste a YouTube URL above.</div>';
       return;
     }
+
+    const nowMs = Date.now();
     listEl.innerHTML = ytAutoJobsCache.map((j) => {
       const active = j.jobId === ytAutoCurrentJobId ? ' active' : '';
-      const dot = j.status === 'done' ? 'green' : (j.status === 'error' ? 'red' : 'amber');
-      return `<div class="brag-history-item${active}" data-clip-id="${escHtml(j.jobId)}">
-        <div style="display:flex;align-items:center;gap:6px;">
-          <span class="hq-dot ${dot}"></span>
-          <strong style="font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(j.clipTitle || j.sourceTitle || j.videoId)}</strong>
-        </div>
-        <div class="tester-meta-text" style="font-size:11.5px;margin-top:3px;">
-          ${escHtml(j.niche || 'general')} · ${escHtml(j.progress?.label || j.status)}
+      const isSchedFuture = j.scheduledPublishAt && new Date(j.scheduledPublishAt).getTime() > nowMs;
+      let statusLabel = j.status;
+      let statusClass = 'open';
+      if (j.status === 'error') {
+        statusLabel = 'Error';
+        statusClass = 'open';
+      } else if (j.status === 'running' || j.status === 'queued') {
+        statusLabel = `Phase ${j.progress?.phase || 0}/5`;
+        statusClass = 'rendering';
+      } else if (isSchedFuture) {
+        statusLabel = j.scheduleSlotLabel ? `Sched ${j.scheduleSlotLabel.replace(' IST', '')}` : 'Scheduled';
+        statusClass = 'scheduled';
+      } else if (j.youtubeUrl) {
+        statusLabel = 'Live';
+        statusClass = 'live';
+      } else if (j.status === 'done') {
+        statusLabel = 'Rendered';
+        statusClass = 'scheduled';
+      }
+
+      const thumbHtml = j.posterUrl
+        ? `<img src="${escHtml(j.posterUrl)}" alt="" loading="lazy" />`
+        : `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>`;
+
+      const views = j.audit?.views ?? null;
+      const likes = j.audit?.likes ?? null;
+      const statsRow = views !== null
+        ? `<div class="yt-reel-stats"><span>${formatCompactCount(views)} views</span><span>${formatCompactCount(likes)} likes</span><span>Score ${j.audit?.score ?? '—'}</span></div>`
+        : `<div class="yt-reel-stats"><span>${escHtml(j.progress?.label || j.status)}</span></div>`;
+
+      return `<div class="yt-reel-card${active}" data-clip-id="${escHtml(j.jobId)}">
+        <div class="yt-reel-thumb">${thumbHtml}</div>
+        <div class="yt-reel-info">
+          <div class="yt-reel-title">${escHtml(j.clipTitle || j.sourceTitle || j.videoId)}</div>
+          <div class="yt-reel-meta">
+            <span class="yt-slot-state ${statusClass}">${escHtml(statusLabel)}</span>
+            <span>${escHtml(YT_NICHE_LABELS[j.niche] || j.niche || 'general')}</span>
+          </div>
+          ${statsRow}
         </div>
       </div>`;
     }).join('');
+
     listEl.querySelectorAll('[data-clip-id]').forEach((el) => {
       el.addEventListener('click', () => {
         const found = ytAutoJobsCache.find((x) => x.jobId === el.dataset.clipId);
         if (found) renderYtAutoDetail(found);
       });
     });
+
     if (ytAutoCurrentJobId) {
       const sel = ytAutoJobsCache.find((x) => x.jobId === ytAutoCurrentJobId);
       if (sel) renderYtAutoDetail(sel);
@@ -10947,11 +11153,13 @@ function renderYtAutoDetail(job) {
   const dlLink = document.getElementById('yt-auto-download-link');
   const player = document.getElementById('yt-auto-video-player');
   const capPre = document.getElementById('yt-auto-caption-pre');
+  const audMetrics = document.getElementById('yt-auto-audit-metrics');
   const audPre = document.getElementById('yt-auto-clip-audit-pre');
 
   if (titleEl) titleEl.textContent = job.clipTitle || job.sourceTitle || 'Clip';
   if (metaEl) {
-    metaEl.textContent = `Niche: ${job.niche || 'general'} · Window: ${job.clipStartSec ?? '?'}s–${job.clipEndSec ?? '?'}s · Privacy: ${job.privacyStatus || 'private'} · Status: ${job.status}`;
+    const slotPart = job.scheduleSlotLabel ? ` · Slot: ${job.scheduleSlotLabel}` : '';
+    metaEl.textContent = `${YT_NICHE_LABELS[job.niche] || job.niche || 'general'} · ${job.clipStartSec ?? '?'}s–${job.clipEndSec ?? '?'}s${slotPart} · Status: ${job.status}`;
   }
   if (ytLink) {
     if (job.youtubeUrl) {
@@ -10979,11 +11187,26 @@ function renderYtAutoDetail(job) {
     const tags = Array.isArray(job.hashtags) ? job.hashtags.join(' ') : '';
     capPre.textContent = `Title: ${job.clipTitle || '(pending)'}\n\nCaption:\n${job.caption || '(pending)'}\n\nHashtags:\n${tags || '(pending)'}\n\nSource: ${job.sourceUrl || ''}`;
   }
+  if (audMetrics) {
+    if (job.audit) {
+      audMetrics.innerHTML = [
+        `<span class="yt-audit-chip">Views: <strong>${formatCompactCount(job.audit.views)}</strong></span>`,
+        `<span class="yt-audit-chip">Likes: <strong>${formatCompactCount(job.audit.likes)}</strong></span>`,
+        `<span class="yt-audit-chip">Comments: <strong>${formatCompactCount(job.audit.comments)}</strong></span>`,
+        `<span class="yt-audit-chip">Score: <strong>${job.audit.score ?? '—'}</strong></span>`,
+      ].join('');
+    } else {
+      audMetrics.innerHTML = '';
+    }
+  }
   if (audPre) {
     if (job.audit) {
-      audPre.textContent = `${job.audit.summary}\nAudited: ${job.audit.auditedAt}\nTop Comments:\n${(job.audit.topComments || []).map((c) => `- ${c}`).join('\n') || '(none yet)'}`;
+      const commentsTxt = (job.audit.topComments || []).map((c) => `- ${c}`).join('\n') || '(no comments yet)';
+      audPre.textContent = `Audited: ${job.audit.auditedAt}\n\nTop Audience Comments:\n${commentsTxt}`;
     } else {
-      audPre.textContent = 'Not audited yet. Run "Audit Public Response & Niches" after YouTube collects views.';
+      audPre.textContent = job.scheduledPublishAt
+        ? `Scheduled to publish on YouTube at ${job.scheduleSlotLabel || job.scheduledPublishAt}. Run "Audit Response" after it goes live.`
+        : 'Not audited yet. Run "Audit Response" after YouTube collects views.';
     }
   }
 }

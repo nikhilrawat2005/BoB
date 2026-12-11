@@ -57,46 +57,10 @@ router.post('/cron-daily', async (req, res) => {
   }
 });
 
-// YouTube OAuth routes
-router.get('/youtube/auth', requireAuth, (req, res) => {
-  try {
-    const url = youtubeUpload.getAuthUrl(req.userId, getRequestBaseUrl(req));
-    res.json({ ok: true, authUrl: url });
-  } catch (err) {
-    res.status(400).json({ error: err.message });
-  }
-});
-
-router.get('/youtube/callback', async (req, res) => {
-  try {
-    const { code, state, error } = req.query;
-    if (error) return res.status(400).send(`YouTube OAuth Error: ${error}`);
-    const info = await youtubeUpload.handleOAuthCallback(String(code), String(state), getRequestBaseUrl(req));
-    res.send(`<html><body style="font-family:sans-serif;background:#0f172a;color:#f8fafc;display:flex;align-items:center;justify-content:center;height:100vh;">
-      <div style="text-align:center;padding:24px;border:1px solid #334155;border-radius:12px;">
-        <h2>✅ YouTube Channel Connected</h2>
-        <p>Connected: <strong>${info.channelTitle}</strong></p>
-        <p>You can close this window and return to Bob Automate HQ.</p>
-      </div>
-    </body></html>`);
-  } catch (err) {
-    res.status(400).send(`OAuth Callback Failed: ${err.message}`);
-  }
-});
-
 router.get('/youtube/status', requireAuth, async (req, res) => {
   try {
-    const status = await youtubeUpload.getConnectionStatus(req.userId);
+    const status = await youtubeUpload.getConnectionStatus();
     res.json(status);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-router.post('/youtube/disconnect', requireAuth, async (req, res) => {
-  try {
-    await youtubeUpload.disconnectChannel(req.userId);
-    res.json({ ok: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

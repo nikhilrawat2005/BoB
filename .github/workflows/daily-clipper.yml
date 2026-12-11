@@ -2,8 +2,8 @@ name: Bob Daily YouTube Clipper Cron
 
 on:
   schedule:
-    # 04:00 UTC = 09:30 IST (daily 5-8 trending clips + public response audit)
-    - cron: '0 4 * * *'
+    # 20:30 UTC = 02:00 AM IST (render clips overnight, staggered publish 09:00 AM IST +2h gap)
+    - cron: '30 20 * * *'
   workflow_dispatch:
 
 jobs:
