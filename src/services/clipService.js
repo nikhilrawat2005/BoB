@@ -134,6 +134,13 @@ async function startClipJob(userId, payload = {}, baseUrl = '') {
 
   const settings = await youtubeTrending.getUserClipSettings(userId);
   const meta = await youtubeService.fetchVideoMetadata(videoId).catch(() => null);
+
+  // Verify the video has a usable transcript before creating a job.
+  const transcriptSegments = await youtubeService.fetchTimestampedTranscript(videoId);
+  if (!transcriptSegments || transcriptSegments.length === 0) {
+    throw new Error(`No transcript available for video ${videoId}. Captions may be disabled.`);
+  }
+
   const jobId = `clip_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`;
 
   const publishMode = payload.publishMode || settings.publishMode || 'scheduled';
@@ -207,31 +214,38 @@ async function runDailyDiscoveryAndClip(userId, baseUrl, opts = {}) {
   const gapHours = settings.scheduleGapHours ?? 2;
 
   const jobs = [];
+  const skipped = [];
   for (let i = 0; i < videos.length; i += 1) {
     const v = videos[i];
     const slot = publishMode === 'scheduled'
       ? computeStaggeredPublishAt(i, startHourIst, gapHours)
       : { publishAtIso: null, slotLabel: null };
-    const job = await startClipJob(
-      userId,
-      {
-        sourceUrl: v.url,
-        title: v.title,
-        niche: v.niche,
-        publishMode,
-        privacyStatus: publishMode === 'private_draft' ? 'private' : settings.privacyStatus,
-        scheduledPublishAt: slot.publishAtIso,
-        scheduleSlotLabel: slot.slotLabel,
-        useBragOverlay: settings.useBragOverlay,
-      },
-      baseUrl
-    );
-    jobs.push(job);
+    try {
+      const job = await startClipJob(
+        userId,
+        {
+          sourceUrl: v.url,
+          title: v.title,
+          niche: v.niche,
+          publishMode,
+          privacyStatus: publishMode === 'private_draft' ? 'private' : settings.privacyStatus,
+          scheduledPublishAt: slot.publishAtIso,
+          scheduleSlotLabel: slot.slotLabel,
+          useBragOverlay: settings.useBragOverlay,
+        },
+        baseUrl
+      );
+      jobs.push(job);
+    } catch (err) {
+      console.warn(`[clipService] Skipping ${v.videoId || v.url}: ${err.message}`);
+      skipped.push({ videoId: v.videoId || null, url: v.url || null, error: err.message });
+    }
   }
 
   return {
     discoveredCount: videos.length,
     jobs,
+    skipped,
     auditReport,
   };
 }
@@ -518,7 +532,9 @@ async function handleWorkerWebhook(body = {}) {
   }
 
   if (event === 'plan_segment') {
-    let segments = Array.isArray(body.segments) ? body.segments : [];
+    let segments = Array.isArray(body.segments)
+      ? body.segments.filter((s) => s && typeof s === 'object' && typeof s.text === 'string' && Number.isFinite(Number(s.startSec)))
+      : [];
     if (segments.length === 0 && existing.videoId) {
       segments = await youtubeService.fetchTimestampedTranscript(existing.videoId);
     }
@@ -688,6 +704,40 @@ async function getClipSummaryForHQ(userId) {
   };
 }
 
+async function retryClipJob(userId, jobId, baseUrl = '') {
+  const job = await getClipJob(userId, jobId);
+  if (!job) throw new Error('Clip job not found');
+  const ageMs = job.startedAt ? Date.now() - new Date(job.startedAt).getTime() : Infinity;
+  const isStuck = ['queued', 'running'].includes(job.status) && ageMs > 45 * 60 * 1000;
+  if (job.status !== 'error' && !isStuck) {
+    throw new Error('Only failed or stuck clip jobs can be retried');
+  }
+  const updated = {
+    ...job,
+    status: 'queued',
+    error: null,
+    finishedAt: null,
+    progress: { phase: 0, label: 'Requeued — dispatching 16GB runner...', done: 0, total: 5 },
+    startedAt: new Date().toISOString(),
+    retryCount: Number(job.retryCount || 0) + 1,
+  };
+  await saveClipJob(updated);
+  if (baseUrl) {
+    try {
+      await dispatchClipWorkflow(updated, baseUrl);
+    } catch (err) {
+      await saveClipJob({
+        ...updated,
+        status: 'error',
+        error: `Dispatch failed: ${err.message}`,
+        progress: { phase: 0, label: `Dispatch failed: ${err.message}`, done: 0, total: 5 },
+      });
+      throw err;
+    }
+  }
+  return updated;
+}
+
 module.exports = {
   startClipJob,
   runDailyDiscoveryAndClip,
@@ -698,4 +748,5 @@ module.exports = {
   listClipJobs,
   saveUserClipSettings,
   getClipSummaryForHQ,
+  retryClipJob,
 };

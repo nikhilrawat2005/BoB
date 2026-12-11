@@ -137,4 +137,14 @@ router.get('/:id', requireAuth, async (req, res) => {
   }
 });
 
+// Retry a failed or completed clip job
+router.post('/:id/retry', requireAuth, async (req, res) => {
+  try {
+    const job = await clipService.retryClipJob(req.userId, req.params.id, getRequestBaseUrl(req));
+    res.json({ ok: true, job });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
 module.exports = router;

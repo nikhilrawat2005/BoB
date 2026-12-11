@@ -33,19 +33,34 @@ function extractVideoId(url) {
   }
 }
 
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function fetchTranscriptItemsWithRetry(videoId, attempts = 3) {
+  let lastErr;
+  for (let i = 0; i < attempts; i += 1) {
+    try {
+      try {
+        return await YoutubeTranscript.fetchTranscript(videoId, { lang: 'en' });
+      } catch {
+        return await YoutubeTranscript.fetchTranscript(videoId);
+      }
+    } catch (err) {
+      lastErr = err;
+      if (i < attempts - 1) await sleep(1000 * Math.pow(2, i));
+    }
+  }
+  throw lastErr || new Error('Transcript fetch failed');
+}
+
 /**
  * Fetches and formats the transcript for a YouTube video.
  * Returns the full text with timestamps stripped for clean reading.
  */
 async function fetchTranscript(videoId) {
   try {
-    // Try English first, then any available language
-    let transcriptItems;
-    try {
-      transcriptItems = await YoutubeTranscript.fetchTranscript(videoId, { lang: 'en' });
-    } catch {
-      transcriptItems = await YoutubeTranscript.fetchTranscript(videoId);
-    }
+    const transcriptItems = await fetchTranscriptItemsWithRetry(videoId);
 
     if (!transcriptItems || transcriptItems.length === 0) {
       return null;
@@ -151,12 +166,7 @@ async function getYouTubeContext(url) {
  */
 async function fetchTimestampedTranscript(videoId) {
   try {
-    let transcriptItems;
-    try {
-      transcriptItems = await YoutubeTranscript.fetchTranscript(videoId, { lang: 'en' });
-    } catch {
-      transcriptItems = await YoutubeTranscript.fetchTranscript(videoId);
-    }
+    const transcriptItems = await fetchTranscriptItemsWithRetry(videoId);
     if (!transcriptItems || transcriptItems.length === 0) return [];
     const raw = transcriptItems
       .map((item) => {
