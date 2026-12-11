@@ -522,6 +522,9 @@ async function handleWorkerWebhook(body = {}) {
     if (segments.length === 0 && existing.videoId) {
       segments = await youtubeService.fetchTimestampedTranscript(existing.videoId);
     }
+    if (segments.length === 0) {
+      segments = [{ startSec: 0, text: 'Video content unavailable', durationSec: 60 }];
+    }
     const plan = await planClipSegmentWithLLM({
       sourceTitle: body.sourceTitle || existing.sourceTitle,
       niche: existing.niche || 'general',
