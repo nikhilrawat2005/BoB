@@ -297,6 +297,23 @@ async function upsertClipJobInSupabase(job) {
   }
 }
 
+async function listRecentClipVideoIdsFromSupabase(userId, limit = 120) {
+  const client = getSupabaseAdmin();
+  if (!client || !userId) return [];
+  try {
+    const { data, error } = await client
+      .from('clip_jobs')
+      .select('video_id')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false })
+      .limit(limit);
+    if (error || !Array.isArray(data)) return [];
+    return data.map((r) => r.video_id).filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
 module.exports = {
   SUPABASE_URL,
   SUPABASE_ANON_KEY,
@@ -311,4 +328,5 @@ module.exports = {
   listBragJobsFromSupabase,
   uploadClipAssetToSupabase,
   upsertClipJobInSupabase,
+  listRecentClipVideoIdsFromSupabase,
 };

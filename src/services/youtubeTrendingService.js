@@ -8,7 +8,9 @@
 
 const httpFetch = typeof globalThis.fetch === 'function' ? globalThis.fetch : require('node-fetch');
 const { db } = require('../config/firebase');
+const { listRecentClipVideoIdsFromSupabase } = require('../config/supabase');
 const llmService = require('./llmService');
+const youtubeService = require('./youtubeService');
 
 const DEFAULT_NICHES = {
   tech_ai: {
@@ -84,19 +86,30 @@ async function getUserClipSettings(userId) {
 
 async function getRecentlyClippedVideoIds(userId) {
   const ids = new Set();
-  if (!db || !userId) return ids;
-  try {
-    const snap = await db.collection('users').doc(userId).collection('clipJobs')
-      .orderBy('startedAt', 'desc')
-      .limit(120)
-      .get();
-    snap.forEach((doc) => {
-      const d = doc.data();
-      if (d?.videoId) ids.add(d.videoId);
-    });
-  } catch (err) {
-    console.warn('[youtubeTrending] history read warning:', err.message);
+  if (!userId) return ids;
+
+  if (db) {
+    try {
+      const snap = await db.collection('users').doc(userId).collection('clipJobs')
+        .orderBy('startedAt', 'desc')
+        .limit(120)
+        .get();
+      snap.forEach((doc) => {
+        const d = doc.data();
+        if (d?.videoId) ids.add(d.videoId);
+      });
+    } catch (err) {
+      console.warn('[youtubeTrending] history read warning:', err.message);
+    }
   }
+
+  try {
+    const supabaseIds = await listRecentClipVideoIdsFromSupabase(userId);
+    supabaseIds.forEach((id) => ids.add(id));
+  } catch (err) {
+    console.warn('[youtubeTrending] Supabase history read warning:', err.message);
+  }
+
   return ids;
 }
 
@@ -319,11 +332,24 @@ async function findDailyTrendingVideos(userId, opts = {}) {
     filtered.push(v);
   }
 
-  const selected = await rankCandidatesWithLLM(filtered, count);
+  let candidates = filtered;
+  if (!apiKey && candidates.length > 0) {
+    // Fallback HTML scraping cannot see caption flags. Verify a bounded set so
+    // daily runs do not fill slots with videos that cannot be transcribed.
+    const verified = [];
+    const target = Math.min(candidates.length, Math.max(count * 2, 8));
+    for (const v of candidates) {
+      if (verified.length >= target) break;
+      if (await youtubeService.hasTranscript(v.videoId)) verified.push(v);
+    }
+    candidates = verified.length > 0 ? verified : candidates;
+  }
+
+  const selected = await rankCandidatesWithLLM(candidates, count);
   return {
     settings,
     videos: selected,
-    totalCandidates: filtered.length,
+    totalCandidates: candidates.length,
   };
 }
 

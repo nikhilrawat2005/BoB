@@ -202,10 +202,20 @@ async function fetchTimestampedTranscript(videoId) {
   }
 }
 
+async function hasTranscript(videoId) {
+  try {
+    const items = await fetchTranscriptItemsWithRetry(videoId, 1);
+    return Array.isArray(items) && items.length > 0;
+  } catch {
+    return false;
+  }
+}
+
 module.exports = {
   extractVideoId,
   fetchTranscript,
   fetchTimestampedTranscript,
   fetchVideoMetadata,
   getYouTubeContext,
+  hasTranscript,
 };
