@@ -35,6 +35,8 @@ const DEFAULT_LOOP_STATE = Object.freeze({
   generatedCount: 0,
   uploadedCount: 0,
   failedCount: 0,
+  collectEmptyCount: 0,
+  collectAttempts: 0,
   lastCollectAt: null,
   lastGenerateAt: null,
   lastUploadAt: null,
@@ -128,6 +130,8 @@ function ensureRunState(state, dateKey = istDateKey()) {
     generatedCount: 0,
     uploadedCount: 0,
     failedCount: 0,
+    collectEmptyCount: 0,
+    collectAttempts: 0,
     lastCollectAt: null,
     lastGenerateAt: null,
     lastUploadAt: null,
@@ -698,11 +702,43 @@ async function runLoopTick(userId, baseUrl) {
         detail = await collectVideos(userId, { settings });
         videos = detail.videos || await listTodayVideos(userId, state.runId);
         action = 'collect';
-        state.status = 'generating';
-        state.step = 'generating';
-        state.stepLabel = `${videos.length} links collected — generating clips next`;
-        state.nextActionAt = nowMs + 3000;
-        state.nextActionLabel = 'Starting clip generation';
+        const added = detail.added?.length || 0;
+        const reachedLimit = videos.length >= settings.dailyVideoLimit;
+        const attempts = Number(state.collectAttempts || 0) + 1;
+        const emptyCount = added > 0 ? 0 : Number(state.collectEmptyCount || 0) + 1;
+        const discoveryDone = attempts >= 3;
+        state.collectAttempts = attempts;
+        state.collectEmptyCount = emptyCount;
+        if (reachedLimit || (discoveryDone && videos.length > 0)) {
+          state.status = 'generating';
+          state.step = 'generating';
+          state.stepLabel = `${videos.length} links collected — generating clips next`;
+          state.nextActionAt = nowMs + 3000;
+          state.nextActionLabel = 'Starting clip generation';
+          state.lastError = null;
+        } else if (discoveryDone) {
+          state.status = 'collecting';
+          state.step = 'collecting';
+          state.stepLabel = 'No captioned trending videos found today — retrying tomorrow';
+          state.nextActionAt = nextIstDayStart(now, 0, 15);
+          state.nextActionLabel = 'Next discovery cycle tomorrow';
+          state.lastError = 'Could not find enough captioned trending videos today.';
+        } else if (added > 0) {
+          state.status = 'collecting';
+          state.step = 'collecting';
+          state.stepLabel = `Collected ${videos.length}/${settings.dailyVideoLimit} links — looking for more`;
+          state.nextActionAt = nowMs + MINUTE_MS;
+          state.nextActionLabel = 'Checking for more videos';
+          state.lastError = null;
+        } else {
+          const waitMin = Math.min(60, 15 * emptyCount);
+          state.status = 'collecting';
+          state.step = 'collecting';
+          state.stepLabel = `No new captioned videos found — retrying in ${waitMin} min`;
+          state.nextActionAt = nowMs + waitMin * MINUTE_MS;
+          state.nextActionLabel = `Retry discovery at ${formatIstTime(state.nextActionAt)}`;
+          state.lastError = 'No new captioned trending videos were found in this attempt.';
+        }
         await saveAndSync();
         return { action, detail, state };
       }

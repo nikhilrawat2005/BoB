@@ -300,15 +300,15 @@ async function findDailyTrendingVideos(userId, opts = {}) {
   const rawPool = [];
   if (apiKey) {
     // YouTube quota is tight: each upload costs 1,600 units and search costs
-    // 100 units per call. Start with the most-popular chart (1 unit), then only
-    // run two targeted searches so six uploads + discovery stay in budget.
+    // 100 units per call. Start with the most-popular chart (1 unit), then run
+    // one targeted search per attempt so six uploads + discovery stay in budget.
     const popular = await fetchTrendingPopularViaApi({ apiKey, regionCode, maxResults: 50 }).catch(() => []);
     for (const item of popular) {
       rawPool.push({ ...item, niche: 'trending_culture' });
     }
   }
 
-  const searchNiches = apiKey ? uniqueNiches.slice(0, 2) : uniqueNiches;
+  const searchNiches = apiKey ? uniqueNiches.slice(0, 1) : uniqueNiches;
   for (const nicheKey of searchNiches) {
     const nicheDef = DEFAULT_NICHES[nicheKey] || DEFAULT_NICHES.tech_ai;
     const query = nicheDef.queries[Math.floor(Math.random() * nicheDef.queries.length)];
