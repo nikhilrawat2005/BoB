@@ -1178,7 +1178,7 @@
               <div class="studio-panel">
                 <div class="studio-panel-head">
                   <h3>Upload Timeline</h3>
-                  <span class="studio-panel-note">IST · 30 min gap</span>
+                  <span class="studio-panel-note" id="studio-slots-note">IST · 30 min gap</span>
                 </div>
                 <div id="studio-upload-slots" class="studio-upload-slots"></div>
               </div>
@@ -1338,7 +1338,7 @@
                   <span id="yt-showcase-count" class="tester-meta-text">0 clips</span>
                 </div>
                 <div id="yt-auto-history-list" class="yt-reels-list">
-                  <div class="empty-msg">No clips generated yet. Click "Run Night Batch Now" or paste a YouTube URL above.</div>
+                  <div class="empty-msg">No clips generated yet. Use Studio Control above or paste a YouTube URL.</div>
                 </div>
               </div>
 
@@ -1351,6 +1351,7 @@
                       <p id="yt-auto-detail-meta" class="tester-meta-text"></p>
                     </div>
                     <div class="tester-detail-actions">
+                      <button type="button" id="yt-auto-retry-btn" class="btn-small hidden">Retry Clip</button>
                       <a id="yt-auto-yt-link" class="btn-small btn-accent hidden" target="_blank" rel="noopener">Open on YouTube</a>
                       <a id="yt-auto-download-link" class="btn-small hidden" target="_blank" rel="noopener" download="short.mp4">Download MP4</a>
                     </div>

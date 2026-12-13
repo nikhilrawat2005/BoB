@@ -417,21 +417,54 @@ async function generateClips(userId, baseUrl, opts = {}) {
       error: null,
     }, { merge: true });
 
-    let segments = [];
-    try {
-      segments = await youtubeService.fetchTimestampedTranscript(video.videoId);
-    } catch (err) {
-      segments = [];
-    }
+    const transcriptRes = await youtubeService.fetchTimestampedTranscriptDetailed(video.videoId);
+    const segments = transcriptRes.segments || [];
 
-    if (!segments || segments.length === 0) {
-      const reason = 'No captions/transcript available for this video.';
-      await videosRef(userId).doc(video.videoId).set({
-        status: 'skipped',
-        error: reason,
-        updatedAt: new Date().toISOString(),
-      }, { merge: true });
-      skipped.push({ videoId: video.videoId, title: video.title, reason });
+    if (segments.length === 0) {
+      if (transcriptRes.permanentNoCaptions && video.caption !== 'true') {
+        const reason = transcriptRes.reason || 'No captions/transcript available for this video.';
+        await videosRef(userId).doc(video.videoId).set({
+          status: 'skipped',
+          error: reason,
+          updatedAt: new Date().toISOString(),
+        }, { merge: true });
+        skipped.push({ videoId: video.videoId, title: video.title, reason });
+        continue;
+      }
+
+      // Transcript fetch was blocked/unavailable on the backend IP (e.g. cloud datacenter
+      // challenge) even though captions are expected. Delegate transcript extraction
+      // and segment planning to the 16GB GitHub worker instead of skipping the video.
+      try {
+        const job = await clipService.startClipJob(userId, {
+          sourceUrl: video.url,
+          sourceVideoId: video.videoId,
+          title: video.title,
+          niche: video.niche || 'general',
+          runId: state.runId,
+          clipIndex: 0,
+          clipCount: 1,
+          deferUpload: true,
+          autoUpload: false,
+          privacyStatus: settings.privacyStatus,
+        }, baseUrl);
+        createdJobs.push(job);
+        await videosRef(userId).doc(video.videoId).set({
+          status: 'clips_ready',
+          clipCount: 1,
+          clipJobIds: [job.jobId],
+          error: null,
+          updatedAt: new Date().toISOString(),
+          generatedAt: new Date().toISOString(),
+        }, { merge: true });
+      } catch (err) {
+        errors.push({ videoId: video.videoId, error: err.message });
+        await videosRef(userId).doc(video.videoId).set({
+          status: 'error',
+          error: err.message,
+          updatedAt: new Date().toISOString(),
+        }, { merge: true });
+      }
       continue;
     }
 
@@ -701,6 +734,7 @@ async function runLoopTick(userId, baseUrl) {
       } else {
         detail = await collectVideos(userId, { settings });
         videos = detail.videos || await listTodayVideos(userId, state.runId);
+        state.lastCollectAt = new Date().toISOString();
         action = 'collect';
         const added = detail.added?.length || 0;
         const reachedLimit = videos.length >= settings.dailyVideoLimit;
@@ -768,22 +802,24 @@ async function runLoopTick(userId, baseUrl) {
         return { action: 'wait', state };
       }
 
-      detail = await generateClips(userId, baseUrl, { settings, limit: 1 });
+      detail = await generateClips(userId, baseUrl, { settings, limit: 3 });
       videos = detail.videos || await listTodayVideos(userId, state.runId);
       jobs = await clipService.listClipJobs(userId, 300);
       jobVideoIds = jobVideoIdsFor(jobs);
       uploadsToday = uploadsTodayFor(jobs, dateKey);
       ready = jobs.filter((j) => j.status === 'rendered' && j.clipVideoUrl && !j.youtubeVideoId);
+      state.lastGenerateAt = new Date().toISOString();
       action = 'generate';
       const stillPending = videos.filter((v) => {
         if (!['collected', 'clipping', 'error'].includes(v.status)) return false;
         return !jobVideoIds.has(v.videoId);
       });
+      const todayActive = jobs.filter((j) => j.runId === state.runId && ['queued', 'running', 'rendering'].includes(j.status));
       if (stillPending.length > 0) {
         state.status = 'generating';
         state.step = 'generating';
         state.stepLabel = `Generated ${detail.created} clips — ${stillPending.length} videos left`;
-        state.nextActionAt = nowMs + 2 * MINUTE_MS;
+        state.nextActionAt = nowMs + 30 * 1000;
         state.nextActionLabel = 'Generating next video';
       } else if (ready.length > 0) {
         const next = computeNextUploadAt(now, settings, uploadsToday, state.lastUploadAt);
@@ -792,12 +828,19 @@ async function runLoopTick(userId, baseUrl) {
         state.stepLabel = 'All clips generated — upload schedule active';
         state.nextActionAt = Math.max(startMs, next.at);
         state.nextActionLabel = next.label;
-      } else {
+      } else if (todayActive.length > 0) {
         state.status = 'waiting';
         state.step = 'waiting';
         state.stepLabel = 'Clips are rendering — waiting for the first ready clip';
         state.nextActionAt = nowMs + 5 * MINUTE_MS;
         state.nextActionLabel = 'Checking for rendered clips';
+      } else {
+        state.status = 'waiting';
+        state.step = 'waiting';
+        state.stepLabel = 'No clips rendered today — retry failed clips or wait for next cycle';
+        state.lastError = detail.errors?.[0]?.error || state.lastError || 'No clips were generated from today’s videos.';
+        state.nextActionAt = nextIstDayStart(now, 0, 15);
+        state.nextActionLabel = `Next cycle ${formatIstDateTime(state.nextActionAt)}`;
       }
       await saveAndSync();
       return { action, detail, state };
@@ -843,12 +886,19 @@ async function runLoopTick(userId, baseUrl) {
           if (!['collected', 'clipping', 'error'].includes(v.status)) return false;
           return !jobVideoIds.has(v.videoId);
         });
+        const todayActive = jobs.filter((j) => j.runId === state.runId && ['queued', 'running', 'rendering'].includes(j.status));
         if (pending.length > 0) {
           state.status = 'generating';
           state.step = 'generating';
           state.stepLabel = 'New video clips are needed — generating now';
           state.nextActionAt = nowMs;
           state.nextActionLabel = 'Ready to generate';
+        } else if (todayActive.length === 0 && videos.length > 0) {
+          state.status = 'waiting';
+          state.step = 'waiting';
+          state.stepLabel = 'No rendered clips available today — retry failed clips or wait for next cycle';
+          state.nextActionAt = nextIstDayStart(now, 0, 15);
+          state.nextActionLabel = `Next cycle ${formatIstDateTime(state.nextActionAt)}`;
         } else if (nowMs < startMs) {
           state.status = 'waiting';
           state.step = 'waiting';
@@ -913,12 +963,20 @@ async function runLoopTick(userId, baseUrl) {
         }
         state.lastError = null;
       } catch (err) {
-        state.status = 'uploading';
-        state.step = 'uploading';
-        state.lastError = err.message;
-        state.stepLabel = `Upload failed — retrying shortly: ${err.message}`;
-        state.nextActionAt = nowMs + 5 * MINUTE_MS;
-        state.nextActionLabel = 'Retrying upload';
+        const msg = String(err.message || '');
+        const isQuotaOrLimit = /quotaExceeded|uploadLimitExceeded|exceeded the number of videos/i.test(msg);
+        state.status = isQuotaOrLimit ? 'completed_today' : 'uploading';
+        state.step = state.status;
+        state.lastError = msg;
+        if (isQuotaOrLimit) {
+          state.stepLabel = 'YouTube upload/quota limit reached — resuming tomorrow at 00:15 IST';
+          state.nextActionAt = nextIstDayStart(now, 0, 15);
+          state.nextActionLabel = `Next cycle ${formatIstDateTime(state.nextActionAt)}`;
+        } else {
+          state.stepLabel = `Upload failed — retrying shortly: ${msg}`;
+          state.nextActionAt = nowMs + 5 * MINUTE_MS;
+          state.nextActionLabel = 'Retrying upload';
+        }
         action = 'error';
       }
       await saveAndSync();
@@ -962,9 +1020,21 @@ async function startLoop(userId, baseUrl) {
     return !jobVideoIds.has(v.videoId);
   });
 
+  const ready = jobs.filter((j) => j.status === 'rendered' && j.clipVideoUrl && !j.youtubeVideoId);
+  const uploadsToday = uploadsTodayFor(jobs, istDateKey());
+  const discoveryDone = Number(state.collectAttempts || 0) >= 3;
+  const prevStatus = state.pausedFromStatus;
+
   let status = 'collecting';
-  if (videos.length >= settings.dailyVideoLimit && pending.length > 0) status = 'generating';
-  else if (videos.length >= settings.dailyVideoLimit) status = 'uploading';
+  if (uploadsToday >= settings.dailyUploadLimit) {
+    status = 'completed_today';
+  } else if (pending.length > 0 && (videos.length >= settings.dailyVideoLimit || discoveryDone || ['generating', 'uploading', 'waiting'].includes(prevStatus))) {
+    status = 'generating';
+  } else if (ready.length > 0 || ['uploading', 'waiting'].includes(prevStatus) || (videos.length >= settings.dailyVideoLimit && pending.length === 0)) {
+    status = 'uploading';
+  } else if (discoveryDone && videos.length > 0) {
+    status = 'uploading';
+  }
 
   state = {
     ...state,
@@ -1050,7 +1120,7 @@ async function getOverview(userId) {
 
   const pipeline = [
     { key: 'queued', label: 'Queued', count: todayJobs.filter((j) => j.status === 'queued').length },
-    { key: 'rendering', label: 'Rendering', count: todayJobs.filter((j) => j.status === 'rendering').length },
+    { key: 'rendering', label: 'Rendering', count: todayJobs.filter((j) => ['running', 'rendering'].includes(j.status)).length },
     { key: 'rendered', label: 'Ready', count: todayJobs.filter((j) => j.status === 'rendered').length },
     { key: 'uploaded', label: 'Uploaded', count: todayJobs.filter((j) => ['uploaded', 'done'].includes(j.status)).length },
     { key: 'error', label: 'Failed', count: todayJobs.filter((j) => j.status === 'error').length },

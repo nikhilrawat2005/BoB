@@ -115,11 +115,23 @@ async function uploadShortToYouTube({
 }) {
   const accessToken = await getValidAccessToken();
   const buf = videoBuffer || fs.readFileSync(filePath);
-  const safeTitle = String(title || 'Trending Clip #Shorts').slice(0, 100);
-  const safeDesc = String(description || '').slice(0, 4900);
-  const safeTags = Array.isArray(tags)
-    ? tags.map((t) => String(t).replace(/^#/, '').trim()).filter(Boolean).slice(0, 15)
-    : [];
+  const rawTitle = String(title || 'Trending Clip #Shorts')
+    .replace(/[\r\n<>]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const safeTitle = (rawTitle || 'Trending Clip #Shorts').slice(0, 100);
+  const safeDesc = String(description || '').replace(/[<>]/g, '').slice(0, 4900);
+  const safeTags = [];
+  let tagsCharTotal = 0;
+  if (Array.isArray(tags)) {
+    for (const rawTag of tags) {
+      const clean = String(rawTag).replace(/^#/, '').replace(/[<>]/g, '').trim();
+      if (!clean) continue;
+      if (tagsCharTotal + clean.length + 2 > 450 || safeTags.length >= 15) break;
+      safeTags.push(clean);
+      tagsCharTotal += clean.length + 2;
+    }
+  }
 
   const publishMs = publishAt ? new Date(publishAt).getTime() : 0;
   const useScheduledPublish = Number.isFinite(publishMs) && publishMs > Date.now() + 180000;

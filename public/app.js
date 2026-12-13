@@ -4231,7 +4231,7 @@ async function loadHQSummary() {
         items: (ytClips.items || []).slice(0, 3).map(c => ({
           text: c.title,
           sub: `${c.niche || 'general'} · ${c.scheduleSlotLabel || c.status}${c.views ? ` · ${c.views} views` : ''}`,
-          dot: c.status === 'done' ? 'green' : (c.status === 'running' || c.status === 'queued' ? 'amber' : 'grey')
+          dot: ['done', 'uploaded', 'rendered'].includes(c.status) ? 'green' : (['running', 'queued', 'rendering'].includes(c.status) ? 'amber' : 'grey')
         })).concat(ytClips.items?.length ? [] : [
           { text: 'Overnight 02:00 AM IST 4K Split-Screen Render', sub: 'Vision facecam + Hinglish karaoke + loudnorm audio', dot: 'green' },
           { text: 'Staggered Publishing (09:00 AM +2h IST)', sub: 'Auto-scheduled Shorts + public response niche audit', dot: 'green' }
@@ -10955,7 +10955,9 @@ function renderStudioOverview(data) {
     subEl.textContent = `Collect ${Number(settings.dailyVideoLimit || 10)} videos daily · render overnight · ${limit} public uploads from ${String(settings.uploadStartHourIst ?? 8).padStart(2, '0')}:00 IST every ${Number(settings.uploadGapMinutes || 30)} min · pause/resume keeps your place`;
   }
   const badgeEl = document.getElementById('yt-schedule-badge');
-  if (badgeEl) badgeEl.textContent = `${limit} uploads · ${Number(settings.uploadGapMinutes || 30)} min gap`;
+  if (badgeEl) badgeEl.textContent = `${limit} uploads · ${gapMinutes} min gap`;
+  const slotsNoteEl = document.getElementById('studio-slots-note');
+  if (slotsNoteEl) slotsNoteEl.textContent = `IST · ${gapMinutes} min gap`;
 
   renderStudioPipeline(data.pipeline || []);
   renderStudioUploadSlots(data.uploadSlots || []);
@@ -11038,16 +11040,23 @@ function renderStudioClips(clips) {
     const views = Number(j.audit?.views || 0);
     const likes = Number(j.audit?.likes || 0);
     const comments = Number(j.audit?.comments || 0);
-    const link = j.youtubeUrl
+    const statusLabel = status === 'rendered'
+      ? 'ready'
+      : (status === 'uploaded' || status === 'done')
+        ? 'uploaded'
+        : status.replace(/_/g, ' ');
+    const actionEl = j.youtubeUrl
       ? `<a href="${escHtml(j.youtubeUrl)}" target="_blank" rel="noopener">YouTube ↗</a>`
-      : `<span>${escHtml(status.replace(/_/g, ' '))}</span>`;
-    return `<div class="studio-clip-card">
+      : status === 'error'
+        ? `<button type="button" class="btn-small" data-retry-clip="${escHtml(j.jobId)}">Retry</button>`
+        : `<span>${escHtml(statusLabel)}</span>`;
+    return `<div class="studio-clip-card" title="${escHtml(j.error || j.title || '')}">
       <div class="studio-clip-thumb">${thumb}</div>
       <div class="studio-clip-body">
         <div class="studio-clip-title">${escHtml(j.title || 'Short')}</div>
         <div class="studio-clip-row">
-          <span class="studio-pill ${escHtml(statusClass)}">${escHtml(status.replace(/_/g, ' '))}</span>
-          ${link}
+          <span class="studio-pill ${escHtml(statusClass)}">${escHtml(statusLabel)}</span>
+          ${actionEl}
         </div>
         <div class="studio-clip-metrics">
           <span>${formatCompactCount(views)} views</span>
@@ -11057,6 +11066,22 @@ function renderStudioClips(clips) {
       </div>
     </div>`;
   }).join('');
+  el.querySelectorAll('[data-retry-clip]').forEach((btn) => {
+    btn.addEventListener('click', async (ev) => {
+      ev.stopPropagation();
+      const jobId = btn.dataset.retryClip;
+      if (!jobId) return;
+      btn.disabled = true;
+      try {
+        await apiFetch(`/api/studio/clips/${encodeURIComponent(jobId)}/retry`, { method: 'POST', body: '{}' });
+        await loadStudioOverview();
+        await loadYtAutoJobs();
+      } catch (err) {
+        alert('Retry failed: ' + err.message);
+        btn.disabled = false;
+      }
+    });
+  });
 }
 
 async function runStudioAction(btn, fn) {
@@ -11360,9 +11385,10 @@ function renderYtKpis(jobs = []) {
 
 async function saveYtAutoSettings() {
   try {
+    const publishMode = document.getElementById('yt-auto-publish-mode')?.value || 'scheduled';
     const payload = {
       dailyCount: Number(document.getElementById('yt-auto-count')?.value || 6),
-      publishMode: document.getElementById('yt-auto-publish-mode')?.value || 'scheduled',
+      publishMode,
       scheduleStartHourIst: Number(document.getElementById('yt-auto-start-hour')?.value ?? 9),
       scheduleGapHours: Number(document.getElementById('yt-auto-gap-hours')?.value ?? 2),
       regionCode: document.getElementById('yt-auto-region')?.value || 'IN',
@@ -11378,7 +11404,7 @@ async function saveYtAutoSettings() {
         dailyUploadLimit: Number(document.getElementById('studio-auto-uploads')?.value || 6),
         uploadGapMinutes: Number(document.getElementById('studio-auto-gap-min')?.value || 30),
         uploadStartHourIst: Number(document.getElementById('yt-auto-start-hour')?.value ?? 8),
-        privacyStatus: 'public',
+        privacyStatus: publishMode === 'private_draft' ? 'private' : 'public',
       }),
     });
 
@@ -11419,6 +11445,7 @@ async function triggerYtAudit() {
     if (insEl) insEl.textContent = rep.aiInsight || rep.message || 'Audit complete.';
     await loadYtAutoSettings();
     await loadYtAutoJobs();
+    await loadStudioOverview();
   } catch (err) {
     alert('Audit failed: ' + err.message);
   } finally {
@@ -11438,6 +11465,7 @@ async function triggerYtManualClip() {
     if (input) input.value = '';
     ytAutoCurrentJobId = job.jobId;
     await loadYtAutoJobs();
+    await loadStudioOverview();
   } catch (err) {
     alert('Clip failed: ' + err.message);
   }
@@ -11468,7 +11496,7 @@ async function loadYtAutoJobs() {
       if (j.status === 'error') {
         statusLabel = 'Error';
         statusClass = 'open';
-      } else if (j.status === 'running' || j.status === 'queued') {
+      } else if (['running', 'queued', 'rendering'].includes(j.status)) {
         statusLabel = `Phase ${j.progress?.phase || 0}/5`;
         statusClass = 'rendering';
       } else if (isSchedFuture) {
@@ -11477,7 +11505,10 @@ async function loadYtAutoJobs() {
       } else if (j.youtubeUrl) {
         statusLabel = 'Live';
         statusClass = 'live';
-      } else if (j.status === 'done') {
+      } else if (j.status === 'rendered') {
+        statusLabel = 'Ready';
+        statusClass = 'scheduled';
+      } else if (j.status === 'done' || j.status === 'uploaded') {
         statusLabel = 'Rendered';
         statusClass = 'scheduled';
       }
@@ -11530,6 +11561,7 @@ function renderYtAutoDetail(job) {
 
   const titleEl = document.getElementById('yt-auto-detail-title');
   const metaEl = document.getElementById('yt-auto-detail-meta');
+  const retryBtn = document.getElementById('yt-auto-retry-btn');
   const ytLink = document.getElementById('yt-auto-yt-link');
   const dlLink = document.getElementById('yt-auto-download-link');
   const player = document.getElementById('yt-auto-video-player');
@@ -11540,7 +11572,24 @@ function renderYtAutoDetail(job) {
   if (titleEl) titleEl.textContent = job.clipTitle || job.sourceTitle || 'Clip';
   if (metaEl) {
     const slotPart = job.scheduleSlotLabel ? ` · Slot: ${job.scheduleSlotLabel}` : '';
-    metaEl.textContent = `${YT_NICHE_LABELS[job.niche] || job.niche || 'general'} · ${job.clipStartSec ?? '?'}s–${job.clipEndSec ?? '?'}s${slotPart} · Status: ${job.status}`;
+    metaEl.textContent = `${YT_NICHE_LABELS[job.niche] || job.niche || 'general'} · ${job.clipStartSec ?? '?'}s–${job.clipEndSec ?? '?'}s${slotPart} · Status: ${job.status}${job.error ? ` · ${job.error}` : ''}`;
+  }
+  if (retryBtn) {
+    const ageMs = job.startedAt ? Date.now() - new Date(job.startedAt).getTime() : Infinity;
+    const canRetry = job.status === 'error' || (['queued', 'running', 'rendering'].includes(job.status) && ageMs > 45 * 60 * 1000);
+    retryBtn.classList.toggle('hidden', !canRetry);
+    retryBtn.disabled = false;
+    retryBtn.onclick = async () => {
+      retryBtn.disabled = true;
+      try {
+        await apiFetch(`/api/clips/${encodeURIComponent(job.jobId)}/retry`, { method: 'POST', body: '{}' });
+        await loadYtAutoJobs();
+        await loadStudioOverview();
+      } catch (err) {
+        alert('Retry failed: ' + err.message);
+        retryBtn.disabled = false;
+      }
+    };
   }
   if (ytLink) {
     if (job.youtubeUrl) {

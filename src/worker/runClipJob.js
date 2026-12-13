@@ -57,6 +57,7 @@ const SUPABASE_CLIPS_BUCKET = (process.env.SUPABASE_CLIPS_BUCKET || 'clips').tri
 const CLOUDINARY_CLOUD_NAME = (process.env.CLOUDINARY_CLOUD_NAME || '').trim();
 const CLOUDINARY_API_KEY = (process.env.CLOUDINARY_API_KEY || '').trim();
 const CLOUDINARY_API_SECRET = (process.env.CLOUDINARY_API_SECRET || '').trim();
+const YT_COOKIES_B64 = (process.env.YT_COOKIES_B64 || '').trim();
 
 function postJson(targetUrl, payload, extraHeaders = {}, timeoutMs = 110000) {
   return new Promise((resolve, reject) => {
@@ -263,6 +264,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     events.push(`Dialogue: 2,0:00:00.00,${hookEnd},Hook,,0,0,0,,{\\fad(200,250)}${escapeAssText(hookBanner.toUpperCase())}`);
   }
 
+  const subtitleEvents = [];
   if (Array.isArray(customSubtitles) && customSubtitles.length > 0) {
     const subRows = [];
     for (const sub of customSubtitles) {
@@ -278,9 +280,9 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     }
     for (const row of subRows) {
       const kText = formatKaraokeText(row.text, row.e - row.s);
-      events.push(`Dialogue: 0,${formatAssTime(row.s)},${formatAssTime(row.e)},Default,,0,0,0,,${kText}`);
+      subtitleEvents.push(`Dialogue: 0,${formatAssTime(row.s)},${formatAssTime(row.e)},Default,,0,0,0,,${kText}`);
     }
-    if (subRows.length > 0) return header + events.join('\n') + '\n';
+    if (subtitleEvents.length > 0) return header + [...events, ...subtitleEvents].join('\n') + '\n';
   }
 
   const filtered = segments.filter((s) => (s.startSec + s.durationSec) > clipStartSec && s.startSec < clipEndSec);
@@ -301,7 +303,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     // Split long lines into crisp 3-4 word chunks for Shorts readability
     const words = seg.text.split(/\s+/).filter(Boolean);
     if (words.length <= 4) {
-      events.push(`Dialogue: 0,${formatAssTime(relStart)},${formatAssTime(relEnd)},Default,,0,0,0,,${formatKaraokeText(words.join(' '), relEnd - relStart)}`);
+      subtitleEvents.push(`Dialogue: 0,${formatAssTime(relStart)},${formatAssTime(relEnd)},Default,,0,0,0,,${formatKaraokeText(words.join(' '), relEnd - relStart)}`);
     } else {
       const chunks = [];
       for (let idx = 0; idx < words.length; idx += 3) {
@@ -311,23 +313,41 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
       chunks.forEach((c, idx) => {
         const cs = relStart + idx * chunkDur;
         const ce = idx === chunks.length - 1 ? relEnd : cs + chunkDur;
-        events.push(`Dialogue: 0,${formatAssTime(cs)},${formatAssTime(ce)},Default,,0,0,0,,${formatKaraokeText(c, ce - cs)}`);
+        subtitleEvents.push(`Dialogue: 0,${formatAssTime(cs)},${formatAssTime(ce)},Default,,0,0,0,,${formatKaraokeText(c, ce - cs)}`);
       });
     }
   }
 
-  if (events.length === 0) {
-    events.push(`Dialogue: 0,0:00:00.50,0:00:04.00,Default,,0,0,0,,${escapeAssText('Watch till the end')}`);
+  if (subtitleEvents.length === 0) {
+    subtitleEvents.push(`Dialogue: 0,0:00:00.50,0:00:04.00,Default,,0,0,0,,${escapeAssText('Watch till the end')}`);
   }
 
-  return header + events.join('\n') + '\n';
+  return header + [...events, ...subtitleEvents].join('\n') + '\n';
+}
+
+async function ensureSupabaseClipsBucket() {
+  if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) return;
+  await fetch(`${SUPABASE_URL}/storage/v1/bucket`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+      apikey: SUPABASE_SERVICE_ROLE_KEY,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      id: SUPABASE_CLIPS_BUCKET,
+      name: SUPABASE_CLIPS_BUCKET,
+      public: true,
+      file_size_limit: 104857600,
+    }),
+  }).catch(() => {});
 }
 
 async function uploadToSupabase(filePath, storagePath, contentType) {
   if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) return null;
   const buf = fs.readFileSync(filePath);
   const uploadUrl = `${SUPABASE_URL}/storage/v1/object/${SUPABASE_CLIPS_BUCKET}/${storagePath}`;
-  const res = await fetch(uploadUrl, {
+  const doUpload = () => fetch(uploadUrl, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
@@ -337,6 +357,11 @@ async function uploadToSupabase(filePath, storagePath, contentType) {
     },
     body: buf,
   });
+  let res = await doUpload();
+  if (res.status === 404) {
+    await ensureSupabaseClipsBucket();
+    res = await doUpload();
+  }
   if (!res.ok) {
     const t = await res.text();
     throw new Error(`Supabase upload error (${res.status}): ${t.slice(0, 200)}`);
@@ -380,19 +405,43 @@ function escapeDrawtext(txt) {
     .replace(/%/g, '\\%');
 }
 
+let activeCookiesPath = null;
+
 function runYtDlp(args, opts = {}) {
-  const fullArgs = ['--force-ipv4', '--js-runtimes', 'node', '--remote-components', 'ejs:github', ...args];
-  const explicitBin = process.env.YT_DLP_BIN;
-  if (explicitBin && fs.existsSync(explicitBin)) {
-    return execFileSync(explicitBin, fullArgs, opts);
-  }
-  try {
-    return execFileSync('yt-dlp', fullArgs, opts);
-  } catch (e) {
-    if (e.code === 'ENOENT') {
-      return execFileSync('python', ['-m', 'yt_dlp', ...fullArgs], opts);
+  const cookieArgs = activeCookiesPath && fs.existsSync(activeCookiesPath) ? ['--cookies', activeCookiesPath] : [];
+  const fullArgs = ['--force-ipv4', '--js-runtimes', 'node', '--remote-components', 'ejs:github', ...cookieArgs, ...args];
+  const execOpts = { ...opts, stdio: opts.stdio === 'inherit' ? ['ignore', 'pipe', 'pipe'] : opts.stdio };
+  const execOnce = () => {
+    const explicitBin = process.env.YT_DLP_BIN;
+    if (explicitBin && fs.existsSync(explicitBin)) {
+      return execFileSync(explicitBin, fullArgs, execOpts);
     }
-    throw e;
+    try {
+      return execFileSync('yt-dlp', fullArgs, execOpts);
+    } catch (e) {
+      if (e.code === 'ENOENT') {
+        return execFileSync('python', ['-m', 'yt_dlp', ...fullArgs], execOpts);
+      }
+      throw e;
+    }
+  };
+  try {
+    const out = execOnce();
+    if (opts.stdio === 'inherit' && out) process.stdout.write(out);
+    return out;
+  } catch (err) {
+    const stderr = err.stderr ? String(err.stderr) : '';
+    const stdout = err.stdout ? String(err.stdout) : '';
+    if (opts.stdio === 'inherit' && stdout) process.stdout.write(stdout);
+    if (opts.stdio === 'inherit' && stderr) process.stderr.write(stderr);
+    const errorLine = stderr.split(/\r?\n/).find((l) => /^ERROR:/i.test(l.trim()));
+    if (/Sign in to confirm you.?re not a bot/i.test(stderr)) {
+      throw new Error('YouTube blocked the GitHub runner IP ("Sign in to confirm you are not a bot"). Add YT_COOKIES_B64 in GitHub Actions Secrets.');
+    }
+    if (errorLine) {
+      throw new Error(errorLine.trim().slice(0, 300));
+    }
+    throw err;
   }
 }
 
@@ -400,6 +449,17 @@ async function main() {
   if (!SOURCE_URL) throw new Error('SOURCE_URL env variable is required');
   const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-clip-'));
   console.log(`[runClipJob] Working in ${workDir} for ${SOURCE_URL}`);
+
+  if (YT_COOKIES_B64) {
+    try {
+      activeCookiesPath = path.join(workDir, 'yt_cookies.txt');
+      fs.writeFileSync(activeCookiesPath, Buffer.from(YT_COOKIES_B64, 'base64').toString('utf8'));
+      console.log('[runClipJob] Loaded YT_COOKIES_B64 for authenticated yt-dlp requests.');
+    } catch (e) {
+      console.warn('[runClipJob] Failed to decode YT_COOKIES_B64:', e.message);
+      activeCookiesPath = null;
+    }
+  }
 
   try {
     await reportProgress(1, 'Phase 1: Fetching video metadata & timestamped captions...');
@@ -460,6 +520,26 @@ async function main() {
         hashtags: plannedHashtags.length ? plannedHashtags : ['#Shorts', '#Trending'],
       };
       console.log(`[runClipJob] Using pre-planned Studio segment ${CLIP_START_SEC}s-${CLIP_END_SEC}s`);
+      if (CALLBACK_URL) {
+        try {
+          const subRes = await postJson(CALLBACK_URL, {
+            event: 'prepare_subtitles',
+            jobId: JOB_ID,
+            userId: USER_ID,
+            clipStartSec: CLIP_START_SEC,
+            clipEndSec: CLIP_END_SEC,
+            segments,
+          });
+          if (Array.isArray(subRes?.subtitles) && subRes.subtitles.length > 0) {
+            plan.subtitles = subRes.subtitles;
+          }
+          if ((!segments || segments.length === 0) && Array.isArray(subRes?.segments)) {
+            segments = subRes.segments;
+          }
+        } catch (e) {
+          console.warn('[runClipJob] prepare_subtitles warn:', e.message);
+        }
+      }
     } else if (CALLBACK_URL) {
       const planRes = await postJson(CALLBACK_URL, {
         event: 'plan_segment',
@@ -552,6 +632,7 @@ async function main() {
     const escapedAss = assPath.replace(/\\/g, '/').replace(/:/g, '\\:');
 
     const even = (n) => Math.max(2, Math.round(n / 2) * 2);
+    const evenFloor = (n) => Math.max(2, Math.floor(n / 2) * 2);
     const fadeOutStart = Math.max(1, Number((clipDur - 0.3).toFixed(2)));
     const bgCrop = isLandscape ? 'crop=ih*9/16:ih:(iw-ih*9/16)/2:0' : 'crop=iw:iw*16/9:0:(ih-iw*16/9)/2';
 
@@ -592,7 +673,7 @@ async function main() {
         `[0:v]split=3[bg_src][cam_src][fg_src]`,
         `[bg_src]${bgCrop},scale=540:960:flags=bilinear,gblur=sigma=28,scale=1080:1920:flags=bilinear,setsar=1,eq=brightness=-0.12:contrast=0.96:saturation=1.22,vignette=PI/6[bg]`,
         `[cam_src]${camFilterChain}[cam]`,
-        `[fg_src]crop=${mainSrcW}:${even(srcHeight)}:${mainSrcX}:0,scale=${fgW}:${fgH}:force_original_aspect_ratio=increase:flags=lanczos+accurate_rnd+full_chroma_int,crop=${fgW}:${fgH},setsar=1,eq=contrast=1.05:saturation=1.12:brightness=0.02,unsharp=5:5:0.45:3:3:0.0[fg]`,
+        `[fg_src]crop=${mainSrcW}:${evenFloor(srcHeight)}:${mainSrcX}:0,scale=${fgW}:${fgH}:force_original_aspect_ratio=increase:flags=lanczos+accurate_rnd+full_chroma_int,crop=${fgW}:${fgH},setsar=1,eq=contrast=1.05:saturation=1.12:brightness=0.02,unsharp=5:5:0.45:3:3:0.0[fg]`,
         `color=c=#050811@0.92:s=${boxCamW + 20}x${boxCamH + 20}[cam_shadow]`,
         `color=c=#FACC15@0.96:s=${boxCamW + 10}x${boxCamH + 10}[cam_border]`,
         `color=c=#0B1120:s=${boxCamW + 4}x${boxCamH + 4}[cam_hairline]`,
@@ -703,8 +784,20 @@ async function main() {
 
     await reportProgress(5, 'Phase 5: Uploading rendered Short & publishing to YouTube...');
 
-    let videoUpload = await uploadToSupabase(finalMp4, `${USER_ID}/${JOB_ID}/short.mp4`, 'video/mp4').catch(() => null);
-    if (!videoUpload) videoUpload = await uploadToCloudinary(finalMp4, 'video').catch(() => null);
+    const uploadErrors = [];
+    let videoUpload = await uploadToSupabase(finalMp4, `${USER_ID}/${JOB_ID}/short.mp4`, 'video/mp4').catch((e) => {
+      uploadErrors.push(`Supabase video: ${e.message}`);
+      return null;
+    });
+    if (!videoUpload) {
+      videoUpload = await uploadToCloudinary(finalMp4, 'video').catch((e) => {
+        uploadErrors.push(`Cloudinary video: ${e.message}`);
+        return null;
+      });
+    }
+    if (!LOCAL_OUTPUT_PATH && !videoUpload?.url) {
+      throw new Error(`Failed to upload rendered MP4 (${uploadErrors.join(' | ') || 'no storage provider configured'})`);
+    }
 
     let posterUpload = fs.existsSync(posterJpg)
       ? await uploadToSupabase(posterJpg, `${USER_ID}/${JOB_ID}/poster.jpg`, 'image/jpeg').catch(() => null)
@@ -758,6 +851,10 @@ async function main() {
       }).catch(() => {});
     }
     process.exitCode = 1;
+  } finally {
+    try {
+      fs.rmSync(workDir, { recursive: true, force: true });
+    } catch (_) {}
   }
 }
 

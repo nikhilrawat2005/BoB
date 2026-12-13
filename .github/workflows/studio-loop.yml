@@ -13,12 +13,10 @@ jobs:
     steps:
       - name: Tick enabled studio loops
         env:
-          BASE_URL: ${{ secrets.PUBLIC_BOB_BASE_URL }}
+          BASE_URL: ${{ secrets.PUBLIC_BOB_BASE_URL || secrets.BOB_URL || 'https://bob-jade-tau.vercel.app' }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
-          if [ -z "$BASE_URL" ]; then
-            echo "PUBLIC_BOB_BASE_URL secret is not set"; exit 1
-          fi
+          echo "Triggering Studio Loop tick on ${BASE_URL%/}/api/studio/cron-tick"
           curl -fsS -X POST "${BASE_URL%/}/api/studio/cron-tick" \
             -H "Authorization: Bearer ${CRON_SECRET}" \
             -H "Content-Type: application/json" \

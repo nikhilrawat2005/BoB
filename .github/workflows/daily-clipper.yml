@@ -12,11 +12,12 @@ jobs:
     steps:
       - name: Trigger Bob Daily Discovery, Audit & Clipping
         run: |
-          URL="${BOB_URL:-https://bob-backend.vercel.app}"
-          curl -sS -o /dev/null -w "daily-clipper HTTP %{http_code}\n" \
+          URL="${PUBLIC_BOB_BASE_URL:-${BOB_URL:-https://bob-jade-tau.vercel.app}}"
+          curl -fsS -w "\ndaily-clipper HTTP %{http_code}\n" \
             -X POST \
             -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
             -H "Content-Type: application/json" \
-            "$URL/api/clips/cron-daily"
+            "${URL%/}/api/clips/cron-daily"
         env:
+          PUBLIC_BOB_BASE_URL: ${{ secrets.PUBLIC_BOB_BASE_URL }}
           BOB_URL: ${{ secrets.BOB_URL }}

@@ -148,9 +148,9 @@ async function startClipJob(userId, payload = {}, baseUrl = '') {
   const settings = await youtubeTrending.getUserClipSettings(userId);
   const meta = await youtubeService.fetchVideoMetadata(videoId).catch(() => null);
 
-  // Verify the video has a usable transcript before creating a job.
-  const transcriptSegments = await youtubeService.fetchTimestampedTranscript(videoId);
-  if (!transcriptSegments || transcriptSegments.length === 0) {
+  const transcriptRes = await youtubeService.fetchTimestampedTranscriptDetailed(videoId);
+  const transcriptSegments = transcriptRes.segments;
+  if ((!transcriptSegments || transcriptSegments.length === 0) && transcriptRes.permanentNoCaptions) {
     throw new Error(`No transcript available for video ${videoId}. Captions may be disabled.`);
   }
 
@@ -169,36 +169,46 @@ async function startClipJob(userId, payload = {}, baseUrl = '') {
     ? payload.privacyStatus
     : (publishMode === 'private_draft' ? 'private' : settings.privacyStatus);
 
+  const deferUpload = Boolean(payload.deferUpload);
   const job = {
     jobId,
     userId,
     sourceUrl: `https://www.youtube.com/watch?v=${videoId}`,
     videoId,
+    sourceVideoId: payload.sourceVideoId || videoId,
     sourceTitle: payload.title || meta?.title || `YouTube Video (${videoId})`,
     niche: payload.niche || 'general',
     regionCode: settings.regionCode,
+    runId: payload.runId || null,
+    clipIndex: Number(payload.clipIndex || 0),
+    clipCount: Number(payload.clipCount || 1),
     publishMode,
     privacyStatus,
     scheduledPublishAt,
     scheduleSlotLabel,
     useBragOverlay: payload.useBragOverlay !== undefined ? Boolean(payload.useBragOverlay) : settings.useBragOverlay,
-    autoUpload: payload.autoUpload !== false,
+    autoUpload: deferUpload ? false : (payload.autoUpload !== false),
+    deferUpload,
     status: 'queued',
     progress: { phase: 0, label: 'Queued — dispatching 16GB runner...', done: 0, total: 5 },
     startedAt: new Date().toISOString(),
+    createdAt: new Date().toISOString(),
   };
 
   await saveClipJob(job);
 
   if (baseUrl) {
-    dispatchClipWorkflow(job, baseUrl).catch(async (err) => {
+    try {
+      await dispatchClipWorkflow(job, baseUrl);
+    } catch (err) {
       await saveClipJob({
         ...job,
         status: 'error',
-        error: err.message,
+        error: `Dispatch failed: ${err.message}`,
         progress: { phase: 0, label: `Dispatch failed: ${err.message}`, done: 0, total: 5 },
       });
-    });
+      throw err;
+    }
   }
 
   return job;
@@ -327,6 +337,20 @@ async function uploadClipJob(userId, jobId) {
  * 3. Dispatches clip jobs for each video
  */
 async function runDailyDiscoveryAndClip(userId, baseUrl, opts = {}) {
+  if (db && userId && !opts.force) {
+    try {
+      const studioSnap = await db.collection('studioLoops').doc(userId).get();
+      if (studioSnap.exists && studioSnap.data()?.enabled === true) {
+        return {
+          skipped: true,
+          reason: 'Studio Daily Loop is active; skipping legacy daily-clipper run to avoid duplicate uploads and quota burn.',
+          discoveredCount: 0,
+          jobs: [],
+        };
+      }
+    } catch (_) {}
+  }
+
   let auditReport = null;
   try {
     const conn = await youtubeUpload.getConnectionStatus(userId);
@@ -443,6 +467,65 @@ function splitSubtitleLineIntoChunks(text, relStart, relEnd) {
   return chunks;
 }
 
+async function buildRomanSubtitlesForWindow(normSegments = [], startSec = 0, endSec = 45) {
+  const clipDur = Math.max(5, Number(endSec) - Number(startSec));
+  const windowSegs = normSegments
+    .filter((s) => (s.startSec + s.durationSec) > startSec && s.startSec < endSec)
+    .map((s, id) => {
+      const relStart = Math.max(0, s.startSec - startSec);
+      const relEnd = Math.min(clipDur, (s.startSec + s.durationSec) - startSec);
+      return { id, relStart, relEnd, text: s.text };
+    })
+    .filter((s) => s.relEnd - s.relStart >= 0.18);
+
+  if (windowSegs.length === 0) return [];
+
+  const textById = new Map(windowSegs.map((s) => [s.id, s.text]));
+  try {
+    const subInput = windowSegs.map((s) => ({ id: s.id, text: s.text }));
+    const subSystemPrompt = [
+      'Transliterate/clean each indexed line into crisp, natural Roman-script Hinglish or English for YouTube Shorts captions.',
+      'STRICT RULES:',
+      '1. Preserve every single "id" 1-to-1! Do NOT merge, skip, or reorder ids.',
+      '2. NO Devanagari, Hindi script, or non-ASCII characters! Transliterate Hindi into natural Roman Hinglish (e.g. "भाई ये घर कितना मस्त है" -> "Bhai yeh ghar kitna mast hai!").',
+      '3. Keep wording concise and faithful to what is spoken in that exact line so it matches the audio.',
+      'Return ONLY a JSON array: [{"id": number, "text": string}].',
+    ].join('\n');
+    const subResp = await llmService.callLLM({
+      role: 'research',
+      messages: [
+        { role: 'system', content: subSystemPrompt },
+        { role: 'user', content: JSON.stringify(subInput) },
+      ],
+      max_tokens: 2400,
+      temperature: 0.15,
+    });
+    const subRaw = typeof subResp === 'string' ? subResp : (subResp?.text || subResp?.content || '');
+    const arrMatch = subRaw.match(/\[[\s\S]*\]/);
+    if (arrMatch) {
+      const subParsed = JSON.parse(arrMatch[0]);
+      if (Array.isArray(subParsed)) {
+        for (const item of subParsed) {
+          const id = Number(item?.id);
+          const cleanText = String(item?.text || '').replace(/[^\x20-\x7E]/g, '').replace(/\s+/g, ' ').trim();
+          if (Number.isInteger(id) && cleanText && textById.has(id)) {
+            textById.set(id, cleanText);
+          }
+        }
+      }
+    }
+  } catch (e) {
+    console.warn('[clipService] subtitle Hinglish pass warn:', e.message);
+  }
+
+  const syncedSubs = [];
+  for (const seg of windowSegs) {
+    const lineText = textById.get(seg.id) || seg.text;
+    syncedSubs.push(...splitSubtitleLineIntoChunks(lineText, seg.relStart, seg.relEnd));
+  }
+  return syncedSubs;
+}
+
 /**
  * Uses Bob's LLM to pick a sensible 30–58s clip segment + title + caption + hashtags
  * from a timestamped transcript.
@@ -527,63 +610,9 @@ async function planClipSegmentWithLLM({ sourceTitle, niche, segments = [] }) {
   }
 
   // Generate clean, non-overlapping Roman-script Hinglish/English subtitle lines pinned strictly to original speech bounds
-  const clipDur = Math.max(5, plan.endSec - plan.startSec);
-  const windowSegs = normSegments
-    .filter((s) => (s.startSec + s.durationSec) > plan.startSec && s.startSec < plan.endSec)
-    .map((s, id) => {
-      const relStart = Math.max(0, s.startSec - plan.startSec);
-      const relEnd = Math.min(clipDur, (s.startSec + s.durationSec) - plan.startSec);
-      return { id, relStart, relEnd, text: s.text };
-    })
-    .filter((s) => s.relEnd - s.relStart >= 0.18);
-
-  if (windowSegs.length > 0) {
-    const textById = new Map(windowSegs.map((s) => [s.id, s.text]));
-    try {
-      const subInput = windowSegs.map((s) => ({ id: s.id, text: s.text }));
-      const subSystemPrompt = [
-        'Transliterate/clean each indexed line into crisp, natural Roman-script Hinglish or English for YouTube Shorts captions.',
-        'STRICT RULES:',
-        '1. Preserve every single "id" 1-to-1! Do NOT merge, skip, or reorder ids.',
-        '2. NO Devanagari, Hindi script, or non-ASCII characters! Transliterate Hindi into natural Roman Hinglish (e.g. "भाई ये घर कितना मस्त है" -> "Bhai yeh ghar kitna mast hai!").',
-        '3. Keep wording concise and faithful to what is spoken in that exact line so it matches the audio.',
-        'Return ONLY a JSON array: [{"id": number, "text": string}].',
-      ].join('\n');
-      const subResp = await llmService.callLLM({
-        role: 'research',
-        messages: [
-          { role: 'system', content: subSystemPrompt },
-          { role: 'user', content: JSON.stringify(subInput) },
-        ],
-        max_tokens: 2400,
-        temperature: 0.15,
-      });
-      const subRaw = typeof subResp === 'string' ? subResp : (subResp?.text || subResp?.content || '');
-      const arrMatch = subRaw.match(/\[[\s\S]*\]/);
-      if (arrMatch) {
-        const subParsed = JSON.parse(arrMatch[0]);
-        if (Array.isArray(subParsed)) {
-          for (const item of subParsed) {
-            const id = Number(item?.id);
-            const cleanText = String(item?.text || '').replace(/[^\x20-\x7E]/g, '').replace(/\s+/g, ' ').trim();
-            if (Number.isInteger(id) && cleanText && textById.has(id)) {
-              textById.set(id, cleanText);
-            }
-          }
-        }
-      }
-    } catch (e) {
-      console.warn('[clipService] subtitle Hinglish pass warn:', e.message);
-    }
-
-    const syncedSubs = [];
-    for (const seg of windowSegs) {
-      const lineText = textById.get(seg.id) || seg.text;
-      syncedSubs.push(...splitSubtitleLineIntoChunks(lineText, seg.relStart, seg.relEnd));
-    }
-    if (syncedSubs.length > 0) {
-      plan.subtitles = syncedSubs;
-    }
+  const syncedSubs = await buildRomanSubtitlesForWindow(normSegments, plan.startSec, plan.endSec);
+  if (syncedSubs.length > 0) {
+    plan.subtitles = syncedSubs;
   }
 
   return plan;
@@ -796,6 +825,20 @@ async function handleWorkerWebhook(body = {}) {
     return { ok: true, layout };
   }
 
+  if (event === 'prepare_subtitles') {
+    let segments = Array.isArray(body.segments)
+      ? body.segments.filter((s) => s && typeof s === 'object' && typeof s.text === 'string' && Number.isFinite(Number(s.startSec)))
+      : [];
+    if (segments.length === 0 && existing.videoId) {
+      segments = await youtubeService.fetchTimestampedTranscript(existing.videoId);
+    }
+    const norm = normalizeTranscriptSegments(segments);
+    const startSec = Number(body.clipStartSec ?? existing.clipStartSec ?? 0);
+    const endSec = Number(body.clipEndSec ?? existing.clipEndSec ?? startSec + 45);
+    const subtitles = await buildRomanSubtitlesForWindow(norm, startSec, endSec);
+    return { ok: true, subtitles, segments: norm };
+  }
+
   if (event === 'plan_segment') {
     let segments = Array.isArray(body.segments)
       ? body.segments.filter((s) => s && typeof s === 'object' && typeof s.text === 'string' && Number.isFinite(Number(s.startSec)))
@@ -947,8 +990,9 @@ async function getClipSummaryForHQ(userId) {
   const scheduledUpcoming = jobs.filter((j) => j.scheduledPublishAt && new Date(j.scheduledPublishAt).getTime() > nowMs);
   return {
     count: jobs.length,
-    completed: jobs.filter((j) => j.status === 'done').length,
-    running: jobs.filter((j) => j.status === 'running' || j.status === 'queued').length,
+    completed: jobs.filter((j) => ['done', 'uploaded'].includes(j.status)).length,
+    ready: jobs.filter((j) => j.status === 'rendered' && j.clipVideoUrl && !j.youtubeVideoId).length,
+    running: jobs.filter((j) => ['running', 'queued', 'rendering'].includes(j.status)).length,
     scheduledCount: scheduledUpcoming.length,
     totalViews,
     totalLikes,
@@ -977,7 +1021,7 @@ async function retryClipJob(userId, jobId, baseUrl = '') {
   const job = await getClipJob(userId, jobId);
   if (!job) throw new Error('Clip job not found');
   const ageMs = job.startedAt ? Date.now() - new Date(job.startedAt).getTime() : Infinity;
-  const isStuck = ['queued', 'running'].includes(job.status) && ageMs > 45 * 60 * 1000;
+  const isStuck = ['queued', 'running', 'rendering'].includes(job.status) && ageMs > 45 * 60 * 1000;
   if (job.status !== 'error' && !isStuck) {
     throw new Error('Only failed or stuck clip jobs can be retried');
   }
