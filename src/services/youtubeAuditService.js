@@ -10,7 +10,7 @@ const httpFetch = typeof globalThis.fetch === 'function' ? globalThis.fetch : re
 const { db } = require('../config/firebase');
 const llmService = require('./llmService');
 const youtubeUpload = require('./youtubeUploadService');
-const { DEFAULT_NICHES } = require('./youtubeTrendingService');
+const { DEFAULT_NICHES, LEGACY_NICHE_MAP, normalizeNicheWeights } = require('./youtubeTrendingService');
 const { upsertClipJobInSupabase } = require('../config/supabase');
 
 async function fetchVideoStats(accessToken, videoIds) {
@@ -89,7 +89,10 @@ async function auditRecentUploads(userId) {
   for (const job of uploadedJobs) {
     const st = statsMap[job.youtubeVideoId];
     if (!st) continue;
-    const niche = DEFAULT_NICHES[job.niche] ? job.niche : 'trending_culture';
+    const rawNiche = job.niche || '';
+    const niche = DEFAULT_NICHES[rawNiche]
+      ? rawNiche
+      : (LEGACY_NICHE_MAP[rawNiche] || 'podcasts_business');
     const topComments = st.comments > 0 ? await fetchTopComments(accessToken, job.youtubeVideoId) : [];
 
     // Engagement-weighted score
@@ -145,13 +148,7 @@ async function auditRecentUploads(userId) {
       newWeights[k] = baseExplore + exploit;
     }
   } else {
-    newWeights = settings.nicheWeights || {
-      tech_ai: 20,
-      podcasts_business: 20,
-      finance_money: 20,
-      motivation_mindset: 20,
-      trending_culture: 20,
-    };
+    newWeights = normalizeNicheWeights(settings.nicheWeights);
   }
 
   // Generate short human-readable insight via LLM

@@ -10747,17 +10747,21 @@ let ytAutoSettingsCache = {
   scheduleStartHourIst: 9,
   scheduleGapHours: 2,
   nicheWeights: {
-    tech_ai: 20,
     podcasts_business: 20,
-    finance_money: 20,
-    motivation_mindset: 20,
-    trending_culture: 20,
+    podcasts_tech_ai: 20,
+    podcasts_mindset: 20,
+    gaming_gameplay: 20,
+    gaming_challenges: 20,
   },
 };
 
 const YT_NICHE_LABELS = {
+  podcasts_business: 'Business Podcasts',
+  podcasts_tech_ai: 'Tech & AI Podcasts',
+  podcasts_mindset: 'Mindset Podcasts',
+  gaming_gameplay: 'Facecam Gameplay',
+  gaming_challenges: 'Gaming & Esports',
   tech_ai: 'Tech & AI',
-  podcasts_business: 'Podcasts & Biz',
   finance_money: 'Finance',
   motivation_mindset: 'Mindset',
   trending_culture: 'Trending',
@@ -11044,7 +11048,9 @@ function renderStudioClips(clips) {
       ? 'ready'
       : (status === 'uploaded' || status === 'done')
         ? 'uploaded'
-        : status.replace(/_/g, ' ');
+        : ['running', 'queued', 'rendering'].includes(status) && j.progress?.phase
+          ? `phase ${j.progress.phase}/5`
+          : status.replace(/_/g, ' ');
     const actionEl = j.youtubeUrl
       ? `<a href="${escHtml(j.youtubeUrl)}" target="_blank" rel="noopener">YouTube ↗</a>`
       : status === 'error'

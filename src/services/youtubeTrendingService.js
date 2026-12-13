@@ -13,27 +13,83 @@ const llmService = require('./llmService');
 const youtubeService = require('./youtubeService');
 
 const DEFAULT_NICHES = {
-  tech_ai: {
-    label: 'Tech & AI',
-    queries: ['AI news breakthrough explained podcast', 'tech founder interview viral insight', 'new AI tool demo coding'],
-  },
   podcasts_business: {
-    label: 'Podcasts & Business',
-    queries: ['business podcast clip entrepreneurship', 'startup founder advice podcast', 'marketing psychology breakdown'],
+    label: 'Business & Founder Podcasts',
+    queries: [
+      'startup founder podcast interview highlights',
+      'entrepreneurship podcast conversation clips',
+      'indian business podcast interview clips',
+    ],
   },
-  finance_money: {
-    label: 'Finance & Investing',
-    queries: ['stock market investing mindset podcast', 'personal finance wealth habits', 'economy breakdown explained'],
+  podcasts_tech_ai: {
+    label: 'Tech & AI Podcasts',
+    queries: [
+      'AI podcast interview founder conversation',
+      'tech podcast deep dive future AI',
+      'software engineering founder podcast interview',
+    ],
   },
-  motivation_mindset: {
-    label: 'Mindset & Self-Growth',
-    queries: ['discipline mindset speech interview', 'psychology productivity habits', 'high performance habits interview'],
+  podcasts_mindset: {
+    label: 'Mindset & Story Podcasts',
+    queries: [
+      'podcast interview mindset life story clips',
+      'joe rogan podcast conversation clip',
+      'indian podcast comedy storytelling interview',
+    ],
   },
-  trending_culture: {
-    label: 'Trending & Commentary',
-    queries: ['viral internet story breakdown', 'trending documentary commentary', 'creator economy insights'],
+  gaming_gameplay: {
+    label: 'Facecam Gameplay & Reactions',
+    queries: [
+      'funny gameplay moments facecam english',
+      'horror game facecam funny reaction gameplay',
+      'gta funny gameplay moments commentary',
+    ],
+  },
+  gaming_challenges: {
+    label: 'Gaming Challenges & Esports',
+    queries: [
+      'minecraft challenge funny gameplay commentary',
+      'valorant funny moments facecam gameplay',
+      'pc gameplay funny moments highlights',
+    ],
   },
 };
+
+const LEGACY_NICHE_MAP = {
+  tech_ai: 'podcasts_tech_ai',
+  finance_money: 'podcasts_business',
+  motivation_mindset: 'podcasts_mindset',
+  trending_culture: 'gaming_gameplay',
+};
+
+function normalizeNicheWeights(rawWeights) {
+  const defaults = {
+    podcasts_business: 20,
+    podcasts_tech_ai: 20,
+    podcasts_mindset: 20,
+    gaming_gameplay: 20,
+    gaming_challenges: 20,
+  };
+  if (!rawWeights || typeof rawWeights !== 'object') return defaults;
+  const out = {};
+  let validCount = 0;
+  for (const key of Object.keys(DEFAULT_NICHES)) {
+    if (Number.isFinite(Number(rawWeights[key])) && Number(rawWeights[key]) > 0) {
+      out[key] = Number(rawWeights[key]);
+      validCount += 1;
+    }
+  }
+  if (validCount === Object.keys(DEFAULT_NICHES).length) return out;
+  for (const [oldKey, newKey] of Object.entries(LEGACY_NICHE_MAP)) {
+    if (!out[newKey] && Number.isFinite(Number(rawWeights[oldKey])) && Number(rawWeights[oldKey]) > 0) {
+      out[newKey] = Number(rawWeights[oldKey]);
+    }
+  }
+  for (const key of Object.keys(DEFAULT_NICHES)) {
+    if (!out[key]) out[key] = 20;
+  }
+  return out;
+}
 
 function parseIsoDurationToSec(iso) {
   const m = String(iso || '').match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/);
@@ -52,13 +108,7 @@ async function getUserClipSettings(userId) {
       scheduleGapHours: 2,
       useBragOverlay: true,
       autoOptimizeNiches: true,
-      nicheWeights: {
-        tech_ai: 20,
-        podcasts_business: 20,
-        finance_money: 20,
-        motivation_mindset: 20,
-        trending_culture: 20,
-      },
+      nicheWeights: normalizeNicheWeights(),
     };
   }
   const snap = await db.collection('users').doc(userId).collection('clipSettings').doc('config').get();
@@ -72,13 +122,7 @@ async function getUserClipSettings(userId) {
     scheduleGapHours: Math.min(6, Math.max(1, Number(data.scheduleGapHours ?? 2))),
     useBragOverlay: data.useBragOverlay !== false,
     autoOptimizeNiches: data.autoOptimizeNiches !== false,
-    nicheWeights: data.nicheWeights || {
-      tech_ai: 20,
-      podcasts_business: 20,
-      finance_money: 20,
-      motivation_mindset: 20,
-      trending_culture: 20,
-    },
+    nicheWeights: normalizeNicheWeights(data.nicheWeights),
     lastAuditReport: data.lastAuditReport || null,
     startedAt: data.startedAt || new Date().toISOString(),
   };
@@ -155,7 +199,7 @@ function parseDurationTextToSec(txt) {
 }
 
 function isPromoOrMusicTitle(title) {
-  return /\b(official\s+(?:trailer|teaser|music\s+video|video\s+song|audio|lyrical)|full\s+(?:song|audio|video\s+song)|lyrical\s+video|jukebox|teaser\s+launch)\b/i.test(String(title || ''));
+  return /\b(official\s+(?:trailer|teaser|music\s+video|video\s+song|audio|lyrical)|full\s+(?:song|audio|video\s+song)|lyrical\s+video|jukebox|teaser\s+launch|no\s+commentary|silent\s+gameplay|soundtrack|ost|fight\s+scene|live\s+stream)\b/i.test(String(title || ''));
 }
 
 function normalizeTitleKey(title) {
@@ -194,12 +238,11 @@ async function fetchVideoDetailsBatch(apiKey, videoIds = []) {
 
 async function fetchTrendingViaYouTubeApi({ apiKey, regionCode, query, maxResults = 15 }) {
   if (!apiKey) return [];
-  const publishedAfter = new Date(Date.now() - 14 * 24 * 3600 * 1000).toISOString();
+  const publishedAfter = new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString();
   const params = new URLSearchParams({
     part: 'snippet',
     type: 'video',
     videoDuration: 'medium', // 4-20 min ideal for clipping
-    videoCaption: 'closedCaption',
     order: 'viewCount',
     regionCode,
     publishedAfter,
@@ -264,9 +307,9 @@ function extractVideoRenderers(node, acc = []) {
  * Fallback discovery when YOUTUBE_API_KEY is not set (or to supplement niches
  * with zero search-API quota): parses YouTube search results ytInitialData.
  */
-async function fetchSearchFallbackNoKey(query) {
+async function fetchSearchFallbackNoKey(query, sp = 'CAMSBAgEEAE%3D') {
   try {
-    const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}&sp=CAMSAhAB`; // sorted by view count, videos only
+    const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}&sp=${sp}`;
     const res = await httpFetch(url, {
       headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
@@ -325,6 +368,9 @@ async function fetchSearchFallbackNoKey(query) {
       });
       if (out.length >= 10) break;
     }
+    if (out.length === 0 && sp !== 'CAMSAhAB') {
+      return fetchSearchFallbackNoKey(query, 'CAMSAhAB');
+    }
     return out;
   } catch (err) {
     console.warn('[youtubeTrending] search fallback failed:', err.message);
@@ -335,7 +381,7 @@ async function fetchSearchFallbackNoKey(query) {
 async function rankCandidatesWithLLM(candidates, targetCount) {
   if (candidates.length <= targetCount) return candidates;
   try {
-    const compact = candidates.slice(0, 25).map((c, idx) => ({
+    const compact = candidates.slice(0, 30).map((c, idx) => ({
       idx,
       title: c.title,
       channel: c.channelTitle,
@@ -346,10 +392,10 @@ async function rankCandidatesWithLLM(candidates, targetCount) {
     const resp = await llmService.callLLM({
       role: 'research',
       messages: [
-        { role: 'system', content: 'You select the best YouTube videos for short-form vertical clipping (30-58s Shorts). Avoid music videos, silent gameplay, or clickbait with no spoken substance. Prefer podcasts, interviews, tech breakdowns, strong storytelling, and debates. Return ONLY valid JSON: {"selectedIndices":[0,1,...]}.' },
+        { role: 'system', content: 'You select the best YouTube videos for short-form vertical clipping (30-55s Shorts). ONLY pick engaging Podcasts/Interviews (founders, mindset, tech, comedy, storytelling) OR entertaining Gameplay with facecam/commentary (horror, GTA RP, Minecraft, Valorant, indie). STRICTLY REJECT movie trailers, fight scenes, music videos, silent/no-commentary gameplay, static slideshows, and generic clickbait. Return ONLY valid JSON: {"selectedIndices":[0,1,...]}.' },
         { role: 'user', content: `Pick the top ${targetCount} videos:\n${JSON.stringify(compact)}` },
       ],
-      max_tokens: 300,
+      max_tokens: 350,
       temperature: 0.2,
     });
     const raw = typeof resp === 'string' ? resp : (resp?.text || resp?.content || '');
@@ -370,7 +416,7 @@ async function rankCandidatesWithLLM(candidates, targetCount) {
 }
 
 /**
- * Discovers 5–10 trending, clip-worthy YouTube videos for today's run.
+ * Discovers trending, clip-worthy Podcast & Gameplay YouTube videos for today's run.
  */
 async function findDailyTrendingVideos(userId, opts = {}) {
   const settings = await getUserClipSettings(userId);
@@ -380,25 +426,19 @@ async function findDailyTrendingVideos(userId, opts = {}) {
 
   const seenIds = await getRecentlyClippedVideoIds(userId);
   const slots = pickNicheSlots(count, settings.nicheWeights);
-  const uniqueNiches = [...new Set(slots)];
+  const allNicheKeys = Object.keys(DEFAULT_NICHES);
+  const uniqueNiches = [...new Set([...slots, ...allNicheKeys])];
 
   const rawPool = [];
-  if (apiKey) {
-    // YouTube quota is tight: each upload costs 1,600 units and search costs
-    // 100 units per call. Start with the most-popular chart (1 unit) and one
-    // targeted API search (100 units), then use zero-quota HTML search + a single
-    // 1-unit videos.list batch check for remaining niches.
-    const popular = await fetchTrendingPopularViaApi({ apiKey, regionCode, maxResults: 50 }).catch(() => []);
-    for (const item of popular) {
-      rawPool.push({ ...item, niche: 'trending_culture' });
-    }
-  }
-
+  // Keep YouTube Data API quota low (uploads cost 1,600 units each):
+  // run 1 targeted API search across podcast/gaming (100 units), then cover all
+  // remaining podcast & gameplay niches with zero-quota HTML search + ONE 1-unit
+  // videos.list batch check for caption & duration metadata.
   const apiSearchNiches = apiKey ? uniqueNiches.slice(0, 1) : [];
-  const htmlSearchNiches = apiKey ? uniqueNiches.slice(1, 4) : uniqueNiches;
+  const htmlSearchNiches = apiKey ? uniqueNiches.slice(1) : uniqueNiches;
 
   for (const nicheKey of apiSearchNiches) {
-    const nicheDef = DEFAULT_NICHES[nicheKey] || DEFAULT_NICHES.tech_ai;
+    const nicheDef = DEFAULT_NICHES[nicheKey] || DEFAULT_NICHES.podcasts_business;
     const query = nicheDef.queries[Math.floor(Math.random() * nicheDef.queries.length)];
     let items = await fetchTrendingViaYouTubeApi({ apiKey, regionCode, query, maxResults: 15 }).catch(() => []);
     if (items.length === 0) items = await fetchSearchFallbackNoKey(query);
@@ -409,10 +449,10 @@ async function findDailyTrendingVideos(userId, opts = {}) {
 
   const htmlScraped = [];
   for (const nicheKey of htmlSearchNiches) {
-    const nicheDef = DEFAULT_NICHES[nicheKey] || DEFAULT_NICHES.tech_ai;
+    const nicheDef = DEFAULT_NICHES[nicheKey] || DEFAULT_NICHES.gaming_gameplay;
     const query = nicheDef.queries[Math.floor(Math.random() * nicheDef.queries.length)];
     const items = await fetchSearchFallbackNoKey(query);
-    for (const item of items) {
+    for (const item of items.slice(0, 10)) {
       if (!seenIds.has(item.videoId)) htmlScraped.push({ ...item, niche: nicheKey });
     }
   }
@@ -422,7 +462,7 @@ async function findDailyTrendingVideos(userId, opts = {}) {
     const detailed = await fetchVideoDetailsBatch(apiKey, htmlScraped.map((v) => v.videoId)).catch(() => []);
     if (detailed.length > 0) {
       for (const item of detailed) {
-        rawPool.push({ ...item, niche: nicheByVid.get(item.videoId) || 'tech_ai' });
+        rawPool.push({ ...item, niche: nicheByVid.get(item.videoId) || 'podcasts_business' });
       }
     } else {
       rawPool.push(...htmlScraped);
@@ -438,8 +478,10 @@ async function findDailyTrendingVideos(userId, opts = {}) {
     if (!v.videoId || seenIds.has(v.videoId) || batchIds.has(v.videoId)) continue;
     if (v.liveBroadcastContent && v.liveBroadcastContent !== 'none') continue;
     if (v.categoryId === '10') continue; // Skip Music category
-    if (isPromoOrMusicTitle(v.title)) continue; // Skip movie trailers/music promos
-    if (v.caption && v.caption !== 'true') continue; // Skip videos with captions disabled
+    if (isPromoOrMusicTitle(v.title)) continue; // Skip trailers, silent gameplay, music promos
+    // Note: YouTube Data API contentDetails.caption is 'false' for auto-generated
+    // ASR captions (which most podcasts & gaming channels rely on), so do NOT drop
+    // videos solely because caption !== 'true'.
     if (v.durationSec > 0 && (v.durationSec < 120 || v.durationSec > 5400)) continue; // 2 min to 90 min
     const titleKey = normalizeTitleKey(v.title);
     if (titleKey && batchTitleKeys.has(titleKey)) continue;
@@ -448,17 +490,53 @@ async function findDailyTrendingVideos(userId, opts = {}) {
     filtered.push(v);
   }
 
-  let candidates = filtered;
-  if (!apiKey && candidates.length > 0) {
-    // Fallback HTML scraping cannot see caption flags. Verify a bounded set so
-    // daily runs do not fill slots with videos that cannot be transcribed.
-    const verified = [];
-    const target = Math.min(candidates.length, Math.max(count * 2, 8));
-    for (const v of candidates) {
-      if (verified.length >= target) break;
-      if (await youtubeService.hasTranscript(v.videoId)) verified.push(v);
+  // Interleave candidates round-robin by niche so verification & LLM ranking see
+  // both Podcast and Gameplay videos instead of exhausting quota on the first niche.
+  const byNiche = new Map();
+  for (const v of filtered) {
+    const k = v.niche || 'podcasts_business';
+    if (!byNiche.has(k)) byNiche.set(k, []);
+    byNiche.get(k).push(v);
+  }
+  const interleaved = [];
+  const queues = [...byNiche.values()];
+  let addedAny = true;
+  while (addedAny) {
+    addedAny = false;
+    for (const q of queues) {
+      if (q.length > 0) {
+        interleaved.push(q.shift());
+        addedAny = true;
+      }
     }
-    candidates = verified.length > 0 ? verified : candidates;
+  }
+
+  // Verify transcripts in a small parallel batch so videos with genuinely disabled
+  // captions are excluded, while cloud-IP blocks still keep caption==='true' candidates.
+  let candidates = interleaved;
+  if (interleaved.length > 0) {
+    const toCheck = interleaved.slice(0, Math.min(interleaved.length, Math.max(count * 3, 20)));
+    const verified = [];
+    const fallbackUnblocked = [];
+    const chunkSize = 4;
+    for (let i = 0; i < toCheck.length; i += chunkSize) {
+      const slice = toCheck.slice(i, i + chunkSize);
+      const checks = await Promise.all(
+        slice.map(async (v) => {
+          const tr = await youtubeService.fetchTimestampedTranscriptDetailed(v.videoId, { attempts: 1, timeoutMs: 7000 });
+          return { v, tr };
+        })
+      );
+      for (const { v, tr } of checks) {
+        if (tr.segments.length >= 8) {
+          verified.push(v);
+        } else if (tr.blocked || (!tr.permanentNoCaptions && v.caption === 'true')) {
+          fallbackUnblocked.push(v);
+        }
+      }
+      if (verified.length >= Math.max(count * 2, 12)) break;
+    }
+    candidates = verified.length > 0 ? verified : (fallbackUnblocked.length > 0 ? fallbackUnblocked : interleaved);
   }
 
   const selected = await rankCandidatesWithLLM(candidates, count);
@@ -471,6 +549,8 @@ async function findDailyTrendingVideos(userId, opts = {}) {
 
 module.exports = {
   DEFAULT_NICHES,
+  LEGACY_NICHE_MAP,
+  normalizeNicheWeights,
   getUserClipSettings,
   findDailyTrendingVideos,
 };

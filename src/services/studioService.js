@@ -494,6 +494,9 @@ async function generateClips(userId, baseUrl, opts = {}) {
     const videoJobs = [];
     for (let i = 0; i < plans.length; i += 1) {
       try {
+        const segWindow = segments.filter(
+          (s) => (s.startSec + (s.durationSec || 2)) > plans[i].startSec && s.startSec < plans[i].endSec
+        );
         const job = await clipService.createPlannedClipJob(userId, {
           sourceUrl: video.url,
           videoId: video.videoId,
@@ -504,6 +507,7 @@ async function generateClips(userId, baseUrl, opts = {}) {
           clipIndex: i,
           clipCount: plans.length,
           segment: plans[i],
+          windowSegments: segWindow,
           privacyStatus: settings.privacyStatus,
         }, baseUrl);
         videoJobs.push(job);
@@ -576,6 +580,7 @@ function uploadsTodayFor(jobs, dateKey) {
 }
 
 function computeNextUploadAt(now, settings, uploadsToday, lastUploadAt) {
+  const refMs = now instanceof Date ? now.getTime() : Date.now();
   const start = istStartOfDay(now, settings.uploadStartHourIst, 0);
   if (uploadsToday >= settings.dailyUploadLimit) {
     return {
@@ -587,8 +592,8 @@ function computeNextUploadAt(now, settings, uploadsToday, lastUploadAt) {
   if (lastUploadAt) {
     at = Math.max(at, toMs(lastUploadAt) + settings.uploadGapMinutes * MINUTE_MS);
   }
-  if (at <= Date.now()) {
-    return { at: Date.now(), label: 'Ready now' };
+  if (at <= refMs) {
+    return { at: refMs, label: 'Ready now' };
   }
   return { at, label: `Scheduled ${formatIstDateTime(at)}` };
 }
@@ -627,7 +632,7 @@ async function uploadNext(userId, baseUrl) {
 
   const ready = jobs
     .filter((j) => j.status === 'rendered' && j.clipVideoUrl && !j.youtubeVideoId)
-    .sort((a, b) => toMs(a.createdAt) - toMs(b.createdAt));
+    .sort((a, b) => toMs(a.createdAt || a.startedAt) - toMs(b.createdAt || b.startedAt));
   if (ready.length === 0) {
     return { skipped: true, reason: 'No rendered clips are ready to upload.', uploadsToday };
   }
@@ -1175,22 +1180,25 @@ async function getOverview(userId) {
     recentVideos: videos.slice().sort((a, b) => toMs(b.collectedAt) - toMs(a.collectedAt)).slice(0, 12),
     recentClips: todayJobs
       .slice()
-      .sort((a, b) => toMs(b.createdAt) - toMs(a.createdAt))
+      .sort((a, b) => toMs(b.createdAt || b.startedAt) - toMs(a.createdAt || a.startedAt))
       .slice(0, 24)
       .map((j) => ({
         jobId: j.jobId,
         title: j.clipTitle || j.sourceTitle,
+        niche: j.niche || 'general',
         status: j.status,
+        progress: j.progress || null,
         clipIndex: j.clipIndex,
         clipCount: j.clipCount,
         clipStartSec: j.clipStartSec,
         clipEndSec: j.clipEndSec,
+        sourceUrl: j.sourceUrl || null,
         clipVideoUrl: j.clipVideoUrl || null,
         posterUrl: j.posterUrl || null,
         youtubeUrl: j.youtubeUrl || null,
         youtubeVideoId: j.youtubeVideoId || null,
         uploadedAt: j.uploadedAt || null,
-        createdAt: j.createdAt || null,
+        createdAt: j.createdAt || j.startedAt || null,
         error: j.error || null,
         audit: j.audit || null,
       })),

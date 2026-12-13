@@ -205,10 +205,17 @@ function formatAssTime(sec) {
 
 function escapeAssText(txt) {
   return String(txt || '')
+    .replace(/[\u2018\u2019\u201B]/g, "'")
+    .replace(/[\u201C\u201D\u201E]/g, '"')
+    .replace(/[\u2013\u2014]/g, '-')
+    .replace(/\u2026/g, '...')
+    .replace(/[^\x20-\x7E]/g, '')
     .replace(/\\/g, '\\\\')
     .replace(/\{/g, '(')
     .replace(/\}/g, ')')
-    .replace(/\r?\n/g, ' ');
+    .replace(/\r?\n/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 function formatKaraokeText(text, durSec) {
@@ -487,7 +494,7 @@ async function main() {
     }
     try {
       const vttFiles = fs.readdirSync(workDir).filter((f) => f.endsWith('.vtt'));
-      const preferredVtt = vttFiles.find((f) => /\.en\./i.test(f)) || vttFiles[0];
+      const preferredVtt = vttFiles.find((f) => /\.en(?:[-_][a-z0-9]+)?\.vtt$/i.test(f)) || vttFiles[0];
       if (preferredVtt) {
         segments = parseVttToSegments(fs.readFileSync(path.join(workDir, preferredVtt), 'utf8'));
       }
@@ -579,15 +586,25 @@ async function main() {
 
     let srcWidth = 1920;
     let srcHeight = 1080;
+    let actualClipDur = clipDur;
+    let hasAudio = true;
     try {
       const probeRaw = execFileSync(
         'ffprobe',
-        ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'json', rawMp4],
+        ['-v', 'error', '-show_entries', 'stream=codec_type,width,height:format=duration', '-of', 'json', rawMp4],
         { cwd: workDir, encoding: 'utf8', timeout: 15000 }
       );
       const probeJson = JSON.parse(probeRaw);
-      srcWidth = Number(probeJson?.streams?.[0]?.width || 1920);
-      srcHeight = Number(probeJson?.streams?.[0]?.height || 1080);
+      const streams = Array.isArray(probeJson?.streams) ? probeJson.streams : [];
+      const vStream = streams.find((s) => s.codec_type === 'video') || streams[0];
+      const aStream = streams.find((s) => s.codec_type === 'audio');
+      srcWidth = Number(vStream?.width || 1920);
+      srcHeight = Number(vStream?.height || 1080);
+      hasAudio = Boolean(aStream);
+      const probedDur = Number(probeJson?.format?.duration || 0);
+      if (Number.isFinite(probedDur) && probedDur >= 5) {
+        actualClipDur = Number(probedDur.toFixed(2));
+      }
     } catch {}
 
     const isLandscape = srcWidth >= srcHeight;
@@ -633,7 +650,7 @@ async function main() {
 
     const even = (n) => Math.max(2, Math.round(n / 2) * 2);
     const evenFloor = (n) => Math.max(2, Math.floor(n / 2) * 2);
-    const fadeOutStart = Math.max(1, Number((clipDur - 0.3).toFixed(2)));
+    const fadeOutStart = Math.max(1, Number((actualClipDur - 0.3).toFixed(2)));
     const bgCrop = isLandscape ? 'crop=ih*9/16:ih:(iw-ih*9/16)/2:0' : 'crop=iw:iw*16/9:0:(ih-iw*16/9)/2';
 
     const filterStages = [];
@@ -726,7 +743,7 @@ async function main() {
     if (USE_BRAG_OVERLAY) {
       filterStages.push(
         `color=c=#38BDF8@0.95:s=1080x12[bar]`,
-        `[edged][bar]overlay=x='-w+(w*min(1\\,t/${clipDur}))':y=H-12:shortest=1,setsar=1,fade=t=in:st=0:d=0.25,fade=t=out:st=${fadeOutStart}:d=0.3,ass='${escapedAss}'[vout]`
+        `[edged][bar]overlay=x='-w+(w*min(1\\,t/${actualClipDur}))':y=H-12:shortest=1,setsar=1,fade=t=in:st=0:d=0.25,fade=t=out:st=${fadeOutStart}:d=0.3,ass='${escapedAss}'[vout]`
       );
     } else {
       filterStages.push(
@@ -734,37 +751,41 @@ async function main() {
       );
     }
 
-    execFileSync(
-      'ffmpeg',
-      [
-        '-y',
-        '-i', rawMp4,
-        '-filter_complex', filterStages.join(';'),
-        '-map', '[vout]',
-        '-map', '0:a?',
+    const ffmpegArgs = [
+      '-y',
+      '-i', rawMp4,
+      '-filter_complex', filterStages.join(';'),
+      '-map', '[vout]',
+    ];
+    if (hasAudio) {
+      ffmpegArgs.push(
+        '-map', '0:a:0',
         '-af', `loudnorm=I=-14:TP=-1.5:LRA=11,afade=t=in:st=0:d=0.2,afade=t=out:st=${fadeOutStart}:d=0.3`,
         '-ar', '48000',
-        '-c:v', 'libx264',
-        '-preset', 'medium',
-        '-crf', '16',
-        '-maxrate', '11M',
-        '-bufsize', '22M',
-        '-aq-mode', '3',
-        '-bf', '3',
-        '-profile:v', 'high',
-        '-level', '4.2',
-        '-pix_fmt', 'yuv420p',
-        '-colorspace', 'bt709',
-        '-color_primaries', 'bt709',
-        '-color_trc', 'bt709',
-        '-color_range', 'tv',
         '-c:a', 'aac',
-        '-b:a', '192k',
-        '-movflags', '+faststart',
-        finalMp4,
-      ],
-      { cwd: workDir, stdio: 'inherit', timeout: 360000 }
+        '-b:a', '192k'
+      );
+    }
+    ffmpegArgs.push(
+      '-c:v', 'libx264',
+      '-preset', 'medium',
+      '-crf', '16',
+      '-maxrate', '11M',
+      '-bufsize', '22M',
+      '-aq-mode', '3',
+      '-bf', '3',
+      '-profile:v', 'high',
+      '-level', '4.2',
+      '-pix_fmt', 'yuv420p',
+      '-colorspace', 'bt709',
+      '-color_primaries', 'bt709',
+      '-color_trc', 'bt709',
+      '-color_range', 'tv',
+      '-movflags', '+faststart',
+      finalMp4
     );
+
+    execFileSync('ffmpeg', ffmpegArgs, { cwd: workDir, stdio: 'inherit', timeout: 360000 });
 
     const posterJpg = path.join(workDir, 'poster.jpg');
     execFileSync('ffmpeg', ['-y', '-ss', '1.5', '-i', finalMp4, '-vframes', '1', '-q:v', '3', posterJpg], {

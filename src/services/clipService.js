@@ -232,9 +232,18 @@ async function createPlannedClipJob(userId, payload = {}, baseUrl = '') {
   }
 
   const jobId = `clip_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`;
-  const hashtags = Array.isArray(plan.hashtags) && plan.hashtags.length > 0
-    ? plan.hashtags
-    : ['#Shorts', '#Trending'];
+  const hashtags = normalizeHashtags(plan.hashtags);
+
+  const windowSegments = Array.isArray(payload.windowSegments)
+    ? payload.windowSegments
+        .filter((s) => s && typeof s.text === 'string' && Number.isFinite(Number(s.startSec)))
+        .slice(0, 50)
+        .map((s) => ({
+          text: String(s.text).slice(0, 220),
+          startSec: Number(s.startSec),
+          durationSec: Number(s.durationSec || 2),
+        }))
+    : undefined;
 
   const job = {
     jobId,
@@ -253,6 +262,7 @@ async function createPlannedClipJob(userId, payload = {}, baseUrl = '') {
     hookBanner: String(plan.hookBanner || 'WATCH THIS').slice(0, 60),
     caption: String(plan.caption || '').slice(0, 1600),
     hashtags: hashtags.slice(0, 10),
+    ...(windowSegments && windowSegments.length > 0 ? { windowSegments } : {}),
     publishMode: 'immediate',
     privacyStatus: ['public', 'unlisted', 'private'].includes(payload.privacyStatus)
       ? payload.privacyStatus
@@ -467,6 +477,36 @@ function splitSubtitleLineIntoChunks(text, relStart, relEnd) {
   return chunks;
 }
 
+function toAsciiSubtitle(text) {
+  return String(text || '')
+    .replace(/[\u2018\u2019\u201B]/g, "'")
+    .replace(/[\u201C\u201D\u201E]/g, '"')
+    .replace(/[\u2013\u2014]/g, '-')
+    .replace(/\u2026/g, '...')
+    .replace(/[^\x20-\x7E]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function normalizeHashtags(rawTags) {
+  const arr = Array.isArray(rawTags) ? rawTags : [];
+  const cleaned = [];
+  const seen = new Set();
+  for (const tag of arr) {
+    const body = String(tag || '').replace(/^#+/, '').replace(/[^a-zA-Z0-9_]/g, '').trim();
+    if (!body) continue;
+    const formatted = `#${body}`;
+    const lower = formatted.toLowerCase();
+    if (!seen.has(lower)) {
+      seen.add(lower);
+      cleaned.push(formatted);
+    }
+  }
+  if (!seen.has('#shorts')) cleaned.unshift('#Shorts');
+  if (cleaned.length === 1) cleaned.push('#Podcast', '#Clips');
+  return cleaned.slice(0, 8);
+}
+
 async function buildRomanSubtitlesForWindow(normSegments = [], startSec = 0, endSec = 45) {
   const clipDur = Math.max(5, Number(endSec) - Number(startSec));
   const windowSegs = normSegments
@@ -507,7 +547,7 @@ async function buildRomanSubtitlesForWindow(normSegments = [], startSec = 0, end
       if (Array.isArray(subParsed)) {
         for (const item of subParsed) {
           const id = Number(item?.id);
-          const cleanText = String(item?.text || '').replace(/[^\x20-\x7E]/g, '').replace(/\s+/g, ' ').trim();
+          const cleanText = toAsciiSubtitle(item?.text || '');
           if (Number.isInteger(id) && cleanText && textById.has(id)) {
             textById.set(id, cleanText);
           }
@@ -520,7 +560,8 @@ async function buildRomanSubtitlesForWindow(normSegments = [], startSec = 0, end
 
   const syncedSubs = [];
   for (const seg of windowSegs) {
-    const lineText = textById.get(seg.id) || seg.text;
+    const lineText = toAsciiSubtitle(textById.get(seg.id) || seg.text);
+    if (!lineText) continue;
     syncedSubs.push(...splitSubtitleLineIntoChunks(lineText, seg.relStart, seg.relEnd));
   }
   return syncedSubs;
@@ -594,15 +635,14 @@ async function planClipSegmentWithLLM({ sourceTitle, niche, segments = [] }) {
       let endSec = Number(parsed.endSec || startSec + 45);
       if (endSec - startSec < 22) endSec = startSec + 40;
       if (endSec - startSec > 56) endSec = startSec + 52;
-      const hashtags = Array.isArray(parsed.hashtags) ? parsed.hashtags : ['#Shorts', '#Trending'];
-      if (!hashtags.some((h) => String(h).toLowerCase() === '#shorts')) hashtags.unshift('#Shorts');
+      const hashtags = normalizeHashtags(parsed.hashtags);
       plan = {
         startSec: Number(startSec.toFixed(1)),
         endSec: Number(endSec.toFixed(1)),
         clipTitle: String(parsed.clipTitle || sourceTitle || 'Trending Insight').slice(0, 90),
         hookBanner: String(parsed.hookBanner || 'WATCH THIS').slice(0, 42),
         caption: String(parsed.caption || `${sourceTitle}\n\nWhat do you think? Comment below!`).slice(0, 1500),
-        hashtags: hashtags.slice(0, 8),
+        hashtags,
       };
     } catch (e) {
       console.warn('[clipService] plan JSON parse warn:', e.message);
@@ -634,13 +674,22 @@ function buildFallbackClipPlans(normSegments, sourceTitle, niche, maxClips) {
     start = Math.max(0, Math.min(Math.max(0, duration - clipLen - 1), start));
     const end = Math.min(duration - 0.5, start + clipLen);
     if (end - start < 22) continue;
+    const snippet = normSegments
+      .filter((s) => s.startSec >= start && s.startSec <= end)
+      .slice(0, 4)
+      .map((s) => s.text)
+      .join(' ')
+      .trim()
+      .slice(0, 220);
     plans.push({
       startSec: Number(start.toFixed(1)),
       endSec: Number(end.toFixed(1)),
       clipTitle: `${String(sourceTitle || 'Trending Clip').slice(0, 70)} — Part ${i + 1}`,
       hookBanner: 'MUST WATCH',
-      caption: `${sourceTitle || 'Trending insight'}\n\nFollow for daily clips!`,
-      hashtags: ['#Shorts', '#Trending', '#Insights'],
+      caption: snippet
+        ? `"${snippet}..."\n\nWatch till the end and share your take in the comments!`
+        : `${sourceTitle || 'Podcast / Gameplay highlight'}\n\nWhat do you think? Drop your thoughts below!`,
+      hashtags: normalizeHashtags(['#Shorts', '#Podcast', '#Clips']),
       niche,
     });
   }
@@ -736,15 +785,14 @@ async function planMultipleClipSegmentsWithLLM({ sourceTitle, niche, segments = 
     }
     if (accepted.some((q) => start < q.endSec + 1 && end > q.startSec - 1)) continue;
 
-    const hashtags = p.hashtags.map((h) => String(h).trim()).filter(Boolean);
-    if (!hashtags.some((h) => h.toLowerCase() === '#shorts')) hashtags.unshift('#Shorts');
+    const hashtags = normalizeHashtags(p.hashtags);
     accepted.push({
       startSec: Number(start.toFixed(1)),
       endSec: Number(end.toFixed(1)),
       clipTitle: (p.clipTitle || `${String(sourceTitle || 'Trending Clip').slice(0, 70)} — Clip ${accepted.length + 1}`).slice(0, 90),
       hookBanner: (p.hookBanner || 'WATCH THIS').slice(0, 50),
-      caption: (p.caption || `${sourceTitle || 'Trending insight'}\n\nFollow for daily clips!`).slice(0, 1500),
-      hashtags: hashtags.slice(0, 8),
+      caption: (p.caption || `${sourceTitle || 'Podcast & gameplay highlight'}\n\nWatch till the end — what do you think?`).slice(0, 1500),
+      hashtags,
       niche,
     });
     if (accepted.length >= safeMax) break;
@@ -829,6 +877,9 @@ async function handleWorkerWebhook(body = {}) {
     let segments = Array.isArray(body.segments)
       ? body.segments.filter((s) => s && typeof s === 'object' && typeof s.text === 'string' && Number.isFinite(Number(s.startSec)))
       : [];
+    if (segments.length === 0 && Array.isArray(existing.windowSegments) && existing.windowSegments.length > 0) {
+      segments = existing.windowSegments;
+    }
     if (segments.length === 0 && existing.videoId) {
       segments = await youtubeService.fetchTimestampedTranscript(existing.videoId);
     }
