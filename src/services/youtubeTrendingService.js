@@ -169,7 +169,9 @@ async function getRecentlyClippedVideoIds(userId) {
 }
 
 function pickNicheSlots(count, nicheWeights) {
-  const entries = Object.entries(nicheWeights || {}).filter(([k]) => DEFAULT_NICHES[k]);
+  const allEntries = Object.entries(nicheWeights || {}).filter(([k]) => DEFAULT_NICHES[k]);
+  const positive = allEntries.filter(([, w]) => Number(w) > 0);
+  const entries = positive.length > 0 ? positive : allEntries;
   if (entries.length === 0) {
     return Array.from({ length: count }, (_, i) => Object.keys(DEFAULT_NICHES)[i % Object.keys(DEFAULT_NICHES).length]);
   }
