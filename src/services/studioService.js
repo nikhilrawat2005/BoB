@@ -378,19 +378,23 @@ async function generateClips(userId, baseUrl, opts = {}) {
     jobsByVideo.get(id).push(job);
   }
 
-  // Reconcile stale video docs that already have clip jobs (for example after a
-  // process restart between creating the job and updating the video record).
-  // Otherwise the loop would keep trying to "generate" the same video forever.
+  // Reconcile video docs that already have clip jobs so Studio status reflects
+  // current job outcomes (e.g. all failed -> 'error', or recovered -> 'clips_ready').
   for (const video of videos) {
     const existing = jobsByVideo.get(video.videoId) || [];
-    if (existing.length === 0 || video.status === 'clips_ready') continue;
+    if (existing.length === 0) continue;
     const active = existing.filter((j) => j.status !== 'error');
     const firstError = existing.find((j) => j.status === 'error');
+    const desiredStatus = active.length > 0 ? 'clips_ready' : 'error';
+    const desiredError = active.length > 0 ? null : (firstError?.error || video.error || 'Clip jobs failed.');
+    if (video.status === desiredStatus && (video.error || null) === desiredError && Number(video.clipCount || 0) === existing.length) {
+      continue;
+    }
     await videosRef(userId).doc(video.videoId).set({
-      status: active.length > 0 ? 'clips_ready' : 'error',
+      status: desiredStatus,
       clipCount: existing.length,
       clipJobIds: existing.map((j) => j.jobId).filter(Boolean),
-      error: active.length > 0 ? null : (firstError?.error || video.error || 'Clip jobs failed.'),
+      error: desiredError,
       updatedAt: new Date().toISOString(),
       generatedAt: active.length > 0 ? (video.generatedAt || new Date().toISOString()) : null,
     }, { merge: true });
@@ -1177,7 +1181,22 @@ async function getOverview(userId) {
     },
     pipeline,
     uploadSlots: buildUploadSlots(settings, uploadsToday, new Date(), state),
-    recentVideos: videos.slice().sort((a, b) => toMs(b.collectedAt) - toMs(a.collectedAt)).slice(0, 12),
+    recentVideos: videos
+      .slice()
+      .map((v) => {
+        const vJobs = todayJobs.filter((j) => (j.videoId || j.sourceVideoId) === v.videoId);
+        if (vJobs.length === 0) return v;
+        const active = vJobs.filter((j) => j.status !== 'error');
+        const firstErr = vJobs.find((j) => j.status === 'error');
+        return {
+          ...v,
+          status: active.length > 0 ? 'clips_ready' : 'error',
+          clipCount: vJobs.length,
+          error: active.length > 0 ? null : (firstErr?.error || v.error || null),
+        };
+      })
+      .sort((a, b) => toMs(b.collectedAt) - toMs(a.collectedAt))
+      .slice(0, 12),
     recentClips: todayJobs
       .slice()
       .sort((a, b) => toMs(b.createdAt || b.startedAt) - toMs(a.createdAt || a.startedAt))
