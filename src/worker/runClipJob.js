@@ -769,9 +769,9 @@ async function main() {
     ffmpegArgs.push(
       '-c:v', 'libx264',
       '-preset', 'medium',
-      '-crf', '16',
-      '-maxrate', '11M',
-      '-bufsize', '22M',
+      '-crf', '20',
+      '-maxrate', '6M',
+      '-bufsize', '12M',
       '-aq-mode', '3',
       '-bf', '3',
       '-profile:v', 'high',
@@ -786,6 +786,26 @@ async function main() {
     );
 
     execFileSync('ffmpeg', ffmpegArgs, { cwd: workDir, stdio: 'inherit', timeout: 360000 });
+
+    // Supabase free tier caps objects at 50 MB; if a high-motion clip exceeds
+    // 46 MB, re-encode with a tighter bitrate cap so upload never hits 413.
+    const MAX_SUPABASE_BYTES = 46 * 1024 * 1024;
+    if (fs.existsSync(finalMp4) && fs.statSync(finalMp4).size > MAX_SUPABASE_BYTES) {
+      const compactMp4 = path.join(workDir, 'final_short_compact.mp4');
+      execFileSync(
+        'ffmpeg',
+        [
+          '-y', '-i', finalMp4,
+          '-c:v', 'libx264', '-preset', 'medium', '-crf', '23',
+          '-maxrate', '4.5M', '-bufsize', '9M', '-pix_fmt', 'yuv420p',
+          '-c:a', 'copy', '-movflags', '+faststart', compactMp4,
+        ],
+        { cwd: workDir, stdio: 'inherit', timeout: 240000 }
+      );
+      if (fs.existsSync(compactMp4)) {
+        fs.renameSync(compactMp4, finalMp4);
+      }
+    }
 
     const posterJpg = path.join(workDir, 'poster.jpg');
     execFileSync('ffmpeg', ['-y', '-ss', '1.5', '-i', finalMp4, '-vframes', '1', '-q:v', '3', posterJpg], {
