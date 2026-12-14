@@ -607,36 +607,229 @@ async function main() {
       }
     } catch {}
 
-    const isLandscape = srcWidth >= srcHeight;
-    let layout = { hasFacecam: false };
-    if (isLandscape && CALLBACK_URL) {
+    const even = (n) => Math.max(2, Math.round(n / 2) * 2);
+    const evenFloor = (n) => Math.max(2, Math.floor(n / 2) * 2);
+
+    function detectSceneIntervals(videoPath, totalDur) {
+      const cuts = [];
       try {
-        const probeFrame = path.join(workDir, 'layout_probe.jpg');
-        const probeSec = Math.min(4, Math.max(1, Number((clipDur * 0.25).toFixed(1))));
-        execFileSync(
+        const probe = require('child_process').spawnSync(
           'ffmpeg',
-          ['-y', '-ss', String(probeSec), '-i', rawMp4, '-vframes', '1', '-vf', 'scale=960:-2', '-q:v', '4', probeFrame],
-          { cwd: workDir, stdio: 'ignore', timeout: 20000 }
+          ['-i', videoPath, '-vf', "select='gt(scene,0.30)',showinfo", '-f', 'null', '-'],
+          { cwd: workDir, encoding: 'utf8', timeout: 45000 }
         );
-        if (fs.existsSync(probeFrame)) {
-          const b64 = fs.readFileSync(probeFrame).toString('base64');
-          const layoutRes = await postJson(
-            CALLBACK_URL,
-            { event: 'detect_layout', jobId: JOB_ID, userId: USER_ID, imageDataUrl: `data:image/jpeg;base64,${b64}` },
-            {},
-            30000
-          );
-          if (layoutRes?.layout?.hasFacecam) {
-            layout = layoutRes.layout;
-            console.log('[runClipJob] Facecam layout detected:', layout);
+        const stderr = String(probe.stderr || '');
+        for (const m of stderr.matchAll(/pts_time:([0-9]+(?:\.[0-9]+)?)/g)) {
+          const t = Number(m[1]);
+          if (Number.isFinite(t) && t >= 2.2 && t <= totalDur - 2.2) {
+            if (cuts.length === 0 || t - cuts[cuts.length - 1] >= 2.2) {
+              cuts.push(Number(t.toFixed(2)));
+            }
           }
         }
       } catch (e) {
-        console.warn('[runClipJob] layout probe warn:', e.message);
+        console.warn('[runClipJob] scene parse warn:', e.message);
+      }
+
+      const rawBounds = [0, ...cuts, Number(totalDur.toFixed(2))];
+      let intervals = [];
+      for (let i = 0; i < rawBounds.length - 1; i += 1) {
+        const s = rawBounds[i];
+        const e = rawBounds[i + 1];
+        const len = e - s;
+        if (len > 13.5) {
+          const parts = Math.min(4, Math.ceil(len / 11));
+          const step = len / parts;
+          for (let p = 0; p < parts; p += 1) {
+            const ps = Number((s + p * step).toFixed(2));
+            const pe = p === parts - 1 ? e : Number((s + (p + 1) * step).toFixed(2));
+            intervals.push({ startSec: ps, endSec: pe });
+          }
+        } else if (len >= 0.4) {
+          intervals.push({ startSec: s, endSec: e });
+        }
+      }
+
+      // Cap to 8 intervals by merging the shortest neighbor when needed
+      while (intervals.length > 8) {
+        let shortestIdx = 0;
+        let shortestLen = Infinity;
+        for (let i = 0; i < intervals.length; i += 1) {
+          const l = intervals[i].endSec - intervals[i].startSec;
+          if (l < shortestLen) { shortestLen = l; shortestIdx = i; }
+        }
+        if (shortestIdx === 0) {
+          intervals[1].startSec = intervals[0].startSec;
+          intervals.splice(0, 1);
+        } else {
+          intervals[shortestIdx - 1].endSec = intervals[shortestIdx].endSec;
+          intervals.splice(shortestIdx, 1);
+        }
+      }
+      if (intervals.length === 0) {
+        intervals = [{ startSec: 0, endSec: Number(totalDur.toFixed(2)) }];
+      }
+      return intervals;
+    }
+
+    function buildSegmentFilterStages({ suffix, inputLabel, outputLabel, seg }) {
+      const stages = [];
+      const bgCrop = isLandscape ? 'crop=ih*9/16:ih:(iw-ih*9/16)/2:0' : 'crop=iw:iw*16/9:0:(ih-iw*16/9)/2';
+
+      if (seg.hasFacecam) {
+        let camW = Math.min(srcWidth, Math.max(160, even((srcWidth * Number(seg.wPct || 19)) / 100)));
+        const camH = Math.min(srcHeight, Math.max(120, even((srcHeight * Number(seg.hPct || 21)) / 100)));
+        let camX = Math.max(0, Math.min(srcWidth - camW, even((srcWidth * Number(seg.xPct || 79)) / 100)));
+        const camY = Math.max(0, Math.min(srcHeight - camH, even((srcHeight * Number(seg.yPct || 11)) / 100)));
+
+        // Avoid extreme horizontal cropping if Vision returned a tall/square box
+        if (camW / camH < 1.32) {
+          const targetCamW = Math.min(even(srcWidth * 0.36), even(camH * 1.48));
+          if (targetCamW > camW) {
+            const centerX = camX + camW / 2;
+            camW = targetCamW;
+            camX = Math.max(0, Math.min(srcWidth - camW, even(centerX - camW / 2)));
+          }
+        }
+
+        const boxCamW = 688;
+        const boxCamH = 404;
+        const boxCamX = 196;
+        const boxCamY = 248;
+
+        const fgW = 1008;
+        const fgH = 810;
+        const fgX = 36;
+        const fgY = 684;
+        const isRightCam = String(seg.corner || '').includes('right') || Number(seg.xPct || 0) > 50;
+        const camGapPx = Math.round(srcWidth * 0.025);
+        const targetMainSrcW = even(srcHeight * (fgW / fgH));
+        const safeRightBound = even(Math.max(srcWidth * 0.58, camX - camGapPx));
+        const safeLeftBound = even(Math.max(srcWidth * 0.58, srcWidth - (camX + camW + camGapPx)));
+        const mainSrcW = isRightCam
+          ? Math.min(srcWidth, targetMainSrcW, safeRightBound)
+          : Math.min(srcWidth, targetMainSrcW, safeLeftBound);
+        const maxMainX = Math.max(0, srcWidth - mainSrcW);
+        const mainSrcX = isRightCam ? 0 : maxMainX;
+
+        const camNeedsUpscale = camH < boxCamH * 0.85 || camW < boxCamW * 0.85;
+        const camFilterChain = camNeedsUpscale
+          ? `crop=${camW}:${camH}:${camX}:${camY},hqdn3d=1.2:1.2:2.5:2.5,scale=${boxCamW}:${boxCamH}:force_original_aspect_ratio=increase:flags=lanczos+accurate_rnd+full_chroma_int,crop=${boxCamW}:${boxCamH},setsar=1,eq=contrast=1.05:saturation=1.10:brightness=0.02,unsharp=5:5:0.60:3:3:0.0`
+          : `crop=${camW}:${camH}:${camX}:${camY},scale=${boxCamW}:${boxCamH}:force_original_aspect_ratio=increase:flags=lanczos+accurate_rnd+full_chroma_int,crop=${boxCamW}:${boxCamH},setsar=1,eq=contrast=1.05:saturation=1.10:brightness=0.02,unsharp=5:5:0.45:3:3:0.0`;
+
+        stages.push(
+          `[${inputLabel}]split=3[bg_src_${suffix}][cam_src_${suffix}][fg_src_${suffix}]`,
+          `[bg_src_${suffix}]${bgCrop},scale=540:960:flags=bilinear,gblur=sigma=28,scale=1080:1920:flags=bilinear,setsar=1,eq=brightness=-0.12:contrast=0.96:saturation=1.22,vignette=PI/6[bg_${suffix}]`,
+          `[cam_src_${suffix}]${camFilterChain}[cam_${suffix}]`,
+          `[fg_src_${suffix}]crop=${mainSrcW}:${evenFloor(srcHeight)}:${mainSrcX}:0,scale=${fgW}:${fgH}:force_original_aspect_ratio=increase:flags=lanczos+accurate_rnd+full_chroma_int,crop=${fgW}:${fgH},setsar=1,eq=contrast=1.05:saturation=1.12:brightness=0.02,unsharp=5:5:0.45:3:3:0.0[fg_${suffix}]`,
+          `color=c=#050811@0.92:s=${boxCamW + 20}x${boxCamH + 20}[cam_shadow_${suffix}]`,
+          `color=c=#FACC15@0.96:s=${boxCamW + 10}x${boxCamH + 10}[cam_border_${suffix}]`,
+          `color=c=#0B1120:s=${boxCamW + 4}x${boxCamH + 4}[cam_hairline_${suffix}]`,
+          `color=c=#050811@0.92:s=${fgW + 20}x${fgH + 20}[fg_shadow_${suffix}]`,
+          `color=c=#38BDF8@0.95:s=${fgW + 10}x${fgH + 10}[fg_border_${suffix}]`,
+          `color=c=#0B1120:s=${fgW + 4}x${fgH + 4}[fg_hairline_${suffix}]`,
+          `[bg_${suffix}][cam_shadow_${suffix}]overlay=${boxCamX - 10}:${boxCamY - 10}:shortest=1[c1_${suffix}]`,
+          `[c1_${suffix}][cam_border_${suffix}]overlay=${boxCamX - 5}:${boxCamY - 5}:shortest=1[c2_${suffix}]`,
+          `[c2_${suffix}][cam_hairline_${suffix}]overlay=${boxCamX - 2}:${boxCamY - 2}:shortest=1[c3_${suffix}]`,
+          `[c3_${suffix}][cam_${suffix}]overlay=${boxCamX}:${boxCamY}:shortest=1[with_cam_${suffix}]`,
+          `[with_cam_${suffix}][fg_shadow_${suffix}]overlay=${fgX - 10}:${fgY - 10}:shortest=1[s1_${suffix}]`,
+          `[s1_${suffix}][fg_border_${suffix}]overlay=${fgX - 5}:${fgY - 5}:shortest=1[s2_${suffix}]`,
+          `[s2_${suffix}][fg_hairline_${suffix}]overlay=${fgX - 2}:${fgY - 2}:shortest=1[s3_${suffix}]`,
+          `[s3_${suffix}][fg_${suffix}]overlay=${fgX}:${fgY}:shortest=1,setsar=1[${outputLabel}]`
+        );
+        return stages;
+      }
+
+      // Non-PiP segment (full-screen cam, cutscene, or clean gameplay/podcast):
+      // Keep full horizontal width for gaming/mixed transitions so full-screen
+      // facecams or cutscenes are never zoomed way in or cut off.
+      const useWideFrame = isLandscape && (seg.wideFullFrame || String(NICHE).startsWith('gaming'));
+      const fgW = useWideFrame ? 1008 : 996;
+      const fgH = isLandscape ? (useWideFrame ? 600 : 780) : 1240;
+      const fgX = useWideFrame ? 36 : 42;
+      const fgY = isLandscape ? (useWideFrame ? 540 : 460) : 320;
+      const fgCrop = isLandscape
+        ? (useWideFrame
+            ? (srcWidth / srcHeight >= 1.68 ? `crop=ih*1.68:ih:(iw-ih*1.68)/2:0` : `crop=iw:iw*0.595:0:(ih-iw*0.595)/2`)
+            : (srcWidth / srcHeight >= 1.35 ? `crop=ih*1.277:ih:(iw-ih*1.277)/2+18*sin(t*0.45):0` : `crop=iw:iw*0.783:0:(ih-iw*0.783)/2`))
+        : `crop=iw:min(ih\\,iw*1.245):0:(ih-min(ih\\,iw*1.245))/2`;
+
+      stages.push(
+        `[${inputLabel}]split=2[bg_src_${suffix}][fg_src_${suffix}]`,
+        `[bg_src_${suffix}]${bgCrop},scale=540:960:flags=bilinear,gblur=sigma=28,scale=1080:1920:flags=bilinear,setsar=1,eq=brightness=-0.12:contrast=0.96:saturation=1.22,vignette=PI/6[bg_${suffix}]`,
+        `[fg_src_${suffix}]${fgCrop},scale=${fgW}:${fgH}:flags=lanczos+accurate_rnd+full_chroma_int,setsar=1,eq=contrast=1.05:saturation=1.12:brightness=0.02,unsharp=5:5:0.45:3:3:0.0[fg_${suffix}]`,
+        `color=c=#050811@0.90:s=${fgW + 24}x${fgH + 24}[shadow_${suffix}]`,
+        `color=c=#38BDF8@0.95:s=${fgW + 12}x${fgH + 12}[border_${suffix}]`,
+        `color=c=#0B1120:s=${fgW + 4}x${fgH + 4}[hairline_${suffix}]`,
+        `[bg_${suffix}][shadow_${suffix}]overlay=${fgX - 12}:${fgY - 12}:shortest=1[s1_${suffix}]`,
+        `[s1_${suffix}][border_${suffix}]overlay=${fgX - 6}:${fgY - 6}:shortest=1[s2_${suffix}]`,
+        `[s2_${suffix}][hairline_${suffix}]overlay=${fgX - 2}:${fgY - 2}:shortest=1[s3_${suffix}]`,
+        `[s3_${suffix}][fg_${suffix}]overlay=${fgX}:${fgY}:shortest=1,setsar=1[${outputLabel}]`
+      );
+      return stages;
+    }
+
+    const isLandscape = srcWidth >= srcHeight;
+    let layoutSegments = [{ startSec: 0, endSec: actualClipDur, hasFacecam: false }];
+    if (isLandscape && CALLBACK_URL) {
+      try {
+        const intervals = detectSceneIntervals(rawMp4, actualClipDur);
+        const frames = [];
+        for (let i = 0; i < intervals.length; i += 1) {
+          const iv = intervals[i];
+          const dur = Math.max(0.4, iv.endSec - iv.startSec);
+          const probeFrame = path.join(workDir, `layout_probe_${i}.jpg`);
+          let probeT = Number((iv.startSec + Math.min(1.5, Math.max(0.3, dur * 0.35))).toFixed(2));
+          execFileSync(
+            'ffmpeg',
+            ['-y', '-ss', String(probeT), '-i', rawMp4, '-vframes', '1', '-vf', 'scale=640:-2', '-q:v', '5', probeFrame],
+            { cwd: workDir, stdio: 'ignore', timeout: 20000 }
+          );
+          // Re-probe deeper into the segment if the first frame looks like a black fade/cut
+          if (fs.existsSync(probeFrame) && fs.statSync(probeFrame).size < 4500 && dur > 1.2) {
+            probeT = Number((iv.startSec + dur * 0.68).toFixed(2));
+            execFileSync(
+              'ffmpeg',
+              ['-y', '-ss', String(probeT), '-i', rawMp4, '-vframes', '1', '-vf', 'scale=640:-2', '-q:v', '5', probeFrame],
+              { cwd: workDir, stdio: 'ignore', timeout: 20000 }
+            );
+          }
+          if (fs.existsSync(probeFrame)) {
+            frames.push({
+              index: i,
+              startSec: iv.startSec,
+              endSec: iv.endSec,
+              imageDataUrl: `data:image/jpeg;base64,${fs.readFileSync(probeFrame).toString('base64')}`,
+            });
+          }
+        }
+        if (frames.length > 0) {
+          const layoutRes = await postJson(
+            CALLBACK_URL,
+            { event: 'detect_layout', jobId: JOB_ID, userId: USER_ID, frames },
+            {},
+            65000
+          );
+          if (Array.isArray(layoutRes?.segments) && layoutRes.segments.length > 0) {
+            layoutSegments = layoutRes.segments.map((s) => ({
+              ...s,
+              startSec: Number(s.startSec ?? 0),
+              endSec: Number(s.endSec ?? actualClipDur),
+            }));
+          } else if (layoutRes?.layout?.hasFacecam) {
+            layoutSegments = [{ startSec: 0, endSec: actualClipDur, ...layoutRes.layout }];
+          }
+          console.log('[runClipJob] Multi-segment facecam timeline:', JSON.stringify(layoutSegments));
+        }
+      } catch (e) {
+        console.warn('[runClipJob] layout timeline probe warn:', e.message);
       }
     }
 
-    const isSplitFacecam = Boolean(isLandscape && layout.hasFacecam);
+    const isSplitFacecam = layoutSegments.some((s) => Boolean(isLandscape && s.hasFacecam));
+    if (isSplitFacecam) {
+      layoutSegments = layoutSegments.map((s) => ({ ...s, wideFullFrame: true }));
+    }
     const assPath = path.join(workDir, 'subtitles.ass');
     const hookBannerText = USE_BRAG_OVERLAY ? (plan.hookBanner || 'KEY INSIGHT') : '';
     fs.writeFileSync(
@@ -648,86 +841,36 @@ async function main() {
     const finalMp4 = path.join(workDir, 'final_short.mp4');
     const escapedAss = assPath.replace(/\\/g, '/').replace(/:/g, '\\:');
 
-    const even = (n) => Math.max(2, Math.round(n / 2) * 2);
-    const evenFloor = (n) => Math.max(2, Math.floor(n / 2) * 2);
     const fadeOutStart = Math.max(1, Number((actualClipDur - 0.3).toFixed(2)));
-    const bgCrop = isLandscape ? 'crop=ih*9/16:ih:(iw-ih*9/16)/2:0' : 'crop=iw:iw*16/9:0:(ih-iw*16/9)/2';
 
     const filterStages = [];
-    if (isSplitFacecam) {
-      // Split-screen: Top creator facecam box + bottom wide gameplay box + close subtitles inside bottom rim
-      const camW = Math.min(srcWidth, Math.max(160, even((srcWidth * Number(layout.wPct || 19)) / 100)));
-      const camH = Math.min(srcHeight, Math.max(120, even((srcHeight * Number(layout.hPct || 21)) / 100)));
-      const camX = Math.max(0, Math.min(srcWidth - camW, even((srcWidth * Number(layout.xPct || 79)) / 100)));
-      const camY = Math.max(0, Math.min(srcHeight - camH, even((srcHeight * Number(layout.yPct || 11)) / 100)));
-
-      const boxCamW = 688;
-      const boxCamH = 404;
-      const boxCamX = 196;
-      const boxCamY = 248;
-
-      const fgW = 1008;
-      const fgH = 810;
-      const fgX = 36;
-      const fgY = 684;
-      const isRightCam = String(layout.corner || '').includes('right') || Number(layout.xPct || 0) > 50;
-      const camGapPx = Math.round(srcWidth * 0.03);
-      const targetMainSrcW = even(srcHeight * (fgW / fgH));
-      const safeRightBound = even(Math.max(srcWidth * 0.55, camX - camGapPx));
-      const safeLeftBound = even(Math.max(srcWidth * 0.55, srcWidth - (camX + camW + camGapPx)));
-      const mainSrcW = isRightCam
-        ? Math.min(srcWidth, targetMainSrcW, safeRightBound)
-        : Math.min(srcWidth, targetMainSrcW, safeLeftBound);
-      const maxMainX = Math.max(0, srcWidth - mainSrcW);
-      const mainSrcX = isRightCam ? 0 : maxMainX;
-
-      const camNeedsUpscale = camH < boxCamH * 0.85 || camW < boxCamW * 0.85;
-      const camFilterChain = camNeedsUpscale
-        ? `crop=${camW}:${camH}:${camX}:${camY},hqdn3d=1.2:1.2:2.5:2.5,scale=${boxCamW}:${boxCamH}:force_original_aspect_ratio=increase:flags=lanczos+accurate_rnd+full_chroma_int,crop=${boxCamW}:${boxCamH},setsar=1,eq=contrast=1.05:saturation=1.10:brightness=0.02,unsharp=5:5:0.60:3:3:0.0`
-        : `crop=${camW}:${camH}:${camX}:${camY},scale=${boxCamW}:${boxCamH}:force_original_aspect_ratio=increase:flags=lanczos+accurate_rnd+full_chroma_int,crop=${boxCamW}:${boxCamH},setsar=1,eq=contrast=1.05:saturation=1.10:brightness=0.02,unsharp=5:5:0.45:3:3:0.0`;
-
-      filterStages.push(
-        `[0:v]split=3[bg_src][cam_src][fg_src]`,
-        `[bg_src]${bgCrop},scale=540:960:flags=bilinear,gblur=sigma=28,scale=1080:1920:flags=bilinear,setsar=1,eq=brightness=-0.12:contrast=0.96:saturation=1.22,vignette=PI/6[bg]`,
-        `[cam_src]${camFilterChain}[cam]`,
-        `[fg_src]crop=${mainSrcW}:${evenFloor(srcHeight)}:${mainSrcX}:0,scale=${fgW}:${fgH}:force_original_aspect_ratio=increase:flags=lanczos+accurate_rnd+full_chroma_int,crop=${fgW}:${fgH},setsar=1,eq=contrast=1.05:saturation=1.12:brightness=0.02,unsharp=5:5:0.45:3:3:0.0[fg]`,
-        `color=c=#050811@0.92:s=${boxCamW + 20}x${boxCamH + 20}[cam_shadow]`,
-        `color=c=#FACC15@0.96:s=${boxCamW + 10}x${boxCamH + 10}[cam_border]`,
-        `color=c=#0B1120:s=${boxCamW + 4}x${boxCamH + 4}[cam_hairline]`,
-        `color=c=#050811@0.92:s=${fgW + 20}x${fgH + 20}[fg_shadow]`,
-        `color=c=#38BDF8@0.95:s=${fgW + 10}x${fgH + 10}[fg_border]`,
-        `color=c=#0B1120:s=${fgW + 4}x${fgH + 4}[fg_hairline]`,
-        `[bg][cam_shadow]overlay=${boxCamX - 10}:${boxCamY - 10}:shortest=1[c1]`,
-        `[c1][cam_border]overlay=${boxCamX - 5}:${boxCamY - 5}:shortest=1[c2]`,
-        `[c2][cam_hairline]overlay=${boxCamX - 2}:${boxCamY - 2}:shortest=1[c3]`,
-        `[c3][cam]overlay=${boxCamX}:${boxCamY}:shortest=1[with_cam]`,
-        `[with_cam][fg_shadow]overlay=${fgX - 10}:${fgY - 10}:shortest=1[s1]`,
-        `[s1][fg_border]overlay=${fgX - 5}:${fgY - 5}:shortest=1[s2]`,
-        `[s2][fg_hairline]overlay=${fgX - 2}:${fgY - 2}:shortest=1[s3]`,
-        `[s3][fg]overlay=${fgX}:${fgY}:shortest=1[framed]`
-      );
+    if (layoutSegments.length <= 1) {
+      filterStages.push(...buildSegmentFilterStages({
+        suffix: '0',
+        inputLabel: '0:v',
+        outputLabel: 'framed',
+        seg: layoutSegments[0] || { hasFacecam: false },
+      }));
     } else {
-      const fgW = 996;
-      const fgH = isLandscape ? 780 : 1240;
-      const fgX = 42;
-      const fgY = isLandscape ? 460 : 320;
-      const fgCrop = isLandscape
-        ? (srcWidth / srcHeight >= 1.35
-            ? `crop=ih*1.277:ih:(iw-ih*1.277)/2+18*sin(t*0.45):0`
-            : `crop=iw:iw*0.783:0:(ih-iw*0.783)/2`)
-        : `crop=iw:min(ih\\,iw*1.245):0:(ih-min(ih\\,iw*1.245))/2`;
-
       filterStages.push(
-        `[0:v]split=2[bg_src][fg_src]`,
-        `[bg_src]${bgCrop},scale=540:960:flags=bilinear,gblur=sigma=28,scale=1080:1920:flags=bilinear,setsar=1,eq=brightness=-0.12:contrast=0.96:saturation=1.22,vignette=PI/6[bg]`,
-        `[fg_src]${fgCrop},scale=${fgW}:${fgH}:flags=lanczos+accurate_rnd+full_chroma_int,setsar=1,eq=contrast=1.05:saturation=1.12:brightness=0.02,unsharp=5:5:0.45:3:3:0.0[fg]`,
-        `color=c=#050811@0.90:s=${fgW + 24}x${fgH + 24}[shadow]`,
-        `color=c=#38BDF8@0.95:s=${fgW + 12}x${fgH + 12}[border]`,
-        `color=c=#0B1120:s=${fgW + 4}x${fgH + 4}[hairline]`,
-        `[bg][shadow]overlay=${fgX - 12}:${fgY - 12}:shortest=1[s1]`,
-        `[s1][border]overlay=${fgX - 6}:${fgY - 6}:shortest=1[s2]`,
-        `[s2][hairline]overlay=${fgX - 2}:${fgY - 2}:shortest=1[s3]`,
-        `[s3][fg]overlay=${fgX}:${fgY}:shortest=1[framed]`
+        `[0:v]setpts=PTS-STARTPTS,split=${layoutSegments.length}${layoutSegments.map((_, i) => `[seg_in_${i}]`).join('')}`
+      );
+      for (let i = 0; i < layoutSegments.length; i += 1) {
+        const seg = layoutSegments[i];
+        const isLast = i === layoutSegments.length - 1;
+        const trimExpr = isLast
+          ? `trim=start=${seg.startSec.toFixed(3)},setpts=PTS-STARTPTS`
+          : `trim=start=${seg.startSec.toFixed(3)}:end=${seg.endSec.toFixed(3)},setpts=PTS-STARTPTS`;
+        filterStages.push(`[seg_in_${i}]${trimExpr}[seg_v_${i}]`);
+        filterStages.push(...buildSegmentFilterStages({
+          suffix: String(i),
+          inputLabel: `seg_v_${i}`,
+          outputLabel: `seg_out_${i}`,
+          seg,
+        }));
+      }
+      filterStages.push(
+        `${layoutSegments.map((_, i) => `[seg_out_${i}]`).join('')}concat=n=${layoutSegments.length}:v=1:a=0[framed]`
       );
     }
 

@@ -802,6 +802,128 @@ async function planMultipleClipSegmentsWithLLM({ sourceTitle, niche, segments = 
   return buildFallbackClipPlans(normSegments, sourceTitle, niche, safeMax);
 }
 
+function sanitizeFacecamBox(rawBox, rawCorner = '') {
+  if (!Array.isArray(rawBox) || rawBox.length !== 4) return { hasFacecam: false };
+  let [ymin, xmin, ymax, xmax] = rawBox.map(Number);
+  if ([ymin, xmin, ymax, xmax].some((n) => !Number.isFinite(n))) return { hasFacecam: false };
+
+  // Normalize if model returned 0..1 floats or 0..100 percentages
+  if (Math.max(ymin, xmin, ymax, xmax) <= 1.05) {
+    ymin *= 1000; xmin *= 1000; ymax *= 1000; xmax *= 1000;
+  } else if (Math.max(ymin, xmin, ymax, xmax) <= 100 && xmax <= 100 && ymax <= 100) {
+    ymin *= 10; xmin *= 10; ymax *= 10; xmax *= 10;
+  }
+
+  const xPct = Math.max(0, Math.min(90, xmin / 10));
+  const yPct = Math.max(0, Math.min(90, ymin / 10));
+  const x2Pct = Math.max(xPct, Math.min(100, xmax / 10));
+  const y2Pct = Math.max(yPct, Math.min(100, ymax / 10));
+  const wPct = x2Pct - xPct;
+  const hPct = y2Pct - yPct;
+
+  // Real corner PiP webcams are compact corner overlays (8–40% width, 10–44% height, <=16.5% area).
+  // Reject huge boxes (full-screen speaker, 50/50 split) or tiny HUD icons.
+  if (wPct < 8 || hPct < 10 || wPct > 40 || hPct > 44 || (wPct * hPct) > 1650) {
+    return { hasFacecam: false };
+  }
+
+  // Must be anchored near one of the four edges/corners, never dead-center.
+  const nearLeft = xPct <= 24;
+  const nearRight = x2Pct >= 76;
+  const nearTop = yPct <= 26;
+  const nearBottom = y2Pct >= 74;
+  if (!(nearLeft || nearRight) || !(nearTop || nearBottom)) {
+    return { hasFacecam: false };
+  }
+
+  const centerX = xPct + wPct / 2;
+  const centerY = yPct + hPct / 2;
+  const inferredCorner = centerX >= 50
+    ? (centerY >= 50 ? 'bottom-right' : 'top-right')
+    : (centerY >= 50 ? 'bottom-left' : 'top-left');
+
+  return {
+    hasFacecam: true,
+    xPct: Number(xPct.toFixed(2)),
+    yPct: Number(yPct.toFixed(2)),
+    wPct: Number(Math.min(wPct, 100 - xPct).toFixed(2)),
+    hPct: Number(Math.min(hPct, 100 - yPct).toFixed(2)),
+    corner: ['top-right', 'top-left', 'bottom-right', 'bottom-left'].includes(rawCorner)
+      ? rawCorner
+      : inferredCorner,
+  };
+}
+
+function medianNum(values = []) {
+  const sorted = values.slice().sort((a, b) => a - b);
+  if (sorted.length === 0) return 0;
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+function stabilizeLayoutTimeline(rawSegments = []) {
+  if (!Array.isArray(rawSegments) || rawSegments.length === 0) return [];
+  const segs = rawSegments.map((s) => ({ ...s }));
+
+  // Absorb tiny (< 2.0s) transient layout flips flanked by identical corner layouts
+  for (let i = 1; i < segs.length - 1; i += 1) {
+    const dur = Number(segs[i].endSec || 0) - Number(segs[i].startSec || 0);
+    if (dur < 2.0 && segs[i - 1].hasFacecam === segs[i + 1].hasFacecam) {
+      if (!segs[i - 1].hasFacecam || segs[i - 1].corner === segs[i + 1].corner) {
+        segs[i] = { ...segs[i - 1], startSec: segs[i].startSec, endSec: segs[i].endSec, index: segs[i].index };
+      }
+    }
+  }
+
+  // Lock matching corner webcam detections to their median box so the facecam
+  // box never jitters or shifts between consecutive cuts of the same stream.
+  const clusters = [];
+  for (const seg of segs) {
+    if (!seg.hasFacecam) continue;
+    const cx = seg.xPct + seg.wPct / 2;
+    const cy = seg.yPct + seg.hPct / 2;
+    let match = clusters.find((c) => c.corner === seg.corner && Math.abs(c.cx - cx) <= 12 && Math.abs(c.cy - cy) <= 12);
+    if (!match) {
+      match = { corner: seg.corner, cx, cy, items: [] };
+      clusters.push(match);
+    }
+    match.items.push(seg);
+  }
+  for (const cluster of clusters) {
+    const xPct = Number(medianNum(cluster.items.map((x) => x.xPct)).toFixed(2));
+    const yPct = Number(medianNum(cluster.items.map((x) => x.yPct)).toFixed(2));
+    const wPct = Number(medianNum(cluster.items.map((x) => x.wPct)).toFixed(2));
+    const hPct = Number(medianNum(cluster.items.map((x) => x.hPct)).toFixed(2));
+    for (const item of cluster.items) {
+      item.xPct = xPct;
+      item.yPct = yPct;
+      item.wPct = Math.min(wPct, 100 - xPct);
+      item.hPct = Math.min(hPct, 100 - yPct);
+    }
+  }
+
+  // Merge adjacent segments that resolve to the exact same layout
+  const merged = [];
+  for (const seg of segs) {
+    const prev = merged[merged.length - 1];
+    const sameLayout = prev
+      && prev.hasFacecam === seg.hasFacecam
+      && (!seg.hasFacecam || (
+        prev.corner === seg.corner
+        && Math.abs(prev.xPct - seg.xPct) < 0.5
+        && Math.abs(prev.yPct - seg.yPct) < 0.5
+        && Math.abs(prev.wPct - seg.wPct) < 0.5
+        && Math.abs(prev.hPct - seg.hPct) < 0.5
+      ));
+    if (sameLayout) {
+      prev.endSec = seg.endSec;
+    } else {
+      merged.push({ ...seg });
+    }
+  }
+  return merged;
+}
+
 /**
  * Inspects a single frame of the downloaded source video using Vision LLM to detect
  * whether a creator webcam/facecam overlay box exists and where to crop gameplay cleanly.
@@ -811,11 +933,12 @@ async function detectFacecamLayoutWithVision(imageDataUrl) {
   try {
     const prompt = [
       'Inspect this 16:9 video frame.',
-      'Is there a separate creator webcam / facecam picture-in-picture overlay box (showing a person speaking/reacting, usually in one of the corners)?',
-      'If YES, return ONLY valid JSON using a 0..1000 normalized bounding box [ymin, xmin, ymax, xmax] tightly around the ENTIRE webcam/facecam rectangle (exclude unrelated game HUD text outside the webcam box):',
+      'Is there a separate creator webcam / facecam picture-in-picture overlay box (a compact rectangular camera box showing a person speaking/reacting, anchored in one of the 4 corners over gameplay/screen content)?',
+      'IMPORTANT: Return hasFacecam: false if the person is full-screen, half-screen, an in-game character/cutscene, or if there is no distinct corner PiP webcam box.',
+      'If YES, return ONLY valid JSON using a 0..1000 normalized bounding box [ymin, xmin, ymax, xmax] tightly around ONLY the webcam/facecam rectangle (exclude game minimaps, HUD text, and overlays outside the webcam box):',
       '{"hasFacecam": true, "box_1000": [ymin, xmin, ymax, xmax], "corner": "top-right"|"top-left"|"bottom-right"|"bottom-left"}',
-      'Example: if the webcam box is in the top-right from 80% to 98% horizontally and 11% to 33% vertically, return {"hasFacecam": true, "box_1000": [110, 800, 330, 980], "corner": "top-right"}.',
-      'If NO separate webcam overlay exists (e.g. full-screen person, podcast, movie, or pure screen capture), return ONLY:',
+      'Example: if the webcam box is in the bottom-right from 76% to 98% horizontally and 68% to 97% vertically, return {"hasFacecam": true, "box_1000": [680, 760, 970, 980], "corner": "bottom-right"}.',
+      'If NO separate corner webcam overlay exists, return ONLY:',
       '{"hasFacecam": false}',
     ].join('\n');
 
@@ -830,35 +953,86 @@ async function detectFacecamLayoutWithVision(imageDataUrl) {
     const m = raw.match(/\{[\s\S]*\}/);
     if (!m) return { hasFacecam: false };
     const parsed = JSON.parse(m[0]);
-    if (!parsed.hasFacecam || !Array.isArray(parsed.box_1000) || parsed.box_1000.length !== 4) {
-      return { hasFacecam: false };
-    }
-
-    let [ymin, xmin, ymax, xmax] = parsed.box_1000.map(Number);
-    // Normalize if model returned 0..1 floats or 0..100 percentages
-    if (Math.max(ymin, xmin, ymax, xmax) <= 1.05) {
-      ymin *= 1000; xmin *= 1000; ymax *= 1000; xmax *= 1000;
-    } else if (Math.max(ymin, xmin, ymax, xmax) <= 100 && xmax <= 100 && ymax <= 100) {
-      ymin *= 10; xmin *= 10; ymax *= 10; xmax *= 10;
-    }
-
-    const xPct = Math.max(0, Math.min(88, xmin / 10));
-    const yPct = Math.max(0, Math.min(88, ymin / 10));
-    const wPct = Math.max(10, Math.min(45, (xmax - xmin) / 10));
-    const hPct = Math.max(12, Math.min(45, (ymax - ymin) / 10));
-    if (wPct <= 0 || hPct <= 0) return { hasFacecam: false };
-
-    return {
-      hasFacecam: true,
-      xPct: Number(xPct.toFixed(2)),
-      yPct: Number(yPct.toFixed(2)),
-      wPct: Number(Math.min(wPct, 100 - xPct).toFixed(2)),
-      hPct: Number(Math.min(hPct, 100 - yPct).toFixed(2)),
-      corner: parsed.corner || (xPct > 50 ? (yPct > 50 ? 'bottom-right' : 'top-right') : (yPct > 50 ? 'bottom-left' : 'top-left')),
-    };
+    if (!parsed.hasFacecam) return { hasFacecam: false };
+    return sanitizeFacecamBox(parsed.box_1000, parsed.corner);
   } catch (err) {
     console.warn('[clipService] detectFacecamLayoutWithVision warn:', err.message);
     return { hasFacecam: false };
+  }
+}
+
+/**
+ * Inspects multiple scene-sampled frames in one Vision call to build a time-aligned
+ * layout timeline so facecam shifts, full-screen cuts, or compilation switches never
+ * crop random background regions or zoom into the wrong area.
+ */
+async function detectFacecamTimelineWithVision(frames = []) {
+  const valid = (Array.isArray(frames) ? frames : []).filter((f) => f && f.imageDataUrl).slice(0, 8);
+  if (valid.length === 0) return [];
+  if (valid.length === 1) {
+    const single = await detectFacecamLayoutWithVision(valid[0].imageDataUrl);
+    return stabilizeLayoutTimeline([{
+      index: 0,
+      startSec: Number(valid[0].startSec || 0),
+      endSec: Number(valid[0].endSec || 45),
+      ...single,
+    }]);
+  }
+
+  try {
+    const descLines = valid.map((f, idx) => `Frame ${idx}: ${Number(f.startSec || 0).toFixed(1)}s–${Number(f.endSec || 0).toFixed(1)}s`).join('\n');
+    const prompt = [
+      `Inspect these ${valid.length} sequential 16:9 frames from one video clip (ordered Frame 0 to Frame ${valid.length - 1}):`,
+      descLines,
+      '',
+      'For EACH frame, decide whether there is a separate compact corner picture-in-picture creator webcam overlay box over gameplay/screen content.',
+      'CRITICAL RULES:',
+      '- Set "hasFacecam": false if the frame shows a full-screen person/facecam, cutscene, in-game character close-up, black transition, or pure gameplay without a distinct corner PiP webcam box.',
+      '- Only set "hasFacecam": true when a distinct rectangular webcam overlay is anchored in one of the 4 corners (top-left, top-right, bottom-left, bottom-right).',
+      '- Use 0..1000 normalized coordinates [ymin, xmin, ymax, xmax] tightly around ONLY the webcam rectangle (never include minimaps or game HUD).',
+      '- If consecutive frames show the exact same corner webcam in the same spot, keep its coordinates consistent.',
+      '',
+      'Return ONLY valid JSON:',
+      '{"segments":[{"index":0,"hasFacecam":true,"box_1000":[680,760,970,980],"corner":"bottom-right"},{"index":1,"hasFacecam":false}]}',
+    ].join('\n');
+
+    const resp = await llmService.callLLMWithVision({
+      imageUrls: valid.map((f) => f.imageDataUrl),
+      messages: [{ role: 'user', content: prompt }],
+      max_tokens: 750,
+      temperature: 0.1,
+    });
+
+    const raw = typeof resp === 'string' ? resp : (resp?.text || resp?.content || '');
+    const m = raw.match(/\{[\s\S]*\}/);
+    if (!m) throw new Error('No JSON object in Vision timeline response');
+    const parsed = JSON.parse(m[0]);
+    const list = Array.isArray(parsed.segments) ? parsed.segments : [];
+    const byIdx = new Map(list.map((s) => [Number(s.index), s]));
+
+    const resolved = valid.map((f, idx) => {
+      const item = byIdx.get(idx);
+      const box = item && item.hasFacecam
+        ? sanitizeFacecamBox(item.box_1000, item.corner)
+        : { hasFacecam: false };
+      return {
+        index: idx,
+        startSec: Number(f.startSec || 0),
+        endSec: Number(f.endSec || 0),
+        ...box,
+      };
+    });
+
+    return stabilizeLayoutTimeline(resolved);
+  } catch (err) {
+    console.warn('[clipService] detectFacecamTimelineWithVision fallback to first frame:', err.message);
+    const first = await detectFacecamLayoutWithVision(valid[0].imageDataUrl);
+    return [{
+      index: 0,
+      startSec: Number(valid[0].startSec || 0),
+      endSec: Number(valid[valid.length - 1].endSec || valid[0].endSec || 45),
+      ...first,
+    }];
   }
 }
 
@@ -869,8 +1043,13 @@ async function handleWorkerWebhook(body = {}) {
   const existing = (await getClipJob(userId, jobId)) || { jobId, userId };
 
   if (event === 'detect_layout') {
+    if (Array.isArray(body.frames) && body.frames.length > 0) {
+      const segments = await detectFacecamTimelineWithVision(body.frames);
+      const firstFacecam = segments.find((s) => s.hasFacecam) || { hasFacecam: false };
+      return { ok: true, layout: firstFacecam, segments };
+    }
     const layout = await detectFacecamLayoutWithVision(body.imageDataUrl);
-    return { ok: true, layout };
+    return { ok: true, layout, segments: [layout] };
   }
 
   if (event === 'prepare_subtitles') {
@@ -1110,6 +1289,9 @@ module.exports = {
   planClipSegmentWithLLM,
   planMultipleClipSegmentsWithLLM,
   detectFacecamLayoutWithVision,
+  detectFacecamTimelineWithVision,
+  sanitizeFacecamBox,
+  stabilizeLayoutTimeline,
   handleWorkerWebhook,
   getClipJob,
   listClipJobs,
