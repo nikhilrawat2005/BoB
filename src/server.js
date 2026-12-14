@@ -159,7 +159,25 @@ const PORT = process.env.PORT || 3000;
 // Vercel imports this file as a serverless function (module.exports = app),
 // but app.listen also lets it run standalone locally with `npm run dev`.
 if (require.main === module) {
-  app.listen(PORT, () => console.log(`Bob backend running on port ${PORT}`));
+  app.listen(PORT, () => {
+    console.log(`Bob backend running on port ${PORT}`);
+    // Drive enabled Studio Loops automatically on persistent Node servers (local/Render).
+    if (!process.env.VERCEL) {
+      const studioService = require('./services/studioService');
+      const localBaseUrl = (
+        process.env.PUBLIC_BOB_BASE_URL
+        || process.env.RENDER_ORCHESTRATOR_URL
+        || `http://localhost:${PORT}`
+      ).replace(/\/+$/, '');
+      const runBackgroundStudioTick = () => {
+        studioService.runLoopTickForAll(localBaseUrl).catch((err) => {
+          console.warn('[studio] background tick error:', err.message);
+        });
+      };
+      setTimeout(runBackgroundStudioTick, 10 * 1000);
+      setInterval(runBackgroundStudioTick, 60 * 1000);
+    }
+  });
 }
 
 module.exports = app;

@@ -17,7 +17,7 @@ jobs:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
           echo "Triggering Studio Loop tick on ${BASE_URL%/}/api/studio/cron-tick"
-          curl -fsS -X POST "${BASE_URL%/}/api/studio/cron-tick" \
+          curl -fsS -m 55 -X POST "${BASE_URL%/}/api/studio/cron-tick" \
             -H "Authorization: Bearer ${CRON_SECRET}" \
             -H "Content-Type: application/json" \
             -d '{}'

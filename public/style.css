@@ -7360,6 +7360,30 @@ body.collab-on .collab-state { color: #fff; background: var(--green); }
   max-width: 680px;
 }
 
+.studio-head-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.studio-live-watch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.1);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  color: #7dd3fc;
+  font-family: var(--font-mono, monospace);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.03em;
+}
+
 .studio-status-badge {
   flex-shrink: 0;
   font-size: 11px;
@@ -7755,6 +7779,8 @@ body.collab-on .collab-state { color: #fff; background: var(--green); }
 .studio-slot.next { border-color: rgba(56, 189, 248, 0.45); background: rgba(56, 189, 248, 0.08); }
 .studio-slot.next .studio-slot-state { color: #38bdf8; }
 .studio-slot.scheduled .studio-slot-state { color: #facc15; }
+.studio-slot.missed { border-color: rgba(248, 113, 113, 0.28); background: rgba(248, 113, 113, 0.05); }
+.studio-slot.missed .studio-slot-state { color: #f87171; }
 
 .studio-videos-list {
   display: flex;

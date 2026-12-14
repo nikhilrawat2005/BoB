@@ -10740,6 +10740,10 @@ let ytAutoJobsCache = [];
 let ytAutoCurrentJobId = null;
 let ytStudioOverview = null;
 let ytStudioPollTimer = null;
+let ytStudioWatchTimer = null;
+let ytStudioServerOffsetMs = 0;
+let ytStudioAutoTickInFlight = false;
+let ytStudioLastAutoTickAt = 0;
 let ytStudioBusy = false;
 let ytAutoSettingsCache = {
   dailyCount: 6,
@@ -10805,11 +10809,113 @@ function initYtAutomateWorkspace() {
       if (view?.classList.contains('active')) loadStudioOverview({ silent: true });
     }, 15000);
   }
+  if (!ytStudioWatchTimer) {
+    ytStudioWatchTimer = setInterval(() => {
+      const view = document.getElementById('view-yt-automate');
+      if (view?.classList.contains('active')) updateStudioLiveWatch();
+    }, 1000);
+  }
+  updateStudioLiveWatch();
   loadYtConnectionStatus();
   loadYtAutoSettings().then(() => {
     loadYtAutoJobs();
     loadStudioOverview();
   });
+}
+
+function formatIstLiveClock(ms) {
+  try {
+    return new Intl.DateTimeFormat('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+    }).format(new Date(ms)) + ' IST';
+  } catch (_) {
+    return '--:--:-- IST';
+  }
+}
+
+function formatStudioCountdown(targetMs, nowMs) {
+  if (!targetMs) return '';
+  const diffSec = Math.floor((Number(targetMs) - nowMs) / 1000);
+  if (diffSec <= 0) return 'due now';
+  const hrs = Math.floor(diffSec / 3600);
+  const mins = Math.floor((diffSec % 3600) / 60);
+  const secs = diffSec % 60;
+  const p = (n) => String(n).padStart(2, '0');
+  return hrs > 0 ? `in ${hrs}h ${p(mins)}m ${p(secs)}s` : `in ${p(mins)}m ${p(secs)}s`;
+}
+
+async function maybeAutoTickStudio(nowMs) {
+  const data = ytStudioOverview;
+  const loop = data?.loop;
+  if (!data || !loop || ytStudioBusy || ytStudioAutoTickInFlight) return;
+  const running = Boolean(loop.enabled) && !['paused', 'completed_today'].includes(loop.status);
+  if (!running) return;
+
+  const nextActionDue = !loop.nextActionAt || Number(loop.nextActionAt) <= nowMs;
+  const nextUploadDue = Boolean(
+    data.nextUploadAt
+    && Number(data.nextUploadAt) <= nowMs
+    && Number(data.readyCount || 0) > 0
+    && Number(data.quota?.uploadsToday || 0) < Number(data.quota?.dailyUploadLimit || 6)
+  );
+  if (!nextActionDue && !nextUploadDue) return;
+  if (Date.now() - ytStudioLastAutoTickAt < 20000) return;
+
+  ytStudioAutoTickInFlight = true;
+  ytStudioLastAutoTickAt = Date.now();
+  try {
+    await apiFetch('/api/studio/tick', { method: 'POST', body: '{}' });
+    await loadStudioOverview({ silent: true });
+  } catch (err) {
+    console.warn('[studio] auto-tick warn:', err.message);
+  } finally {
+    ytStudioAutoTickInFlight = false;
+  }
+}
+
+function updateStudioLiveWatch() {
+  const nowMs = Date.now() + ytStudioServerOffsetMs;
+  const clockText = formatIstLiveClock(nowMs);
+  const clockEl = document.getElementById('studio-live-clock');
+  if (clockEl) clockEl.textContent = clockText;
+
+  const data = ytStudioOverview;
+  if (!data) return;
+  const loop = data.loop || {};
+  const settings = data.settings || {};
+  const running = Boolean(loop.enabled) && !['paused', 'completed_today'].includes(loop.status);
+
+  const nextEl = document.getElementById('studio-next-action');
+  if (nextEl) {
+    const baseLabel = data.nextActionLabel || (running ? 'Running now' : '—');
+    if (running && loop.nextActionAt) {
+      const cd = formatStudioCountdown(loop.nextActionAt, nowMs);
+      nextEl.textContent = ytStudioAutoTickInFlight
+        ? `${baseLabel} · ticking…`
+        : `${baseLabel} (${cd})`;
+    } else {
+      nextEl.textContent = baseLabel;
+    }
+  }
+
+  const slotsNoteEl = document.getElementById('studio-slots-note');
+  if (slotsNoteEl) {
+    const gapMinutes = Number(settings.uploadGapMinutes || 120);
+    const uploadsToday = Number(data.quota?.uploadsToday || 0);
+    const limit = Number(data.quota?.dailyUploadLimit || settings.dailyUploadLimit || 6);
+    if (running && uploadsToday < limit && data.nextUploadAt) {
+      const upCd = formatStudioCountdown(data.nextUploadAt, nowMs);
+      slotsNoteEl.textContent = `${clockText} · ${gapMinutes} min gap · Next upload ${upCd}`;
+    } else {
+      slotsNoteEl.textContent = `${clockText} · ${gapMinutes} min gap`;
+    }
+  }
+
+  maybeAutoTickStudio(nowMs);
 }
 
 function studioWhen(ms) {
@@ -10840,9 +10946,14 @@ async function loadStudioOverview(opts = {}) {
   if (ytStudioBusy) return;
   try {
     const data = await apiFetch('/api/studio/overview');
+    const srvMs = data?.serverTimeMs || (data?.serverTime ? Date.parse(data.serverTime) : 0);
+    if (Number.isFinite(srvMs) && srvMs > 0) {
+      ytStudioServerOffsetMs = srvMs - Date.now();
+    }
     ytStudioOverview = data;
     window.ytStudioOverview = data;
     renderStudioOverview(data);
+    updateStudioLiveWatch();
     renderYtKpis(ytAutoJobsCache);
   } catch (err) {
     if (!opts.silent) console.warn('[studio] overview failed:', err.message);
@@ -10873,8 +10984,9 @@ function renderStudioOverview(data) {
 
   const label = document.getElementById('studio-loop-label');
   if (label) {
+    const tickPart = loop.lastTickAt ? ` · Last tick: ${studioWhen(new Date(loop.lastTickAt).getTime())}` : '';
     label.textContent = running
-      ? `${loop.stepLabel || 'Loop running'}${loop.nextActionAt ? ` · Next: ${studioWhen(loop.nextActionAt)}` : ''}`
+      ? `${loop.stepLabel || 'Loop running'}${loop.nextActionAt ? ` · Next: ${studioWhen(loop.nextActionAt)}` : ''}${tickPart}`
       : paused
         ? `${loop.stepLabel || 'Loop paused'} — resume to continue from this exact point.`
         : completed
@@ -10992,10 +11104,16 @@ function renderStudioUploadSlots(slots) {
     return;
   }
   el.innerHTML = slots.map((s) => {
-    const labels = { uploaded: 'Uploaded', next: 'Next', scheduled: 'Scheduled', open: 'Open' };
+    const labels = {
+      uploaded: s.uploadedAt ? `Uploaded ${s.uploadedAt}` : 'Uploaded',
+      next: 'Due Now',
+      scheduled: 'Scheduled',
+      missed: 'Missed',
+      open: 'Open',
+    };
     return `<div class="studio-slot ${escHtml(s.status)}">
       <div class="studio-slot-time">${escHtml(s.label)}</div>
-      <div class="studio-slot-state">${labels[s.status] || s.status}</div>
+      <div class="studio-slot-state">${escHtml(labels[s.status] || s.status)}</div>
     </div>`;
   }).join('');
 }
