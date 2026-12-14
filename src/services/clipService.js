@@ -180,6 +180,7 @@ async function startClipJob(userId, payload = {}, baseUrl = '') {
     niche: payload.niche || 'general',
     regionCode: settings.regionCode,
     runId: payload.runId || null,
+    batchId: payload.batchId || payload.runId || null,
     clipIndex: Number(payload.clipIndex || 0),
     clipCount: Number(payload.clipCount || 1),
     publishMode,
@@ -254,6 +255,7 @@ async function createPlannedClipJob(userId, payload = {}, baseUrl = '') {
     sourceTitle: String(payload.sourceTitle || plan.sourceTitle || `YouTube Video (${videoId})`).slice(0, 180),
     niche: payload.niche || 'general',
     runId: payload.runId || null,
+    batchId: payload.batchId || payload.runId || null,
     clipIndex: Number(payload.clipIndex || 0),
     clipCount: Number(payload.clipCount || 1),
     clipStartSec: Number(startSec.toFixed(1)),
@@ -1076,16 +1078,28 @@ async function handleWorkerWebhook(body = {}) {
     if (segments.length === 0 && existing.videoId) {
       segments = await youtubeService.fetchTimestampedTranscript(existing.videoId);
     }
-    if (segments.length === 0) {
-      segments = [{ startSec: 0, text: 'Video content unavailable', durationSec: 60 }];
-    }
-    const plan = await planClipSegmentWithLLM({
-      sourceTitle: body.sourceTitle || existing.sourceTitle,
-      niche: existing.niche || 'general',
-      segments,
-    });
+    const cleanSourceTitle = String(
+      (body.sourceTitle && body.sourceTitle !== 'YouTube Video' ? body.sourceTitle : '')
+      || existing.sourceTitle
+      || 'YouTube Highlight'
+    ).trim();
+    const plan = segments.length > 0
+      ? await planClipSegmentWithLLM({
+          sourceTitle: cleanSourceTitle,
+          niche: existing.niche || 'general',
+          segments,
+        })
+      : {
+          startSec: 20,
+          endSec: 65,
+          clipTitle: cleanSourceTitle.slice(0, 85),
+          hookBanner: 'WATCH THIS',
+          caption: `${cleanSourceTitle}\n\nWhat do you think?`,
+          hashtags: ['#Shorts', '#Trending'],
+        };
     await saveClipJob({
       ...existing,
+      sourceTitle: cleanSourceTitle,
       clipStartSec: plan.startSec,
       clipEndSec: plan.endSec,
       clipTitle: plan.clipTitle,

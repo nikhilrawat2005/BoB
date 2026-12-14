@@ -414,11 +414,9 @@ function escapeDrawtext(txt) {
 
 let activeCookiesPath = null;
 
-function runYtDlp(args, opts = {}) {
-  const cookieArgs = activeCookiesPath && fs.existsSync(activeCookiesPath) ? ['--cookies', activeCookiesPath] : [];
-  const fullArgs = ['--force-ipv4', '--js-runtimes', 'node', '--remote-components', 'ejs:github', ...cookieArgs, ...args];
+function runYtDlpOnce(fullArgs, opts = {}) {
   const execOpts = { ...opts, stdio: opts.stdio === 'inherit' ? ['ignore', 'pipe', 'pipe'] : opts.stdio };
-  const execOnce = () => {
+  const execBin = () => {
     const explicitBin = process.env.YT_DLP_BIN;
     if (explicitBin && fs.existsSync(explicitBin)) {
       return execFileSync(explicitBin, fullArgs, execOpts);
@@ -432,23 +430,71 @@ function runYtDlp(args, opts = {}) {
       throw e;
     }
   };
+  const out = execBin();
+  if (opts.stdio === 'inherit' && out) process.stdout.write(out);
+  return out;
+}
+
+function runYtDlp(args, opts = {}) {
+  const hasCookies = Boolean(activeCookiesPath && fs.existsSync(activeCookiesPath));
+  const cookieArgs = hasCookies ? ['--cookies', activeCookiesPath] : [];
+  const baseArgs = ['--force-ipv4', '--js-runtimes', 'node', '--remote-components', 'ejs:github'];
+
+  // Stale/revoked cookies or default web client on datacenter IPs frequently trigger
+  // "This content isn't available"; try alternate player clients & cookieless fallback.
+  const strategies = [
+    { label: hasCookies ? 'default+cookies' : 'default', extra: [...cookieArgs] },
+    { label: hasCookies ? 'tv-mweb+cookies' : 'tv-mweb', extra: [...cookieArgs, '--extractor-args', 'youtube:player_client=tv,mweb,web_safari'] },
+  ];
+  if (hasCookies) {
+    strategies.push(
+      { label: 'android_vr-tv-cookieless', extra: ['--extractor-args', 'youtube:player_client=android_vr,tv,web_embedded'] },
+      { label: 'default-cookieless', extra: [] }
+    );
+  } else {
+    strategies.push(
+      { label: 'android_vr-tv', extra: ['--extractor-args', 'youtube:player_client=android_vr,tv,web_embedded'] }
+    );
+  }
+
+  let lastStderr = '';
+  let lastErr = null;
+  for (let i = 0; i < strategies.length; i += 1) {
+    const strat = strategies[i];
+    try {
+      return runYtDlpOnce([...baseArgs, ...strat.extra, ...args], opts);
+    } catch (err) {
+      lastErr = err;
+      const stderr = err.stderr ? String(err.stderr) : '';
+      const stdout = err.stdout ? String(err.stdout) : '';
+      lastStderr = stderr;
+      if (opts.stdio === 'inherit' && stdout) process.stdout.write(stdout);
+      if (opts.stdio === 'inherit' && stderr) process.stderr.write(stderr);
+
+      const retryable = /this content isn't available|sign in to confirm|not a bot|http error 403|requested format is not available|failed to extract/i.test(stderr);
+      if (!retryable || i === strategies.length - 1) break;
+      console.warn(`[yt-dlp] Strategy "${strat.label}" failed (${stderr.split(/\r?\n/).find((l) => /^ERROR:/i.test(l.trim())) || err.message}) — trying fallback...`);
+    }
+  }
+
+  const errorLine = lastStderr.split(/\r?\n/).find((l) => /^ERROR:/i.test(l.trim()));
+  if (/Sign in to confirm you.?re not a bot/i.test(lastStderr)) {
+    throw new Error('YouTube blocked the GitHub runner IP ("Sign in to confirm you are not a bot"). Refresh YT_COOKIES_B64 in GitHub Actions Secrets.');
+  }
+  if (errorLine) {
+    throw new Error(errorLine.trim().slice(0, 300));
+  }
+  throw lastErr;
+}
+
+async function fetchOembedTitle(videoUrl) {
   try {
-    const out = execOnce();
-    if (opts.stdio === 'inherit' && out) process.stdout.write(out);
-    return out;
-  } catch (err) {
-    const stderr = err.stderr ? String(err.stderr) : '';
-    const stdout = err.stdout ? String(err.stdout) : '';
-    if (opts.stdio === 'inherit' && stdout) process.stdout.write(stdout);
-    if (opts.stdio === 'inherit' && stderr) process.stderr.write(stderr);
-    const errorLine = stderr.split(/\r?\n/).find((l) => /^ERROR:/i.test(l.trim()));
-    if (/Sign in to confirm you.?re not a bot/i.test(stderr)) {
-      throw new Error('YouTube blocked the GitHub runner IP ("Sign in to confirm you are not a bot"). Add YT_COOKIES_B64 in GitHub Actions Secrets.');
-    }
-    if (errorLine) {
-      throw new Error(errorLine.trim().slice(0, 300));
-    }
-    throw err;
+    const res = await fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(videoUrl)}&format=json`);
+    if (!res.ok) return '';
+    const json = await res.json();
+    return String(json?.title || '').trim();
+  } catch {
+    return '';
   }
 }
 
@@ -480,6 +526,10 @@ async function main() {
       }).trim() || sourceTitle;
     } catch (e) {
       console.warn('[yt-dlp] title fetch warn:', e.message);
+    }
+    if (!sourceTitle || sourceTitle === 'YouTube Video') {
+      const oembedTitle = await fetchOembedTitle(SOURCE_URL);
+      if (oembedTitle) sourceTitle = oembedTitle;
     }
 
     // Extract VTT captions via yt-dlp (check .vtt even if one sub-lang hits HTTP 429)
@@ -569,7 +619,7 @@ async function main() {
     const rawMp4 = path.join(workDir, 'raw.mkv');
     runYtDlp(
       [
-        '-f', 'bestvideo[height<=2160]+bestaudio/bestvideo[height<=1440]+bestaudio/bestvideo[height<=1080]+bestaudio/best',
+        '-f', 'bestvideo[height<=2160]+bestaudio/bestvideo[height<=1440]+bestaudio/bestvideo[height<=1080]+bestaudio/best[height<=1080]/best',
         '--merge-output-format', 'mkv',
         '--download-sections', `*${startSec}-${endSec}`,
         '--force-keyframes-at-cuts',
