@@ -1404,12 +1404,17 @@ async function getOverview(userId) {
   const now = new Date();
   const dateKey = istDateKey(now);
   let state = ensureRunState(await getLoopState(userId), dateKey);
-  const videos = await listTodayVideos(userId, state.runId);
+  const todayVideos = await listTodayVideos(userId, state.runId);
+  const batchVideos = await listBatchVideos(userId, state);
+  const videos = todayVideos.length > 0 ? todayVideos : batchVideos;
   const jobs = await clipService.listClipJobs(userId, 300);
   const todayJobs = jobs.filter((j) => j.runId === state.runId);
   const todayUploadedJobs = jobs.filter((j) => j.uploadedAt && istDateKey(new Date(j.uploadedAt)) === dateKey);
   const uploadsToday = todayUploadedJobs.length;
   const ready = jobs.filter((j) => j.status === 'rendered' && j.clipVideoUrl && !j.youtubeVideoId);
+  const queuedJobs = jobs.filter((j) => j.status === 'queued');
+  const renderingJobs = jobs.filter((j) => ['running', 'rendering'].includes(j.status));
+  const errorJobs = jobs.filter((j) => j.status === 'error');
 
   let channel = { connected: false };
   try {
@@ -1425,13 +1430,17 @@ async function getOverview(userId) {
     acc.comments += Number(j.audit?.comments || 0);
     return acc;
   }, { views: 0, likes: 0, comments: 0 });
+  const scoredJobs = withAudit.filter((j) => typeof j.audit?.score === 'number');
+  const avgScore = scoredJobs.length > 0
+    ? Number((scoredJobs.reduce((acc, j) => acc + Number(j.audit.score), 0) / scoredJobs.length).toFixed(1))
+    : null;
 
   const pipeline = [
-    { key: 'queued', label: 'Queued', count: todayJobs.filter((j) => j.status === 'queued').length },
-    { key: 'rendering', label: 'Rendering', count: todayJobs.filter((j) => ['running', 'rendering'].includes(j.status)).length },
-    { key: 'rendered', label: 'Ready', count: todayJobs.filter((j) => j.status === 'rendered').length },
-    { key: 'uploaded', label: 'Uploaded', count: todayJobs.filter((j) => ['uploaded', 'done'].includes(j.status)).length },
-    { key: 'error', label: 'Failed', count: todayJobs.filter((j) => j.status === 'error').length },
+    { key: 'queued', label: 'Queued', count: queuedJobs.length },
+    { key: 'rendering', label: 'Rendering', count: renderingJobs.length },
+    { key: 'rendered', label: 'Ready', count: ready.length },
+    { key: 'uploaded', label: 'Uploaded', count: uploadsToday },
+    { key: 'error', label: 'Failed', count: errorJobs.length },
   ];
   const next = state.enabled
     ? computeNextUploadAt(now, settings, uploadsToday, state.lastUploadAt)
@@ -1470,16 +1479,17 @@ async function getOverview(userId) {
     stats: {
       videosCollected: videos.length,
       totalVideos: videos.length,
-      clipsPlanned: todayJobs.length,
+      clipsPlanned: todayJobs.length || (ready.length + uploadsToday),
       clipsReady: ready.length,
       clipsUploaded: uploadsToday,
-      clipsFailed: todayJobs.filter((j) => j.status === 'error').length,
+      clipsFailed: errorJobs.length,
       totalClips: jobs.length,
       totalUploads: jobs.filter((j) => j.youtubeVideoId).length,
       views: totals.views,
       likes: totals.likes,
       comments: totals.comments,
       engagement: totals.views > 0 ? Number((((totals.likes + totals.comments) / totals.views) * 100).toFixed(2)) : 0,
+      avgScore,
       subscriberCount: Number(channel.subscriberCount || 0),
     },
     quota: {
@@ -1492,7 +1502,7 @@ async function getOverview(userId) {
     recentVideos: videos
       .slice()
       .map((v) => {
-        const vJobs = todayJobs.filter((j) => (j.videoId || j.sourceVideoId) === v.videoId);
+        const vJobs = jobs.filter((j) => (j.videoId || j.sourceVideoId) === v.videoId);
         if (vJobs.length === 0) return v;
         const active = vJobs.filter((j) => j.status !== 'error');
         const firstErr = vJobs.find((j) => j.status === 'error');
@@ -1505,9 +1515,13 @@ async function getOverview(userId) {
       })
       .sort((a, b) => toMs(b.collectedAt) - toMs(a.collectedAt))
       .slice(0, 12),
-    recentClips: todayJobs
-      .slice()
-      .sort((a, b) => toMs(b.createdAt || b.startedAt) - toMs(a.createdAt || a.startedAt))
+    recentClips: Array.from(
+      new Map(
+        [...todayJobs, ...ready, ...todayUploadedJobs, ...queuedJobs, ...renderingJobs]
+          .map((j) => [j.jobId, j])
+      ).values()
+    )
+      .sort((a, b) => toMs(b.uploadedAt || b.createdAt || b.startedAt) - toMs(a.uploadedAt || a.createdAt || a.startedAt))
       .slice(0, 24)
       .map((j) => ({
         jobId: j.jobId,

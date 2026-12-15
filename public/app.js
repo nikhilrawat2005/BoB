@@ -10802,6 +10802,17 @@ function initYtAutomateWorkspace() {
     document.getElementById('studio-loop-btn')?.addEventListener('click', triggerStudioLoop);
     document.getElementById('studio-pause-btn')?.addEventListener('click', triggerStudioPause);
     document.getElementById('studio-refresh-btn')?.addEventListener('click', () => loadStudioOverview());
+    document.getElementById('yt-clear-errors-btn')?.addEventListener('click', clearYtErrorClips);
+    document.getElementById('yt-clean-storage-btn')?.addEventListener('click', cleanYtUploadedStorage);
+    document.getElementById('yt-showcase-filters')?.addEventListener('click', (ev) => {
+      const btn = ev.target.closest('[data-yt-filter]');
+      if (!btn) return;
+      ytShowcaseFilter = btn.dataset.ytFilter || 'all';
+      document.querySelectorAll('#yt-showcase-filters .yt-filter-pill').forEach((p) => {
+        p.classList.toggle('active', p === btn);
+      });
+      renderYtShowcaseList();
+    });
   }
   if (!ytStudioPollTimer) {
     ytStudioPollTimer = setInterval(() => {
@@ -11145,10 +11156,10 @@ function renderStudioVideos(videos, stats, settings) {
 function renderStudioClips(clips) {
   const el = document.getElementById('studio-clips-grid');
   const note = document.getElementById('studio-clips-note');
-  if (note) note.textContent = `${clips.length} clip${clips.length === 1 ? '' : 's'} today`;
+  if (note) note.textContent = `${clips.length} active / today`;
   if (!el) return;
   if (!clips.length) {
-    el.innerHTML = '<div class="studio-empty">No clips generated yet. Collect videos, then generate clips.</div>';
+    el.innerHTML = '<div class="studio-empty">No active clips in queue. Collect videos, then generate clips.</div>';
     return;
   }
   el.innerHTML = clips.map((j) => {
@@ -11172,7 +11183,7 @@ function renderStudioClips(clips) {
     const actionEl = j.youtubeUrl
       ? `<a href="${escHtml(j.youtubeUrl)}" target="_blank" rel="noopener">YouTube ↗</a>`
       : status === 'error'
-        ? `<button type="button" class="btn-small" data-retry-clip="${escHtml(j.jobId)}">Retry</button>`
+        ? `<div class="studio-clip-btns"><button type="button" class="btn-small" data-retry-clip="${escHtml(j.jobId)}">Retry</button><button type="button" class="btn-small btn-danger-subtle" data-delete-clip="${escHtml(j.jobId)}" title="Delete failed clip">×</button></div>`
         : `<span>${escHtml(statusLabel)}</span>`;
     return `<div class="studio-clip-card" title="${escHtml(j.error || j.title || '')}">
       <div class="studio-clip-thumb">${thumb}</div>
@@ -11202,6 +11213,22 @@ function renderStudioClips(clips) {
         await loadYtAutoJobs();
       } catch (err) {
         alert('Retry failed: ' + err.message);
+        btn.disabled = false;
+      }
+    });
+  });
+  el.querySelectorAll('[data-delete-clip]').forEach((btn) => {
+    btn.addEventListener('click', async (ev) => {
+      ev.stopPropagation();
+      const jobId = btn.dataset.deleteClip;
+      if (!jobId) return;
+      btn.disabled = true;
+      try {
+        await apiFetch(`/api/clips/${encodeURIComponent(jobId)}`, { method: 'DELETE' });
+        await loadStudioOverview();
+        await loadYtAutoJobs();
+      } catch (err) {
+        alert('Delete failed: ' + err.message);
         btn.disabled = false;
       }
     });
@@ -11469,8 +11496,11 @@ function renderYtKpis(jobs = []) {
     if (kpiViewsSub) kpiViewsSub.textContent = `${formatCompactCount(s.likes || 0)} likes · ${formatCompactCount(s.comments || 0)} comments`;
     if (kpiEngagement) kpiEngagement.textContent = `${Number(s.engagement || 0)}%`;
     if (kpiEngSub) kpiEngSub.textContent = `${formatCompactCount(s.subscriberCount || 0)} subscribers`;
-    if (kpiScore) kpiScore.textContent = `${Number(q.uploadsToday || 0)}/${Number(q.dailyUploadLimit || 0)}`;
-    if (kpiTopNiche) kpiTopNiche.textContent = `${formatCompactCount(s.clipsReady || 0)} ready · Next ${ytStudioOverview.nextActionLabel || '—'}`;
+    const weights = ytAutoSettingsCache?.nicheWeights || {};
+    const topNicheEntry = Object.entries(weights).sort((a, b) => Number(b[1]) - Number(a[1]))[0];
+    const topNicheLabel = topNicheEntry ? `${YT_NICHE_LABELS[topNicheEntry[0]] || topNicheEntry[0]} (${topNicheEntry[1]}%)` : 'Exploring 5 niches';
+    if (kpiScore) kpiScore.textContent = s.avgScore !== null && s.avgScore !== undefined ? String(s.avgScore) : '—';
+    if (kpiTopNiche) kpiTopNiche.textContent = topNicheLabel;
     return;
   }
 
@@ -11595,77 +11625,152 @@ async function triggerYtManualClip() {
   }
 }
 
-async function loadYtAutoJobs() {
+let ytShowcaseFilter = 'all';
+
+async function clearYtErrorClips() {
+  const btn = document.getElementById('yt-clear-errors-btn');
+  if (btn) btn.disabled = true;
+  try {
+    const res = await apiFetch('/api/clips/cleanup-errors', { method: 'POST', body: '{}' });
+    await loadYtAutoJobs();
+    await loadStudioOverview();
+    if (res?.deletedCount === 0) {
+      alert('No failed clips to clear.');
+    }
+  } catch (err) {
+    alert('Failed to clear error clips: ' + err.message);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function cleanYtUploadedStorage() {
+  const btn = document.getElementById('yt-clean-storage-btn');
+  if (btn) btn.disabled = true;
+  try {
+    const res = await apiFetch('/api/clips/cleanup-uploaded', { method: 'POST', body: '{}' });
+    await loadYtAutoJobs();
+    await loadStudioOverview();
+    alert(`Cleaned ${Number(res?.cleanedCount || 0)} uploaded clip file(s) from storage.`);
+  } catch (err) {
+    alert('Storage cleanup failed: ' + err.message);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function renderYtShowcaseList() {
   const listEl = document.getElementById('yt-auto-history-list');
   const countEl = document.getElementById('yt-showcase-count');
-  try {
-    const res = await apiFetch('/api/clips');
-    ytAutoJobsCache = res.jobs || [];
-    if (countEl) countEl.textContent = `${ytAutoJobsCache.length} clips`;
-    renderYtKpis(ytAutoJobsCache);
-    renderYtScheduleSlots(ytAutoJobsCache);
+  const clearErrBtn = document.getElementById('yt-clear-errors-btn');
 
-    if (!listEl) return;
-    if (ytAutoJobsCache.length === 0) {
-      listEl.innerHTML = '<div class="empty-msg">No clips yet. Click "Run Night Batch Now" or paste a YouTube URL above.</div>';
-      return;
+  const errorCount = ytAutoJobsCache.filter((j) => j.status === 'error').length;
+  if (clearErrBtn) {
+    clearErrBtn.classList.toggle('hidden', errorCount === 0);
+    clearErrBtn.textContent = `Clear Failed (${errorCount})`;
+  }
+
+  const filtered = ytAutoJobsCache.filter((j) => {
+    if (ytShowcaseFilter === 'ready') return j.status === 'rendered' && !j.youtubeVideoId;
+    if (ytShowcaseFilter === 'uploaded') return Boolean(j.youtubeVideoId || j.status === 'uploaded' || j.status === 'done');
+    if (ytShowcaseFilter === 'error') return j.status === 'error';
+    return true;
+  });
+
+  if (countEl) countEl.textContent = `${filtered.length} / ${ytAutoJobsCache.length} clips`;
+  if (!listEl) return;
+  if (filtered.length === 0) {
+    listEl.innerHTML = `<div class="empty-msg">No ${ytShowcaseFilter === 'all' ? '' : ytShowcaseFilter + ' '}clips found.</div>`;
+    return;
+  }
+
+  const nowMs = Date.now();
+  listEl.innerHTML = filtered.map((j) => {
+    const active = j.jobId === ytAutoCurrentJobId ? ' active' : '';
+    const isSchedFuture = j.scheduledPublishAt && new Date(j.scheduledPublishAt).getTime() > nowMs;
+    let statusLabel = j.status;
+    let statusClass = 'open';
+    if (j.status === 'error') {
+      statusLabel = 'Error';
+      statusClass = 'open';
+    } else if (['running', 'queued', 'rendering'].includes(j.status)) {
+      statusLabel = `Phase ${j.progress?.phase || 0}/5`;
+      statusClass = 'rendering';
+    } else if (isSchedFuture) {
+      statusLabel = j.scheduleSlotLabel ? `Sched ${j.scheduleSlotLabel.replace(' IST', '')}` : 'Scheduled';
+      statusClass = 'scheduled';
+    } else if (j.youtubeUrl) {
+      statusLabel = 'Live';
+      statusClass = 'live';
+    } else if (j.status === 'rendered') {
+      statusLabel = 'Ready';
+      statusClass = 'scheduled';
+    } else if (j.status === 'done' || j.status === 'uploaded') {
+      statusLabel = 'Uploaded';
+      statusClass = 'live';
     }
 
-    const nowMs = Date.now();
-    listEl.innerHTML = ytAutoJobsCache.map((j) => {
-      const active = j.jobId === ytAutoCurrentJobId ? ' active' : '';
-      const isSchedFuture = j.scheduledPublishAt && new Date(j.scheduledPublishAt).getTime() > nowMs;
-      let statusLabel = j.status;
-      let statusClass = 'open';
-      if (j.status === 'error') {
-        statusLabel = 'Error';
-        statusClass = 'open';
-      } else if (['running', 'queued', 'rendering'].includes(j.status)) {
-        statusLabel = `Phase ${j.progress?.phase || 0}/5`;
-        statusClass = 'rendering';
-      } else if (isSchedFuture) {
-        statusLabel = j.scheduleSlotLabel ? `Sched ${j.scheduleSlotLabel.replace(' IST', '')}` : 'Scheduled';
-        statusClass = 'scheduled';
-      } else if (j.youtubeUrl) {
-        statusLabel = 'Live';
-        statusClass = 'live';
-      } else if (j.status === 'rendered') {
-        statusLabel = 'Ready';
-        statusClass = 'scheduled';
-      } else if (j.status === 'done' || j.status === 'uploaded') {
-        statusLabel = 'Rendered';
-        statusClass = 'scheduled';
-      }
+    const thumbHtml = j.posterUrl
+      ? `<img src="${escHtml(j.posterUrl)}" alt="" loading="lazy" />`
+      : `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>`;
 
-      const thumbHtml = j.posterUrl
-        ? `<img src="${escHtml(j.posterUrl)}" alt="" loading="lazy" />`
-        : `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>`;
+    const views = j.audit?.views ?? null;
+    const likes = j.audit?.likes ?? null;
+    const statsRow = views !== null
+      ? `<div class="yt-reel-stats"><span>${formatCompactCount(views)} views</span><span>${formatCompactCount(likes)} likes</span><span>Score ${j.audit?.score ?? '—'}</span></div>`
+      : `<div class="yt-reel-stats"><span>${escHtml(j.progress?.label || j.status)}</span></div>`;
 
-      const views = j.audit?.views ?? null;
-      const likes = j.audit?.likes ?? null;
-      const statsRow = views !== null
-        ? `<div class="yt-reel-stats"><span>${formatCompactCount(views)} views</span><span>${formatCompactCount(likes)} likes</span><span>Score ${j.audit?.score ?? '—'}</span></div>`
-        : `<div class="yt-reel-stats"><span>${escHtml(j.progress?.label || j.status)}</span></div>`;
+    const delBtn = j.status === 'error'
+      ? `<button type="button" class="btn-small btn-danger-subtle yt-reel-del-btn" data-delete-showcase="${escHtml(j.jobId)}" title="Remove failed clip">Remove</button>`
+      : '';
 
-      return `<div class="yt-reel-card${active}" data-clip-id="${escHtml(j.jobId)}">
-        <div class="yt-reel-thumb">${thumbHtml}</div>
-        <div class="yt-reel-info">
-          <div class="yt-reel-title">${escHtml(j.clipTitle || j.sourceTitle || j.videoId)}</div>
-          <div class="yt-reel-meta">
-            <span class="yt-slot-state ${statusClass}">${escHtml(statusLabel)}</span>
-            <span>${escHtml(YT_NICHE_LABELS[j.niche] || j.niche || 'general')}</span>
-          </div>
-          ${statsRow}
+    return `<div class="yt-reel-card${active}" data-clip-id="${escHtml(j.jobId)}">
+      <div class="yt-reel-thumb">${thumbHtml}</div>
+      <div class="yt-reel-info">
+        <div class="yt-reel-title">${escHtml(j.clipTitle || j.sourceTitle || j.videoId)}</div>
+        <div class="yt-reel-meta">
+          <span class="yt-slot-state ${statusClass}">${escHtml(statusLabel)}</span>
+          <span>${escHtml(YT_NICHE_LABELS[j.niche] || j.niche || 'general')}</span>
+          ${delBtn}
         </div>
-      </div>`;
-    }).join('');
+        ${statsRow}
+      </div>
+    </div>`;
+  }).join('');
 
-    listEl.querySelectorAll('[data-clip-id]').forEach((el) => {
-      el.addEventListener('click', () => {
-        const found = ytAutoJobsCache.find((x) => x.jobId === el.dataset.clipId);
-        if (found) renderYtAutoDetail(found);
-      });
+  listEl.querySelectorAll('[data-delete-showcase]').forEach((btn) => {
+    btn.addEventListener('click', async (ev) => {
+      ev.stopPropagation();
+      const jobId = btn.dataset.deleteShowcase;
+      if (!jobId) return;
+      btn.disabled = true;
+      try {
+        await apiFetch(`/api/clips/${encodeURIComponent(jobId)}`, { method: 'DELETE' });
+        if (ytAutoCurrentJobId === jobId) ytAutoCurrentJobId = null;
+        await loadYtAutoJobs();
+        await loadStudioOverview();
+      } catch (err) {
+        alert('Delete failed: ' + err.message);
+        btn.disabled = false;
+      }
     });
+  });
+
+  listEl.querySelectorAll('[data-clip-id]').forEach((el) => {
+    el.addEventListener('click', () => {
+      const found = ytAutoJobsCache.find((x) => x.jobId === el.dataset.clipId);
+      if (found) renderYtAutoDetail(found);
+    });
+  });
+}
+
+async function loadYtAutoJobs() {
+  try {
+    const res = await apiFetch('/api/clips?limit=100');
+    ytAutoJobsCache = res.jobs || [];
+    renderYtKpis(ytAutoJobsCache);
+    renderYtScheduleSlots(ytAutoJobsCache);
+    renderYtShowcaseList();
 
     if (ytAutoCurrentJobId) {
       const sel = ytAutoJobsCache.find((x) => x.jobId === ytAutoCurrentJobId);
@@ -11686,6 +11791,7 @@ function renderYtAutoDetail(job) {
   const titleEl = document.getElementById('yt-auto-detail-title');
   const metaEl = document.getElementById('yt-auto-detail-meta');
   const retryBtn = document.getElementById('yt-auto-retry-btn');
+  const deleteBtn = document.getElementById('yt-auto-delete-btn');
   const ytLink = document.getElementById('yt-auto-yt-link');
   const dlLink = document.getElementById('yt-auto-download-link');
   const player = document.getElementById('yt-auto-video-player');
@@ -11712,6 +11818,24 @@ function renderYtAutoDetail(job) {
       } catch (err) {
         alert('Retry failed: ' + err.message);
         retryBtn.disabled = false;
+      }
+    };
+  }
+  if (deleteBtn) {
+    deleteBtn.classList.remove('hidden');
+    deleteBtn.disabled = false;
+    deleteBtn.onclick = async () => {
+      deleteBtn.disabled = true;
+      try {
+        await apiFetch(`/api/clips/${encodeURIComponent(job.jobId)}`, { method: 'DELETE' });
+        if (ytAutoCurrentJobId === job.jobId) ytAutoCurrentJobId = null;
+        document.getElementById('yt-auto-detail-content')?.classList.add('hidden');
+        document.getElementById('yt-auto-detail-empty')?.classList.remove('hidden');
+        await loadYtAutoJobs();
+        await loadStudioOverview();
+      } catch (err) {
+        alert('Delete failed: ' + err.message);
+        deleteBtn.disabled = false;
       }
     };
   }

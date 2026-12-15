@@ -1190,37 +1190,38 @@
               </div>
             </div>
 
-            <!-- Collected Videos Queue -->
-            <div class="studio-panel">
-              <div class="studio-panel-head">
-                <h3>Video Queue</h3>
-                <span class="studio-panel-note" id="studio-video-note">0 videos collected today</span>
+            <!-- Video Queue + Active & Today's Clips (grouped side-by-side) -->
+            <div class="studio-two-col">
+              <div class="studio-panel">
+                <div class="studio-panel-head">
+                  <h3>Video Queue</h3>
+                  <span class="studio-panel-note" id="studio-video-note">0 / 10 collected</span>
+                </div>
+                <div id="studio-videos-list" class="studio-videos-list">
+                  <div class="studio-empty">No videos collected yet. Use “Collect 10 Links” or start the daily loop.</div>
+                </div>
               </div>
-              <div id="studio-videos-list" class="studio-videos-list">
-                <div class="studio-empty">No videos collected yet. Use “Collect 10 Links” or start the daily loop.</div>
+
+              <div class="studio-panel">
+                <div class="studio-panel-head">
+                  <h3>Active &amp; Today’s Clips</h3>
+                  <span class="studio-panel-note" id="studio-clips-note">0 clips</span>
+                </div>
+                <div id="studio-clips-grid" class="studio-clips-grid">
+                  <div class="studio-empty">No clips in queue yet. Collect videos, then generate clips.</div>
+                </div>
               </div>
             </div>
 
-            <!-- Studio Clips -->
-            <div class="studio-panel">
-              <div class="studio-panel-head">
-                <h3>Today’s Clips</h3>
-                <span class="studio-panel-note" id="studio-clips-note">0 clips</span>
-              </div>
-              <div id="studio-clips-grid" class="studio-clips-grid">
-                <div class="studio-empty">No clips generated yet. Collect videos, then generate clips.</div>
-              </div>
-            </div>
-
-            <!-- 4 KPI Cards -->
+            <!-- 4 KPI Cards (Performance & Analytics) -->
             <div class="yt-kpi-grid">
               <div class="yt-kpi-card">
                 <div class="yt-kpi-top">
-                  <span class="yt-kpi-label">Clips Today</span>
+                  <span class="yt-kpi-label">Active &amp; Today Clips</span>
                   <svg class="yt-kpi-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
                 </div>
                 <div class="yt-kpi-value" id="yt-kpi-shorts">0</div>
-                <div class="yt-kpi-sub" id="yt-kpi-shorts-sub">0 live · 0 scheduled</div>
+                <div class="yt-kpi-sub" id="yt-kpi-shorts-sub">0 ready · 0 uploaded</div>
               </div>
               <div class="yt-kpi-card">
                 <div class="yt-kpi-top">
@@ -1228,19 +1229,19 @@
                   <svg class="yt-kpi-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
                 </div>
                 <div class="yt-kpi-value" id="yt-kpi-views">0</div>
-                <div class="yt-kpi-sub" id="yt-kpi-views-sub">Across audited Shorts</div>
+                <div class="yt-kpi-sub" id="yt-kpi-views-sub">0 likes · 0 comments</div>
               </div>
               <div class="yt-kpi-card">
                 <div class="yt-kpi-top">
                   <span class="yt-kpi-label">Engagement</span>
                   <svg class="yt-kpi-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
                 </div>
-                <div class="yt-kpi-value" id="yt-kpi-engagement">0</div>
-                <div class="yt-kpi-sub" id="yt-kpi-engagement-sub">0 likes · 0 comments</div>
+                <div class="yt-kpi-value" id="yt-kpi-engagement">0%</div>
+                <div class="yt-kpi-sub" id="yt-kpi-engagement-sub">0 subscribers</div>
               </div>
               <div class="yt-kpi-card">
                 <div class="yt-kpi-top">
-                  <span class="yt-kpi-label">Upload Quota &amp; Channel</span>
+                  <span class="yt-kpi-label">Avg Audit Score</span>
                   <svg class="yt-kpi-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
                 </div>
                 <div class="yt-kpi-value" id="yt-kpi-score">—</div>
@@ -1348,7 +1349,17 @@
               <div class="tester-history-col">
                 <div class="tester-col-header">
                   <h3>Reels Showcase</h3>
-                  <span id="yt-showcase-count" class="tester-meta-text">0 clips</span>
+                  <div class="yt-showcase-toolbar">
+                    <span id="yt-showcase-count" class="tester-meta-text">0 clips</span>
+                    <button type="button" id="yt-clear-errors-btn" class="btn-small btn-danger-subtle hidden" title="Delete all failed/error clips">Clear Failed</button>
+                    <button type="button" id="yt-clean-storage-btn" class="btn-small" title="Remove stored MP4 files for already-uploaded clips">Clean Storage</button>
+                  </div>
+                </div>
+                <div class="yt-showcase-filters" id="yt-showcase-filters">
+                  <button type="button" class="yt-filter-pill active" data-yt-filter="all">All</button>
+                  <button type="button" class="yt-filter-pill" data-yt-filter="ready">Ready</button>
+                  <button type="button" class="yt-filter-pill" data-yt-filter="uploaded">Uploaded</button>
+                  <button type="button" class="yt-filter-pill" data-yt-filter="error">Failed</button>
                 </div>
                 <div id="yt-auto-history-list" class="yt-reels-list">
                   <div class="empty-msg">No clips generated yet. Use Studio Control above or paste a YouTube URL.</div>
@@ -1365,6 +1376,7 @@
                     </div>
                     <div class="tester-detail-actions">
                       <button type="button" id="yt-auto-retry-btn" class="btn-small hidden">Retry Clip</button>
+                      <button type="button" id="yt-auto-delete-btn" class="btn-small btn-danger-subtle hidden">Delete</button>
                       <a id="yt-auto-yt-link" class="btn-small btn-accent hidden" target="_blank" rel="noopener">Open on YouTube</a>
                       <a id="yt-auto-download-link" class="btn-small hidden" target="_blank" rel="noopener" download="short.mp4">Download MP4</a>
                     </div>

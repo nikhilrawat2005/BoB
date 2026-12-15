@@ -118,9 +118,29 @@ router.post('/', requireAuth, async (req, res) => {
 // List clip jobs
 router.get('/', requireAuth, async (req, res) => {
   try {
-    const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 25));
+    const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 25));
     const jobs = await clipService.listClipJobs(req.userId, limit);
     res.json({ jobs });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Bulk-delete all failed/error clip jobs
+router.post('/cleanup-errors', requireAuth, async (req, res) => {
+  try {
+    const result = await clipService.deleteErrorClipJobs(req.userId);
+    res.json({ ok: true, ...result });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Clean up rendered video files from storage for already-uploaded clips
+router.post('/cleanup-uploaded', requireAuth, async (req, res) => {
+  try {
+    const result = await clipService.cleanupUploadedClipAssets(req.userId);
+    res.json({ ok: true, ...result });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -132,6 +152,17 @@ router.get('/:id', requireAuth, async (req, res) => {
     const job = await clipService.getClipJob(req.userId, req.params.id);
     if (!job) return res.status(404).json({ error: 'Clip job not found' });
     res.json(job);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Delete a single clip job
+router.delete('/:id', requireAuth, async (req, res) => {
+  try {
+    const result = await clipService.deleteClipJob(req.userId, req.params.id);
+    if (!result.deleted) return res.status(404).json({ error: result.reason || 'Clip job not found' });
+    res.json({ ok: true, ...result });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

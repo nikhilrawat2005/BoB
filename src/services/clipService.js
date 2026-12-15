@@ -8,7 +8,11 @@
 const crypto = require('crypto');
 const httpFetch = typeof globalThis.fetch === 'function' ? globalThis.fetch : require('node-fetch');
 const { db } = require('../config/firebase');
-const { upsertClipJobInSupabase } = require('../config/supabase');
+const {
+  upsertClipJobInSupabase,
+  deleteClipAssetsFromSupabase,
+  deleteClipJobInSupabase,
+} = require('../config/supabase');
 const llmService = require('./llmService');
 const youtubeService = require('./youtubeService');
 const youtubeTrending = require('./youtubeTrendingService');
@@ -327,6 +331,9 @@ async function uploadClipJob(userId, jobId) {
   });
 
   const now = new Date().toISOString();
+  const cleaned = job.clipVideoUrl
+    ? await deleteClipAssetsFromSupabase([job.clipVideoUrl]).catch(() => false)
+    : false;
   const updated = {
     ...job,
     status: 'uploaded',
@@ -334,12 +341,57 @@ async function uploadClipJob(userId, jobId) {
     youtubeUrl: uploadResult.youtubeUrl,
     privacyStatus: uploadResult.privacyStatus,
     scheduledPublishAt: null,
+    clipVideoUrl: cleaned ? null : job.clipVideoUrl,
+    storageCleaned: Boolean(cleaned),
     uploadedAt: now,
     finishedAt: now,
     progress: { phase: 5, label: 'Uploaded to YouTube', done: 5, total: 5 },
   };
   await saveClipJob(updated);
   return updated;
+}
+
+async function deleteClipJob(userId, jobId) {
+  if (!db || !userId || !jobId) throw new Error('Missing userId or jobId');
+  const job = await getClipJob(userId, jobId);
+  if (!job) return { deleted: false, reason: 'Clip job not found' };
+  await deleteClipJobInSupabase(jobId, userId, job).catch(() => {});
+  await db.collection('users').doc(userId).collection('clipJobs').doc(jobId).delete();
+  return { deleted: true, jobId };
+}
+
+async function deleteErrorClipJobs(userId) {
+  if (!db || !userId) throw new Error('Missing userId');
+  const jobs = await listClipJobs(userId, 500);
+  const errorJobs = jobs.filter((j) => j.status === 'error');
+  let deletedCount = 0;
+  for (const job of errorJobs) {
+    await deleteClipJobInSupabase(job.jobId, userId, job).catch(() => {});
+    await db.collection('users').doc(userId).collection('clipJobs').doc(job.jobId).delete();
+    deletedCount += 1;
+  }
+  return { deletedCount };
+}
+
+async function cleanupUploadedClipAssets(userId) {
+  if (!db || !userId) throw new Error('Missing userId');
+  const jobs = await listClipJobs(userId, 500);
+  const uploadedWithVideo = jobs.filter(
+    (j) => (j.youtubeVideoId || j.status === 'uploaded' || j.status === 'done') && j.clipVideoUrl
+  );
+  let cleanedCount = 0;
+  for (const job of uploadedWithVideo) {
+    const removed = await deleteClipAssetsFromSupabase([job.clipVideoUrl]).catch(() => false);
+    if (removed) {
+      await saveClipJob({
+        ...job,
+        clipVideoUrl: null,
+        storageCleaned: true,
+      });
+      cleanedCount += 1;
+    }
+  }
+  return { cleanedCount, checked: uploadedWithVideo.length };
 }
 
 /**
@@ -1312,4 +1364,7 @@ module.exports = {
   saveUserClipSettings,
   getClipSummaryForHQ,
   retryClipJob,
+  deleteClipJob,
+  deleteErrorClipJobs,
+  cleanupUploadedClipAssets,
 };

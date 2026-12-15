@@ -314,6 +314,59 @@ async function listRecentClipVideoIdsFromSupabase(userId, limit = 120) {
   }
 }
 
+function extractClipStoragePath(url) {
+  const raw = String(url || '').trim();
+  if (!raw) return null;
+  const marker = `/storage/v1/object/public/${SUPABASE_CLIPS_BUCKET}/`;
+  const idx = raw.indexOf(marker);
+  if (idx === -1) return null;
+  return decodeURIComponent(raw.slice(idx + marker.length).split('?')[0]);
+}
+
+async function deleteClipAssetsFromSupabase(urls = []) {
+  const client = getSupabaseAdmin();
+  if (!client) return false;
+  const paths = (Array.isArray(urls) ? urls : [urls])
+    .map(extractClipStoragePath)
+    .filter(Boolean);
+  if (!paths.length) return false;
+  try {
+    const { error } = await client.storage.from(SUPABASE_CLIPS_BUCKET).remove(paths);
+    if (error) {
+      console.warn('[supabase] clip asset remove warning:', error.message);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.warn('[supabase] clip asset remove exception:', err.message);
+    return false;
+  }
+}
+
+async function deleteClipJobInSupabase(jobId, userId, job = null) {
+  const client = getSupabaseAdmin();
+  if (!client || !jobId || !userId) return false;
+  try {
+    const assetUrls = [job?.clipVideoUrl, job?.posterUrl].filter(Boolean);
+    if (assetUrls.length) {
+      await deleteClipAssetsFromSupabase(assetUrls).catch(() => {});
+    }
+    const { error } = await client
+      .from('clip_jobs')
+      .delete()
+      .eq('id', jobId)
+      .eq('user_id', userId);
+    if (error) {
+      console.warn('[supabase] clip_jobs delete warning:', error.message);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.warn('[supabase] clip_jobs delete exception:', err.message);
+    return false;
+  }
+}
+
 module.exports = {
   SUPABASE_URL,
   SUPABASE_ANON_KEY,
@@ -329,4 +382,6 @@ module.exports = {
   uploadClipAssetToSupabase,
   upsertClipJobInSupabase,
   listRecentClipVideoIdsFromSupabase,
+  deleteClipAssetsFromSupabase,
+  deleteClipJobInSupabase,
 };
