@@ -160,12 +160,20 @@ async function auditRecentUploads(userId) {
       const resp = await llmService.callLLM({
         role: 'research',
         messages: [
-          { role: 'system', content: 'Summarize YouTube Shorts public response across Podcasts vs Gaming in 2 concise bullet points. Recommend which niche is performing better.' },
+          { role: 'system', content: 'Summarize YouTube Shorts public response across Podcasts vs Gaming in 2 concise plain-text bullet points (no JSON, no markdown code blocks). Recommend which niche is performing better.' },
           { role: 'user', content: JSON.stringify(nicheScores) },
         ],
         max_tokens: 250,
       });
-      aiInsight = typeof resp === 'string' ? resp : (resp?.text || resp?.content || aiInsight);
+      let rawInsight = typeof resp === 'string' ? resp : (resp?.text || resp?.content || aiInsight);
+      if (typeof rawInsight === 'string' && rawInsight.trim().startsWith('{')) {
+        try {
+          const parsed = JSON.parse(rawInsight);
+          const bullets = Array.isArray(parsed.summary) ? parsed.summary.join(' ') : '';
+          rawInsight = [bullets, parsed.recommendation].filter(Boolean).join(' ') || rawInsight;
+        } catch {}
+      }
+      aiInsight = rawInsight;
     } catch {}
   }
 

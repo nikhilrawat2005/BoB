@@ -469,7 +469,7 @@ async function generateClips(userId, baseUrl, opts = {}) {
   }
 
   const pending = videos.filter((v) => {
-    if (!['collected', 'clipping', 'error'].includes(v.status)) return false;
+    if (!['collected', 'clipping'].includes(v.status)) return false;
     const existing = jobsByVideo.get(v.videoId) || [];
     if (existing.length > 0) return false;
     return true;
@@ -917,7 +917,7 @@ async function runLoopTick(userId, baseUrl, opts = {}) {
 
     if (uploadDueNow) {
       const stillCollecting = videos.length < settings.dailyVideoLimit && Number(state.collectAttempts || 0) < 3;
-      const stillPendingGen = videos.some((v) => ['collected', 'clipping', 'error'].includes(v.status) && !jobVideoIds.has(v.videoId));
+      const stillPendingGen = videos.some((v) => ['collected', 'clipping'].includes(v.status) && !jobVideoIds.has(v.videoId));
       try {
         detail = await uploadNext(userId, baseUrl);
         action = detail.uploaded ? 'upload' : 'wait';
@@ -1113,7 +1113,7 @@ async function runLoopTick(userId, baseUrl, opts = {}) {
       }
 
       const pending = videos.filter((v) => {
-        if (!['collected', 'clipping', 'error'].includes(v.status)) return false;
+        if (!['collected', 'clipping'].includes(v.status)) return false;
         return !jobVideoIds.has(v.videoId);
       });
       if (toMs(state.nextActionAt) > nowMs) {
@@ -1223,7 +1223,7 @@ async function runLoopTick(userId, baseUrl, opts = {}) {
 
     if (state.status === 'uploading' || state.status === 'waiting') {
       const pending = videos.filter((v) => {
-        if (!['collected', 'clipping', 'error'].includes(v.status)) return false;
+        if (!['collected', 'clipping'].includes(v.status)) return false;
         return !jobVideoIds.has(v.videoId);
       });
       const batchActiveJobs = jobs.filter(

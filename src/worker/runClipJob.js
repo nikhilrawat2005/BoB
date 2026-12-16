@@ -437,34 +437,49 @@ function runYtDlpOnce(fullArgs, opts = {}) {
 
 function runYtDlp(args, opts = {}) {
   const hasCookies = Boolean(activeCookiesPath && fs.existsSync(activeCookiesPath));
-  const cookieArgs = hasCookies ? ['--cookies', activeCookiesPath] : [];
   const baseArgs = ['--force-ipv4', '--js-runtimes', 'node'];
 
   // Stale/revoked cookies or default web client on datacenter IPs frequently trigger
-  // "This content isn't available"; try fast alternate player clients & cookieless fallback.
+  // "This content isn't available" or bot challenges; detect rotated cookies and
+  // fall back cleanly to cookieless + bgutil PO token player clients.
   const strategies = [
-    { label: hasCookies ? 'default+cookies' : 'default', extra: [...cookieArgs] },
-    { label: hasCookies ? 'tv-mweb+cookies' : 'tv-mweb', extra: [...cookieArgs, '--remote-components', 'ejs:github', '--extractor-args', 'youtube:player_client=tv,mweb,web_safari'] },
-    { label: 'android_vr-tv-cookieless', extra: ['--extractor-args', 'youtube:player_client=android_vr,tv,web_embedded'] },
+    ...(hasCookies ? [
+      { label: 'default+cookies', useCookies: true, extra: [] },
+      { label: 'tv-mweb+cookies', useCookies: true, extra: ['--extractor-args', 'youtube:player_client=tv,mweb,web_safari'] },
+    ] : []),
+    { label: 'mweb-tv-pot-cookieless', useCookies: false, extra: ['--extractor-args', 'youtube:player_client=mweb,tv,web'] },
+    { label: 'android_vr-tv-cookieless', useCookies: false, extra: ['--extractor-args', 'youtube:player_client=android_vr,tv,web_embedded'] },
   ];
 
   let lastStderr = '';
   let lastErr = null;
+  let cookiesDead = false;
   for (let i = 0; i < strategies.length; i += 1) {
     const strat = strategies[i];
+    if (strat.useCookies && cookiesDead) continue;
+    const cookieArgs = strat.useCookies && activeCookiesPath && fs.existsSync(activeCookiesPath)
+      ? ['--cookies', activeCookiesPath]
+      : [];
     try {
-      return runYtDlpOnce([...baseArgs, ...strat.extra, ...args], opts);
+      return runYtDlpOnce([...baseArgs, ...cookieArgs, ...strat.extra, ...args], opts);
     } catch (err) {
       lastErr = err;
       const stderr = err.stderr ? String(err.stderr) : '';
+      const normStderr = stderr.replace(/[\u2018\u2019]/g, "'");
       const stdout = err.stdout ? String(err.stdout) : '';
-      lastStderr = stderr;
+      lastStderr = normStderr;
       if (opts.stdio === 'inherit' && stdout) process.stdout.write(stdout);
       if (opts.stdio === 'inherit' && stderr) process.stderr.write(stderr);
 
-      const retryable = /this content isn't available|sign in to confirm|not a bot|http error 403|http error 429|too many requests|requested format is not available|failed to extract/i.test(stderr);
+      if (/cookies are no longer valid|likely been rotated/i.test(normStderr)) {
+        cookiesDead = true;
+        activeCookiesPath = null;
+        console.warn('[yt-dlp] Provided YT_COOKIES_B64 rotated/invalid — disabling cookies and falling back to cookieless PO-token strategies.');
+      }
+
+      const retryable = /this content isn't available|video unavailable|cookies are no longer valid|sign in to confirm|not a bot|http error 403|http error 429|too many requests|requested format is not available|failed to extract/i.test(normStderr);
       if (!retryable || i === strategies.length - 1) break;
-      console.warn(`[yt-dlp] Strategy "${strat.label}" failed (${stderr.split(/\r?\n/).find((l) => /^ERROR:/i.test(l.trim())) || err.message}) — trying fallback...`);
+      console.warn(`[yt-dlp] Strategy "${strat.label}" failed (${normStderr.split(/\r?\n/).find((l) => /^ERROR:/i.test(l.trim())) || err.message}) — trying fallback...`);
     }
   }
 

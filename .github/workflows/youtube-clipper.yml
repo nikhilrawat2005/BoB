@@ -54,12 +54,23 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Install FFmpeg, DejaVu Fonts, and yt-dlp
+      - name: Start bgutil PO Token provider (anti-bot bypass for GitHub IPs)
+        run: |
+          docker run --name bgutil-provider -d --init -p 127.0.0.1:4416:4416 brainicism/bgutil-ytdlp-pot-provider || true
+          for i in $(seq 1 15); do
+            if curl -fsS http://127.0.0.1:4416/ping >/dev/null 2>&1; then
+              echo "bgutil-provider ready"
+              break
+            fi
+            sleep 1
+          done
+
+      - name: Install FFmpeg, DejaVu Fonts, yt-dlp & bgutil plugin
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends ffmpeg fonts-dejavu-core
-          sudo curl -fsSL https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux -o /usr/local/bin/yt-dlp
-          sudo chmod a+rx /usr/local/bin/yt-dlp
+          sudo apt-get install -y -qq --no-install-recommends ffmpeg fonts-dejavu-core python3-pip
+          python3 -m pip install --break-system-packages -U yt-dlp bgutil-ytdlp-pot-provider || \
+          (sudo curl -fsSL https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux -o /usr/local/bin/yt-dlp && sudo chmod a+rx /usr/local/bin/yt-dlp)
 
       - name: Execute YouTube Clipping & Upload Pipeline
         working-directory: src/worker
