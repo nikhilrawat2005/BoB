@@ -103,7 +103,7 @@ function tickAuth(req, res, next) {
   return requireAuth(req, res, next);
 }
 
-// In-memory throttling timestamps to prevent runaway Firestore reads on tick
+// Throttling timestamps backed by Firestore so Vercel cold starts do not reset them
 let lastHackDiscoveryRun = 0;
 let lastHackExpireRun = 0;
 const HACK_RUN_THROTTLE_MS = 12 * 60 * 60 * 1000; // max once every 12 hours
@@ -123,17 +123,36 @@ router.post('/tick', tickAuth, async (req, res) => {
         memoryManager.runDailyConsolidation(targetUserId).catch(e => console.warn('[Scheduler tick] daily consolidation:', e.message));
       }
 
-      // ── Hackathon Discovery: strictly throttled in-memory (max 1 run per 12h) ──
+      const { db } = require('../config/firebase');
+      const throttleRef = db ? db.collection('systemMeta').doc('throttles') : null;
+      let persisted = {};
+      if (throttleRef && (now - lastHackDiscoveryRun > HACK_RUN_THROTTLE_MS || now - lastHackExpireRun > HACK_EXPIRE_THROTTLE_MS)) {
+        try {
+          const tSnap = await throttleRef.get();
+          persisted = tSnap.exists ? (tSnap.data() || {}) : {};
+          if (persisted.hackDiscoveryTs) lastHackDiscoveryRun = Math.max(lastHackDiscoveryRun, Number(persisted.hackDiscoveryTs));
+          if (persisted.hackExpireTs) lastHackExpireRun = Math.max(lastHackExpireRun, Number(persisted.hackExpireTs));
+        } catch (_) {}
+      }
+
+      // ── Hackathon Discovery: strictly throttled (max 1 run per 12h) ──
       const hackDiscovery = require('../services/hackathonDiscoveryService');
+      const throttlePatch = {};
       if (now - lastHackDiscoveryRun > HACK_RUN_THROTTLE_MS) {
         lastHackDiscoveryRun = now;
+        throttlePatch.hackDiscoveryTs = now;
         hackDiscovery.runDiscovery(targetUserId).catch(e => console.warn('[Scheduler tick] hackDiscovery:', e.message));
       }
 
-      // ── Hackathon Auto-expire: strictly throttled in-memory (max 1 run per 6h) ──
+      // ── Hackathon Auto-expire: strictly throttled (max 1 run per 6h) ──
       if (now - lastHackExpireRun > HACK_EXPIRE_THROTTLE_MS) {
         lastHackExpireRun = now;
+        throttlePatch.hackExpireTs = now;
         hackDiscovery.autoExpireDiscovery(targetUserId).catch(e => console.warn('[Scheduler tick] hackDiscoveryExpire:', e.message));
+      }
+
+      if (throttleRef && Object.keys(throttlePatch).length > 0) {
+        throttleRef.set(throttlePatch, { merge: true }).catch(() => {});
       }
     }
 

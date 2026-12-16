@@ -2,8 +2,8 @@ name: Studio Loop Tick
 
 on:
   schedule:
-    # Every 10 minutes. GitHub may delay scheduled runs during peak load.
-    - cron: '*/10 * * * *'
+    # Every 30 minutes (early-exits in 2 reads when waiting/idle so upload slots still fire on time).
+    - cron: '*/30 * * * *'
   workflow_dispatch:
 
 jobs:

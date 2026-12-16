@@ -596,20 +596,34 @@ async function disableAutoRoutine(userId, hackId, routineId) {
   } catch (e) { /* ignore */ }
 }
 
-// ── Pump: auto-expire + reminders (throttled in memory) ───
+// ── Pump: auto-expire + reminders (throttled in Firestore so serverless cold starts preserve it) ───
 let lastAutoExpireTs = 0;
-const AUTO_EXPIRE_THROTTLE_MS = 60 * 60 * 1000; // max once every 1 hour
+const AUTO_EXPIRE_THROTTLE_MS = 4 * 60 * 60 * 1000; // max once every 4 hours
 
 async function autoExpireAndRemind() {
   const now = Date.now();
-  // Throttle collectionGroup scan to at most once per hour
   if (now - lastAutoExpireTs < AUTO_EXPIRE_THROTTLE_MS) {
-    return { skipped: true, reason: 'Throttled (runs once per hour)' };
+    return { skipped: true, reason: 'Throttled (memory)' };
   }
+
+  const throttleRef = db.collection('systemMeta').doc('throttles');
+  try {
+    const tSnap = await throttleRef.get();
+    const persistedTs = Number(tSnap.data()?.hackAutoExpireTs || 0);
+    if (now - persistedTs < AUTO_EXPIRE_THROTTLE_MS) {
+      lastAutoExpireTs = persistedTs;
+      return { skipped: true, reason: 'Throttled (persisted)' };
+    }
+    await throttleRef.set({ hackAutoExpireTs: now }, { merge: true });
+  } catch (_) {}
   lastAutoExpireTs = now;
 
   let processed = 0;
-  const snap = await db.collectionGroup('hackathons').get();
+  const snap = await db.collectionGroup('hackathons')
+    .where('status', '!=', 'ended')
+    .limit(100)
+    .get()
+    .catch(() => db.collectionGroup('hackathons').limit(100).get());
   for (const doc of snap.docs) {
     const uid = doc.ref.parent.parent.id;
     const h = { id: doc.id, ...doc.data() };

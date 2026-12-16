@@ -1121,20 +1121,30 @@ async function deleteSource(userId, sourceId) {
 async function getSummaryForHQ(userId) {
   try {
     const cols = userCols(userId);
-    const [nodesSnap, edgesSnap, sourcesSnap, jobsSnap] = await Promise.all([
-      cols.nodes.get(),
-      cols.edges.get(),
-      cols.sources.get(),
-      cols.jobs.orderBy('createdAt', 'desc').limit(10).get().catch(() => cols.jobs.get()),
+    const countOf = async (colRef) => {
+      if (typeof colRef.count === 'function') {
+        const agg = await colRef.count().get();
+        return Number(agg.data()?.count || 0);
+      }
+      const snap = await colRef.get();
+      return snap.size;
+    };
+
+    const [nodesCount, edgesCount, reelsCount, topNodesSnap, jobsSnap] = await Promise.all([
+      countOf(cols.nodes),
+      countOf(cols.edges),
+      countOf(cols.sources),
+      cols.nodes.orderBy('reelCount', 'desc').limit(3).get().catch(() => cols.nodes.limit(3).get()),
+      cols.jobs.orderBy('createdAt', 'desc').limit(10).get().catch(() => cols.jobs.limit(10).get()),
     ]);
 
-    const nodes = nodesSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
     const jobs = jobsSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
     const processingCount = jobs.filter((j) =>
       ['queued', 'booting', 'downloading', 'transcribing', 'reading_frames', 'cleaning_media', 'enriching', 'merging'].includes(j.status)
     ).length;
 
-    const topNodes = [...nodes]
+    const topNodes = topNodesSnap.docs
+      .map((d) => ({ id: d.id, ...d.data() }))
       .sort((a, b) => (b.reelCount || 0) - (a.reelCount || 0))
       .slice(0, 3)
       .map((n) => ({
@@ -1145,9 +1155,9 @@ async function getSummaryForHQ(userId) {
       }));
 
     return {
-      nodesCount: nodes.length,
-      edgesCount: edgesSnap.size,
-      reelsCount: sourcesSnap.size,
+      nodesCount,
+      edgesCount,
+      reelsCount,
       processingCount,
       topNodes,
     };

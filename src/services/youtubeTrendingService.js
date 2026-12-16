@@ -13,82 +13,63 @@ const llmService = require('./llmService');
 const youtubeService = require('./youtubeService');
 
 const DEFAULT_NICHES = {
-  podcasts_business: {
-    label: 'Business & Founder Podcasts',
+  podcasts: {
+    label: 'Podcasts & Interviews',
     queries: [
       'startup founder podcast interview highlights',
-      'entrepreneurship podcast conversation clips',
-      'indian business podcast interview clips',
-    ],
-  },
-  podcasts_tech_ai: {
-    label: 'Tech & AI Podcasts',
-    queries: [
       'AI podcast interview founder conversation',
-      'tech podcast deep dive future AI',
-      'software engineering founder podcast interview',
-    ],
-  },
-  podcasts_mindset: {
-    label: 'Mindset & Story Podcasts',
-    queries: [
+      'indian business podcast interview clips',
       'podcast interview mindset life story clips',
-      'joe rogan podcast conversation clip',
       'indian podcast comedy storytelling interview',
     ],
   },
-  gaming_gameplay: {
-    label: 'Facecam Gameplay & Reactions',
+  gaming: {
+    label: 'Gaming & Facecam',
     queries: [
       'funny gameplay moments facecam english',
       'horror game facecam funny reaction gameplay',
       'gta funny gameplay moments commentary',
-    ],
-  },
-  gaming_challenges: {
-    label: 'Gaming Challenges & Esports',
-    queries: [
       'minecraft challenge funny gameplay commentary',
       'valorant funny moments facecam gameplay',
-      'pc gameplay funny moments highlights',
     ],
   },
 };
 
 const LEGACY_NICHE_MAP = {
-  tech_ai: 'podcasts_tech_ai',
-  finance_money: 'podcasts_business',
-  motivation_mindset: 'podcasts_mindset',
-  trending_culture: 'gaming_gameplay',
+  podcasts_business: 'podcasts',
+  podcasts_tech_ai: 'podcasts',
+  podcasts_mindset: 'podcasts',
+  tech_ai: 'podcasts',
+  finance_money: 'podcasts',
+  motivation_mindset: 'podcasts',
+  gaming_gameplay: 'gaming',
+  gaming_challenges: 'gaming',
+  trending_culture: 'gaming',
 };
 
 function normalizeNicheWeights(rawWeights) {
-  const defaults = {
-    podcasts_business: 20,
-    podcasts_tech_ai: 20,
-    podcasts_mindset: 20,
-    gaming_gameplay: 20,
-    gaming_challenges: 20,
-  };
+  const defaults = { podcasts: 50, gaming: 50 };
   if (!rawWeights || typeof rawWeights !== 'object') return defaults;
-  const out = {};
-  let validCount = 0;
-  for (const key of Object.keys(DEFAULT_NICHES)) {
-    if (Number.isFinite(Number(rawWeights[key])) && Number(rawWeights[key]) > 0) {
-      out[key] = Number(rawWeights[key]);
-      validCount += 1;
-    }
+
+  const out = { podcasts: 0, gaming: 0 };
+  if (Number.isFinite(Number(rawWeights.podcasts)) && Number(rawWeights.podcasts) > 0) {
+    out.podcasts = Number(rawWeights.podcasts);
   }
-  if (validCount === Object.keys(DEFAULT_NICHES).length) return out;
+  if (Number.isFinite(Number(rawWeights.gaming)) && Number(rawWeights.gaming) > 0) {
+    out.gaming = Number(rawWeights.gaming);
+  }
+
   for (const [oldKey, newKey] of Object.entries(LEGACY_NICHE_MAP)) {
-    if (!out[newKey] && Number.isFinite(Number(rawWeights[oldKey])) && Number(rawWeights[oldKey]) > 0) {
-      out[newKey] = Number(rawWeights[oldKey]);
+    const val = Number(rawWeights[oldKey]);
+    if (Number.isFinite(val) && val > 0 && !(Number(rawWeights[newKey]) > 0)) {
+      out[newKey] += val;
     }
   }
-  for (const key of Object.keys(DEFAULT_NICHES)) {
-    if (!out[key]) out[key] = 20;
-  }
-  return out;
+
+  const total = out.podcasts + out.gaming;
+  if (total <= 0) return defaults;
+  const pPct = Math.max(15, Math.min(85, Math.round((out.podcasts / total) * 100)));
+  return { podcasts: pPct, gaming: 100 - pPct };
 }
 
 function parseIsoDurationToSec(iso) {
@@ -440,7 +421,7 @@ async function findDailyTrendingVideos(userId, opts = {}) {
   const htmlSearchNiches = apiKey ? uniqueNiches.slice(1) : uniqueNiches;
 
   for (const nicheKey of apiSearchNiches) {
-    const nicheDef = DEFAULT_NICHES[nicheKey] || DEFAULT_NICHES.podcasts_business;
+    const nicheDef = DEFAULT_NICHES[nicheKey] || DEFAULT_NICHES.podcasts;
     const query = nicheDef.queries[Math.floor(Math.random() * nicheDef.queries.length)];
     let items = await fetchTrendingViaYouTubeApi({ apiKey, regionCode, query, maxResults: 15 }).catch(() => []);
     if (items.length === 0) items = await fetchSearchFallbackNoKey(query);
@@ -451,7 +432,7 @@ async function findDailyTrendingVideos(userId, opts = {}) {
 
   const htmlScraped = [];
   for (const nicheKey of htmlSearchNiches) {
-    const nicheDef = DEFAULT_NICHES[nicheKey] || DEFAULT_NICHES.gaming_gameplay;
+    const nicheDef = DEFAULT_NICHES[nicheKey] || DEFAULT_NICHES.gaming;
     const query = nicheDef.queries[Math.floor(Math.random() * nicheDef.queries.length)];
     const items = await fetchSearchFallbackNoKey(query);
     for (const item of items.slice(0, 10)) {
@@ -464,7 +445,7 @@ async function findDailyTrendingVideos(userId, opts = {}) {
     const detailed = await fetchVideoDetailsBatch(apiKey, htmlScraped.map((v) => v.videoId)).catch(() => []);
     if (detailed.length > 0) {
       for (const item of detailed) {
-        rawPool.push({ ...item, niche: nicheByVid.get(item.videoId) || 'podcasts_business' });
+        rawPool.push({ ...item, niche: nicheByVid.get(item.videoId) || 'podcasts' });
       }
     } else {
       rawPool.push(...htmlScraped);
@@ -496,7 +477,7 @@ async function findDailyTrendingVideos(userId, opts = {}) {
   // both Podcast and Gameplay videos instead of exhausting quota on the first niche.
   const byNiche = new Map();
   for (const v of filtered) {
-    const k = v.niche || 'podcasts_business';
+    const k = v.niche || 'podcasts';
     if (!byNiche.has(k)) byNiche.set(k, []);
     byNiche.get(k).push(v);
   }
@@ -514,31 +495,50 @@ async function findDailyTrendingVideos(userId, opts = {}) {
   }
 
   // Verify transcripts in a small parallel batch so videos with genuinely disabled
-  // captions are excluded, while cloud-IP blocks still keep caption==='true' candidates.
+  // captions are excluded, while cloud-IP blocks bail out early and keep candidates.
   let candidates = interleaved;
   if (interleaved.length > 0) {
     const toCheck = interleaved.slice(0, Math.min(interleaved.length, Math.max(count * 3, 20)));
     const verified = [];
     const fallbackUnblocked = [];
     const chunkSize = 4;
+    let blockedCount = 0;
     for (let i = 0; i < toCheck.length; i += chunkSize) {
       const slice = toCheck.slice(i, i + chunkSize);
       const checks = await Promise.all(
         slice.map(async (v) => {
-          const tr = await youtubeService.fetchTimestampedTranscriptDetailed(v.videoId, { attempts: 1, timeoutMs: 7000 });
+          const tr = await youtubeService.fetchTimestampedTranscriptDetailed(v.videoId, { attempts: 1, timeoutMs: 6500 });
           return { v, tr };
         })
       );
       for (const { v, tr } of checks) {
         if (tr.segments.length >= 8) {
           verified.push(v);
-        } else if (tr.blocked || (!tr.permanentNoCaptions && v.caption === 'true')) {
+        } else if (tr.blocked) {
+          blockedCount += 1;
+          fallbackUnblocked.push(v);
+        } else if (!tr.permanentNoCaptions && v.caption === 'true') {
           fallbackUnblocked.push(v);
         }
       }
       if (verified.length >= Math.max(count * 2, 12)) break;
+      if (blockedCount >= 3 && verified.length === 0) {
+        console.warn('[youtubeTrending] Server IP blocked by YouTube transcript check; delegating caption extraction to worker.');
+        const checkedIds = new Set(toCheck.slice(0, i + slice.length).map((v) => v.videoId));
+        for (const rem of interleaved) {
+          if (!checkedIds.has(rem.videoId)) fallbackUnblocked.push(rem);
+        }
+        break;
+      }
     }
-    candidates = verified.length > 0 ? verified : (fallbackUnblocked.length > 0 ? fallbackUnblocked : interleaved);
+    if (verified.length > 0) {
+      candidates = verified;
+    } else if (fallbackUnblocked.length > 0) {
+      fallbackUnblocked.sort((a, b) => Number(b.caption === 'true') - Number(a.caption === 'true'));
+      candidates = fallbackUnblocked;
+    } else {
+      candidates = interleaved;
+    }
   }
 
   const selected = await rankCandidatesWithLLM(candidates, count);

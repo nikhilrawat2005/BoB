@@ -2346,6 +2346,10 @@ function showView(name, opts = {}) {
   const next = (!opts.force && name && name === activeId) ? '' : (name || '');
   document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + next));
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.view === next));
+  if (next !== 'keys' && typeof keysRefreshTimer !== 'undefined' && keysRefreshTimer) {
+    clearInterval(keysRefreshTimer);
+    keysRefreshTimer = null;
+  }
   // Remember where the user left off so we can reopen it after reload.
   localStorage.setItem('bob_last_view', next);
   return next;
@@ -4211,7 +4215,7 @@ async function loadHQSummary() {
 
     let ytClips = {};
     try {
-      const data = await apiFetch('/api/hq/summary?fresh=true');
+      const data = await apiFetch('/api/hq/summary');
       ytClips = data?.cards?.ytClips || {};
     } catch {}
 
@@ -4296,7 +4300,11 @@ function openHqCard(id) {
     showView('keys');
     loadKeys();
     if (keysRefreshTimer) clearInterval(keysRefreshTimer);
-    keysRefreshTimer = setInterval(loadKeys, 60000);
+    keysRefreshTimer = setInterval(() => {
+      const view = document.getElementById('view-keys');
+      if (document.visibilityState === 'hidden' || !view?.classList.contains('active')) return;
+      loadKeys();
+    }, 60000);
     return;
   }
   if (id === 'memory') { showView('memory'); showMemorySubview('dashboard'); loadFacts(); loadMonthlyFiles(); return; }
@@ -6534,14 +6542,15 @@ async function loadStalking() {
       }
     }
 
-    // Auto-poll if any profile is currently in 'researching' status
+    // Auto-poll if any profile is currently in 'researching' status (only when view & tab are visible)
     const hasResearching = stalkCache.some(p => p.status === 'researching');
-    if (hasResearching) {
+    if (hasResearching && document.getElementById('view-stalking')?.classList.contains('active')) {
       if (stalkPollTimer) clearTimeout(stalkPollTimer);
       stalkPollTimer = setTimeout(() => {
         stalkPollTimer = null;
+        if (document.visibilityState === 'hidden') return;
         loadStalking();
-      }, 2500);
+      }, 5000);
     } else if (stalkPollTimer) {
       clearTimeout(stalkPollTimer);
       stalkPollTimer = null;
@@ -8537,17 +8546,18 @@ async function pollWebsiteTestStatus(testId) {
     const data = await apiFetch(`/api/website-tester/${encodeURIComponent(testId)}`);
     renderWebsiteTestDetail(data);
 
-    // If still in progress, continue polling every 3s
+    // If still in progress, continue polling every 5s (only while view & tab are visible)
     if (data.status === 'waking_worker' || data.status === 'running') {
       if (!testerPollTimer) {
         testerPollTimer = setInterval(() => {
-          if (currentTesterTestId === testId) {
-            pollWebsiteTestStatus(testId);
+          const view = document.getElementById('view-website-tester');
+          if (currentTesterTestId === testId && view?.classList.contains('active')) {
+            if (document.visibilityState !== 'hidden') pollWebsiteTestStatus(testId);
           } else {
             clearInterval(testerPollTimer);
             testerPollTimer = null;
           }
-        }, 3000);
+        }, 5000);
       }
     } else {
       if (testerPollTimer) {
@@ -9521,8 +9531,24 @@ function startReelJobsPolling() {
       rwPollTimer = null;
       return;
     }
-    await loadReelWebGraph();
-  }, 2500);
+    if (document.visibilityState === 'hidden') return;
+    try {
+      const res = await apiFetch('/api/reel-web/jobs');
+      const jobs = res?.jobs || [];
+      if (rwGraphData) rwGraphData.jobs = jobs;
+      renderReelJobsStrip(jobs);
+      const stillActive = jobs.some((j) =>
+        ['queued', 'booting', 'downloading', 'transcribing', 'reading_frames', 'cleaning_media', 'enriching', 'merging'].includes(j.status)
+      );
+      if (!stillActive) {
+        clearInterval(rwPollTimer);
+        rwPollTimer = null;
+        await loadReelWebGraph();
+      }
+    } catch (err) {
+      console.warn('[ReelWeb] Jobs poll warn:', err.message);
+    }
+  }, 5000);
 }
 
 const RW_JOB_STAGES = [
@@ -10682,6 +10708,7 @@ function startBragPolling(jobId) {
       stopBragPolling();
       return;
     }
+    if (document.visibilityState === 'hidden') return;
     try {
       const job = await apiFetch(`/api/brag/${encodeURIComponent(jobId)}`);
       if (job.jobId === bragCurrentJobId) {
@@ -10692,7 +10719,7 @@ function startBragPolling(jobId) {
         loadBragJobs(true);
       }
     } catch (_) {}
-  }, 5000);
+  }, 6000);
 }
 
 function stopBragPolling() {
@@ -10751,24 +10778,23 @@ let ytAutoSettingsCache = {
   scheduleStartHourIst: 9,
   scheduleGapHours: 2,
   nicheWeights: {
-    podcasts_business: 20,
-    podcasts_tech_ai: 20,
-    podcasts_mindset: 20,
-    gaming_gameplay: 20,
-    gaming_challenges: 20,
+    podcasts: 50,
+    gaming: 50,
   },
 };
 
 const YT_NICHE_LABELS = {
-  podcasts_business: 'Business Podcasts',
-  podcasts_tech_ai: 'Tech & AI Podcasts',
-  podcasts_mindset: 'Mindset Podcasts',
-  gaming_gameplay: 'Facecam Gameplay',
-  gaming_challenges: 'Gaming & Esports',
-  tech_ai: 'Tech & AI',
-  finance_money: 'Finance',
-  motivation_mindset: 'Mindset',
-  trending_culture: 'Trending',
+  podcasts: 'Podcasts & Interviews',
+  gaming: 'Gaming & Facecam',
+  podcasts_business: 'Podcasts & Interviews',
+  podcasts_tech_ai: 'Podcasts & Interviews',
+  podcasts_mindset: 'Podcasts & Interviews',
+  gaming_gameplay: 'Gaming & Facecam',
+  gaming_challenges: 'Gaming & Facecam',
+  tech_ai: 'Podcasts & Interviews',
+  finance_money: 'Podcasts & Interviews',
+  motivation_mindset: 'Podcasts & Interviews',
+  trending_culture: 'Gaming & Facecam',
 };
 
 function formatCompactCount(num) {
@@ -10817,8 +10843,11 @@ function initYtAutomateWorkspace() {
   if (!ytStudioPollTimer) {
     ytStudioPollTimer = setInterval(() => {
       const view = document.getElementById('view-yt-automate');
-      if (view?.classList.contains('active')) loadStudioOverview({ silent: true });
-    }, 15000);
+      if (!view?.classList.contains('active') || document.visibilityState === 'hidden') return;
+      const pipe = ytStudioOverview?.pipeline || [];
+      const hasRendering = pipe.some((p) => ['queued', 'rendering'].includes(p.key) && Number(p.count || 0) > 0);
+      if (hasRendering) loadStudioOverview({ silent: true });
+    }, 60000);
   }
   if (!ytStudioWatchTimer) {
     ytStudioWatchTimer = setInterval(() => {
@@ -10905,9 +10934,7 @@ function updateStudioLiveWatch() {
     const baseLabel = data.nextActionLabel || (running ? 'Running now' : '—');
     if (running && loop.nextActionAt) {
       const cd = formatStudioCountdown(loop.nextActionAt, nowMs);
-      nextEl.textContent = ytStudioAutoTickInFlight
-        ? `${baseLabel} · ticking…`
-        : `${baseLabel} (${cd})`;
+      nextEl.textContent = `${baseLabel} (${cd})`;
     } else {
       nextEl.textContent = baseLabel;
     }
@@ -10925,8 +10952,6 @@ function updateStudioLiveWatch() {
       slotsNoteEl.textContent = `${clockText} · ${gapMinutes} min gap`;
     }
   }
-
-  maybeAutoTickStudio(nowMs);
 }
 
 function studioWhen(ms) {
@@ -11388,23 +11413,42 @@ async function loadYtAutoSettings() {
   } catch (_) {}
 }
 
+function normalizeTwoNicheWeights(weights = {}) {
+  let pod = Number(weights.podcasts || 0);
+  let gam = Number(weights.gaming || 0);
+  if (!(pod > 0)) {
+    pod = Number(weights.podcasts_business || 0) + Number(weights.podcasts_tech_ai || 0) + Number(weights.podcasts_mindset || 0) + Number(weights.tech_ai || 0) + Number(weights.finance_money || 0) + Number(weights.motivation_mindset || 0);
+  }
+  if (!(gam > 0)) {
+    gam = Number(weights.gaming_gameplay || 0) + Number(weights.gaming_challenges || 0) + Number(weights.trending_culture || 0);
+  }
+  const total = pod + gam;
+  if (total <= 0) return { podcasts: 50, gaming: 50 };
+  const pPct = Math.round((pod / total) * 100);
+  return { podcasts: pPct, gaming: 100 - pPct };
+}
+
 function renderYtNicheBars(weights = {}, nicheScores = null) {
   const container = document.getElementById('yt-niche-bars');
   const lineEl = document.getElementById('yt-auto-weights-line');
   if (!container) return;
 
-  const entries = Object.entries(weights || ytAutoSettingsCache.nicheWeights || {});
+  const normalized = normalizeTwoNicheWeights(weights || ytAutoSettingsCache.nicheWeights || {});
+  const entries = Object.entries(normalized);
   if (entries.length === 0) return;
 
-  const maxWeight = Math.max(25, ...entries.map(([, w]) => Number(w || 0)));
+  const maxWeight = Math.max(50, ...entries.map(([, w]) => Number(w || 0)));
   if (lineEl) {
     const top = [...entries].sort((a, b) => Number(b[1]) - Number(a[1]))[0];
-    lineEl.textContent = top ? `Top weight: ${YT_NICHE_LABELS[top[0]] || top[0]} (${top[1]}%)` : '5 Niches Active';
+    lineEl.textContent = top ? `Focus: ${YT_NICHE_LABELS[top[0]] || top[0]} (${top[1]}%)` : 'Podcasts & Gaming';
   }
 
   container.innerHTML = entries.map(([key, pct]) => {
     const label = YT_NICHE_LABELS[key] || key;
-    const views = nicheScores?.[key]?.views || 0;
+    const views = Number(nicheScores?.[key]?.views || 0)
+      + (key === 'podcasts'
+        ? Number(nicheScores?.podcasts_business?.views || 0) + Number(nicheScores?.podcasts_tech_ai?.views || 0) + Number(nicheScores?.podcasts_mindset?.views || 0)
+        : Number(nicheScores?.gaming_gameplay?.views || 0) + Number(nicheScores?.gaming_challenges?.views || 0));
     const widthPct = Math.min(100, Math.round((Number(pct || 0) / maxWeight) * 100));
     const rightTxt = views > 0 ? `${pct}% · ${formatCompactCount(views)}v` : `${pct}%`;
     return `<div class="yt-niche-row">
@@ -11496,9 +11540,9 @@ function renderYtKpis(jobs = []) {
     if (kpiViewsSub) kpiViewsSub.textContent = `${formatCompactCount(s.likes || 0)} likes · ${formatCompactCount(s.comments || 0)} comments`;
     if (kpiEngagement) kpiEngagement.textContent = `${Number(s.engagement || 0)}%`;
     if (kpiEngSub) kpiEngSub.textContent = `${formatCompactCount(s.subscriberCount || 0)} subscribers`;
-    const weights = ytAutoSettingsCache?.nicheWeights || {};
+    const weights = normalizeTwoNicheWeights(ytAutoSettingsCache?.nicheWeights || {});
     const topNicheEntry = Object.entries(weights).sort((a, b) => Number(b[1]) - Number(a[1]))[0];
-    const topNicheLabel = topNicheEntry ? `${YT_NICHE_LABELS[topNicheEntry[0]] || topNicheEntry[0]} (${topNicheEntry[1]}%)` : 'Exploring 5 niches';
+    const topNicheLabel = topNicheEntry ? `${YT_NICHE_LABELS[topNicheEntry[0]] || topNicheEntry[0]} (${topNicheEntry[1]}%)` : 'Podcasts & Gaming';
     if (kpiScore) kpiScore.textContent = s.avgScore !== null && s.avgScore !== undefined ? String(s.avgScore) : '—';
     if (kpiTopNiche) kpiTopNiche.textContent = topNicheLabel;
     return;
@@ -11516,9 +11560,9 @@ function renderYtKpis(jobs = []) {
     ? (scored.reduce((s, j) => s + Number(j.audit.score), 0) / scored.length).toFixed(1)
     : '—';
 
-  const weights = ytAutoSettingsCache.nicheWeights || {};
+  const weights = normalizeTwoNicheWeights(ytAutoSettingsCache.nicheWeights || {});
   const topNicheEntry = Object.entries(weights).sort((a, b) => Number(b[1]) - Number(a[1]))[0];
-  const topNicheLabel = topNicheEntry ? `${YT_NICHE_LABELS[topNicheEntry[0]] || topNicheEntry[0]} (${topNicheEntry[1]}%)` : 'Exploring 5 niches';
+  const topNicheLabel = topNicheEntry ? `${YT_NICHE_LABELS[topNicheEntry[0]] || topNicheEntry[0]} (${topNicheEntry[1]}%)` : 'Podcasts & Gaming';
 
   const kpiShorts = document.getElementById('yt-kpi-shorts');
   const kpiShortsSub = document.getElementById('yt-kpi-shorts-sub');

@@ -31,7 +31,7 @@ async function getProfile(userId, profId) {
 }
 
 async function listProfiles(userId) {
-  const snap = await coll(userId).orderBy('createdAt', 'desc').get();
+  const snap = await coll(userId).orderBy('createdAt', 'desc').limit(50).get();
   return snap.docs.map(d => ({ id: d.id, ...d.data() }));
 }
 

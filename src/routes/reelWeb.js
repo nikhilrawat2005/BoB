@@ -115,7 +115,11 @@ router.get('/keys', requireAuth, (req, res) => {
 // GET /api/reel-web/jobs
 router.get('/jobs', requireAuth, async (req, res) => {
   try {
-    const jobs = await reelWeb.listJobs(req.userId, 40);
+    let jobs = await reelWeb.listJobs(req.userId, 40);
+    const pumpRes = await reelWeb.maybeRecoverAndPump(req.userId, jobs, getRequestBaseUrl(req));
+    if (pumpRes && (pumpRes.dispatched || pumpRes.reason)) {
+      jobs = await reelWeb.listJobs(req.userId, 40);
+    }
     res.json({ jobs });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -148,9 +152,8 @@ router.get('/graph', requireAuth, async (req, res) => {
   try {
     const graph = await reelGraph.getGraph(req.userId);
     const pumpRes = await reelWeb.maybeRecoverAndPump(req.userId, graph.jobs, getRequestBaseUrl(req));
-    if (pumpRes && (pumpRes.dispatched || pumpRes.reason)) {
-      const refreshed = await reelGraph.getGraph(req.userId);
-      return res.json(refreshed);
+    if (pumpRes && pumpRes.dispatched) {
+      graph.jobs = await reelWeb.listJobs(req.userId, 40);
     }
     res.json(graph);
   } catch (err) {

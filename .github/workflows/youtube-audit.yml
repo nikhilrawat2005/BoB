@@ -1,0 +1,23 @@
+name: Bob YouTube Analytics Audit
+
+on:
+  schedule:
+    # 4 times/day: 09:00 AM, 02:30 PM, 07:30 PM, 11:30 PM IST
+    - cron: '30 3,9,14,18 * * *'
+  workflow_dispatch:
+
+jobs:
+  audit-shorts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Refresh YouTube Shorts views, likes, comments & niche weights
+        env:
+          BASE_URL: ${{ secrets.PUBLIC_BOB_BASE_URL || secrets.BOB_URL || 'https://bob-jade-tau.vercel.app' }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          echo "Triggering YouTube audit on ${BASE_URL%/}/api/clips/cron-audit"
+          curl -fsS -m 55 -X POST "${BASE_URL%/}/api/clips/cron-audit" \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            -H "Content-Type: application/json" \
+            -d '{}'

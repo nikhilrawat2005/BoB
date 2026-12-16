@@ -49,6 +49,32 @@ const DEFAULT_LOOP_STATE = Object.freeze({
 });
 
 const TICK_LOCKS = new Set();
+const STALE_CLIP_JOB_MS = 25 * MINUTE_MS;
+const OVERVIEW_CACHE_TTL_MS = 20 * 1000;
+const overviewCache = new Map(); // userId -> { data, ts }
+
+function invalidateOverviewCache(userId) {
+  if (userId) overviewCache.delete(userId);
+}
+
+async function recoverStaleClipJobs(userId, jobs = []) {
+  const nowMs = Date.now();
+  let recovered = 0;
+  for (const job of jobs) {
+    if (!['queued', 'running', 'rendering'].includes(job.status)) continue;
+    const heartbeatMs = toMs(job.updatedAt || job.startedAt || job.createdAt);
+    if (!heartbeatMs || (nowMs - heartbeatMs) <= STALE_CLIP_JOB_MS) continue;
+    const phase = job.progress?.phase ?? '?';
+    const msg = `Render worker timed out (>25m, stuck at Phase ${phase}) — click Retry to re-run.`;
+    job.status = 'error';
+    job.error = msg;
+    job.finishedAt = new Date(nowMs).toISOString();
+    job.progress = { phase: 0, label: msg, done: 0, total: 5 };
+    await clipService.markClipJobStaleError(userId, job.jobId, msg).catch(() => {});
+    recovered += 1;
+  }
+  return recovered;
+}
 
 function requireDb() {
   if (!db) throw new Error('Firestore is not configured on this server.');
@@ -248,7 +274,7 @@ async function saveLoopState(state, opts = {}) {
   return clean;
 }
 
-async function listStudioVideos(userId, limit = 200) {
+async function listStudioVideos(userId, limit = 100) {
   requireDb();
   const snap = await videosRef(userId).orderBy('collectedAt', 'desc').limit(limit).get();
   return snap.docs.map((d) => ({ videoId: d.id, ...d.data() }));
@@ -259,13 +285,13 @@ function activeBatchIdFor(state) {
 }
 
 async function listTodayVideos(userId, runId) {
-  const all = await listStudioVideos(userId, 250);
+  const all = await listStudioVideos(userId, 100);
   return all.filter((v) => v.runId === runId);
 }
 
 async function listBatchVideos(userId, state) {
   const batchId = activeBatchIdFor(state);
-  const all = await listStudioVideos(userId, 250);
+  const all = await listStudioVideos(userId, 100);
   return all.filter((v) => (v.batchId || v.runId) === batchId);
 }
 
@@ -404,11 +430,14 @@ async function collectVideos(userId, opts = {}) {
 }
 
 async function generateClips(userId, baseUrl, opts = {}) {
+  invalidateOverviewCache(userId);
   const settings = opts.settings || await getStudioSettings(userId);
   let state = ensureRunState(await getLoopState(userId), istDateKey());
   const batchId = activeBatchIdFor(state);
   const videos = await listBatchVideos(userId, state);
-  const jobs = await clipService.listClipJobs(userId, 300);
+  const jobs = await clipService.listClipJobs(userId, 120);
+  await recoverStaleClipJobs(userId, jobs);
+  const activeCount = jobs.filter((j) => ['queued', 'running', 'rendering'].includes(j.status)).length;
   const jobsByVideo = new Map();
   for (const job of jobs) {
     const id = job.videoId || job.sourceVideoId;
@@ -446,7 +475,20 @@ async function generateClips(userId, baseUrl, opts = {}) {
     return true;
   });
 
-  const limit = Math.max(1, Math.min(5, Number(opts.limit) || 1));
+  if (activeCount >= 5 && pending.length > 0 && !opts.force) {
+    return {
+      processed: 0,
+      created: 0,
+      jobs: [],
+      skipped: [],
+      errors: [],
+      pending: pending.length,
+      videos,
+      throttled: true,
+    };
+  }
+
+  const limit = Math.max(1, Math.min(3, Number(opts.limit) || 1));
   const selected = pending.slice(0, limit);
   const createdJobs = [];
   const skipped = [];
@@ -460,7 +502,7 @@ async function generateClips(userId, baseUrl, opts = {}) {
       error: null,
     }, { merge: true });
 
-    const transcriptRes = await youtubeService.fetchTimestampedTranscriptDetailed(video.videoId);
+    const transcriptRes = await youtubeService.fetchTimestampedTranscriptDetailed(video.videoId, { attempts: 1, timeoutMs: 7000 });
     const segments = transcriptRes.segments || [];
 
     if (segments.length === 0) {
@@ -490,6 +532,7 @@ async function generateClips(userId, baseUrl, opts = {}) {
           clipCount: 1,
           deferUpload: true,
           autoUpload: false,
+          skipTranscriptPreflight: true,
           privacyStatus: settings.privacyStatus,
         }, baseUrl);
         createdJobs.push(job);
@@ -538,6 +581,7 @@ async function generateClips(userId, baseUrl, opts = {}) {
     const videoJobs = [];
     for (let i = 0; i < plans.length; i += 1) {
       try {
+        if (i > 0) await new Promise((r) => setTimeout(r, 1200));
         const segWindow = segments.filter(
           (s) => (s.startSec + (s.durationSec || 2)) > plans[i].startSec && s.startSec < plans[i].endSec
         );
@@ -574,7 +618,7 @@ async function generateClips(userId, baseUrl, opts = {}) {
   }
 
   const afterVideos = await listBatchVideos(userId, state);
-  const afterJobs = await clipService.listClipJobs(userId, 300);
+  const afterJobs = await clipService.listClipJobs(userId, 120);
   const todayJobs = afterJobs.filter((j) => j.runId === state.runId);
   const freshJobsByVideo = new Map();
   for (const job of afterJobs) {
@@ -719,10 +763,11 @@ function buildUploadSlots(settings, uploadsToday, now = new Date(), state = {}, 
 }
 
 async function uploadNext(userId, baseUrl) {
+  invalidateOverviewCache(userId);
   const settings = await getStudioSettings(userId);
   let state = ensureRunState(await getLoopState(userId), istDateKey());
   const dateKey = istDateKey();
-  const jobs = await clipService.listClipJobs(userId, 300);
+  const jobs = await clipService.listClipJobs(userId, 120);
   const uploadsToday = uploadsTodayFor(jobs, dateKey);
 
   if (uploadsToday >= settings.dailyUploadLimit) {
@@ -777,27 +822,51 @@ function stepForStatus(status) {
   return map[status] || status;
 }
 
-async function runLoopTick(userId, baseUrl) {
+async function runLoopTick(userId, baseUrl, opts = {}) {
   if (TICK_LOCKS.has(userId)) return { skipped: true, reason: 'Tick already running for this studio.' };
   TICK_LOCKS.add(userId);
   let locked = false;
   try {
+    const now = new Date();
+    const nowMs = now.getTime();
+    const dateKey = istDateKey(now);
+    const rawState = opts.prefetchedState || await getLoopState(userId);
+    if (!rawState.enabled) {
+      return { skipped: true, reason: 'Loop is paused.', state: ensureRunState(rawState, dateKey) };
+    }
+
+    let state = ensureRunState(rawState, dateKey);
+    const sameDay = rawState.runDate === dateKey && Boolean(rawState.runId);
+    if (sameDay) {
+      if (state.status === 'completed_today') {
+        const auditAttemptDate = state.lastAuditAttemptAt ? istDateKey(new Date(state.lastAuditAttemptAt)) : null;
+        if (auditAttemptDate === dateKey) {
+          return { action: 'wait', skipped: true, reason: 'Today uploads & audit complete', state };
+        }
+      }
+      if (
+        ['collecting', 'generating', 'uploading', 'waiting'].includes(state.status)
+        && state.nextActionAt
+        && toMs(state.nextActionAt) > nowMs
+      ) {
+        return { action: 'wait', skipped: true, reason: 'Next action not due yet', state };
+      }
+    }
+
     locked = await acquireLoopLock(userId);
     if (!locked) return { skipped: true, reason: 'Loop is already being processed.' };
 
     const settings = await getStudioSettings(userId);
-    const dateKey = istDateKey();
-    let state = ensureRunState(await getLoopState(userId), dateKey);
+    state = ensureRunState(await getLoopState(userId), dateKey);
     if (!state.enabled) {
       await saveLoopState(state);
       return { skipped: true, reason: 'Loop is paused.', state };
     }
 
-    const now = new Date();
-    const nowMs = now.getTime();
     const batchId = activeBatchIdFor(state);
     let videos = await listBatchVideos(userId, state);
-    let jobs = await clipService.listClipJobs(userId, 300);
+    let jobs = await clipService.listClipJobs(userId, 120);
+    await recoverStaleClipJobs(userId, jobs);
     const jobVideoIdsFor = (list) => new Set(
       list.map((j) => j.videoId || j.sourceVideoId).filter(Boolean)
     );
@@ -852,7 +921,7 @@ async function runLoopTick(userId, baseUrl) {
       try {
         detail = await uploadNext(userId, baseUrl);
         action = detail.uploaded ? 'upload' : 'wait';
-        jobs = await clipService.listClipJobs(userId, 300);
+        jobs = await clipService.listClipJobs(userId, 120);
         jobVideoIds = jobVideoIdsFor(jobs);
         uploadsToday = uploadsTodayFor(jobs, dateKey);
         ready = jobs
@@ -1074,9 +1143,9 @@ async function runLoopTick(userId, baseUrl) {
         return { action: 'wait', state };
       }
 
-      detail = await generateClips(userId, baseUrl, { settings, limit: 3 });
+      detail = await generateClips(userId, baseUrl, { settings, limit: 1 });
       videos = detail.videos || await listBatchVideos(userId, state);
-      jobs = await clipService.listClipJobs(userId, 300);
+      jobs = await clipService.listClipJobs(userId, 120);
       jobVideoIds = jobVideoIdsFor(jobs);
       uploadsToday = uploadsTodayFor(jobs, dateKey);
       ready = jobs
@@ -1243,7 +1312,7 @@ async function runLoopTick(userId, baseUrl) {
       try {
         detail = await uploadNext(userId, baseUrl);
         action = detail.uploaded ? 'upload' : 'wait';
-        jobs = await clipService.listClipJobs(userId, 300);
+        jobs = await clipService.listClipJobs(userId, 120);
         uploadsToday = uploadsTodayFor(jobs, dateKey);
         if (detail.uploaded) {
           state.lastUploadAt = detail.job?.uploadedAt || new Date().toISOString();
@@ -1313,10 +1382,11 @@ async function runLoopTick(userId, baseUrl) {
 }
 
 async function startLoop(userId, baseUrl) {
+  invalidateOverviewCache(userId);
   const settings = await getStudioSettings(userId);
   let state = ensureRunState(await getLoopState(userId), istDateKey());
   const videos = await listBatchVideos(userId, state);
-  const jobs = await clipService.listClipJobs(userId, 300);
+  const jobs = await clipService.listClipJobs(userId, 120);
   const jobVideoIds = new Set(jobs.map((j) => j.videoId || j.sourceVideoId).filter(Boolean));
   const pending = videos.filter((v) => {
     if (!['collected', 'clipping', 'error'].includes(v.status)) return false;
@@ -1380,6 +1450,7 @@ async function startLoop(userId, baseUrl) {
 }
 
 async function pauseLoop(userId) {
+  invalidateOverviewCache(userId);
   let state = await getLoopState(userId);
   const previous = state.status === 'paused'
     ? (state.pausedFromStatus || 'idle')
@@ -1399,15 +1470,22 @@ async function pauseLoop(userId) {
   return state;
 }
 
-async function getOverview(userId) {
+async function getOverview(userId, opts = {}) {
+  const cached = overviewCache.get(userId);
+  if (!opts.fresh && cached && (Date.now() - cached.ts) < OVERVIEW_CACHE_TTL_MS) {
+    return cached.data;
+  }
   const settings = await getStudioSettings(userId);
   const now = new Date();
   const dateKey = istDateKey(now);
   let state = ensureRunState(await getLoopState(userId), dateKey);
-  const todayVideos = await listTodayVideos(userId, state.runId);
-  const batchVideos = await listBatchVideos(userId, state);
+  const allRecentVideos = await listStudioVideos(userId, 80);
+  const todayVideos = allRecentVideos.filter((v) => v.runId === state.runId);
+  const batchId = activeBatchIdFor(state);
+  const batchVideos = allRecentVideos.filter((v) => (v.batchId || v.runId) === batchId);
   const videos = todayVideos.length > 0 ? todayVideos : batchVideos;
-  const jobs = await clipService.listClipJobs(userId, 300);
+  const jobs = await clipService.listClipJobs(userId, 80);
+  await recoverStaleClipJobs(userId, jobs);
   const todayJobs = jobs.filter((j) => j.runId === state.runId);
   const todayUploadedJobs = jobs.filter((j) => j.uploadedAt && istDateKey(new Date(j.uploadedAt)) === dateKey);
   const uploadsToday = todayUploadedJobs.length;
@@ -1463,7 +1541,7 @@ async function getOverview(userId) {
     nextActionLabel: state.enabled ? (state.nextActionLabel || effectiveNextUploadLabel) : 'Loop is paused',
   };
 
-  return {
+  const overviewPayload = {
     serverTime: now.toISOString(),
     serverTimeMs: now.getTime(),
     serverIstLabel: formatIstDateTime(now.getTime()),
@@ -1550,19 +1628,23 @@ async function getOverview(userId) {
     readyCount: ready.length,
     lastError: state.lastError || null,
   };
+  overviewCache.set(userId, { data: overviewPayload, ts: Date.now() });
+  return overviewPayload;
 }
 
 async function retryStudioClip(userId, jobId, baseUrl) {
+  invalidateOverviewCache(userId);
   return clipService.retryClipJob(userId, jobId, baseUrl);
 }
 
 async function runLoopTickForAll(baseUrl) {
   requireDb();
-  const snap = await db.collection('studioLoops').where('enabled', '==', true).limit(20).get();
+  const snap = await db.collection('studioLoops').where('enabled', '==', true).limit(10).get();
   const results = [];
   for (const doc of snap.docs) {
     try {
-      const result = await runLoopTick(doc.id, baseUrl);
+      const prefetchedState = { ...DEFAULT_LOOP_STATE, ...(doc.data() || {}), userId: doc.id };
+      const result = await runLoopTick(doc.id, baseUrl, { prefetchedState });
       results.push({ userId: doc.id, ...result });
     } catch (err) {
       results.push({ userId: doc.id, error: err.message });

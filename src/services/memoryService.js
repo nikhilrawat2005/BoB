@@ -26,7 +26,7 @@ async function listSessions(userId, type = null) {
   if (type) {
     query = query.where('type', '==', type);
   }
-  const snap = await query.orderBy('updatedAt', 'desc').get();
+  const snap = await query.orderBy('updatedAt', 'desc').limit(50).get();
   return snap.docs.map(d => ({ id: d.id, ...d.data() }));
 }
 
@@ -243,7 +243,7 @@ async function getDynamicScopedMemory(userId, options = {}) {
 
 
 async function listFacts(userId) {
-  const snap = await db.collection('users').doc(userId).collection('facts').orderBy('createdAt', 'asc').get();
+  const snap = await db.collection('users').doc(userId).collection('facts').orderBy('createdAt', 'asc').limit(200).get();
   return snap.docs.map(d => {
     const data = d.data() || {};
     const text = data.text || '';

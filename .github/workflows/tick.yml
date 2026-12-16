@@ -2,7 +2,8 @@ name: Bob Scheduler Tick
 
 on:
   schedule:
-    - cron: '0 * * * *'
+    # 4 times/day (~09:05 AM, 02:35 PM, 07:35 PM, 11:35 PM IST)
+    - cron: '35 3,9,14,18 * * *'
   workflow_dispatch:
 
 jobs:

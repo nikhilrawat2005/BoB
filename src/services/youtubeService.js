@@ -1,5 +1,4 @@
 const httpFetch = typeof globalThis.fetch === 'function' ? globalThis.fetch : require('node-fetch');
-const { YoutubeTranscript } = require('youtube-transcript');
 
 /**
  * YouTube Service — Extracts video transcripts automatically from any YouTube URL.
@@ -18,11 +17,6 @@ const INNERTUBE_CLIENTS = [
     name: 'ANDROID',
     context: { client: { clientName: 'ANDROID', clientVersion: '20.10.38', androidSdkVersion: 34, hl: 'en', gl: 'US' } },
     ua: 'com.google.android.youtube/20.10.38 (Linux; U; Android 14)',
-  },
-  {
-    name: 'TV_EMBED',
-    context: { client: { clientName: 'TVHTML5_SIMPLY_EMBEDDED_PLAYER', clientVersion: '2.0', hl: 'en', gl: 'US' }, thirdParty: { embedUrl: 'https://www.youtube.com/' } },
-    ua: USER_AGENT_WEB,
   },
 ];
 
@@ -60,11 +54,28 @@ function sleep(ms) {
 
 const TRANSCRIPT_UNAVAILABLE_TTL_MS = 30 * 60 * 1000;
 const TRANSCRIPT_AVAILABLE_TTL_MS = 30 * 60 * 1000;
+const TRANSCRIPT_BLOCKED_TTL_MS = 3 * 60 * 1000;
 const TRANSCRIPT_ITEMS_TTL_MS = 10 * 60 * 1000;
 const TRANSCRIPT_CACHE_LIMIT = 75;
+const IP_BLOCK_COOLDOWN_MS = 60 * 1000;
+const IP_BLOCK_THRESHOLD = 3;
 
 const transcriptAvailabilityCache = new Map();
 const transcriptItemsCache = new Map();
+let consecutiveBlockCount = 0;
+let ipBlockedUntil = 0;
+
+function recordIpBlock() {
+  consecutiveBlockCount += 1;
+  if (consecutiveBlockCount >= IP_BLOCK_THRESHOLD) {
+    ipBlockedUntil = Date.now() + IP_BLOCK_COOLDOWN_MS;
+  }
+}
+
+function resetIpBlock() {
+  consecutiveBlockCount = 0;
+  ipBlockedUntil = 0;
+}
 
 function cacheGet(cache, key) {
   const entry = cache.get(key);
@@ -93,26 +104,93 @@ function transcriptError(reason, code = 'TRANSCRIPT_UNAVAILABLE', permanent = fa
 
 function transcriptErrorInfo(err) {
   const message = String((err && err.message) || err || 'Transcript fetch failed');
-  const blocked = /too many requests|captcha|sign in to confirm|bot|consent|login_required/i.test(message);
+  const blocked = err?.code === 'TRANSCRIPT_BLOCKED'
+    || /too many requests|429|captcha|sign in to confirm|bot|consent|login_required|ip blocked/i.test(message);
   const disabled = !blocked && /transcript is disabled|subtitles? (?:are )?disabled|captions? (?:are )?disabled/i.test(message);
   const unavailable = !blocked && (
     disabled
-    || /no transcripts? (?:are )?available|not providing captions|no captions?|transcript (?:is )?not available/i.test(message)
+    || /no transcripts? (?:are )?available|no caption tracks exist|not providing captions|no captions?|transcript (?:is )?not available/i.test(message)
     || /video unavailable|private video|this video is unavailable/i.test(message)
   );
-  return { message, disabled, blocked, permanent: Boolean(err?.permanent) || unavailable };
+  return { message, disabled, blocked, permanent: !blocked && (Boolean(err?.permanent) || unavailable) };
 }
 
-function withTimeout(promise, timeoutMs, label) {
-  let timer;
-  const timeout = new Promise((_, reject) => {
-    timer = setTimeout(() => {
-      const err = new Error(`${label} timed out after ${Math.round(timeoutMs / 1000)}s`);
-      err.code = 'TRANSCRIPT_TIMEOUT';
-      reject(err);
-    }, timeoutMs);
-  });
-  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+function extractPlayabilityReason(playabilityStatus) {
+  const parts = [
+    playabilityStatus?.reason,
+    playabilityStatus?.errorScreen?.playerErrorMessageRenderer?.reason?.simpleText,
+    playabilityStatus?.errorScreen?.playerErrorMessageRenderer?.subreason?.simpleText,
+    ...(playabilityStatus?.errorScreen?.playerErrorMessageRenderer?.subreason?.runs || []).map((r) => r?.text),
+  ].filter(Boolean);
+  return parts.join(' ').replace(/[\u2018\u2019]/g, "'").replace(/\s+/g, ' ').trim();
+}
+
+function classifyPlayability(status, reason, httpStatus = 200) {
+  if (httpStatus === 429) {
+    return { kind: 'blocked', reason: 'YouTube rate-limited transcript requests (HTTP 429).' };
+  }
+  const st = String(status || '').toUpperCase();
+  const rs = String(reason || '');
+  const isRestrictedVideo = /private video|members[- ]only|confirm your age|age[- ]restricted|video unavailable|removed by/i.test(rs);
+  if (isRestrictedVideo && /LOGIN_REQUIRED|UNPLAYABLE|ERROR/.test(st)) {
+    return { kind: 'unavailable', reason: rs || `Video is ${st.toLowerCase()}.` };
+  }
+  if (/bot|sign in to confirm|automated|captcha|unusual traffic/i.test(rs) || st === 'LOGIN_REQUIRED') {
+    return { kind: 'blocked', reason: rs || `YouTube blocked server IP (${st || 'bot challenge'}).` };
+  }
+  if (st === 'OK') {
+    return { kind: 'ok', reason: '' };
+  }
+  if (/UNPLAYABLE|ERROR/.test(st) && /unavailable/i.test(rs)) {
+    return { kind: 'unavailable', reason: rs };
+  }
+  return { kind: 'unknown', reason: rs || st };
+}
+
+function extractInlineJsonObject(html, varName) {
+  const markers = [`var ${varName} = `, `${varName} = `];
+  let jsonStart = -1;
+  for (const marker of markers) {
+    const idx = html.indexOf(marker);
+    if (idx !== -1) {
+      jsonStart = idx + marker.length;
+      break;
+    }
+  }
+  if (jsonStart === -1 || html[jsonStart] !== '{') return null;
+
+  let depth = 0;
+  let inString = false;
+  let escape = false;
+  const maxScan = Math.min(html.length, jsonStart + 2_500_000);
+  for (let i = jsonStart; i < maxScan; i += 1) {
+    const ch = html[i];
+    if (inString) {
+      if (escape) {
+        escape = false;
+      } else if (ch === '\\') {
+        escape = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+    } else if (ch === '{') {
+      depth += 1;
+    } else if (ch === '}') {
+      depth -= 1;
+      if (depth === 0) {
+        try {
+          return JSON.parse(html.slice(jsonStart, i + 1));
+        } catch {
+          return null;
+        }
+      }
+    }
+  }
+  return null;
 }
 
 function decodeHtmlEntities(text) {
@@ -182,14 +260,50 @@ function pickPreferredCaptionTrack(tracks = []) {
   return tracks[0];
 }
 
-async function fetchTranscriptViaInnerTubeClients(videoId, timeoutMs) {
+async function fetchCaptionTrackItems(tracks, deadlineMs) {
+  const track = pickPreferredCaptionTrack(tracks);
+  if (!track?.baseUrl) return { items: null, status: 'no_captions' };
+  let captionUrl;
+  try {
+    captionUrl = new URL(track.baseUrl);
+  } catch {
+    return { items: null, status: 'unknown' };
+  }
+  if (!captionUrl.hostname.endsWith('.youtube.com')) return { items: null, status: 'unknown' };
+
+  const remaining = deadlineMs - Date.now();
+  if (remaining < 500) return { items: null, status: 'timeout', reason: 'Transcript caption fetch timed out' };
+
+  const capCtrl = new AbortController();
+  const capTimer = setTimeout(() => capCtrl.abort(), Math.min(remaining, 7000));
+  const capRes = await httpFetch(track.baseUrl, {
+    signal: capCtrl.signal,
+    headers: { 'User-Agent': USER_AGENT_WEB },
+  }).finally(() => clearTimeout(capTimer));
+
+  if (capRes.status === 429 || capRes.status === 403) {
+    return { items: null, status: 'blocked', reason: `YouTube caption track returned HTTP ${capRes.status}.` };
+  }
+  if (!capRes.ok) return { items: null, status: 'unknown', reason: `Caption HTTP ${capRes.status}` };
+  const xml = await capRes.text();
+  const items = parseTranscriptXml(xml, track.languageCode || 'en');
+  if (items.length > 0) return { items, status: 'ok' };
+  return { items: null, status: 'unknown', reason: 'Empty caption XML' };
+}
+
+async function fetchTranscriptViaInnerTubeClients(videoId, deadlineMs) {
   let sawValidPlayabilityWithoutCaptions = false;
   let sawBotChallenge = false;
+  let botReason = '';
+  let sawUnavailable = false;
+  let unavailableReason = '';
 
   for (const client of INNERTUBE_CLIENTS) {
+    const remaining = deadlineMs - Date.now();
+    if (remaining < 700) break;
     try {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), Math.min(timeoutMs, 8000));
+      const timer = setTimeout(() => controller.abort(), Math.min(remaining, 5500));
       const resp = await httpFetch(INNERTUBE_URL, {
         method: 'POST',
         signal: controller.signal,
@@ -203,63 +317,122 @@ async function fetchTranscriptViaInnerTubeClients(videoId, timeoutMs) {
         }),
       }).finally(() => clearTimeout(timer));
 
+      if (resp.status === 429) {
+        sawBotChallenge = true;
+        botReason = 'YouTube InnerTube rate-limited requests (HTTP 429).';
+        continue;
+      }
       if (!resp.ok) continue;
+
       const data = await resp.json();
       const status = String(data?.playabilityStatus?.status || '');
-      const reason = String(data?.playabilityStatus?.reason || '');
-      if (/LOGIN_REQUIRED|UNPLAYABLE/i.test(status) && /bot|sign in|confirm/i.test(reason)) {
+      const reason = extractPlayabilityReason(data?.playabilityStatus);
+      const classified = classifyPlayability(status, reason, resp.status);
+
+      if (classified.kind === 'blocked') {
         sawBotChallenge = true;
+        botReason = classified.reason;
+        continue;
+      }
+      if (classified.kind === 'unavailable') {
+        sawUnavailable = true;
+        unavailableReason = classified.reason;
         continue;
       }
 
       const tracks = data?.captions?.playerCaptionsTracklistRenderer?.captionTracks;
       if (!Array.isArray(tracks) || tracks.length === 0) {
-        if (status === 'OK') sawValidPlayabilityWithoutCaptions = true;
+        if (classified.kind === 'ok') sawValidPlayabilityWithoutCaptions = true;
         continue;
       }
 
-      const track = pickPreferredCaptionTrack(tracks);
-      if (!track?.baseUrl) continue;
-      const captionUrl = new URL(track.baseUrl);
-      if (!captionUrl.hostname.endsWith('.youtube.com')) continue;
-
-      const capCtrl = new AbortController();
-      const capTimer = setTimeout(() => capCtrl.abort(), Math.min(timeoutMs, 8000));
-      const capRes = await httpFetch(track.baseUrl, {
-        signal: capCtrl.signal,
-        headers: { 'User-Agent': USER_AGENT_WEB },
-      }).finally(() => clearTimeout(capTimer));
-      if (!capRes.ok) continue;
-      const xml = await capRes.text();
-      const items = parseTranscriptXml(xml, track.languageCode || 'en');
-      if (items.length > 0) return { items, status: 'ok' };
+      const cap = await fetchCaptionTrackItems(tracks, deadlineMs);
+      if (cap.items && cap.items.length > 0) return { items: cap.items, status: 'ok' };
+      if (cap.status === 'blocked') {
+        sawBotChallenge = true;
+        botReason = cap.reason || botReason;
+      }
     } catch {
       // Try next InnerTube client
     }
   }
 
-  return {
-    items: null,
-    status: sawBotChallenge ? 'blocked' : (sawValidPlayabilityWithoutCaptions ? 'no_captions' : 'unknown'),
-  };
+  if (sawBotChallenge) return { items: null, status: 'blocked', reason: botReason };
+  if (sawValidPlayabilityWithoutCaptions) {
+    return { items: null, status: 'no_captions', reason: `No caption tracks exist on this video (${videoId}).` };
+  }
+  if (sawUnavailable) return { items: null, status: 'unavailable', reason: unavailableReason };
+  return { items: null, status: 'unknown', reason: '' };
 }
 
-async function fetchTranscriptOnce(videoId, lang, timeoutMs) {
-  const request = lang
-    ? YoutubeTranscript.fetchTranscript(videoId, { lang })
-    : YoutubeTranscript.fetchTranscript(videoId);
-  return withTimeout(request, timeoutMs, `Transcript fetch for ${videoId}`);
+async function fetchTranscriptViaWatchPage(videoId, deadlineMs) {
+  const remaining = deadlineMs - Date.now();
+  if (remaining < 900) {
+    return { items: null, status: 'timeout', reason: `Transcript fetch for ${videoId} timed out` };
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), Math.min(remaining, 7000));
+  try {
+    const res = await httpFetch(`https://www.youtube.com/watch?v=${videoId}&hl=en&bpctr=9999999999`, {
+      signal: controller.signal,
+      headers: {
+        'User-Agent': USER_AGENT_WEB,
+        'Accept-Language': 'en-US,en;q=0.9',
+      },
+    });
+    if (res.status === 429) {
+      return { items: null, status: 'blocked', reason: 'YouTube watch page returned HTTP 429.' };
+    }
+    if (!res.ok) {
+      return { items: null, status: 'unknown', reason: `Watch page HTTP ${res.status}` };
+    }
+    const html = await res.text();
+    if (html.includes('class="g-recaptcha"') || html.includes('sorry/index')) {
+      return { items: null, status: 'blocked', reason: 'YouTube CAPTCHA challenge on watch page.' };
+    }
+
+    const playerResponse = extractInlineJsonObject(html, 'ytInitialPlayerResponse');
+    if (!playerResponse || typeof playerResponse !== 'object') {
+      return { items: null, status: 'unknown', reason: 'Could not parse ytInitialPlayerResponse from watch page.' };
+    }
+
+    const status = String(playerResponse?.playabilityStatus?.status || '');
+    const reason = extractPlayabilityReason(playerResponse?.playabilityStatus);
+    const classified = classifyPlayability(status, reason, res.status);
+    if (classified.kind === 'blocked') {
+      return { items: null, status: 'blocked', reason: classified.reason };
+    }
+    if (classified.kind === 'unavailable') {
+      return { items: null, status: 'unavailable', reason: classified.reason };
+    }
+
+    const tracks = playerResponse?.captions?.playerCaptionsTracklistRenderer?.captionTracks;
+    if (!Array.isArray(tracks) || tracks.length === 0) {
+      if (classified.kind === 'ok') {
+        return { items: null, status: 'no_captions', reason: `No caption tracks exist on this video (${videoId}).` };
+      }
+      return { items: null, status: 'unknown', reason: reason || 'Missing caption tracks' };
+    }
+
+    return await fetchCaptionTrackItems(tracks, deadlineMs);
+  } catch (err) {
+    if (err?.name === 'AbortError') {
+      return { items: null, status: 'timeout', reason: `Transcript fetch for ${videoId} timed out` };
+    }
+    return { items: null, status: 'unknown', reason: err?.message || 'Watch page fetch failed' };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**
- * Normalizes items returned by `youtube-transcript` (srv3 uses ms; classic `<text>` uses seconds).
+ * Normalizes items returned by `parseTranscriptXml` (ms) or legacy `<text>` seconds.
  */
 function normalizeTranscriptItemTimes(items = []) {
   if (!Array.isArray(items) || items.length === 0) return [];
   const hasExplicitMsUnit = items.some((i) => i.unit === 'ms');
   const maxOffset = Math.max(...items.map((i) => Number(i.offset || 0)));
-  // If no explicit unit and max offset is very small (< 200) while item count > 5,
-  // `youtube-transcript` parsed classic `<text start="s">` XML in seconds instead of ms.
   const looksLikeSeconds = !hasExplicitMsUnit && items.length > 5 && maxOffset > 0 && maxOffset < 200;
 
   return items.map((item) => {
@@ -275,8 +448,8 @@ function normalizeTranscriptItemTimes(items = []) {
   });
 }
 
-async function fetchTranscriptItemsWithRetry(videoId, attempts = 2, opts = {}) {
-  const timeoutMs = Math.max(2000, Number(opts.timeoutMs) || 10000);
+async function fetchTranscriptItemsWithRetry(videoId, attempts = 1, opts = {}) {
+  const timeoutMs = Math.max(2000, Number(opts.timeoutMs) || 9000);
   const cachedAvailability = cacheGet(transcriptAvailabilityCache, videoId);
   if (cachedAvailability && cachedAvailability.available === false) {
     throw transcriptError(
@@ -289,53 +462,95 @@ async function fetchTranscriptItemsWithRetry(videoId, attempts = 2, opts = {}) {
   const cachedItems = cacheGet(transcriptItemsCache, videoId);
   if (cachedItems) return cachedItems;
 
-  // Try multi-client InnerTube first (prefers IOS -> ANDROID -> TV_EMBED and selects en/hi track cleanly).
-  const innerRes = await fetchTranscriptViaInnerTubeClients(videoId, timeoutMs);
-  if (Array.isArray(innerRes.items) && innerRes.items.length > 0) {
-    cacheSet(transcriptAvailabilityCache, videoId, { available: true }, TRANSCRIPT_AVAILABLE_TTL_MS);
-    cacheSet(transcriptItemsCache, videoId, innerRes.items, TRANSCRIPT_ITEMS_TTL_MS);
-    return innerRes.items;
-  }
-
-  if (innerRes.status === 'no_captions') {
-    const reason = `No caption tracks exist on this video (${videoId}).`;
-    cacheSet(
-      transcriptAvailabilityCache,
-      videoId,
-      { available: false, reason, code: 'TRANSCRIPT_UNAVAILABLE', permanent: true },
-      TRANSCRIPT_UNAVAILABLE_TTL_MS
+  if (ipBlockedUntil > Date.now()) {
+    throw transcriptError(
+      'YouTube temporarily blocked transcript fetches from this server IP (cooldown active).',
+      'TRANSCRIPT_BLOCKED',
+      false
     );
-    throw transcriptError(reason, 'TRANSCRIPT_UNAVAILABLE', true);
   }
 
-  let lastErr;
-  for (let i = 0; i < Math.max(1, attempts); i += 1) {
-    try {
-      let items;
-      try {
-        items = await fetchTranscriptOnce(videoId, 'en', timeoutMs);
-      } catch (err) {
-        if (transcriptErrorInfo(err).blocked) throw err;
-        items = await fetchTranscriptOnce(videoId, null, timeoutMs);
-      }
+  const maxAttempts = Math.max(1, Math.min(2, Number(attempts) || 1));
+  let lastErr = null;
 
-      if (!Array.isArray(items) || items.length === 0) {
-        throw transcriptError('No transcript items are available for this video.', 'TRANSCRIPT_UNAVAILABLE', false);
-      }
+  for (let i = 0; i < maxAttempts; i += 1) {
+    const deadlineMs = Date.now() + timeoutMs;
 
+    // 1. Try multi-client InnerTube first (IOS -> ANDROID, selects preferred en/hi track cleanly).
+    const innerRes = await fetchTranscriptViaInnerTubeClients(videoId, deadlineMs);
+    if (Array.isArray(innerRes.items) && innerRes.items.length > 0) {
+      resetIpBlock();
       cacheSet(transcriptAvailabilityCache, videoId, { available: true }, TRANSCRIPT_AVAILABLE_TTL_MS);
-      cacheSet(transcriptItemsCache, videoId, items, TRANSCRIPT_ITEMS_TTL_MS);
-      return items;
-    } catch (err) {
-      lastErr = err;
-      const info = transcriptErrorInfo(err);
-      if (info.blocked || innerRes.status === 'blocked') {
-        throw transcriptError(info.message, 'TRANSCRIPT_BLOCKED', false);
-      }
-      if (i < attempts - 1) await sleep(600 * Math.pow(2, i));
+      cacheSet(transcriptItemsCache, videoId, innerRes.items, TRANSCRIPT_ITEMS_TTL_MS);
+      return innerRes.items;
     }
+
+    if (innerRes.status === 'no_captions' || innerRes.status === 'unavailable') {
+      resetIpBlock();
+      const reason = innerRes.reason || `No caption tracks exist on this video (${videoId}).`;
+      cacheSet(
+        transcriptAvailabilityCache,
+        videoId,
+        { available: false, reason, code: 'TRANSCRIPT_UNAVAILABLE', permanent: true },
+        TRANSCRIPT_UNAVAILABLE_TTL_MS
+      );
+      throw transcriptError(reason, 'TRANSCRIPT_UNAVAILABLE', true);
+    }
+
+    if (innerRes.status === 'blocked') {
+      recordIpBlock();
+      const reason = innerRes.reason || `YouTube blocked transcript fetch for ${videoId} on server IP.`;
+      cacheSet(
+        transcriptAvailabilityCache,
+        videoId,
+        { available: false, reason, code: 'TRANSCRIPT_BLOCKED', permanent: false },
+        TRANSCRIPT_BLOCKED_TTL_MS
+      );
+      throw transcriptError(reason, 'TRANSCRIPT_BLOCKED', false);
+    }
+
+    // 2. Fallback to clean watch-page HTML parser (only when InnerTube returned unknown/timeout).
+    const watchRes = await fetchTranscriptViaWatchPage(videoId, deadlineMs);
+    if (Array.isArray(watchRes.items) && watchRes.items.length > 0) {
+      resetIpBlock();
+      cacheSet(transcriptAvailabilityCache, videoId, { available: true }, TRANSCRIPT_AVAILABLE_TTL_MS);
+      cacheSet(transcriptItemsCache, videoId, watchRes.items, TRANSCRIPT_ITEMS_TTL_MS);
+      return watchRes.items;
+    }
+
+    if (watchRes.status === 'no_captions' || watchRes.status === 'unavailable') {
+      resetIpBlock();
+      const reason = watchRes.reason || `No caption tracks exist on this video (${videoId}).`;
+      cacheSet(
+        transcriptAvailabilityCache,
+        videoId,
+        { available: false, reason, code: 'TRANSCRIPT_UNAVAILABLE', permanent: true },
+        TRANSCRIPT_UNAVAILABLE_TTL_MS
+      );
+      throw transcriptError(reason, 'TRANSCRIPT_UNAVAILABLE', true);
+    }
+
+    if (watchRes.status === 'blocked') {
+      recordIpBlock();
+      const reason = watchRes.reason || `YouTube blocked transcript fetch for ${videoId} on server IP.`;
+      cacheSet(
+        transcriptAvailabilityCache,
+        videoId,
+        { available: false, reason, code: 'TRANSCRIPT_BLOCKED', permanent: false },
+        TRANSCRIPT_BLOCKED_TTL_MS
+      );
+      throw transcriptError(reason, 'TRANSCRIPT_BLOCKED', false);
+    }
+
+    lastErr = transcriptError(
+      watchRes.reason || innerRes.reason || `Transcript fetch for ${videoId} failed`,
+      watchRes.status === 'timeout' ? 'TRANSCRIPT_TIMEOUT' : 'TRANSCRIPT_UNAVAILABLE',
+      false
+    );
+    if (i < maxAttempts - 1) await sleep(350);
   }
-  throw lastErr || transcriptError('Transcript fetch failed', 'TRANSCRIPT_UNAVAILABLE', false);
+
+  throw lastErr || transcriptError(`Transcript fetch for ${videoId} failed`, 'TRANSCRIPT_UNAVAILABLE', false);
 }
 
 /**
@@ -456,7 +671,7 @@ async function getYouTubeContext(url) {
  */
 async function fetchTimestampedTranscriptDetailed(videoId, opts = {}) {
   try {
-    const rawItems = await fetchTranscriptItemsWithRetry(videoId, opts.attempts || 2, opts);
+    const rawItems = await fetchTranscriptItemsWithRetry(videoId, opts.attempts || 1, opts);
     const normalized = normalizeTranscriptItemTimes(rawItems);
     if (!normalized || normalized.length === 0) {
       return { segments: [], permanentNoCaptions: false, blocked: false, reason: 'Empty transcript' };
@@ -486,18 +701,21 @@ async function fetchTimestampedTranscriptDetailed(videoId, opts = {}) {
     return { segments, permanentNoCaptions: false, blocked: false, reason: null };
   } catch (err) {
     const info = transcriptErrorInfo(err);
-    console.error(`[youtubeService] Timestamped transcript failed for ${videoId}:`, info.message);
+    const blocked = Boolean(info.blocked || err?.code === 'TRANSCRIPT_BLOCKED');
+    const permanentNoCaptions = !blocked && Boolean(err?.permanent || info.permanent);
+    const logFn = blocked || permanentNoCaptions ? console.warn : console.error;
+    logFn(`[youtubeService] Timestamped transcript failed for ${videoId}:`, info.message);
     return {
       segments: [],
-      permanentNoCaptions: Boolean(err?.permanent) && !info.blocked,
-      blocked: Boolean(info.blocked || err?.code === 'TRANSCRIPT_BLOCKED'),
+      permanentNoCaptions,
+      blocked,
       reason: info.message,
     };
   }
 }
 
-async function fetchTimestampedTranscript(videoId) {
-  const res = await fetchTimestampedTranscriptDetailed(videoId);
+async function fetchTimestampedTranscript(videoId, opts = {}) {
+  const res = await fetchTimestampedTranscriptDetailed(videoId, opts);
   return res.segments;
 }
 

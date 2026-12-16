@@ -2,11 +2,11 @@ name: Builder Task Pump
 
 # Advances queued Bob-the-Builder background research tasks by one step.
 # A task = GitHub search → analyze top repos → generate final report → self-message.
-# Runs every 5 minutes; also manually triggerable from the Actions tab.
+# Runs 4 times/day (~09:02 AM, 02:32 PM, 07:32 PM, 11:32 PM IST); also manually triggerable from the Actions tab.
 
 on:
   schedule:
-    - cron: '*/5 * * * *'
+    - cron: '32 3,9,14,18 * * *'
   workflow_dispatch:
 
 jobs:

@@ -57,6 +57,22 @@ router.post('/cron-daily', async (req, res) => {
   }
 });
 
+// Cron endpoint for 4x/day YouTube public response audit (views, likes, comments, niche weights)
+router.post('/cron-audit', async (req, res) => {
+  try {
+    const cronSecret = (process.env.CRON_SECRET || '').trim();
+    const authHeader = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
+    if (cronSecret && authHeader !== cronSecret) {
+      return res.status(401).json({ error: 'Unauthorized cron trigger' });
+    }
+    const userId = req.body?.userId || process.env.PRIMARY_USER_ID || process.env.SHARED_ADMIN_ID || 'nikhil_master_workspace';
+    const report = await youtubeAudit.auditRecentUploads(userId);
+    res.json({ ok: true, report });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 router.get('/youtube/status', requireAuth, async (req, res) => {
   try {
     const status = await youtubeUpload.getConnectionStatus();

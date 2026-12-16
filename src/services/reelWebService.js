@@ -183,7 +183,7 @@ const _autoPumpThrottle = new Map(); // userId -> lastRunMs
  */
 async function pumpReelQueue(userId, fallbackBaseUrl = '') {
   const col = jobCol(userId);
-  const snap = await col.get();
+  const snap = await col.orderBy('createdAt', 'desc').limit(30).get().catch(() => col.limit(30).get());
   const allJobs = snap.docs
     .map((d) => ({ id: d.id, ...d.data() }))
     .sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
@@ -700,7 +700,8 @@ async function processMetadataOnlyFallback(userId, jobId) {
 
 async function listJobs(userId, limit = 40) {
   const col = jobCol(userId);
-  const snap = await col.get();
+  const fetchLimit = Math.max(limit, 40);
+  const snap = await col.orderBy('createdAt', 'desc').limit(fetchLimit).get().catch(() => col.limit(fetchLimit).get());
   const all = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 
   // Keep active & queued stock jobs visible at the top, followed by recent finished jobs

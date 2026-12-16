@@ -25,10 +25,29 @@ const GITHUB_BRANCH = process.env.GITHUB_BRANCH || 'main';
 const GITHUB_CLIP_WORKFLOW = process.env.GITHUB_CLIP_WORKFLOW || 'youtube-clipper.yml';
 
 async function saveClipJob(job) {
-  if (db && job.userId && job.jobId) {
-    await db.collection('users').doc(job.userId).collection('clipJobs').doc(job.jobId).set(job, { merge: true });
+  const stamped = { ...job, updatedAt: new Date().toISOString() };
+  if (db && stamped.userId && stamped.jobId) {
+    await db.collection('users').doc(stamped.userId).collection('clipJobs').doc(stamped.jobId).set(stamped, { merge: true });
   }
-  await upsertClipJobInSupabase(job).catch(() => {});
+  await upsertClipJobInSupabase(stamped).catch(() => {});
+}
+
+async function markClipJobStaleError(userId, jobId, errorMessage) {
+  if (!userId || !jobId) return;
+  const nowIso = new Date().toISOString();
+  const patch = {
+    userId,
+    jobId,
+    status: 'error',
+    error: errorMessage || 'Render worker timed out',
+    finishedAt: nowIso,
+    updatedAt: nowIso,
+    progress: { phase: 0, label: errorMessage || 'Render worker timed out', done: 0, total: 5 },
+  };
+  if (db) {
+    await db.collection('users').doc(userId).collection('clipJobs').doc(jobId).set(patch, { merge: true });
+  }
+  await upsertClipJobInSupabase(patch).catch(() => {});
 }
 
 async function getClipJob(userId, jobId) {
@@ -152,10 +171,12 @@ async function startClipJob(userId, payload = {}, baseUrl = '') {
   const settings = await youtubeTrending.getUserClipSettings(userId);
   const meta = await youtubeService.fetchVideoMetadata(videoId).catch(() => null);
 
-  const transcriptRes = await youtubeService.fetchTimestampedTranscriptDetailed(videoId);
-  const transcriptSegments = transcriptRes.segments;
-  if ((!transcriptSegments || transcriptSegments.length === 0) && transcriptRes.permanentNoCaptions) {
-    throw new Error(`No transcript available for video ${videoId}. Captions may be disabled.`);
+  if (!payload.skipTranscriptPreflight) {
+    const transcriptRes = await youtubeService.fetchTimestampedTranscriptDetailed(videoId, { attempts: 1, timeoutMs: 8000 });
+    const transcriptSegments = transcriptRes.segments;
+    if ((!transcriptSegments || transcriptSegments.length === 0) && transcriptRes.permanentNoCaptions) {
+      throw new Error(`No transcript available for video ${videoId}. Captions may be disabled.`);
+    }
   }
 
   const jobId = `clip_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`;
@@ -585,15 +606,18 @@ async function buildRomanSubtitlesForWindow(normSegments = [], startSec = 0, end
       '3. Keep wording concise and faithful to what is spoken in that exact line so it matches the audio.',
       'Return ONLY a JSON array: [{"id": number, "text": string}].',
     ].join('\n');
-    const subResp = await llmService.callLLM({
-      role: 'research',
-      messages: [
-        { role: 'system', content: subSystemPrompt },
-        { role: 'user', content: JSON.stringify(subInput) },
-      ],
-      max_tokens: 2400,
-      temperature: 0.15,
-    });
+    const subResp = await Promise.race([
+      llmService.callLLM({
+        role: 'research',
+        messages: [
+          { role: 'system', content: subSystemPrompt },
+          { role: 'user', content: JSON.stringify(subInput) },
+        ],
+        max_tokens: 2400,
+        temperature: 0.15,
+      }),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('Subtitle LLM pass timed out (25s)')), 25000)),
+    ]);
     const subRaw = typeof subResp === 'string' ? subResp : (subResp?.text || subResp?.content || '');
     const arrMatch = subRaw.match(/\[[\s\S]*\]/);
     if (arrMatch) {
@@ -1114,7 +1138,7 @@ async function handleWorkerWebhook(body = {}) {
       segments = existing.windowSegments;
     }
     if (segments.length === 0 && existing.videoId) {
-      segments = await youtubeService.fetchTimestampedTranscript(existing.videoId);
+      segments = await youtubeService.fetchTimestampedTranscript(existing.videoId, { attempts: 1, timeoutMs: 7000 });
     }
     const norm = normalizeTranscriptSegments(segments);
     const startSec = Number(body.clipStartSec ?? existing.clipStartSec ?? 0);
@@ -1128,27 +1152,33 @@ async function handleWorkerWebhook(body = {}) {
       ? body.segments.filter((s) => s && typeof s === 'object' && typeof s.text === 'string' && Number.isFinite(Number(s.startSec)))
       : [];
     if (segments.length === 0 && existing.videoId) {
-      segments = await youtubeService.fetchTimestampedTranscript(existing.videoId);
+      segments = await youtubeService.fetchTimestampedTranscript(existing.videoId, { attempts: 1, timeoutMs: 7000 });
     }
     const cleanSourceTitle = String(
       (body.sourceTitle && body.sourceTitle !== 'YouTube Video' ? body.sourceTitle : '')
       || existing.sourceTitle
       || 'YouTube Highlight'
     ).trim();
+    const fallbackPlan = {
+      startSec: 20,
+      endSec: 65,
+      clipTitle: cleanSourceTitle.slice(0, 85),
+      hookBanner: 'WATCH THIS',
+      caption: `${cleanSourceTitle}\n\nWhat do you think?`,
+      hashtags: ['#Shorts', '#Trending'],
+    };
     const plan = segments.length > 0
-      ? await planClipSegmentWithLLM({
-          sourceTitle: cleanSourceTitle,
-          niche: existing.niche || 'general',
-          segments,
-        })
-      : {
-          startSec: 20,
-          endSec: 65,
-          clipTitle: cleanSourceTitle.slice(0, 85),
-          hookBanner: 'WATCH THIS',
-          caption: `${cleanSourceTitle}\n\nWhat do you think?`,
-          hashtags: ['#Shorts', '#Trending'],
-        };
+      ? await Promise.race([
+          planClipSegmentWithLLM({
+            sourceTitle: cleanSourceTitle,
+            niche: existing.niche || 'general',
+            segments,
+          }),
+          new Promise((resolve) => setTimeout(() => resolve(
+            buildFallbackClipPlans(normalizeTranscriptSegments(segments), cleanSourceTitle, existing.niche || 'general', 1)[0] || fallbackPlan
+          ), 28000)),
+        ])
+      : fallbackPlan;
     await saveClipJob({
       ...existing,
       sourceTitle: cleanSourceTitle,
@@ -1364,6 +1394,7 @@ module.exports = {
   saveUserClipSettings,
   getClipSummaryForHQ,
   retryClipJob,
+  markClipJobStaleError,
   deleteClipJob,
   deleteErrorClipJobs,
   cleanupUploadedClipAssets,

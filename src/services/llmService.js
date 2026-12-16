@@ -318,6 +318,7 @@ async function _persistKey(keyId, data) {
 }
 
 let _stateLoaded = false;
+let _initPromise = null;
 async function _loadState() {
   if (_stateLoaded) return;
   const db = _firestore();
@@ -352,8 +353,11 @@ async function _loadState() {
   _stateLoaded = true;
 }
 
-const _initPromise = _loadState();
+// Lazy-init so cold starts on routes that never call LLMs (e.g. /api/sessions, /api/hq/summary)
+// do not spend Firestore reads loading keyStates.
 async function _ensureInit() {
+  if (_stateLoaded) return;
+  if (!_initPromise) _initPromise = _loadState();
   await _initPromise;
 }
 

@@ -438,24 +438,15 @@ function runYtDlpOnce(fullArgs, opts = {}) {
 function runYtDlp(args, opts = {}) {
   const hasCookies = Boolean(activeCookiesPath && fs.existsSync(activeCookiesPath));
   const cookieArgs = hasCookies ? ['--cookies', activeCookiesPath] : [];
-  const baseArgs = ['--force-ipv4', '--js-runtimes', 'node', '--remote-components', 'ejs:github'];
+  const baseArgs = ['--force-ipv4', '--js-runtimes', 'node'];
 
   // Stale/revoked cookies or default web client on datacenter IPs frequently trigger
-  // "This content isn't available"; try alternate player clients & cookieless fallback.
+  // "This content isn't available"; try fast alternate player clients & cookieless fallback.
   const strategies = [
     { label: hasCookies ? 'default+cookies' : 'default', extra: [...cookieArgs] },
-    { label: hasCookies ? 'tv-mweb+cookies' : 'tv-mweb', extra: [...cookieArgs, '--extractor-args', 'youtube:player_client=tv,mweb,web_safari'] },
+    { label: hasCookies ? 'tv-mweb+cookies' : 'tv-mweb', extra: [...cookieArgs, '--remote-components', 'ejs:github', '--extractor-args', 'youtube:player_client=tv,mweb,web_safari'] },
+    { label: 'android_vr-tv-cookieless', extra: ['--extractor-args', 'youtube:player_client=android_vr,tv,web_embedded'] },
   ];
-  if (hasCookies) {
-    strategies.push(
-      { label: 'android_vr-tv-cookieless', extra: ['--extractor-args', 'youtube:player_client=android_vr,tv,web_embedded'] },
-      { label: 'default-cookieless', extra: [] }
-    );
-  } else {
-    strategies.push(
-      { label: 'android_vr-tv', extra: ['--extractor-args', 'youtube:player_client=android_vr,tv,web_embedded'] }
-    );
-  }
 
   let lastStderr = '';
   let lastErr = null;
@@ -471,7 +462,7 @@ function runYtDlp(args, opts = {}) {
       if (opts.stdio === 'inherit' && stdout) process.stdout.write(stdout);
       if (opts.stdio === 'inherit' && stderr) process.stderr.write(stderr);
 
-      const retryable = /this content isn't available|sign in to confirm|not a bot|http error 403|requested format is not available|failed to extract/i.test(stderr);
+      const retryable = /this content isn't available|sign in to confirm|not a bot|http error 403|http error 429|too many requests|requested format is not available|failed to extract/i.test(stderr);
       if (!retryable || i === strategies.length - 1) break;
       console.warn(`[yt-dlp] Strategy "${strat.label}" failed (${stderr.split(/\r?\n/).find((l) => /^ERROR:/i.test(l.trim())) || err.message}) — trying fallback...`);
     }
@@ -498,10 +489,160 @@ async function fetchOembedTitle(videoUrl) {
   }
 }
 
+function extractVideoIdFromUrl(url) {
+  const m = String(url || '').match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|v\/)|youtu\.be\/)([a-zA-Z0-9_-]{6,})/);
+  return m ? m[1] : null;
+}
+
+function decodeHtmlEntities(text) {
+  return String(text || '')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&apos;/g, "'")
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, dec) => String.fromCodePoint(parseInt(dec, 10)));
+}
+
+function parseTranscriptXmlToSegments(xml) {
+  const raw = [];
+  const pRegex = /<p\s+t="(\d+)"\s+d="(\d+)"[^>]*>([\s\S]*?)<\/p>/g;
+  let match;
+  while ((match = pRegex.exec(xml)) !== null) {
+    const startSec = parseInt(match[1], 10) / 1000;
+    const durationSec = Math.max(0.25, parseInt(match[2], 10) / 1000);
+    const inner = match[3];
+    let text = '';
+    const sRegex = /<s[^>]*>([^<]*)<\/s>/g;
+    let sMatch;
+    while ((sMatch = sRegex.exec(inner)) !== null) text += sMatch[1];
+    if (!text) text = inner.replace(/<[^>]+>/g, '');
+    text = decodeHtmlEntities(text).replace(/\[.*?\]/g, '').replace(/\s+/g, ' ').trim();
+    if (text) raw.push({ startSec: Number(startSec.toFixed(2)), durationSec: Number(durationSec.toFixed(2)), text });
+  }
+  if (raw.length === 0) {
+    const classicRegex = /<text start="([^"]*)" dur="([^"]*)">([^<]*)<\/text>/g;
+    let cMatch;
+    while ((cMatch = classicRegex.exec(xml)) !== null) {
+      const startSec = parseFloat(cMatch[1]);
+      const durSec = parseFloat(cMatch[2] || '2');
+      const text = decodeHtmlEntities(cMatch[3]).replace(/\[.*?\]/g, '').replace(/\s+/g, ' ').trim();
+      if (text && Number.isFinite(startSec)) {
+        raw.push({
+          startSec: Number(Math.max(0, startSec).toFixed(2)),
+          durationSec: Number(Math.max(0.25, Number.isFinite(durSec) ? durSec : 2).toFixed(2)),
+          text,
+        });
+      }
+    }
+  }
+  raw.sort((a, b) => a.startSec - b.startSec);
+  return raw.map((seg, idx) => {
+    const next = raw[idx + 1];
+    let end = seg.startSec + Math.min(seg.durationSec, 3.8);
+    if (next && next.startSec > seg.startSec + 0.25) end = Math.min(end, next.startSec - 0.02);
+    return { ...seg, durationSec: Number(Math.max(0.25, end - seg.startSec).toFixed(2)) };
+  });
+}
+
+function pickBestCaptionTrack(tracks = []) {
+  if (!Array.isArray(tracks) || tracks.length === 0) return null;
+  const preferred = ['en', 'en-US', 'en-GB', 'en-IN', 'a.en', 'hi', 'hi-IN', 'a.hi'];
+  for (const code of preferred) {
+    const exact = tracks.find((t) => String(t.languageCode || '').toLowerCase() === code.toLowerCase());
+    if (exact) return exact;
+  }
+  return tracks.find((t) => String(t.languageCode || '').toLowerCase().startsWith('en'))
+    || tracks.find((t) => String(t.languageCode || '').toLowerCase().startsWith('hi'))
+    || tracks[0];
+}
+
+async function fetchInnerTubeSegments(videoId) {
+  if (!videoId) return [];
+  const clients = [
+    {
+      context: { client: { clientName: 'IOS', clientVersion: '20.10.4', deviceMake: 'Apple', deviceModel: 'iPhone16,2', hl: 'en', gl: 'US' } },
+      ua: 'com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3 like Mac OS X)',
+    },
+    {
+      context: { client: { clientName: 'ANDROID', clientVersion: '20.10.38', androidSdkVersion: 34, hl: 'en', gl: 'US' } },
+      ua: 'com.google.android.youtube/20.10.38 (Linux; U; Android 14)',
+    },
+  ];
+  for (const c of clients) {
+    try {
+      const resp = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'User-Agent': c.ua },
+        body: JSON.stringify({ context: c.context, videoId }),
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!resp.ok) continue;
+      const data = await resp.json();
+      const tracks = data?.captions?.playerCaptionsTracklistRenderer?.captionTracks;
+      const track = pickBestCaptionTrack(tracks);
+      if (!track?.baseUrl) continue;
+      const u = new URL(track.baseUrl);
+      if (!u.hostname.endsWith('.youtube.com')) continue;
+      const capRes = await fetch(track.baseUrl, { signal: AbortSignal.timeout(8000) });
+      if (!capRes.ok) continue;
+      const xml = await capRes.text();
+      const segs = parseTranscriptXmlToSegments(xml);
+      if (segs.length > 0) return segs;
+    } catch {}
+  }
+  return [];
+}
+
+async function fetchCaptionsViaYtDlpJson(sourceUrl, workDir) {
+  try {
+    const raw = runYtDlp(['--dump-single-json', '--skip-download', '--no-playlist', sourceUrl], {
+      cwd: workDir,
+      encoding: 'utf8',
+      timeout: 45000,
+    });
+    const info = JSON.parse(raw);
+    const merged = { ...(info.automatic_captions || {}), ...(info.subtitles || {}) };
+    const langs = Object.keys(merged);
+    if (langs.length === 0) return [];
+    const pickLang = ['en', 'en-US', 'en-GB', 'en-IN', 'hi', 'hi-IN'].find((l) => Array.isArray(merged[l]) && merged[l].length > 0)
+      || langs.find((l) => l.startsWith('en') && Array.isArray(merged[l]) && merged[l].length > 0)
+      || langs.find((l) => l.startsWith('hi') && Array.isArray(merged[l]) && merged[l].length > 0)
+      || langs.find((l) => l !== 'live_chat' && Array.isArray(merged[l]) && merged[l].length > 0);
+    if (!pickLang) return [];
+    const formats = merged[pickLang];
+    const fmt = formats.find((f) => f.ext === 'vtt') || formats.find((f) => f.ext === 'srv3') || formats[0];
+    if (!fmt?.url) return [];
+    const res = await fetch(fmt.url, { signal: AbortSignal.timeout(8000) });
+    if (!res.ok) return [];
+    const body = await res.text();
+    return fmt.ext === 'vtt' ? parseVttToSegments(body) : parseTranscriptXmlToSegments(body);
+  } catch (e) {
+    console.warn('[yt-dlp] json caption fallback warn:', e.message);
+    return [];
+  }
+}
+
 async function main() {
   if (!SOURCE_URL) throw new Error('SOURCE_URL env variable is required');
   const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-clip-'));
   console.log(`[runClipJob] Working in ${workDir} for ${SOURCE_URL}`);
+
+  let finalized = false;
+  const notifyShutdown = (sig) => {
+    if (finalized || !CALLBACK_URL) process.exit(1);
+    finalized = true;
+    postJson(CALLBACK_URL, {
+      event: 'error',
+      jobId: JOB_ID,
+      userId: USER_ID,
+      error: `Worker interrupted (${sig}) — please retry.`,
+    }, {}, 8000).catch(() => {}).finally(() => process.exit(1));
+  };
+  process.once('SIGTERM', () => notifyShutdown('SIGTERM'));
+  process.once('SIGINT', () => notifyShutdown('SIGINT'));
 
   if (YT_COOKIES_B64) {
     try {
@@ -532,25 +673,32 @@ async function main() {
       if (oembedTitle) sourceTitle = oembedTitle;
     }
 
-    // Extract VTT captions via yt-dlp (check .vtt even if one sub-lang hits HTTP 429)
-    let segments = [];
-    try {
-      runYtDlp(
-        ['--write-auto-sub', '--write-sub', '--sub-lang', 'hi,en,hi.*,en.*', '--sub-format', 'vtt', '--skip-download', '-o', 'subs', '--no-playlist', SOURCE_URL],
-        { cwd: workDir, encoding: 'utf8', timeout: 60000 }
-      );
-    } catch (e) {
-      console.warn('[yt-dlp] subtitle fetch warn:', e.message);
-    }
-    try {
-      const vttFiles = fs.readdirSync(workDir).filter((f) => f.endsWith('.vtt'));
-      const preferredVtt = vttFiles.find((f) => /\.en(?:[-_][a-z0-9]+)?\.vtt$/i.test(f)) || vttFiles[0];
-      if (preferredVtt) {
-        segments = parseVttToSegments(fs.readFileSync(path.join(workDir, preferredVtt), 'utf8'));
+    // Extract timestamped captions: try single-track InnerTube first (avoids yt-dlp 429s),
+    // then fall back to targeted yt-dlp VTT and yt-dlp JSON track URLs.
+    let segments = await fetchInnerTubeSegments(extractVideoIdFromUrl(SOURCE_URL));
+    if (segments.length === 0) {
+      try {
+        runYtDlp(
+          ['--write-auto-sub', '--write-sub', '--sub-lang', 'en,hi', '--sub-format', 'vtt', '--skip-download', '-o', 'subs', '--no-playlist', SOURCE_URL],
+          { cwd: workDir, encoding: 'utf8', timeout: 60000 }
+        );
+      } catch (e) {
+        console.warn('[yt-dlp] subtitle fetch warn:', e.message);
       }
-    } catch (e) {
-      console.warn('[yt-dlp] vtt read warn:', e.message);
+      try {
+        const vttFiles = fs.readdirSync(workDir).filter((f) => f.endsWith('.vtt'));
+        const preferredVtt = vttFiles.find((f) => /\.en(?:[-_][a-z0-9]+)?\.vtt$/i.test(f)) || vttFiles[0];
+        if (preferredVtt) {
+          segments = parseVttToSegments(fs.readFileSync(path.join(workDir, preferredVtt), 'utf8'));
+        }
+      } catch (e) {
+        console.warn('[yt-dlp] vtt read warn:', e.message);
+      }
     }
+    if (segments.length === 0) {
+      segments = await fetchCaptionsViaYtDlpJson(SOURCE_URL, workDir);
+    }
+    console.log(`[runClipJob] Extracted ${segments.length} transcript segments locally.`);
 
     await reportProgress(2, 'Phase 2: AI selecting best hook segment, caption & hashtags...');
     let plan = {
@@ -586,7 +734,7 @@ async function main() {
             clipStartSec: CLIP_START_SEC,
             clipEndSec: CLIP_END_SEC,
             segments,
-          });
+          }, {}, 55000);
           if (Array.isArray(subRes?.subtitles) && subRes.subtitles.length > 0) {
             plan.subtitles = subRes.subtitles;
           }
@@ -598,16 +746,20 @@ async function main() {
         }
       }
     } else if (CALLBACK_URL) {
-      const planRes = await postJson(CALLBACK_URL, {
-        event: 'plan_segment',
-        jobId: JOB_ID,
-        userId: USER_ID,
-        sourceTitle,
-        segments,
-      });
-      if (planRes?.plan) plan = planRes.plan;
-      if ((!segments || segments.length === 0) && Array.isArray(planRes?.segments)) {
-        segments = planRes.segments;
+      try {
+        const planRes = await postJson(CALLBACK_URL, {
+          event: 'plan_segment',
+          jobId: JOB_ID,
+          userId: USER_ID,
+          sourceTitle,
+          segments,
+        }, {}, 55000);
+        if (planRes?.plan) plan = planRes.plan;
+        if ((!segments || segments.length === 0) && Array.isArray(planRes?.segments)) {
+          segments = planRes.segments;
+        }
+      } catch (e) {
+        console.warn('[runClipJob] plan_segment warn (using local fallback):', e.message);
       }
     }
 
@@ -619,7 +771,7 @@ async function main() {
     const rawMp4 = path.join(workDir, 'raw.mkv');
     runYtDlp(
       [
-        '-f', 'bestvideo[height<=2160]+bestaudio/bestvideo[height<=1440]+bestaudio/bestvideo[height<=1080]+bestaudio/best[height<=1080]/best',
+        '-f', 'bestvideo[height<=1080]+bestaudio/best[height<=1080]/best',
         '--merge-output-format', 'mkv',
         '--download-sections', `*${startSec}-${endSec}`,
         '--force-keyframes-at-cuts',
@@ -627,7 +779,7 @@ async function main() {
         '-o', rawMp4,
         SOURCE_URL,
       ],
-      { cwd: workDir, stdio: 'inherit', timeout: 300000 }
+      { cwd: workDir, stdio: 'inherit', timeout: 120000 }
     );
 
     if (!fs.existsSync(rawMp4)) throw new Error('yt-dlp did not produce raw.mkv');
@@ -1074,7 +1226,9 @@ async function main() {
       clipVideoUrl: videoUpload?.url || finalMp4,
       youtubeUrl,
     });
+    finalized = true;
   } catch (err) {
+    finalized = true;
     console.error('[runClipJob] Failed:', err.message);
     if (CALLBACK_URL) {
       await postJson(CALLBACK_URL, {
