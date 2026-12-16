@@ -628,7 +628,7 @@ async function generateClips(userId, baseUrl, opts = {}) {
     freshJobsByVideo.get(id).push(job);
   }
   const remaining = afterVideos.filter((v) => {
-    if (!['collected', 'clipping', 'error'].includes(v.status)) return false;
+    if (!['collected', 'clipping'].includes(v.status)) return false;
     return !(freshJobsByVideo.get(v.videoId) || []).length;
   }).length;
 
@@ -1154,7 +1154,7 @@ async function runLoopTick(userId, baseUrl, opts = {}) {
       state.lastGenerateAt = new Date().toISOString();
       action = 'generate';
       const stillPending = videos.filter((v) => {
-        if (!['collected', 'clipping', 'error'].includes(v.status)) return false;
+        if (!['collected', 'clipping'].includes(v.status)) return false;
         return !jobVideoIds.has(v.videoId);
       });
       const batchActiveJobs = jobs.filter(
@@ -1389,7 +1389,7 @@ async function startLoop(userId, baseUrl) {
   const jobs = await clipService.listClipJobs(userId, 120);
   const jobVideoIds = new Set(jobs.map((j) => j.videoId || j.sourceVideoId).filter(Boolean));
   const pending = videos.filter((v) => {
-    if (!['collected', 'clipping', 'error'].includes(v.status)) return false;
+    if (!['collected', 'clipping'].includes(v.status)) return false;
     return !jobVideoIds.has(v.videoId);
   });
 

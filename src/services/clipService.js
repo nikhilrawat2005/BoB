@@ -1265,13 +1265,25 @@ async function handleWorkerWebhook(body = {}) {
   }
 
   if (event === 'error') {
+    const errMsg = body.error || 'Clip worker failed';
     await saveClipJob({
       ...existing,
       status: 'error',
-      error: body.error || 'Clip worker failed',
+      error: errMsg,
       finishedAt: new Date().toISOString(),
-      progress: { phase: 0, label: `Failed: ${body.error || 'Unknown error'}`, done: 0, total: 5 },
+      progress: { phase: 0, label: `Failed: ${errMsg}`, done: 0, total: 5 },
     });
+    if (db && userId && /not a bot|Refresh YT_COOKIES_B64|cookies are no longer valid/i.test(errMsg)) {
+      await db.collection('studioLoops').doc(userId).set({
+        status: 'waiting',
+        step: 'waiting',
+        stepLabel: 'YouTube cookies expired — refresh YT_COOKIES_B64 in GitHub Secrets',
+        lastError: errMsg,
+        nextActionAt: Date.now() + 6 * 3600 * 1000,
+        nextActionLabel: 'Paused until YT_COOKIES_B64 refreshed',
+        updatedAt: new Date().toISOString(),
+      }, { merge: true }).catch(() => {});
+    }
     return { ok: true };
   }
 
