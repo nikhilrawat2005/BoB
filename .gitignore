@@ -10,6 +10,7 @@ node_modules/
 *firebase-adminsdk*.json
 *service-account*.json
 
-# Plaintext API key dumps — NEVER commit these
+# Plaintext API key & cookie dumps — NEVER commit these
 geminikeys.txt
 *keys*.txt
+*cookies*.txt

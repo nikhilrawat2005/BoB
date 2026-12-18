@@ -2,8 +2,8 @@ name: Studio Loop Tick
 
 on:
   schedule:
-    # Every 30 minutes (early-exits in 2 reads when waiting/idle so upload slots still fire on time).
-    - cron: '*/30 * * * *'
+    # Every 10 minutes so background uploads and 10-link clip batches run even when all browser tabs are closed.
+    - cron: '*/10 * * * *'
   workflow_dispatch:
 
 jobs:
@@ -16,8 +16,17 @@ jobs:
           BASE_URL: ${{ secrets.PUBLIC_BOB_BASE_URL || secrets.BOB_URL || 'https://bob-jade-tau.vercel.app' }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
-          echo "Triggering Studio Loop tick on ${BASE_URL%/}/api/studio/cron-tick"
-          curl -fsS -m 55 -X POST "${BASE_URL%/}/api/studio/cron-tick" \
+          echo "Triggering Studio Loop tick #1 on ${BASE_URL%/}/api/studio/cron-tick"
+          RESP=$(curl -fsS -m 55 -X POST "${BASE_URL%/}/api/studio/cron-tick" \
             -H "Authorization: Bearer ${CRON_SECRET}" \
             -H "Content-Type: application/json" \
-            -d '{}'
+            -d '{}')
+          echo "$RESP"
+          if echo "$RESP" | grep -qE '"action":"(collect|generate|upload)"'; then
+            sleep 6
+            echo "Triggering follow-up Studio Loop tick #2"
+            curl -fsS -m 55 -X POST "${BASE_URL%/}/api/studio/cron-tick" \
+              -H "Authorization: Bearer ${CRON_SECRET}" \
+              -H "Content-Type: application/json" \
+              -d '{}' || true
+          fi

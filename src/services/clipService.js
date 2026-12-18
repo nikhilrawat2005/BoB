@@ -1275,12 +1275,14 @@ async function handleWorkerWebhook(body = {}) {
     });
     if (db && userId && /not a bot|Refresh YT_COOKIES_B64|cookies are no longer valid/i.test(errMsg)) {
       await db.collection('studioLoops').doc(userId).set({
+        cookiesExpired: true,
+        cookiesExpiredAt: new Date().toISOString(),
         status: 'waiting',
         step: 'waiting',
-        stepLabel: 'YouTube cookies expired — refresh YT_COOKIES_B64 in GitHub Secrets',
+        stepLabel: 'YouTube cookies expired — refresh YT_COOKIES_B64 in Bob HQ & GitHub Secrets',
         lastError: errMsg,
         nextActionAt: Date.now() + 6 * 3600 * 1000,
-        nextActionLabel: 'Paused until YT_COOKIES_B64 refreshed',
+        nextActionLabel: 'Clip making paused until YT_COOKIES_B64 refreshed',
         updatedAt: new Date().toISOString(),
       }, { merge: true }).catch(() => {});
     }

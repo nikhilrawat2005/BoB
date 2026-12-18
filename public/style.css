@@ -8036,3 +8036,97 @@ body.collab-on .collab-state { color: #fff; background: var(--green); }
   padding: 2px 8px;
   font-size: 11px;
 }
+
+/* Cookies -> Base64 Converter Workspace */
+.cookies-b64-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 1080px;
+}
+
+.cookies-b64-dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 28px 20px;
+  border: 1.5px dashed rgba(0, 212, 255, 0.35);
+  border-radius: 14px;
+  background: rgba(0, 212, 255, 0.04);
+  cursor: pointer;
+  text-align: center;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.cookies-b64-dropzone:hover,
+.cookies-b64-dropzone.drag-over {
+  border-color: rgba(0, 212, 255, 0.75);
+  background: rgba(0, 212, 255, 0.1);
+}
+
+.cookies-b64-drop-icon {
+  color: #7ee8ff;
+}
+
+.cookies-b64-drop-hint {
+  font-size: 12px;
+  opacity: 0.75;
+}
+
+.cookies-b64-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 13px;
+}
+
+.cookies-b64-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 14px;
+}
+
+.cookies-b64-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cookies-b64-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+}
+
+.cookies-b64-len {
+  font-size: 12px;
+  opacity: 0.7;
+}
+
+.cookies-b64-textarea {
+  width: 100%;
+  resize: vertical;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(0, 0, 0, 0.25);
+  color: inherit;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.cookies-b64-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+

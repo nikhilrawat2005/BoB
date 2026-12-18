@@ -58,6 +58,7 @@ const CLOUDINARY_CLOUD_NAME = (process.env.CLOUDINARY_CLOUD_NAME || '').trim();
 const CLOUDINARY_API_KEY = (process.env.CLOUDINARY_API_KEY || '').trim();
 const CLOUDINARY_API_SECRET = (process.env.CLOUDINARY_API_SECRET || '').trim();
 const YT_COOKIES_B64 = (process.env.YT_COOKIES_B64 || '').trim();
+const YT_PROXY_URL = (process.env.YT_PROXY_URL || '').trim();
 
 function postJson(targetUrl, payload, extraHeaders = {}, timeoutMs = 110000) {
   return new Promise((resolve, reject) => {
@@ -415,17 +416,19 @@ function escapeDrawtext(txt) {
 let activeCookiesPath = null;
 
 function runYtDlpOnce(fullArgs, opts = {}) {
+  const effectiveArgs =
+    YT_PROXY_URL && !fullArgs.includes('--proxy') ? ['--proxy', YT_PROXY_URL, ...fullArgs] : fullArgs;
   const execOpts = { ...opts, stdio: opts.stdio === 'inherit' ? ['ignore', 'pipe', 'pipe'] : opts.stdio };
   const execBin = () => {
     const explicitBin = process.env.YT_DLP_BIN;
     if (explicitBin && fs.existsSync(explicitBin)) {
-      return execFileSync(explicitBin, fullArgs, execOpts);
+      return execFileSync(explicitBin, effectiveArgs, execOpts);
     }
     try {
-      return execFileSync('yt-dlp', fullArgs, execOpts);
+      return execFileSync('yt-dlp', effectiveArgs, execOpts);
     } catch (e) {
       if (e.code === 'ENOENT') {
-        return execFileSync('python', ['-m', 'yt_dlp', ...fullArgs], execOpts);
+        return execFileSync('python', ['-m', 'yt_dlp', ...effectiveArgs], execOpts);
       }
       throw e;
     }

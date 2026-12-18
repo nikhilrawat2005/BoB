@@ -374,11 +374,13 @@ async function fetchTranscriptViaWatchPage(videoId, deadlineMs) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), Math.min(remaining, 7000));
   try {
+    const cookieHeader = getYoutubeCookieHeader();
     const res = await httpFetch(`https://www.youtube.com/watch?v=${videoId}&hl=en&bpctr=9999999999`, {
       signal: controller.signal,
       headers: {
         'User-Agent': USER_AGENT_WEB,
         'Accept-Language': 'en-US,en;q=0.9',
+        ...(cookieHeader ? { Cookie: cookieHeader } : {}),
       },
     });
     if (res.status === 429) {
@@ -448,6 +450,82 @@ function normalizeTranscriptItemTimes(items = []) {
   });
 }
 
+function getYoutubeCookieHeader() {
+  const b64 = (process.env.YT_COOKIES_B64 || '').trim();
+  if (!b64) return '';
+  try {
+    const raw = Buffer.from(b64, 'base64').toString('utf8');
+    const pairs = [];
+    for (const line of raw.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
+      const parts = trimmed.split('\t');
+      if (parts.length < 7) continue;
+      const domain = parts[0];
+      const name = parts[5];
+      const value = parts[6];
+      if (domain.includes('youtube.com') && name) {
+        pairs.push(`${name}=${value}`);
+      }
+    }
+    return pairs.join('; ');
+  } catch {
+    return '';
+  }
+}
+
+function getSupadataApiKeys() {
+  const multi = (process.env.SUPADATA_API_KEYS || '').trim();
+  const single = (process.env.SUPADATA_API_KEY || '').trim();
+  const raw = multi || single;
+  if (!raw) return [];
+  return raw
+    .split(',')
+    .map((k) => k.trim())
+    .filter(Boolean);
+}
+
+async function fetchTranscriptViaSupadata(videoId, deadlineMs) {
+  const keys = getSupadataApiKeys();
+  if (keys.length === 0) return null;
+
+  for (const apiKey of keys) {
+    const remaining = deadlineMs - Date.now();
+    if (remaining < 1000) return null;
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), Math.min(remaining, 8000));
+    try {
+      const res = await httpFetch(
+        `https://api.supadata.ai/v1/youtube/transcript?videoId=${encodeURIComponent(videoId)}`,
+        {
+          signal: controller.signal,
+          headers: { 'x-api-key': apiKey },
+        }
+      );
+      if (res.status === 401 || res.status === 402 || res.status === 403 || res.status === 429) {
+        continue;
+      }
+      if (!res.ok) return null;
+      const data = await res.json().catch(() => null);
+      const content = Array.isArray(data?.content) ? data.content : [];
+      if (content.length === 0) return null;
+      return content
+        .map((item) => ({
+          text: String(item?.text || '').trim(),
+          offset: Number(item?.offset || 0),
+          duration: Number(item?.duration || 2000),
+        }))
+        .filter((item) => item.text.length > 0);
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  return null;
+}
+
 async function fetchTranscriptItemsWithRetry(videoId, attempts = 1, opts = {}) {
   const timeoutMs = Math.max(2000, Number(opts.timeoutMs) || 9000);
   const cachedAvailability = cacheGet(transcriptAvailabilityCache, videoId);
@@ -498,6 +576,13 @@ async function fetchTranscriptItemsWithRetry(videoId, attempts = 1, opts = {}) {
     }
 
     if (innerRes.status === 'blocked') {
+      const supadataItems = await fetchTranscriptViaSupadata(videoId, deadlineMs);
+      if (Array.isArray(supadataItems) && supadataItems.length > 0) {
+        resetIpBlock();
+        cacheSet(transcriptAvailabilityCache, videoId, { available: true }, TRANSCRIPT_AVAILABLE_TTL_MS);
+        cacheSet(transcriptItemsCache, videoId, supadataItems, TRANSCRIPT_ITEMS_TTL_MS);
+        return supadataItems;
+      }
       recordIpBlock();
       const reason = innerRes.reason || `YouTube blocked transcript fetch for ${videoId} on server IP.`;
       cacheSet(
@@ -531,6 +616,13 @@ async function fetchTranscriptItemsWithRetry(videoId, attempts = 1, opts = {}) {
     }
 
     if (watchRes.status === 'blocked') {
+      const supadataItems = await fetchTranscriptViaSupadata(videoId, deadlineMs);
+      if (Array.isArray(supadataItems) && supadataItems.length > 0) {
+        resetIpBlock();
+        cacheSet(transcriptAvailabilityCache, videoId, { available: true }, TRANSCRIPT_AVAILABLE_TTL_MS);
+        cacheSet(transcriptItemsCache, videoId, supadataItems, TRANSCRIPT_ITEMS_TTL_MS);
+        return supadataItems;
+      }
       recordIpBlock();
       const reason = watchRes.reason || `YouTube blocked transcript fetch for ${videoId} on server IP.`;
       cacheSet(

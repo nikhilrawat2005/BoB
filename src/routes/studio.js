@@ -20,14 +20,14 @@ function fail(res, err, status = 500) {
 
 // Cron entry point. This is intentionally before requireAuth so a scheduler can
 // call it with the shared CRON_SECRET. It ticks every enabled studio loop.
-router.post('/cron-tick', async (req, res) => {
+async function handleCronTick(req, res) {
   try {
     const cronSecret = (process.env.CRON_SECRET || '').trim();
     const provided = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
     if (cronSecret && provided !== cronSecret) {
       return res.status(401).json({ error: 'Unauthorized cron trigger' });
     }
-    const userId = req.body?.userId || '';
+    const userId = req.body?.userId || req.query?.userId || '';
     if (userId) {
       const result = await studioService.runLoopTick(userId, getRequestBaseUrl(req));
       return res.json({ ok: true, results: [result] });
@@ -37,7 +37,10 @@ router.post('/cron-tick', async (req, res) => {
   } catch (err) {
     return fail(res, err);
   }
-});
+}
+
+router.post('/cron-tick', handleCronTick);
+router.get('/cron-tick', handleCronTick);
 
 router.use(requireAuth);
 
@@ -123,6 +126,15 @@ router.post('/loop/pause', async (req, res) => {
 router.post('/loop/resume', async (req, res) => {
   try {
     const result = await studioService.startLoop(req.userId, getRequestBaseUrl(req));
+    return res.json({ ok: true, ...result });
+  } catch (err) {
+    return fail(res, err);
+  }
+});
+
+router.post('/cookies-refreshed', async (req, res) => {
+  try {
+    const result = await studioService.markCookiesRefreshed(req.userId, getRequestBaseUrl(req));
     return res.json({ ok: true, ...result });
   } catch (err) {
     return fail(res, err);

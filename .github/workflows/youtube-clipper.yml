@@ -93,4 +93,5 @@ jobs:
           CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
           CLOUDINARY_API_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
           YT_COOKIES_B64: ${{ secrets.YT_COOKIES_B64 }}
+          YT_PROXY_URL: ${{ secrets.YT_PROXY_URL }}
         run: node runClipJob.js

@@ -4242,6 +4242,19 @@ async function loadHQSummary() {
         ]),
         action: 'Open Studio Dashboard'
       }),
+      hqCard({
+        id: 'cookies-b64',
+        icon: '🍪',
+        title: 'YT Cookies → Base64',
+        color: 'amber',
+        badge: 'YT_COOKIES_B64',
+        meta: 'cookies.txt → Base64 · 1-click copy for GitHub Secrets',
+        items: [
+          { text: 'Drop Netscape cookies.txt', sub: 'Instant UTF-8 Base64 encoding', dot: 'green' },
+          { text: 'Copy & Resume Studio', sub: 'Refresh weekly when cookies expire', dot: 'amber' }
+        ],
+        action: 'Open Cookies Converter'
+      }),
     ];
 
     grid.innerHTML = `<div class="hq-grid-inner">${automateCards.join('')}</div>`;
@@ -4286,6 +4299,7 @@ function renderHQ(data) {
     hqCard({ id: 'memory', icon: '🧠', title: 'Memory', color: 'green', badge: `${facts.length} facts`, meta: `months ${months.length}`, items: facts.slice(0, 3).map(f => ({ text: f.text, sub: '', dot: 'green' })), action: 'Open Memory Workspace' }),
     hqCard({ id: 'files', icon: '📁', title: 'Files', color: 'grey', badge: `${files.length}`, meta: 'uploaded files', items: files.slice(0, 3).map(f => ({ text: f.filename || f.id, sub: '', dot: 'grey' })), action: 'Open Files Workspace' }),
     hqCard({ id: 'live', icon: '⚡', title: 'Hackathon Radar', color: disc.enabled === false ? 'amber' : 'green', badge: `${disc.count || 0} discovered`, meta: discMeta, items: (disc.items || []).map(d => ({ text: d.title, sub: `${d.platform} · ${d.prize || 'open'}`, dot: 'green' })), action: 'Open Hackathon Radar' }),
+    hqCard({ id: 'cookies-b64', icon: '🍪', title: 'YT Cookies → Base64', color: 'amber', badge: 'YT_COOKIES_B64', meta: 'cookies.txt → Base64 · quick refresh', items: [{ text: 'Drop cookies.txt file', sub: 'Converts to Base64 for GitHub Secrets', dot: 'green' }, { text: '1-click Copy & Resume', sub: 'Refresh YouTube Studio cookies fast', dot: 'amber' }], action: 'Open Cookies Converter' }),
   ];
 
   grid.innerHTML = `<div class="hq-grid-inner">${cards.join('')}</div>`;
@@ -4316,6 +4330,7 @@ function openHqCard(id) {
   if (id === 'reel-web') { showView('reel-web'); initReelWebWorkspace(); return; }
   if (id === 'brag-video') { showView('brag-video'); initBragWorkspace(); return; }
   if (id === 'yt-automate') { showView('yt-automate'); initYtAutomateWorkspace(); return; }
+  if (id === 'cookies-b64') { showView('cookies-b64'); initCookiesB64Workspace(); return; }
   if (id === 'seo') { showView('seo'); loadSeoSites(); return; }
   if (id === 'routines') { showView('routines'); loadRoutines(); return; }
   if (id === 'live') { showView('live'); loadLive(); return; }
@@ -11931,4 +11946,186 @@ function renderYtAutoDetail(job) {
         : 'Not audited yet. Run "Audit Response" after YouTube collects views.';
     }
   }
+}
+
+// ═══════════════════════════════════════════════════════
+// YT COOKIES -> BASE64 CONVERTER (BOB HQ & AUTOMATE HQ)
+// ═══════════════════════════════════════════════════════
+
+let cookiesB64Initialized = false;
+
+function encodeUtf8ToBase64(text) {
+  const bytes = new TextEncoder().encode(String(text || ''));
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+function parseNetscapeCookiesInfo(text) {
+  const lines = String(text || '').split(/\r?\n/);
+  let cookieCount = 0;
+  let ytCount = 0;
+  let hasAuthCookie = false;
+  let maxExpiry = 0;
+  const authNames = new Set(['SID', 'HSID', 'SSID', 'APISID', 'SAPISID', '__Secure-1PSID', '__Secure-3PSID', 'LOGIN_INFO']);
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) continue;
+    const parts = rawLine.split('\t');
+    if (parts.length < 7) continue;
+    cookieCount += 1;
+    const domain = (parts[0] || '').toLowerCase();
+    const expiry = Number(parts[4] || 0);
+    const name = (parts[5] || '').trim();
+    if (domain.includes('youtube.com') || domain.includes('google.com')) {
+      ytCount += 1;
+      if (authNames.has(name)) hasAuthCookie = true;
+      if (Number.isFinite(expiry) && expiry > maxExpiry) maxExpiry = expiry;
+    }
+  }
+
+  return {
+    totalLines: lines.length,
+    cookieCount,
+    ytCount,
+    hasAuthCookie,
+    maxExpiryMs: maxExpiry > 0 ? maxExpiry * 1000 : 0,
+  };
+}
+
+function showCookiesB64Toast(msg) {
+  const toast = document.getElementById('cookies-b64-toast');
+  if (!toast) return;
+  toast.textContent = msg;
+  toast.classList.remove('hidden');
+  clearTimeout(toast._hideTimer);
+  toast._hideTimer = setTimeout(() => toast.classList.add('hidden'), 3500);
+}
+
+function updateCookiesB64Conversion(rawText, fileName = '') {
+  const rawEl = document.getElementById('cookies-b64-raw');
+  const outEl = document.getElementById('cookies-b64-output');
+  const lenEl = document.getElementById('cookies-b64-len');
+  const copyBtn = document.getElementById('cookies-b64-copy-btn');
+  const statsEl = document.getElementById('cookies-b64-stats');
+
+  if (rawEl && rawEl.value !== rawText) rawEl.value = rawText;
+
+  const trimmed = String(rawText || '').trim();
+  if (!trimmed) {
+    if (outEl) outEl.value = '';
+    if (lenEl) lenEl.textContent = '0 chars';
+    if (copyBtn) copyBtn.disabled = true;
+    if (statsEl) {
+      statsEl.innerHTML = '';
+      statsEl.classList.add('hidden');
+    }
+    return;
+  }
+
+  const b64 = encodeUtf8ToBase64(rawText);
+  if (outEl) outEl.value = b64;
+  if (lenEl) lenEl.textContent = `${b64.length.toLocaleString()} chars`;
+  if (copyBtn) copyBtn.disabled = false;
+
+  if (statsEl) {
+    const info = parseNetscapeCookiesInfo(rawText);
+    const expiryText = info.maxExpiryMs
+      ? new Date(info.maxExpiryMs).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+      : 'Session / unknown';
+    const items = [];
+    if (fileName) items.push(`<span>File: <strong>${escHtml(fileName)}</strong></span>`);
+    items.push(`<span>Cookies: <strong>${info.cookieCount}</strong></span>`);
+    items.push(`<span>YouTube/Google: <strong>${info.ytCount}</strong></span>`);
+    items.push(`<span>Auth tokens: <strong>${info.hasAuthCookie ? '✅ Found' : '⚠️ Not detected'}</strong></span>`);
+    items.push(`<span>Max expiry: <strong>${escHtml(expiryText)}</strong></span>`);
+    statsEl.innerHTML = items.join('');
+    statsEl.classList.remove('hidden');
+  }
+}
+
+function initCookiesB64Workspace() {
+  if (cookiesB64Initialized) return;
+  cookiesB64Initialized = true;
+
+  const dropzone = document.getElementById('cookies-b64-dropzone');
+  const fileInput = document.getElementById('cookies-b64-file-input');
+  const rawEl = document.getElementById('cookies-b64-raw');
+  const outEl = document.getElementById('cookies-b64-output');
+  const copyBtn = document.getElementById('cookies-b64-copy-btn');
+  const clearBtn = document.getElementById('cookies-b64-clear-btn');
+  const resumeBtn = document.getElementById('cookies-b64-resume-btn');
+
+  const handleFile = (file) => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      updateCookiesB64Conversion(String(reader.result || ''), file.name);
+      showCookiesB64Toast('✅ Converted cookies.txt to Base64');
+    };
+    reader.onerror = () => showCookiesB64Toast('❌ Failed to read file');
+    reader.readAsText(file, 'utf-8');
+  };
+
+  dropzone?.addEventListener('click', () => fileInput?.click());
+  dropzone?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      fileInput?.click();
+    }
+  });
+  dropzone?.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    dropzone.classList.add('drag-over');
+  });
+  dropzone?.addEventListener('dragleave', () => dropzone.classList.remove('drag-over'));
+  dropzone?.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dropzone.classList.remove('drag-over');
+    const file = e.dataTransfer?.files?.[0];
+    if (file) handleFile(file);
+  });
+
+  fileInput?.addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (file) handleFile(file);
+    e.target.value = '';
+  });
+
+  rawEl?.addEventListener('input', () => {
+    updateCookiesB64Conversion(rawEl.value, '');
+  });
+
+  copyBtn?.addEventListener('click', async () => {
+    const val = outEl?.value || '';
+    if (!val) return;
+    try {
+      await navigator.clipboard.writeText(val);
+      showCookiesB64Toast('✅ Copied YT_COOKIES_B64 to clipboard!');
+    } catch {
+      outEl?.select();
+      document.execCommand('copy');
+      showCookiesB64Toast('✅ Copied YT_COOKIES_B64!');
+    }
+  });
+
+  clearBtn?.addEventListener('click', () => {
+    updateCookiesB64Conversion('', '');
+  });
+
+  resumeBtn?.addEventListener('click', async () => {
+    resumeBtn.disabled = true;
+    try {
+      await apiFetch('/api/studio/cookies-refreshed', { method: 'POST', body: '{}' });
+      showCookiesB64Toast('✅ Cookies marked refreshed — Studio loop resumed!');
+    } catch (err) {
+      showCookiesB64Toast(`❌ ${err.message}`);
+    } finally {
+      resumeBtn.disabled = false;
+    }
+  });
 }

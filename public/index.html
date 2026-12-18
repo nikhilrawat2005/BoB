@@ -1403,6 +1403,56 @@
           </div>
         </section>
 
+        <!-- YT Cookies -> Base64 Converter Workspace (Bob HQ & Automate HQ) -->
+        <section class="view view-workspace" id="view-cookies-b64">
+          <div class="view-header">
+            <div>
+              <h2 class="view-title">🍪 YT Cookies → Base64</h2>
+              <p class="view-sub">Drop your Netscape <code>cookies.txt</code> file to generate <code>YT_COOKIES_B64</code> for GitHub Secrets in one click.</p>
+            </div>
+            <button class="view-close icon-btn" title="Close (back to HQ)">✕</button>
+          </div>
+          <div class="view-body">
+            <div class="cookies-b64-shell">
+              <div id="cookies-b64-dropzone" class="cookies-b64-dropzone" tabindex="0" role="button" aria-label="Upload cookies.txt file">
+                <input type="file" id="cookies-b64-file-input" accept=".txt,text/plain" style="display:none;" />
+                <div class="cookies-b64-drop-icon" aria-hidden="true">
+                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                </div>
+                <strong>Click to select or drag &amp; drop <code>cookies.txt</code></strong>
+                <span class="cookies-b64-drop-hint">Supports Netscape HTTP Cookie File exports (processed 100% locally in your browser)</span>
+              </div>
+
+              <div id="cookies-b64-stats" class="cookies-b64-stats hidden"></div>
+
+              <div class="cookies-b64-grid">
+                <div class="cookies-b64-panel">
+                  <div class="cookies-b64-panel-head">
+                    <label for="cookies-b64-raw">Raw <code>cookies.txt</code> content (or paste directly)</label>
+                    <button type="button" id="cookies-b64-clear-btn" class="btn-small">Clear</button>
+                  </div>
+                  <textarea id="cookies-b64-raw" class="cookies-b64-textarea" rows="8" placeholder="# Netscape HTTP Cookie File&#10;.youtube.com&#9;TRUE&#9;/&#9;TRUE&#9;..."></textarea>
+                </div>
+
+                <div class="cookies-b64-panel">
+                  <div class="cookies-b64-panel-head">
+                    <label for="cookies-b64-output">Base64 Output (<code>YT_COOKIES_B64</code>)</label>
+                    <span id="cookies-b64-len" class="cookies-b64-len">0 chars</span>
+                  </div>
+                  <textarea id="cookies-b64-output" class="cookies-b64-textarea" rows="8" readonly placeholder="Base64 string will appear here automatically..."></textarea>
+                </div>
+              </div>
+
+              <div class="cookies-b64-actions">
+                <button type="button" id="cookies-b64-copy-btn" class="btn-small btn-accent" disabled>Copy YT_COOKIES_B64</button>
+                <a href="https://github.com/nikhilrawat2005/BoB/settings/secrets/actions" target="_blank" rel="noopener noreferrer" class="btn-small">Open GitHub Secrets ↗</a>
+                <button type="button" id="cookies-b64-resume-btn" class="btn-small">Mark Refreshed &amp; Resume Loop</button>
+                <span id="cookies-b64-toast" class="doc-toast hidden"></span>
+              </div>
+            </div>
+          </div>
+        </section>
+
         <!-- Reel Knowledge Web (Obsidian Mind Map) workspace -->
         <section class="view view-workspace" id="view-reel-web">
           <div class="view-header">

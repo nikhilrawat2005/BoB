@@ -174,8 +174,8 @@ if (require.main === module) {
           console.warn('[studio] background tick error:', err.message);
         });
       };
-      setTimeout(runBackgroundStudioTick, 30 * 1000);
-      setInterval(runBackgroundStudioTick, 10 * 60 * 1000);
+      setTimeout(runBackgroundStudioTick, 15 * 1000);
+      setInterval(runBackgroundStudioTick, 3 * 60 * 1000);
     }
   });
 }
