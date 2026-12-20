@@ -440,7 +440,7 @@ function runYtDlpOnce(fullArgs, opts = {}) {
 
 function runYtDlp(args, opts = {}) {
   const hasCookies = Boolean(activeCookiesPath && fs.existsSync(activeCookiesPath));
-  const baseArgs = ['--force-ipv4', '--js-runtimes', 'node'];
+  const baseArgs = ['--force-ipv4', '--js-runtimes', 'node', '--remote-components', 'ejs:github'];
 
   // Stale/revoked cookies or default web client on datacenter IPs frequently trigger
   // "This content isn't available" or bot challenges; detect rotated cookies and

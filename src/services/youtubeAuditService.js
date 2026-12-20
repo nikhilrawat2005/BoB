@@ -13,14 +13,22 @@ const youtubeUpload = require('./youtubeUploadService');
 const { DEFAULT_NICHES, LEGACY_NICHE_MAP, normalizeNicheWeights } = require('./youtubeTrendingService');
 const { upsertClipJobInSupabase } = require('../config/supabase');
 
-async function fetchVideoStats(accessToken, videoIds) {
+async function fetchVideoStats(auth, videoIds) {
   if (!videoIds.length) return {};
   const params = new URLSearchParams({
     part: 'statistics,snippet',
     id: videoIds.join(','),
   });
+  const headers = {};
+  if (auth.accessToken) {
+    headers.Authorization = `Bearer ${auth.accessToken}`;
+  } else if (auth.apiKey) {
+    params.set('key', auth.apiKey);
+  } else {
+    return {};
+  }
   const res = await httpFetch(`https://www.googleapis.com/youtube/v3/videos?${params.toString()}`, {
-    headers: { Authorization: `Bearer ${accessToken}` },
+    headers,
   });
   if (!res.ok) return {};
   const json = await res.json();
@@ -35,7 +43,7 @@ async function fetchVideoStats(accessToken, videoIds) {
   return map;
 }
 
-async function fetchTopComments(accessToken, videoId) {
+async function fetchTopComments(auth, videoId) {
   try {
     const params = new URLSearchParams({
       part: 'snippet',
@@ -43,8 +51,16 @@ async function fetchTopComments(accessToken, videoId) {
       maxResults: '10',
       order: 'relevance',
     });
+    const headers = {};
+    if (auth.accessToken) {
+      headers.Authorization = `Bearer ${auth.accessToken}`;
+    } else if (auth.apiKey) {
+      params.set('key', auth.apiKey);
+    } else {
+      return [];
+    }
     const res = await httpFetch(`https://www.googleapis.com/youtube/v3/commentThreads?${params.toString()}`, {
-      headers: { Authorization: `Bearer ${accessToken}` },
+      headers,
     });
     if (!res.ok) return [];
     const json = await res.json();
@@ -61,7 +77,17 @@ async function fetchTopComments(accessToken, videoId) {
  */
 async function auditRecentUploads(userId) {
   if (!db || !userId) throw new Error('Database not initialized');
-  const accessToken = await youtubeUpload.getValidAccessToken(userId);
+  const accessToken = await youtubeUpload.getValidAccessToken(userId).catch(() => null);
+  const apiKey = (process.env.YOUTUBE_API_KEY || '').trim() || null;
+  if (!accessToken && !apiKey) {
+    return {
+      auditedCount: 0,
+      skipped: true,
+      message: 'Skipped audit: neither a valid YouTube OAuth token nor YOUTUBE_API_KEY is configured.',
+      nicheScores: {},
+    };
+  }
+  const auth = { accessToken, apiKey };
 
   const snap = await db.collection('users').doc(userId).collection('clipJobs')
     .orderBy('startedAt', 'desc')
@@ -79,7 +105,7 @@ async function auditRecentUploads(userId) {
   }
 
   const videoIds = uploadedJobs.map((j) => j.youtubeVideoId).slice(0, 50);
-  const statsMap = await fetchVideoStats(accessToken, videoIds);
+  const statsMap = await fetchVideoStats(auth, videoIds);
 
   const nicheAgg = {};
   for (const key of Object.keys(DEFAULT_NICHES)) {
@@ -93,7 +119,7 @@ async function auditRecentUploads(userId) {
     const niche = DEFAULT_NICHES[rawNiche]
       ? rawNiche
       : (LEGACY_NICHE_MAP[rawNiche] || (/gaming/i.test(rawNiche) ? 'gaming' : 'podcasts'));
-    const topComments = st.comments > 0 ? await fetchTopComments(accessToken, job.youtubeVideoId) : [];
+    const topComments = st.comments > 0 ? await fetchTopComments(auth, job.youtubeVideoId) : [];
 
     // Engagement-weighted score
     const engRate = st.views > 0 ? ((st.likes + st.comments * 3) / st.views) * 100 : 0;
