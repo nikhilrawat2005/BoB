@@ -487,8 +487,9 @@ function runYtDlp(args, opts = {}) {
   }
 
   const errorLine = lastStderr.split(/\r?\n/).find((l) => /^ERROR:/i.test(l.trim()));
-  if (/Sign in to confirm you.?re not a bot/i.test(lastStderr)) {
-    throw new Error('YouTube blocked the GitHub runner IP ("Sign in to confirm you are not a bot"). Refresh YT_COOKIES_B64 in GitHub Actions Secrets.');
+  if (/Sign in to confirm you.?re not a bot/i.test(lastStderr) || cookiesDead) {
+    const detail = errorLine ? ` (${errorLine.trim().slice(0, 180)})` : '';
+    throw new Error(`YouTube cookies are no longer valid / bot check triggered${detail}. Refresh YT_COOKIES_B64 in GitHub Actions Secrets.`);
   }
   if (errorLine) {
     throw new Error(errorLine.trim().slice(0, 300));

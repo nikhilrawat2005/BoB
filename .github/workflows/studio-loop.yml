@@ -22,11 +22,16 @@ jobs:
             -H "Content-Type: application/json" \
             -d '{}')
           echo "$RESP"
-          if echo "$RESP" | grep -qE '"action":"(collect|generate|upload)"'; then
-            sleep 6
-            echo "Triggering follow-up Studio Loop tick #2"
-            curl -fsS -m 55 -X POST "${BASE_URL%/}/api/studio/cron-tick" \
-              -H "Authorization: Bearer ${CRON_SECRET}" \
-              -H "Content-Type: application/json" \
-              -d '{}' || true
-          fi
+          for i in 2 3 4 5; do
+            if echo "$RESP" | grep -qE '"action":"(collect|generate|upload|replenish)"'; then
+              sleep 6
+              echo "Triggering follow-up Studio Loop tick #$i"
+              RESP=$(curl -fsS -m 55 -X POST "${BASE_URL%/}/api/studio/cron-tick" \
+                -H "Authorization: Bearer ${CRON_SECRET}" \
+                -H "Content-Type: application/json" \
+                -d '{}' || echo '{}')
+              echo "$RESP"
+            else
+              break
+            fi
+          done

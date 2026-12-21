@@ -498,7 +498,7 @@ async function generateClips(userId, baseUrl, opts = {}) {
     };
   }
 
-  const limit = Math.max(1, Math.min(3, Number(opts.limit) || 1));
+  const limit = Math.max(1, Math.min(5, Number(opts.limit) || 1));
   const selected = pending.slice(0, limit);
   const createdJobs = [];
   const skipped = [];
@@ -960,6 +960,7 @@ async function runLoopTick(userId, baseUrl, opts = {}) {
             `Uploaded ${uploadsToday}/${settings.dailyUploadLimit} (${ready.length} stored) — collecting next 10 links`,
             5000
           );
+          action = 'replenish';
         } else if (state.cookiesExpired && uploadsToday >= settings.dailyUploadLimit) {
           state.status = 'completed_today';
           state.step = 'completed_today';
@@ -1092,10 +1093,12 @@ async function runLoopTick(userId, baseUrl, opts = {}) {
         } else if (discoveryDone) {
           state.status = 'collecting';
           state.step = 'collecting';
-          state.stepLabel = 'No captioned trending videos found today — retrying tomorrow';
-          state.nextActionAt = nextIstDayStart(now, 0, 15);
-          state.nextActionLabel = 'Next discovery cycle tomorrow';
-          state.lastError = 'Could not find enough captioned trending videos today.';
+          state.collectAttempts = 0;
+          state.collectEmptyCount = 0;
+          state.stepLabel = 'No new captioned videos in this pass — retrying fresh queries in 20 min';
+          state.nextActionAt = nowMs + 20 * MINUTE_MS;
+          state.nextActionLabel = `Retry discovery at ${formatIstTime(state.nextActionAt)}`;
+          state.lastError = 'No new captioned trending videos found in this pass.';
         } else if (added > 0) {
           state.status = 'collecting';
           state.step = 'collecting';
@@ -1138,6 +1141,8 @@ async function runLoopTick(userId, baseUrl, opts = {}) {
             `Batch complete (${ready.length} clips stored) — collecting next ${settings.dailyVideoLimit} links`,
             5000
           );
+          await saveAndSync();
+          return { action: 'replenish', state };
         } else {
           state.status = 'waiting';
           state.step = 'waiting';
@@ -1149,7 +1154,7 @@ async function runLoopTick(userId, baseUrl, opts = {}) {
         return { action: 'wait', state };
       }
 
-      detail = await generateClips(userId, baseUrl, { settings, limit: 3 });
+      detail = await generateClips(userId, baseUrl, { settings, limit: 5 });
       videos = detail.videos || await listBatchVideos(userId, state);
       jobs = await clipService.listClipJobs(userId, 300);
       jobVideoIds = jobVideoIdsFor(jobs);
@@ -1184,6 +1189,7 @@ async function runLoopTick(userId, baseUrl, opts = {}) {
           `Batch finished (${ready.length} clips stored) — collecting next ${settings.dailyVideoLimit} links`,
           5000
         );
+        action = 'replenish';
       }
       await saveAndSync();
       return { action, detail, state };
@@ -1212,7 +1218,7 @@ async function runLoopTick(userId, baseUrl, opts = {}) {
           5000
         );
         await saveAndSync();
-        return { action: 'wait', state };
+        return { action: 'replenish', state };
       }
       const nextDay = nextIstDayStart(now, 0, 15);
       state.nextActionAt = nextDay;
@@ -1258,7 +1264,7 @@ async function runLoopTick(userId, baseUrl, opts = {}) {
           5000
         );
         await saveAndSync();
-        return { action: 'wait', state };
+        return { action: 'replenish', state };
       }
 
       if (uploadsToday >= settings.dailyUploadLimit) {
