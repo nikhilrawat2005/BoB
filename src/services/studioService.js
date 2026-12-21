@@ -1043,7 +1043,7 @@ async function runLoopTick(userId, baseUrl, opts = {}) {
         state.status = 'waiting';
         state.step = 'waiting';
         state.stepLabel = 'YouTube cookies expired — refresh YT_COOKIES_B64 in Bob HQ & GitHub Secrets';
-        state.nextActionAt = nowMs + 6 * 3600 * 1000;
+        state.nextActionAt = nowMs + 15 * MINUTE_MS;
         state.nextActionLabel = 'Paused until YT_COOKIES_B64 refreshed';
       }
       await saveAndSync();

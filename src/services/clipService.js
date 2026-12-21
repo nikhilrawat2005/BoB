@@ -1261,6 +1261,12 @@ async function handleWorkerWebhook(body = {}) {
         ? { phase: 5, label: 'Clip rendered — ready for Studio upload', done: 5, total: 5 }
         : { phase: 5, label: 'Clip ready & published!', done: 5, total: 5 },
     });
+    if (renderedOnly && db && userId) {
+      await db.collection('studioLoops').doc(userId).set({
+        nextActionAt: Date.now(),
+        updatedAt: new Date().toISOString(),
+      }, { merge: true }).catch(() => {});
+    }
     return { ok: true };
   }
 

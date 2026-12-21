@@ -11037,12 +11037,15 @@ function renderStudioOverview(data) {
   const label = document.getElementById('studio-loop-label');
   if (label) {
     const tickPart = loop.lastTickAt ? ` · Last tick: ${studioWhen(new Date(loop.lastTickAt).getTime())}` : '';
+    const readyCountVal = Number(data.readyCount || 0);
     label.textContent = running
       ? `${loop.stepLabel || 'Loop running'}${loop.nextActionAt ? ` · Next: ${studioWhen(loop.nextActionAt)}` : ''}${tickPart}`
       : paused
         ? `${loop.stepLabel || 'Loop paused'} — resume to continue from this exact point.`
         : completed
-          ? 'All uploads for today are complete. The next cycle starts at 00:15 IST.'
+          ? (loop.cookiesExpired && readyCountVal > 0
+            ? `Today's uploads done · ${readyCountVal} ready clips queued for tomorrow (clip making paused until cookies refreshed).`
+            : 'All uploads for today are complete. The next cycle starts at 00:15 IST.')
           : 'Loop is off — start it to collect, render and upload automatically.';
   }
 
