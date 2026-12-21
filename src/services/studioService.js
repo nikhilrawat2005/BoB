@@ -1662,6 +1662,90 @@ async function retryStudioClip(userId, jobId, baseUrl) {
   return clipService.retryClipJob(userId, jobId, baseUrl);
 }
 
+async function deleteStudioVideo(userId, videoId) {
+  requireDb();
+  const cleanId = String(videoId || '').trim();
+  if (!cleanId) throw new Error('videoId is required');
+  invalidateOverviewCache(userId);
+
+  await videosRef(userId).doc(cleanId).delete().catch(() => {});
+
+  const jobs = await clipService.listClipJobs(userId, 300);
+  const matchingErrorJobs = jobs.filter(
+    (j) => (j.videoId === cleanId || j.sourceVideoId === cleanId) && j.status === 'error'
+  );
+  let deletedJobs = 0;
+  for (const job of matchingErrorJobs) {
+    const res = await clipService.deleteClipJob(userId, job.jobId).catch(() => ({ deleted: false }));
+    if (res?.deleted) deletedJobs += 1;
+  }
+
+  let state = ensureRunState(await getLoopState(userId), istDateKey());
+  const batchVideos = await listBatchVideos(userId, state);
+  state = {
+    ...state,
+    collectedCount: batchVideos.length,
+    failedCount: batchVideos.filter((v) => v.status === 'skipped' || v.status === 'error').length,
+  };
+  await saveLoopState(state);
+
+  return { deleted: true, videoId: cleanId, deletedJobs, remainingInBatch: batchVideos.length };
+}
+
+async function cleanupErrorVideos(userId) {
+  requireDb();
+  invalidateOverviewCache(userId);
+
+  const [videos, jobs] = await Promise.all([
+    listStudioVideos(userId, 200),
+    clipService.listClipJobs(userId, 300),
+  ]);
+
+  const jobsByVideo = new Map();
+  for (const job of jobs) {
+    const id = job.videoId || job.sourceVideoId;
+    if (!id) continue;
+    if (!jobsByVideo.has(id)) jobsByVideo.set(id, []);
+    jobsByVideo.get(id).push(job);
+  }
+
+  const toDelete = videos.filter((v) => {
+    if (v.status === 'error' || v.status === 'skipped') return true;
+    const vJobs = jobsByVideo.get(v.videoId) || [];
+    return vJobs.length > 0 && vJobs.every((j) => j.status === 'error');
+  });
+
+  let deletedVideos = 0;
+  let deletedJobs = 0;
+  if (toDelete.length > 0) {
+    const batch = db.batch();
+    for (const v of toDelete) {
+      batch.delete(videosRef(userId).doc(v.videoId));
+      deletedVideos += 1;
+    }
+    await batch.commit();
+
+    for (const v of toDelete) {
+      const vJobs = (jobsByVideo.get(v.videoId) || []).filter((j) => j.status === 'error');
+      for (const job of vJobs) {
+        const res = await clipService.deleteClipJob(userId, job.jobId).catch(() => ({ deleted: false }));
+        if (res?.deleted) deletedJobs += 1;
+      }
+    }
+  }
+
+  let state = ensureRunState(await getLoopState(userId), istDateKey());
+  const batchVideos = await listBatchVideos(userId, state);
+  state = {
+    ...state,
+    collectedCount: batchVideos.length,
+    failedCount: batchVideos.filter((v) => v.status === 'skipped' || v.status === 'error').length,
+  };
+  await saveLoopState(state);
+
+  return { deletedVideos, deletedJobs, remainingInBatch: batchVideos.length };
+}
+
 async function runLoopTickForAll(baseUrl) {
   requireDb();
   const snap = await db.collection('studioLoops').where('enabled', '==', true).limit(10).get();
@@ -1692,6 +1776,8 @@ module.exports = {
   runLoopTickForAll,
   getOverview,
   retryStudioClip,
+  deleteStudioVideo,
+  cleanupErrorVideos,
   markCookiesRefreshed,
   buildUploadSlots,
   formatIstTime,

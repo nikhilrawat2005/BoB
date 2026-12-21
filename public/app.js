@@ -10843,6 +10843,7 @@ function initYtAutomateWorkspace() {
     document.getElementById('studio-loop-btn')?.addEventListener('click', triggerStudioLoop);
     document.getElementById('studio-pause-btn')?.addEventListener('click', triggerStudioPause);
     document.getElementById('studio-refresh-btn')?.addEventListener('click', () => loadStudioOverview());
+    document.getElementById('studio-clear-error-videos-btn')?.addEventListener('click', clearStudioErrorVideos);
     document.getElementById('yt-clear-errors-btn')?.addEventListener('click', clearYtErrorClips);
     document.getElementById('yt-clean-storage-btn')?.addEventListener('click', cleanYtUploadedStorage);
     document.getElementById('yt-showcase-filters')?.addEventListener('click', (ev) => {
@@ -11172,7 +11173,10 @@ function renderStudioUploadSlots(slots) {
 function renderStudioVideos(videos, stats, settings) {
   const el = document.getElementById('studio-videos-list');
   const note = document.getElementById('studio-video-note');
+  const clearBtn = document.getElementById('studio-clear-error-videos-btn');
   if (note) note.textContent = `${Number(stats.videosCollected || videos.length)} / ${Number(settings.dailyVideoLimit || 10)} collected today`;
+  const hasErrors = videos.some((v) => v.status === 'error' || v.status === 'skipped');
+  if (clearBtn) clearBtn.style.display = hasErrors ? '' : 'none';
   if (!el) return;
   if (!videos.length) {
     el.innerHTML = '<div class="studio-empty">No videos collected yet. Use “Collect 10 Links” or start the daily loop.</div>';
@@ -11181,16 +11185,37 @@ function renderStudioVideos(videos, stats, settings) {
   el.innerHTML = videos.map((v, i) => {
     const status = String(v.status || 'collected');
     const clips = Number(v.clipCount || 0);
-    return `<a class="studio-video-row" href="${escHtml(v.url || `https://www.youtube.com/watch?v=${v.videoId}`)}" target="_blank" rel="noopener" title="${escHtml(v.error || v.title || '')}">
+    const isErr = status === 'error' || status === 'skipped';
+    const removeBtn = isErr
+      ? `<button type="button" class="btn-small btn-danger-subtle" data-delete-studio-video="${escHtml(v.videoId)}" title="Remove failed video to collect a fresh link">×</button>`
+      : '';
+    return `<div class="studio-video-row${isErr ? ' has-remove' : ''}" title="${escHtml(v.error || v.title || '')}">
       <div class="studio-video-rank">${i + 1}</div>
-      <div class="studio-video-main">
+      <a class="studio-video-main studio-video-main-link" href="${escHtml(v.url || `https://www.youtube.com/watch?v=${v.videoId}`)}" target="_blank" rel="noopener">
         <div class="studio-video-title">${escHtml(v.title || v.videoId)}</div>
         <div class="studio-video-meta">${escHtml(v.channelTitle || 'YouTube')} · ${formatCompactCount(v.viewCount || 0)} views${v.durationSec ? ` · ${Math.round(Number(v.durationSec) / 60)} min` : ''}</div>
-      </div>
+      </a>
       <span class="studio-pill ${escHtml(status)}">${escHtml(status.replace(/_/g, ' '))}</span>
       <span class="studio-video-count">${clips} ${clips === 1 ? 'clip' : 'clips'}</span>
-    </a>`;
+      ${removeBtn}
+    </div>`;
   }).join('');
+  el.querySelectorAll('[data-delete-studio-video]').forEach((btn) => {
+    btn.addEventListener('click', async (ev) => {
+      ev.stopPropagation();
+      const videoId = btn.dataset.deleteStudioVideo;
+      if (!videoId) return;
+      btn.disabled = true;
+      try {
+        await apiFetch(`/api/studio/videos/${encodeURIComponent(videoId)}`, { method: 'DELETE' });
+        await loadStudioOverview();
+        await loadYtAutoJobs();
+      } catch (err) {
+        alert('Failed to remove video: ' + err.message);
+        btn.disabled = false;
+      }
+    });
+  });
 }
 
 function renderStudioClips(clips) {
@@ -11685,6 +11710,23 @@ async function triggerYtManualClip() {
 }
 
 let ytShowcaseFilter = 'all';
+
+async function clearStudioErrorVideos() {
+  const btn = document.getElementById('studio-clear-error-videos-btn');
+  if (btn) btn.disabled = true;
+  try {
+    const res = await apiFetch('/api/studio/videos/cleanup-errors', { method: 'POST', body: '{}' });
+    await loadStudioOverview();
+    await loadYtAutoJobs();
+    if (res?.deletedVideos === 0) {
+      alert('No error or skipped videos to remove.');
+    }
+  } catch (err) {
+    alert('Failed to remove error videos: ' + err.message);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
 
 async function clearYtErrorClips() {
   const btn = document.getElementById('yt-clear-errors-btn');

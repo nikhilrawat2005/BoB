@@ -7710,6 +7710,12 @@ body.collab-on .collab-state { color: #fff; background: var(--green); }
   color: var(--text3, #868f9e);
 }
 
+.studio-panel-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .studio-pipeline {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -7799,6 +7805,16 @@ body.collab-on .collab-state { color: #fff; background: var(--green); }
   border-radius: 8px;
   background: var(--bg2, #080a10);
   border: 1px solid rgba(255, 255, 255, 0.04);
+}
+
+.studio-video-row.has-remove {
+  grid-template-columns: 26px minmax(0, 1fr) 92px 64px 26px;
+}
+
+.studio-video-main-link {
+  text-decoration: none;
+  color: inherit;
+  cursor: pointer;
 }
 
 .studio-video-rank {

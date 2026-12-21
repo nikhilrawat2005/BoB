@@ -163,4 +163,22 @@ router.post('/clips/:jobId/retry', async (req, res) => {
   }
 });
 
+router.post('/videos/cleanup-errors', async (req, res) => {
+  try {
+    const result = await studioService.cleanupErrorVideos(req.userId);
+    return res.json({ ok: true, ...result });
+  } catch (err) {
+    return fail(res, err);
+  }
+});
+
+router.delete('/videos/:videoId', async (req, res) => {
+  try {
+    const result = await studioService.deleteStudioVideo(req.userId, req.params.videoId);
+    return res.json({ ok: true, ...result });
+  } catch (err) {
+    return fail(res, err);
+  }
+});
+
 module.exports = router;

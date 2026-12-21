@@ -1195,7 +1195,10 @@
               <div class="studio-panel">
                 <div class="studio-panel-head">
                   <h3>Video Queue</h3>
-                  <span class="studio-panel-note" id="studio-video-note">0 / 10 collected</span>
+                  <div class="studio-panel-head-actions">
+                    <span class="studio-panel-note" id="studio-video-note">0 / 10 collected</span>
+                    <button type="button" class="btn-small btn-danger-subtle" id="studio-clear-error-videos-btn" title="Remove error/skipped videos so you can collect fresh links">Clear Errors</button>
+                  </div>
                 </div>
                 <div id="studio-videos-list" class="studio-videos-list">
                   <div class="studio-empty">No videos collected yet. Use “Collect 10 Links” or start the daily loop.</div>
