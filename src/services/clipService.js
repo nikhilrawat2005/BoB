@@ -1279,7 +1279,7 @@ async function handleWorkerWebhook(body = {}) {
       finishedAt: new Date().toISOString(),
       progress: { phase: 0, label: `Failed: ${errMsg}`, done: 0, total: 5 },
     });
-    if (db && userId && /not a bot|Refresh YT_COOKIES_B64|cookies are no longer valid/i.test(errMsg)) {
+    if (db && userId && /not a bot|sign in to confirm|Refresh YT_COOKIES_B64|YT_COOKIES_B64|cookies are no longer valid|cookies.*expired/i.test(errMsg)) {
       await db.collection('studioLoops').doc(userId).set({
         cookiesExpired: true,
         cookiesExpiredAt: new Date().toISOString(),

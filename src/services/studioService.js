@@ -358,6 +358,16 @@ async function releaseLoopLock(userId) {
 async function collectVideos(userId, opts = {}) {
   const settings = opts.settings || await getStudioSettings(userId);
   let state = ensureRunState(await getLoopState(userId), istDateKey());
+  if (state.cookiesExpired && !opts.ignoreCookiesExpired) {
+    const existing = await listBatchVideos(userId, state);
+    return {
+      added: [],
+      videos: existing,
+      remaining: Math.max(0, settings.dailyVideoLimit - existing.length),
+      pausedForCookies: true,
+      message: 'YouTube cookies expired — refresh YT_COOKIES_B64 & click Mark Refreshed to resume link collection.',
+    };
+  }
   const batchId = activeBatchIdFor(state);
 
   const existing = await listBatchVideos(userId, state);
@@ -443,6 +453,20 @@ async function generateClips(userId, baseUrl, opts = {}) {
   invalidateOverviewCache(userId);
   const settings = opts.settings || await getStudioSettings(userId);
   let state = ensureRunState(await getLoopState(userId), istDateKey());
+  if (state.cookiesExpired && !opts.ignoreCookiesExpired) {
+    const videos = await listBatchVideos(userId, state);
+    return {
+      processed: 0,
+      created: 0,
+      jobs: [],
+      skipped: [],
+      errors: [],
+      pending: 0,
+      videos,
+      pausedForCookies: true,
+      message: 'YouTube cookies expired — refresh YT_COOKIES_B64 & click Mark Refreshed to resume clip making.',
+    };
+  }
   const batchId = activeBatchIdFor(state);
   const videos = await listBatchVideos(userId, state);
   const jobs = await clipService.listClipJobs(userId, 300);
@@ -1086,7 +1110,7 @@ async function runLoopTick(userId, baseUrl, opts = {}) {
         state.status = 'waiting';
         state.step = 'waiting';
         state.stepLabel = 'YouTube cookies expired — refresh YT_COOKIES_B64 in Bob HQ & GitHub Secrets';
-        state.nextActionAt = nowMs + 15 * MINUTE_MS;
+        state.nextActionAt = nowMs + 6 * 60 * MINUTE_MS;
         state.nextActionLabel = 'Paused until YT_COOKIES_B64 refreshed';
       }
       await saveAndSync();
@@ -1480,8 +1504,13 @@ async function startLoop(userId, baseUrl, opts = {}) {
   const discoveryDone = Number(state.collectAttempts || 0) >= 3;
   const prevStatus = state.pausedFromStatus;
 
+  const cookiesRefreshed = Boolean(opts.cookiesRefreshed);
+  const keepCookiesExpired = wasCookiesExpired && !cookiesRefreshed;
+
   let status = 'collecting';
-  if (pending.length > 0 && (videos.length >= settings.dailyVideoLimit || discoveryDone || ['generating', 'uploading', 'waiting'].includes(prevStatus))) {
+  if (keepCookiesExpired) {
+    status = ready.length > 0 ? 'uploading' : 'waiting';
+  } else if (pending.length > 0 && (videos.length >= settings.dailyVideoLimit || discoveryDone || ['generating', 'uploading', 'waiting'].includes(prevStatus))) {
     status = 'generating';
   } else if (videos.length >= settings.dailyVideoLimit && pending.length === 0) {
     startNextReplenishBatch(state, 'Starting fresh 10-link batch', 0);
@@ -1493,21 +1522,23 @@ async function startLoop(userId, baseUrl, opts = {}) {
   state = {
     ...state,
     enabled: true,
-    cookiesExpired: false,
-    cookiesExpiredAt: null,
+    cookiesExpired: keepCookiesExpired,
+    cookiesExpiredAt: keepCookiesExpired ? (rawState.cookiesExpiredAt || new Date().toISOString()) : null,
     status,
     step: status,
-    stepLabel: status === 'collecting'
-      ? 'Loop started — collecting trending links'
-      : status === 'generating'
-        ? 'Loop resumed — generating clips'
-        : 'Loop resumed — upload schedule active',
+    stepLabel: keepCookiesExpired
+      ? 'YouTube cookies expired — clip making paused until YT_COOKIES_B64 refreshed'
+      : status === 'collecting'
+        ? 'Loop started — collecting trending links'
+        : status === 'generating'
+          ? 'Loop resumed — generating clips'
+          : 'Loop resumed — upload schedule active',
     pausedAt: null,
     pausedFromStatus: null,
     startedAt: state.startedAt || new Date().toISOString(),
     nextActionAt: Date.now(),
-    nextActionLabel: 'Starting now',
-    lastError: null,
+    nextActionLabel: keepCookiesExpired ? 'Paused until YT_COOKIES_B64 refreshed' : 'Starting now',
+    lastError: keepCookiesExpired ? (rawState.lastError || state.lastError) : null,
   };
   await saveLoopState(state, { allowResume: true });
   await upsertRun(userId, state, {
@@ -1518,7 +1549,7 @@ async function startLoop(userId, baseUrl, opts = {}) {
   });
 
   let retried = { retriedCount: 0, retriedJobIds: [] };
-  if (baseUrl && (opts.retryErrors || wasCookiesExpired)) {
+  if (baseUrl && (opts.retryErrors || cookiesRefreshed)) {
     retried = await retryRecoverableErrorClips(userId, baseUrl, {
       cookiesExpiredAtMs,
       allRecentErrors: Boolean(opts.retryErrors),
@@ -1772,7 +1803,7 @@ async function retryRecoverableErrorClips(userId, baseUrl, opts = {}) {
 
 async function markCookiesRefreshed(userId, baseUrl) {
   invalidateOverviewCache(userId);
-  return startLoop(userId, baseUrl, { retryErrors: true });
+  return startLoop(userId, baseUrl, { cookiesRefreshed: true, retryErrors: true });
 }
 
 async function retryStudioClip(userId, jobId, baseUrl) {
