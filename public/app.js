@@ -10862,7 +10862,11 @@ function initYtAutomateWorkspace() {
       if (!view?.classList.contains('active') || document.visibilityState === 'hidden') return;
       const pipe = ytStudioOverview?.pipeline || [];
       const hasRendering = pipe.some((p) => ['queued', 'rendering'].includes(p.key) && Number(p.count || 0) > 0);
-      if (hasRendering) loadStudioOverview({ silent: true });
+      const loop = ytStudioOverview?.loop;
+      const loopRunning = Boolean(loop?.enabled) && !['paused', 'completed_today'].includes(loop?.status);
+      if (hasRendering || loopRunning) {
+        loadStudioOverview({ silent: true });
+      }
     }, 60000);
   }
   if (!ytStudioWatchTimer) {
@@ -10968,6 +10972,10 @@ function updateStudioLiveWatch() {
       slotsNoteEl.textContent = `${clockText} · ${gapMinutes} min gap`;
     }
   }
+
+  if (document.visibilityState !== 'hidden') {
+    maybeAutoTickStudio(nowMs);
+  }
 }
 
 function studioWhen(ms) {
@@ -11007,6 +11015,7 @@ async function loadStudioOverview(opts = {}) {
     renderStudioOverview(data);
     updateStudioLiveWatch();
     renderYtKpis(ytAutoJobsCache);
+    maybeAutoTickStudio(srvMs && Number.isFinite(srvMs) ? srvMs : Date.now() + ytStudioServerOffsetMs);
   } catch (err) {
     if (!opts.silent) console.warn('[studio] overview failed:', err.message);
     const errEl = document.getElementById('studio-last-error');
@@ -12056,6 +12065,7 @@ function updateCookiesB64Conversion(rawText, fileName = '') {
   const outEl = document.getElementById('cookies-b64-output');
   const lenEl = document.getElementById('cookies-b64-len');
   const copyBtn = document.getElementById('cookies-b64-copy-btn');
+  const panelCopyBtn = document.getElementById('cookies-b64-panel-copy-btn');
   const statsEl = document.getElementById('cookies-b64-stats');
 
   if (rawEl && rawEl.value !== rawText) rawEl.value = rawText;
@@ -12065,6 +12075,7 @@ function updateCookiesB64Conversion(rawText, fileName = '') {
     if (outEl) outEl.value = '';
     if (lenEl) lenEl.textContent = '0 chars';
     if (copyBtn) copyBtn.disabled = true;
+    if (panelCopyBtn) panelCopyBtn.disabled = true;
     if (statsEl) {
       statsEl.innerHTML = '';
       statsEl.classList.add('hidden');
@@ -12076,6 +12087,7 @@ function updateCookiesB64Conversion(rawText, fileName = '') {
   if (outEl) outEl.value = b64;
   if (lenEl) lenEl.textContent = `${b64.length.toLocaleString()} chars`;
   if (copyBtn) copyBtn.disabled = false;
+  if (panelCopyBtn) panelCopyBtn.disabled = false;
 
   if (statsEl) {
     const info = parseNetscapeCookiesInfo(rawText);
@@ -12102,8 +12114,43 @@ function initCookiesB64Workspace() {
   const rawEl = document.getElementById('cookies-b64-raw');
   const outEl = document.getElementById('cookies-b64-output');
   const copyBtn = document.getElementById('cookies-b64-copy-btn');
+  const panelCopyBtn = document.getElementById('cookies-b64-panel-copy-btn');
   const clearBtn = document.getElementById('cookies-b64-clear-btn');
   const resumeBtn = document.getElementById('cookies-b64-resume-btn');
+
+  const copyCookiesB64ToClipboard = async (btn) => {
+    const val = outEl?.value || '';
+    if (!val) return;
+    let copied = false;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(val);
+        copied = true;
+      }
+    } catch (_) {
+      copied = false;
+    }
+    if (!copied && outEl) {
+      outEl.focus();
+      outEl.select();
+      outEl.setSelectionRange(0, val.length);
+      try {
+        copied = document.execCommand('copy');
+      } catch (_) {
+        copied = false;
+      }
+    }
+    if (copied && btn) {
+      const orig = btn.dataset.origLabel || btn.textContent;
+      btn.dataset.origLabel = orig;
+      btn.textContent = 'Copied ✓';
+      clearTimeout(btn._copyResetTimer);
+      btn._copyResetTimer = setTimeout(() => {
+        btn.textContent = btn.dataset.origLabel || orig;
+      }, 2000);
+    }
+    showCookiesB64Toast(copied ? '✅ Copied YT_COOKIES_B64 to clipboard!' : '❌ Copy failed — select the Base64 box and copy manually');
+  };
 
   const handleFile = (file) => {
     if (!file) return;
@@ -12145,18 +12192,8 @@ function initCookiesB64Workspace() {
     updateCookiesB64Conversion(rawEl.value, '');
   });
 
-  copyBtn?.addEventListener('click', async () => {
-    const val = outEl?.value || '';
-    if (!val) return;
-    try {
-      await navigator.clipboard.writeText(val);
-      showCookiesB64Toast('✅ Copied YT_COOKIES_B64 to clipboard!');
-    } catch {
-      outEl?.select();
-      document.execCommand('copy');
-      showCookiesB64Toast('✅ Copied YT_COOKIES_B64!');
-    }
-  });
+  copyBtn?.addEventListener('click', () => copyCookiesB64ToClipboard(copyBtn));
+  panelCopyBtn?.addEventListener('click', () => copyCookiesB64ToClipboard(panelCopyBtn));
 
   clearBtn?.addEventListener('click', () => {
     updateCookiesB64Conversion('', '');

@@ -845,8 +845,21 @@ async function runLoopTick(userId, baseUrl, opts = {}) {
       return { skipped: true, reason: 'Loop is paused.', state: ensureRunState(rawState, dateKey) };
     }
 
+    const settings = await getStudioSettings(userId);
+    const startMs = istStartOfDay(now, settings.uploadStartHourIst, 0);
     let state = ensureRunState(rawState, dateKey);
     const sameDay = rawState.runDate === dateKey && Boolean(rawState.runId);
+    const graceMs = ['uploading', 'waiting'].includes(state.status) ? 2 * MINUTE_MS : 0;
+    const nextActionNotDue = sameDay
+      && ['collecting', 'generating', 'uploading', 'waiting'].includes(state.status)
+      && state.nextActionAt
+      && toMs(state.nextActionAt) > (nowMs + graceMs);
+    const gapMs = settings.uploadGapMinutes * MINUTE_MS;
+    const lastUpMs = toMs(state.lastUploadAt);
+    const maybeUploadDue = nowMs >= startMs
+      && Number(state.uploadedCount || 0) < settings.dailyUploadLimit
+      && (!lastUpMs || (lastUpMs + gapMs) <= (nowMs + 2 * MINUTE_MS));
+
     if (sameDay) {
       if (state.status === 'completed_today' && state.cookiesExpired) {
         const auditAttemptDate = state.lastAuditAttemptAt ? istDateKey(new Date(state.lastAuditAttemptAt)) : null;
@@ -854,13 +867,7 @@ async function runLoopTick(userId, baseUrl, opts = {}) {
           return { action: 'wait', skipped: true, reason: 'Today uploads & audit complete', state };
         }
       }
-      // Allow a 2-minute early grace for upload/wait ticks so cron jitter never skips a scheduled upload slot.
-      const graceMs = ['uploading', 'waiting'].includes(state.status) ? 2 * MINUTE_MS : 0;
-      if (
-        ['collecting', 'generating', 'uploading', 'waiting'].includes(state.status)
-        && state.nextActionAt
-        && toMs(state.nextActionAt) > (nowMs + graceMs)
-      ) {
+      if (nextActionNotDue && !maybeUploadDue) {
         return { action: 'wait', skipped: true, reason: 'Next action not due yet', state };
       }
     }
@@ -868,7 +875,6 @@ async function runLoopTick(userId, baseUrl, opts = {}) {
     locked = await acquireLoopLock(userId);
     if (!locked) return { skipped: true, reason: 'Loop is already being processed.' };
 
-    const settings = await getStudioSettings(userId);
     state = ensureRunState(await getLoopState(userId), dateKey);
     if (!state.enabled) {
       await saveLoopState(state);
@@ -888,7 +894,6 @@ async function runLoopTick(userId, baseUrl, opts = {}) {
     let ready = jobs
       .filter((j) => j.status === 'rendered' && j.clipVideoUrl && !j.youtubeVideoId)
       .sort((a, b) => toMs(a.createdAt || a.startedAt) - toMs(b.createdAt || b.startedAt));
-    const startMs = istStartOfDay(now, settings.uploadStartHourIst, 0);
     let action = 'wait';
     let detail = null;
 
@@ -1022,6 +1027,10 @@ async function runLoopTick(userId, baseUrl, opts = {}) {
       }
       await saveAndSync();
       return { action, detail, state };
+    }
+
+    if (nextActionNotDue && !(state.status === 'waiting' && ready.length > 0 && uploadsToday < settings.dailyUploadLimit)) {
+      return { action: 'wait', skipped: true, reason: 'Next action not due yet', state };
     }
 
     // If cookies expired, pause clip collection & generation while still allowing stored clips to upload.

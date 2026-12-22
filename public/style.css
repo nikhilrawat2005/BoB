@@ -8121,6 +8121,12 @@ body.collab-on .collab-state { color: #fff; background: var(--green); }
   font-size: 13px;
 }
 
+.cookies-b64-head-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .cookies-b64-len {
   font-size: 12px;
   opacity: 0.7;
