@@ -12202,8 +12202,13 @@ function initCookiesB64Workspace() {
   resumeBtn?.addEventListener('click', async () => {
     resumeBtn.disabled = true;
     try {
-      await apiFetch('/api/studio/cookies-refreshed', { method: 'POST', body: '{}' });
-      showCookiesB64Toast('✅ Cookies marked refreshed — Studio loop resumed!');
+      const res = await apiFetch('/api/studio/cookies-refreshed', { method: 'POST', body: '{}' });
+      const retried = Number(res?.retriedClipsCount || 0);
+      showCookiesB64Toast(
+        retried > 0
+          ? `✅ Cookies refreshed — retried ${retried} failed clip${retried === 1 ? '' : 's'} & resumed loop!`
+          : '✅ Cookies marked refreshed — Studio loop resumed!'
+      );
     } catch (err) {
       showCookiesB64Toast(`❌ ${err.message}`);
     } finally {
