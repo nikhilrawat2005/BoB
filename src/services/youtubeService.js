@@ -246,49 +246,66 @@ function parseTranscriptXml(xml, lang = 'en') {
   return results;
 }
 
+function rankCaptionTracks(tracks = []) {
+  if (!Array.isArray(tracks) || tracks.length === 0) return [];
+  // Prefer Hindi / Indian-English / original tracks before auto-translated ones so
+  // Hindi podcasts never pick sparse/broken auto-translated English over Hindi captions.
+  const preferredLangs = ['hi', 'hi-IN', 'a.hi', 'en-IN', 'en', 'en-US', 'en-GB', 'a.en'];
+  const scoreTrack = (t) => {
+    const code = String(t.languageCode || '').toLowerCase();
+    const vss = String(t.vssId || '').toLowerCase();
+    const exactIdx = preferredLangs.findIndex((p) => p.toLowerCase() === code);
+    let score = exactIdx >= 0 ? (100 - exactIdx * 5) : 10;
+    if (code.startsWith('hi')) score += 20;
+    else if (code.startsWith('en')) score += 12;
+    if (vss && !vss.startsWith('a.')) score += 4; // slight preference for manual vs ASR of same lang
+    return score;
+  };
+  return [...tracks].sort((a, b) => scoreTrack(b) - scoreTrack(a));
+}
+
 function pickPreferredCaptionTrack(tracks = []) {
-  if (!Array.isArray(tracks) || tracks.length === 0) return null;
-  const preferredLangs = ['en', 'en-US', 'en-GB', 'en-IN', 'a.en', 'hi', 'hi-IN', 'a.hi'];
-  for (const code of preferredLangs) {
-    const exact = tracks.find((t) => String(t.languageCode || '').toLowerCase() === code.toLowerCase());
-    if (exact) return exact;
-  }
-  const enPrefix = tracks.find((t) => String(t.languageCode || '').toLowerCase().startsWith('en'));
-  if (enPrefix) return enPrefix;
-  const hiPrefix = tracks.find((t) => String(t.languageCode || '').toLowerCase().startsWith('hi'));
-  if (hiPrefix) return hiPrefix;
-  return tracks[0];
+  return rankCaptionTracks(tracks)[0] || null;
 }
 
 async function fetchCaptionTrackItems(tracks, deadlineMs) {
-  const track = pickPreferredCaptionTrack(tracks);
-  if (!track?.baseUrl) return { items: null, status: 'no_captions' };
-  let captionUrl;
-  try {
-    captionUrl = new URL(track.baseUrl);
-  } catch {
-    return { items: null, status: 'unknown' };
+  const rankedTracks = rankCaptionTracks(tracks);
+  if (rankedTracks.length === 0) return { items: null, status: 'no_captions' };
+
+  let lastResult = { items: null, status: 'no_captions' };
+  for (const track of rankedTracks.slice(0, 4)) {
+    if (!track?.baseUrl) continue;
+    let captionUrl;
+    try {
+      captionUrl = new URL(track.baseUrl);
+    } catch {
+      continue;
+    }
+    if (!captionUrl.hostname.endsWith('.youtube.com')) continue;
+
+    const remaining = deadlineMs - Date.now();
+    if (remaining < 500) return { items: null, status: 'timeout', reason: 'Transcript caption fetch timed out' };
+
+    const capCtrl = new AbortController();
+    const capTimer = setTimeout(() => capCtrl.abort(), Math.min(remaining, 7000));
+    const capRes = await httpFetch(track.baseUrl, {
+      signal: capCtrl.signal,
+      headers: { 'User-Agent': USER_AGENT_WEB },
+    }).finally(() => clearTimeout(capTimer));
+
+    if (capRes.status === 429 || capRes.status === 403) {
+      return { items: null, status: 'blocked', reason: `YouTube caption track returned HTTP ${capRes.status}.` };
+    }
+    if (!capRes.ok) {
+      lastResult = { items: null, status: 'unknown', reason: `Caption HTTP ${capRes.status}` };
+      continue;
+    }
+    const xml = await capRes.text();
+    const items = parseTranscriptXml(xml, track.languageCode || 'hi');
+    if (items.length > 0) return { items, status: 'ok' };
+    lastResult = { items: null, status: 'unknown', reason: 'Empty caption XML' };
   }
-  if (!captionUrl.hostname.endsWith('.youtube.com')) return { items: null, status: 'unknown' };
-
-  const remaining = deadlineMs - Date.now();
-  if (remaining < 500) return { items: null, status: 'timeout', reason: 'Transcript caption fetch timed out' };
-
-  const capCtrl = new AbortController();
-  const capTimer = setTimeout(() => capCtrl.abort(), Math.min(remaining, 7000));
-  const capRes = await httpFetch(track.baseUrl, {
-    signal: capCtrl.signal,
-    headers: { 'User-Agent': USER_AGENT_WEB },
-  }).finally(() => clearTimeout(capTimer));
-
-  if (capRes.status === 429 || capRes.status === 403) {
-    return { items: null, status: 'blocked', reason: `YouTube caption track returned HTTP ${capRes.status}.` };
-  }
-  if (!capRes.ok) return { items: null, status: 'unknown', reason: `Caption HTTP ${capRes.status}` };
-  const xml = await capRes.text();
-  const items = parseTranscriptXml(xml, track.languageCode || 'en');
-  if (items.length > 0) return { items, status: 'ok' };
-  return { items: null, status: 'unknown', reason: 'Empty caption XML' };
+  return lastResult;
 }
 
 async function fetchTranscriptViaInnerTubeClients(videoId, deadlineMs) {

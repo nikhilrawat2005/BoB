@@ -564,6 +564,7 @@ async function generateClips(userId, baseUrl, opts = {}) {
           batchId,
           clipIndex: 0,
           clipCount: 1,
+          requestedMaxClips: settings.maxClipsPerVideo,
           deferUpload: true,
           autoUpload: false,
           skipTranscriptPreflight: true,
@@ -756,25 +757,30 @@ function computeNextUploadAt(now, settings, uploadsToday, lastUploadAt, todayUpl
     };
   }
   const { uploadedSlotSet } = mapUploadedSlots(settings, uploadsToday, start, gapMs, todayUploadedJobs, lastUploadAt);
-  // Fixed-slot schedule: always target the current or next un-uploaded slot at `start + idx * gapMs` (no drift).
-  const currentIdx = refMs < start ? 0 : Math.min(limit - 1, Math.floor((refMs - start) / gapMs));
+
+  // Pick the earliest un-uploaded slot of the day so delayed crons / cold starts
+  // automatically catch up missed slots instead of skipping them until night.
   let nextSlotIdx = -1;
-  for (let i = currentIdx; i < limit; i += 1) {
+  for (let i = 0; i < limit; i += 1) {
     if (!uploadedSlotSet.has(i)) {
       nextSlotIdx = i;
       break;
     }
   }
-  if (nextSlotIdx === -1) {
-    for (let i = 0; i < limit; i += 1) {
-      if (!uploadedSlotSet.has(i)) {
-        nextSlotIdx = i;
-        break;
-      }
-    }
-  }
   const slotAt = nextSlotIdx >= 0 ? (start + nextSlotIdx * gapMs) : nextIstDayStart(now, settings.uploadStartHourIst, 0);
+  const lastUpMs = toMs(lastUploadAt);
+  const sameDayLastUp = lastUpMs > 0 && istDateKey(new Date(lastUpMs)) === istDateKey(new Date(refMs));
+  const catchUpSpacingMs = Math.min(gapMs, 8 * MINUTE_MS);
+
   if (slotAt <= refMs) {
+    if (sameDayLastUp && (refMs - lastUpMs) < catchUpSpacingMs) {
+      const nextCatchUpAt = lastUpMs + catchUpSpacingMs;
+      return {
+        at: nextCatchUpAt,
+        slotIndex: nextSlotIdx,
+        label: `Catch-up at ${formatIstTime(nextCatchUpAt)} IST`,
+      };
+    }
     return { at: slotAt, slotIndex: nextSlotIdx, label: 'Ready now' };
   }
   return { at: slotAt, slotIndex: nextSlotIdx, label: `Scheduled ${formatIstDateTime(slotAt)}` };
@@ -910,11 +916,13 @@ async function runLoopTick(userId, baseUrl, opts = {}) {
       && toMs(state.nextActionAt) > (nowMs + graceMs);
     const gapMs = settings.uploadGapMinutes * MINUTE_MS;
     const lastUpMs = toMs(state.lastUploadAt);
-    const currentSlotIdx = nowMs < startMs ? 0 : Math.min(settings.dailyUploadLimit - 1, Math.floor((nowMs - startMs) / gapMs));
-    const currentSlotStartMs = startMs + currentSlotIdx * gapMs;
+    const sameDayLastUp = lastUpMs > 0 && istDateKey(new Date(lastUpMs)) === dateKey;
+    const catchUpSpacingMs = Math.min(gapMs, 8 * MINUTE_MS);
+    const currentSlotIdx = nowMs < startMs ? -1 : Math.min(settings.dailyUploadLimit - 1, Math.floor((nowMs - startMs) / gapMs));
+    const expectedDoneByNow = currentSlotIdx >= 0 ? (currentSlotIdx + 1) : 0;
     const maybeUploadDue = nowMs >= startMs
-      && Number(state.uploadedCount || 0) < settings.dailyUploadLimit
-      && (!lastUpMs || lastUpMs < currentSlotStartMs);
+      && Number(state.uploadedCount || 0) < Math.min(settings.dailyUploadLimit, expectedDoneByNow)
+      && (!sameDayLastUp || (nowMs - lastUpMs) >= catchUpSpacingMs);
 
     if (sameDay) {
       if (state.status === 'completed_today' && state.cookiesExpired) {
@@ -1367,12 +1375,18 @@ async function runLoopTick(userId, baseUrl, opts = {}) {
       }
 
       if (ready.length === 0) {
-        if (batchActiveJobs.length === 0 && videos.length > 0) {
+        if (batchActiveJobs.length === 0 && !state.cookiesExpired) {
+          startNextReplenishBatch(
+            state,
+            'No ready clips in queue — collecting fresh Hindi podcast & gaming batch',
+            15000
+          );
+        } else if (batchActiveJobs.length === 0 && videos.length > 0) {
           state.status = 'waiting';
           state.step = 'waiting';
-          state.stepLabel = 'No rendered clips available today — retry failed clips or wait for next cycle';
-          state.nextActionAt = nextIstDayStart(now, 0, 15);
-          state.nextActionLabel = `Next cycle ${formatIstDateTime(state.nextActionAt)}`;
+          state.stepLabel = 'Cookies expired & no ready clips — refresh YT_COOKIES_B64 in Bob HQ';
+          state.nextActionAt = nowMs + 30 * MINUTE_MS;
+          state.nextActionLabel = `Retry check at ${formatIstTime(state.nextActionAt)}`;
         } else if (nowMs < startMs) {
           state.status = 'waiting';
           state.step = 'waiting';
@@ -1414,7 +1428,7 @@ async function runLoopTick(userId, baseUrl, opts = {}) {
       try {
         detail = await uploadNext(userId, baseUrl);
         action = detail.uploaded ? 'upload' : 'wait';
-        jobs = await clipService.listClipJobs(userId, 120);
+        jobs = await clipService.listClipJobs(userId, 300);
         todayUploadedJobs = jobs.filter((j) => j.uploadedAt && istDateKey(new Date(j.uploadedAt)) === dateKey);
         uploadsToday = todayUploadedJobs.length;
         if (detail.uploaded) {
@@ -1928,6 +1942,7 @@ module.exports = {
   deleteStudioVideo,
   cleanupErrorVideos,
   markCookiesRefreshed,
+  computeNextUploadAt,
   buildUploadSlots,
   formatIstTime,
   formatIstDateTime,

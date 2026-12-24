@@ -24,6 +24,7 @@ const http = require('http');
 const https = require('https');
 const { execFileSync } = require('child_process');
 const { URL } = require('url');
+const { sanitizeSubtitleText, dedupeRollingCaptionSegments } = require('../utils/hinglishTransliterate');
 
 const WORKER_SECRET = process.env.CLIP_WORKER_SECRET || process.env.BRAG_WORKER_SECRET || process.env.TESTER_WORKER_SECRET || '';
 const JOB_ID = process.env.JOB_ID || `clip_local_${Date.now()}`;
@@ -205,12 +206,7 @@ function formatAssTime(sec) {
 }
 
 function escapeAssText(txt) {
-  return String(txt || '')
-    .replace(/[\u2018\u2019\u201B]/g, "'")
-    .replace(/[\u201C\u201D\u201E]/g, '"')
-    .replace(/[\u2013\u2014]/g, '-')
-    .replace(/\u2026/g, '...')
-    .replace(/[^\x20-\x7E]/g, '')
+  return sanitizeSubtitleText(txt)
     .replace(/\\/g, '\\\\')
     .replace(/\{/g, '(')
     .replace(/\}/g, ')')
@@ -239,11 +235,13 @@ function formatKaraokeText(text, durSec) {
 
 function buildAssSubtitles(segments, clipStartSec, clipEndSec, customSubtitles = null, hookBanner = '', niche = '', layoutOpts = {}) {
   const isSplitFacecam = Boolean(layoutOpts.isSplitFacecam);
-  const subMarginV = isSplitFacecam ? 445 : 705;
-  const subFontSize = isSplitFacecam ? 56 : 62;
-  const badgeMarginV = isSplitFacecam ? 88 : 195;
-  const hookMarginV = isSplitFacecam ? 146 : 260;
-  const hookFontSize = isSplitFacecam ? 50 : 54;
+  // 16:9 main video spans y=540..1116 (standard) or y=668..1244 (gaming PiP);
+  // keep subtitles cleanly below the 16:9 frame and clear of YouTube Shorts bottom UI.
+  const subMarginV = isSplitFacecam ? 500 : 610;
+  const subFontSize = isSplitFacecam ? 50 : 54;
+  const badgeMarginV = isSplitFacecam ? 72 : 210;
+  const hookMarginV = isSplitFacecam ? 132 : 275;
+  const hookFontSize = isSplitFacecam ? 46 : 50;
 
   const header = `[Script Info]
 ScriptType: v4.00+
@@ -293,7 +291,8 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     if (subtitleEvents.length > 0) return header + [...events, ...subtitleEvents].join('\n') + '\n';
   }
 
-  const filtered = segments.filter((s) => (s.startSec + s.durationSec) > clipStartSec && s.startSec < clipEndSec);
+  const rawFiltered = segments.filter((s) => (s.startSec + s.durationSec) > clipStartSec && s.startSec < clipEndSec);
+  const filtered = dedupeRollingCaptionSegments(rawFiltered);
 
   for (let sIdx = 0; sIdx < filtered.length; sIdx += 1) {
     const seg = filtered[sIdx];
@@ -566,27 +565,35 @@ function parseTranscriptXmlToSegments(xml) {
   });
 }
 
+function rankCaptionTracks(tracks = []) {
+  if (!Array.isArray(tracks) || tracks.length === 0) return [];
+  const preferred = ['hi', 'hi-IN', 'a.hi', 'en-IN', 'en', 'en-US', 'en-GB', 'a.en'];
+  const score = (t) => {
+    const code = String(t.languageCode || '').toLowerCase();
+    const vss = String(t.vssId || '').toLowerCase();
+    const idx = preferred.findIndex((p) => p.toLowerCase() === code);
+    let pts = idx >= 0 ? (100 - idx * 5) : 10;
+    if (code.startsWith('hi')) pts += 20;
+    else if (code.startsWith('en')) pts += 12;
+    if (vss && !vss.startsWith('a.')) pts += 4;
+    return pts;
+  };
+  return [...tracks].sort((a, b) => score(b) - score(a));
+}
+
 function pickBestCaptionTrack(tracks = []) {
-  if (!Array.isArray(tracks) || tracks.length === 0) return null;
-  const preferred = ['en', 'en-US', 'en-GB', 'en-IN', 'a.en', 'hi', 'hi-IN', 'a.hi'];
-  for (const code of preferred) {
-    const exact = tracks.find((t) => String(t.languageCode || '').toLowerCase() === code.toLowerCase());
-    if (exact) return exact;
-  }
-  return tracks.find((t) => String(t.languageCode || '').toLowerCase().startsWith('en'))
-    || tracks.find((t) => String(t.languageCode || '').toLowerCase().startsWith('hi'))
-    || tracks[0];
+  return rankCaptionTracks(tracks)[0] || null;
 }
 
 async function fetchInnerTubeSegments(videoId) {
   if (!videoId) return [];
   const clients = [
     {
-      context: { client: { clientName: 'IOS', clientVersion: '20.10.4', deviceMake: 'Apple', deviceModel: 'iPhone16,2', hl: 'en', gl: 'US' } },
+      context: { client: { clientName: 'IOS', clientVersion: '20.10.4', deviceMake: 'Apple', deviceModel: 'iPhone16,2', hl: 'en', gl: 'IN' } },
       ua: 'com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3 like Mac OS X)',
     },
     {
-      context: { client: { clientName: 'ANDROID', clientVersion: '20.10.38', androidSdkVersion: 34, hl: 'en', gl: 'US' } },
+      context: { client: { clientName: 'ANDROID', clientVersion: '20.10.38', androidSdkVersion: 34, hl: 'en', gl: 'IN' } },
       ua: 'com.google.android.youtube/20.10.38 (Linux; U; Android 14)',
     },
   ];
@@ -600,16 +607,19 @@ async function fetchInnerTubeSegments(videoId) {
       });
       if (!resp.ok) continue;
       const data = await resp.json();
-      const tracks = data?.captions?.playerCaptionsTracklistRenderer?.captionTracks;
-      const track = pickBestCaptionTrack(tracks);
-      if (!track?.baseUrl) continue;
-      const u = new URL(track.baseUrl);
-      if (!u.hostname.endsWith('.youtube.com')) continue;
-      const capRes = await fetch(track.baseUrl, { signal: AbortSignal.timeout(8000) });
-      if (!capRes.ok) continue;
-      const xml = await capRes.text();
-      const segs = parseTranscriptXmlToSegments(xml);
-      if (segs.length > 0) return segs;
+      const tracks = rankCaptionTracks(data?.captions?.playerCaptionsTracklistRenderer?.captionTracks || []);
+      for (const track of tracks.slice(0, 4)) {
+        if (!track?.baseUrl) continue;
+        try {
+          const u = new URL(track.baseUrl);
+          if (!u.hostname.endsWith('.youtube.com')) continue;
+          const capRes = await fetch(track.baseUrl, { signal: AbortSignal.timeout(8000) });
+          if (!capRes.ok) continue;
+          const xml = await capRes.text();
+          const segs = parseTranscriptXmlToSegments(xml);
+          if (segs.length > 0) return segs;
+        } catch {}
+      }
     } catch {}
   }
   return [];
@@ -626,18 +636,25 @@ async function fetchCaptionsViaYtDlpJson(sourceUrl, workDir) {
     const merged = { ...(info.automatic_captions || {}), ...(info.subtitles || {}) };
     const langs = Object.keys(merged);
     if (langs.length === 0) return [];
-    const pickLang = ['en', 'en-US', 'en-GB', 'en-IN', 'hi', 'hi-IN'].find((l) => Array.isArray(merged[l]) && merged[l].length > 0)
-      || langs.find((l) => l.startsWith('en') && Array.isArray(merged[l]) && merged[l].length > 0)
-      || langs.find((l) => l.startsWith('hi') && Array.isArray(merged[l]) && merged[l].length > 0)
-      || langs.find((l) => l !== 'live_chat' && Array.isArray(merged[l]) && merged[l].length > 0);
-    if (!pickLang) return [];
-    const formats = merged[pickLang];
-    const fmt = formats.find((f) => f.ext === 'vtt') || formats.find((f) => f.ext === 'srv3') || formats[0];
-    if (!fmt?.url) return [];
-    const res = await fetch(fmt.url, { signal: AbortSignal.timeout(8000) });
-    if (!res.ok) return [];
-    const body = await res.text();
-    return fmt.ext === 'vtt' ? parseVttToSegments(body) : parseTranscriptXmlToSegments(body);
+    const orderedLangs = [
+      ...['hi', 'hi-IN', 'a.hi', 'en-IN', 'en', 'en-US', 'en-GB', 'a.en'].filter((l) => Array.isArray(merged[l]) && merged[l].length > 0),
+      ...langs.filter((l) => l.startsWith('hi') && Array.isArray(merged[l]) && merged[l].length > 0),
+      ...langs.filter((l) => l.startsWith('en') && Array.isArray(merged[l]) && merged[l].length > 0),
+      ...langs.filter((l) => l !== 'live_chat' && Array.isArray(merged[l]) && merged[l].length > 0),
+    ];
+    for (const pickLang of [...new Set(orderedLangs)].slice(0, 4)) {
+      const formats = merged[pickLang];
+      const fmt = formats.find((f) => f.ext === 'vtt') || formats.find((f) => f.ext === 'srv3') || formats[0];
+      if (!fmt?.url) continue;
+      try {
+        const res = await fetch(fmt.url, { signal: AbortSignal.timeout(8000) });
+        if (!res.ok) continue;
+        const body = await res.text();
+        const segs = fmt.ext === 'vtt' ? parseVttToSegments(body) : parseTranscriptXmlToSegments(body);
+        if (segs.length > 0) return segs;
+      } catch {}
+    }
+    return [];
   } catch (e) {
     console.warn('[yt-dlp] json caption fallback warn:', e.message);
     return [];
@@ -698,7 +715,7 @@ async function main() {
     if (segments.length === 0) {
       try {
         runYtDlp(
-          ['--write-auto-sub', '--write-sub', '--sub-lang', 'en,hi', '--sub-format', 'vtt', '--skip-download', '-o', 'subs', '--no-playlist', SOURCE_URL],
+          ['--write-auto-sub', '--write-sub', '--sub-lang', 'hi,hi-IN,en-IN,en,a.hi,a.en', '--sub-format', 'vtt', '--skip-download', '-o', 'subs', '--no-playlist', SOURCE_URL],
           { cwd: workDir, encoding: 'utf8', timeout: 60000 }
         );
       } catch (e) {
@@ -706,9 +723,18 @@ async function main() {
       }
       try {
         const vttFiles = fs.readdirSync(workDir).filter((f) => f.endsWith('.vtt'));
-        const preferredVtt = vttFiles.find((f) => /\.en(?:[-_][a-z0-9]+)?\.vtt$/i.test(f)) || vttFiles[0];
-        if (preferredVtt) {
-          segments = parseVttToSegments(fs.readFileSync(path.join(workDir, preferredVtt), 'utf8'));
+        const orderedVtts = [
+          ...vttFiles.filter((f) => /\.hi(?:[-_][a-z0-9]+)?\.vtt$/i.test(f)),
+          ...vttFiles.filter((f) => /\.en[-_]in\.vtt$/i.test(f)),
+          ...vttFiles.filter((f) => /\.en(?:[-_][a-z0-9]+)?\.vtt$/i.test(f)),
+          ...vttFiles,
+        ];
+        for (const vf of [...new Set(orderedVtts)]) {
+          const parsedSegs = parseVttToSegments(fs.readFileSync(path.join(workDir, vf), 'utf8'));
+          if (parsedSegs.length > segments.length) {
+            segments = parsedSegs;
+            if (segments.length >= 10) break;
+          }
         }
       } catch (e) {
         console.warn('[yt-dlp] vtt read warn:', e.message);
@@ -913,25 +939,16 @@ async function main() {
           }
         }
 
-        const boxCamW = 688;
-        const boxCamH = 404;
-        const boxCamX = 196;
-        const boxCamY = 248;
+        const boxCamW = 544;
+        const boxCamH = 306;
+        const boxCamX = 268;
+        const boxCamY = 326;
 
-        const fgW = 1008;
-        const fgH = 810;
-        const fgX = 36;
-        const fgY = 684;
-        const isRightCam = String(seg.corner || '').includes('right') || Number(seg.xPct || 0) > 50;
-        const camGapPx = Math.round(srcWidth * 0.025);
-        const targetMainSrcW = even(srcHeight * (fgW / fgH));
-        const safeRightBound = even(Math.max(srcWidth * 0.58, camX - camGapPx));
-        const safeLeftBound = even(Math.max(srcWidth * 0.58, srcWidth - (camX + camW + camGapPx)));
-        const mainSrcW = isRightCam
-          ? Math.min(srcWidth, targetMainSrcW, safeRightBound)
-          : Math.min(srcWidth, targetMainSrcW, safeLeftBound);
-        const maxMainX = Math.max(0, srcWidth - mainSrcW);
-        const mainSrcX = isRightCam ? 0 : maxMainX;
+        // Keep full 16:9 gameplay visible beneath webcam — never horizontally crop gameplay sides!
+        const fgW = 1024;
+        const fgH = 576;
+        const fgX = 28;
+        const fgY = 668;
 
         const camNeedsUpscale = camH < boxCamH * 0.85 || camW < boxCamW * 0.85;
         const camFilterChain = camNeedsUpscale
@@ -942,7 +959,7 @@ async function main() {
           `[${inputLabel}]split=3[bg_src_${suffix}][cam_src_${suffix}][fg_src_${suffix}]`,
           `[bg_src_${suffix}]${bgCrop},scale=540:960:flags=bilinear,gblur=sigma=28,scale=1080:1920:flags=bilinear,setsar=1,eq=brightness=-0.12:contrast=0.96:saturation=1.22,vignette=PI/6[bg_${suffix}]`,
           `[cam_src_${suffix}]${camFilterChain}[cam_${suffix}]`,
-          `[fg_src_${suffix}]crop=${mainSrcW}:${evenFloor(srcHeight)}:${mainSrcX}:0,scale=${fgW}:${fgH}:force_original_aspect_ratio=increase:flags=lanczos+accurate_rnd+full_chroma_int,crop=${fgW}:${fgH},setsar=1,eq=contrast=1.05:saturation=1.12:brightness=0.02,unsharp=5:5:0.45:3:3:0.0[fg_${suffix}]`,
+          `[fg_src_${suffix}]scale=${fgW}:${fgH}:force_original_aspect_ratio=decrease:flags=lanczos+accurate_rnd+full_chroma_int,pad=${fgW}:${fgH}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,eq=contrast=1.05:saturation=1.12:brightness=0.02,unsharp=5:5:0.45:3:3:0.0[fg_${suffix}]`,
           `color=c=#050811@0.92:s=${boxCamW + 20}x${boxCamH + 20}[cam_shadow_${suffix}]`,
           `color=c=#FACC15@0.96:s=${boxCamW + 10}x${boxCamH + 10}[cam_border_${suffix}]`,
           `color=c=#0B1120:s=${boxCamW + 4}x${boxCamH + 4}[cam_hairline_${suffix}]`,
@@ -964,21 +981,19 @@ async function main() {
       // Non-PiP segment (full-screen cam, cutscene, or clean gameplay/podcast):
       // Keep full horizontal width for gaming/mixed transitions so full-screen
       // facecams or cutscenes are never zoomed way in or cut off.
-      const useWideFrame = isLandscape && (seg.wideFullFrame || String(NICHE).startsWith('gaming'));
-      const fgW = useWideFrame ? 1008 : 996;
-      const fgH = isLandscape ? (useWideFrame ? 600 : 780) : 1240;
-      const fgX = useWideFrame ? 36 : 42;
-      const fgY = isLandscape ? (useWideFrame ? 540 : 460) : 320;
+      // Keep full 16:9 landscape framing inside 1080x1920 with ZERO horizontal side cropping
+      const fgW = 1024;
+      const fgH = isLandscape ? 576 : 1240;
+      const fgX = 28;
+      const fgY = isLandscape ? 540 : 320;
       const fgCrop = isLandscape
-        ? (useWideFrame
-            ? (srcWidth / srcHeight >= 1.68 ? `crop=ih*1.68:ih:(iw-ih*1.68)/2:0` : `crop=iw:iw*0.595:0:(ih-iw*0.595)/2`)
-            : (srcWidth / srcHeight >= 1.35 ? `crop=ih*1.277:ih:(iw-ih*1.277)/2+18*sin(t*0.45):0` : `crop=iw:iw*0.783:0:(ih-iw*0.783)/2`))
-        : `crop=iw:min(ih\\,iw*1.245):0:(ih-min(ih\\,iw*1.245))/2`;
+        ? `scale=${fgW}:${fgH}:force_original_aspect_ratio=decrease,pad=${fgW}:${fgH}:(ow-iw)/2:(oh-ih)/2:black`
+        : `scale=${fgW}:${fgH}:force_original_aspect_ratio=decrease,pad=${fgW}:${fgH}:(ow-iw)/2:(oh-ih)/2:black`;
 
       stages.push(
         `[${inputLabel}]split=2[bg_src_${suffix}][fg_src_${suffix}]`,
         `[bg_src_${suffix}]${bgCrop},scale=540:960:flags=bilinear,gblur=sigma=28,scale=1080:1920:flags=bilinear,setsar=1,eq=brightness=-0.12:contrast=0.96:saturation=1.22,vignette=PI/6[bg_${suffix}]`,
-        `[fg_src_${suffix}]${fgCrop},scale=${fgW}:${fgH}:flags=lanczos+accurate_rnd+full_chroma_int,setsar=1,eq=contrast=1.05:saturation=1.12:brightness=0.02,unsharp=5:5:0.45:3:3:0.0[fg_${suffix}]`,
+        `[fg_src_${suffix}]scale=${fgW}:${fgH}:force_original_aspect_ratio=decrease:flags=lanczos+accurate_rnd+full_chroma_int,pad=${fgW}:${fgH}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,eq=contrast=1.05:saturation=1.12:brightness=0.02,unsharp=5:5:0.45:3:3:0.0[fg_${suffix}]`,
         `color=c=#050811@0.90:s=${fgW + 24}x${fgH + 24}[shadow_${suffix}]`,
         `color=c=#38BDF8@0.95:s=${fgW + 12}x${fgH + 12}[border_${suffix}]`,
         `color=c=#0B1120:s=${fgW + 4}x${fgH + 4}[hairline_${suffix}]`,
@@ -991,8 +1006,10 @@ async function main() {
     }
 
     const isLandscape = srcWidth >= srcHeight;
+    const isPodcastNiche = String(NICHE).toLowerCase().includes('podcast');
     let layoutSegments = [{ startSec: 0, endSec: actualClipDur, hasFacecam: false }];
-    if (isLandscape && CALLBACK_URL) {
+    // Only probe corner facecam PiP on gaming clips; podcasts always keep the full 16:9 frame uncropped
+    if (isLandscape && !isPodcastNiche && CALLBACK_URL) {
       try {
         const intervals = detectSceneIntervals(rawMp4, actualClipDur);
         const frames = [];
@@ -1051,6 +1068,41 @@ async function main() {
     if (isSplitFacecam) {
       layoutSegments = layoutSegments.map((s) => ({ ...s, wideFullFrame: true }));
     }
+    // Audio STT fallback: if no usable subtitles exist for this clip window, transcribe audio via backend Gemini multimodal
+    const windowCueCount = segments.filter((s) => (s.startSec + s.durationSec) > startSec && s.startSec < endSec).length;
+    if ((!Array.isArray(plan.subtitles) || plan.subtitles.length === 0) && windowCueCount < 2 && hasAudio && CALLBACK_URL) {
+      try {
+        const audioSnippet = path.join(workDir, 'clip_audio.mp3');
+        execFileSync(
+          'ffmpeg',
+          ['-y', '-i', rawMp4, '-vn', '-ac', '1', '-ar', '16000', '-b:a', '32k', audioSnippet],
+          { cwd: workDir, stdio: 'ignore', timeout: 30000 }
+        );
+        if (fs.existsSync(audioSnippet) && fs.statSync(audioSnippet).size < 4 * 1024 * 1024) {
+          const sttRes = await postJson(
+            CALLBACK_URL,
+            {
+              event: 'transcribe_clip',
+              jobId: JOB_ID,
+              userId: USER_ID,
+              audioBase64: fs.readFileSync(audioSnippet).toString('base64'),
+              mimeType: 'audio/mp3',
+              clipDur: actualClipDur,
+              niche: NICHE,
+            },
+            {},
+            60000
+          );
+          if (Array.isArray(sttRes?.subtitles) && sttRes.subtitles.length > 0) {
+            plan.subtitles = sttRes.subtitles;
+            console.log(`[runClipJob] Generated ${plan.subtitles.length} subtitles via audio STT fallback.`);
+          }
+        }
+      } catch (e) {
+        console.warn('[runClipJob] audio STT subtitle fallback warn:', e.message);
+      }
+    }
+
     const assPath = path.join(workDir, 'subtitles.ass');
     const hookBannerText = USE_BRAG_OVERLAY ? (plan.hookBanner || 'KEY INSIGHT') : '';
     fs.writeFileSync(
@@ -1265,4 +1317,13 @@ async function main() {
   }
 }
 
-main();
+if (require.main === module) {
+  main();
+}
+
+module.exports = {
+  escapeAssText,
+  buildAssSubtitles,
+  rankCaptionTracks,
+  pickBestCaptionTrack,
+};

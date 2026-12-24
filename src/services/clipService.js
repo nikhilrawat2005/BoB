@@ -208,6 +208,7 @@ async function startClipJob(userId, payload = {}, baseUrl = '') {
     batchId: payload.batchId || payload.runId || null,
     clipIndex: Number(payload.clipIndex || 0),
     clipCount: Number(payload.clipCount || 1),
+    requestedMaxClips: Number(payload.requestedMaxClips || payload.clipCount || 1),
     publishMode,
     privacyStatus,
     scheduledPublishAt,
@@ -283,6 +284,7 @@ async function createPlannedClipJob(userId, payload = {}, baseUrl = '') {
     batchId: payload.batchId || payload.runId || null,
     clipIndex: Number(payload.clipIndex || 0),
     clipCount: Number(payload.clipCount || 1),
+    requestedMaxClips: Number(payload.requestedMaxClips || payload.clipCount || 1),
     clipStartSec: Number(startSec.toFixed(1)),
     clipEndSec: Number(endSec.toFixed(1)),
     clipTitle: String(plan.clipTitle || payload.sourceTitle || 'Trending Short').slice(0, 95),
@@ -552,15 +554,10 @@ function splitSubtitleLineIntoChunks(text, relStart, relEnd) {
   return chunks;
 }
 
+const { sanitizeSubtitleText } = require('../utils/hinglishTransliterate');
+
 function toAsciiSubtitle(text) {
-  return String(text || '')
-    .replace(/[\u2018\u2019\u201B]/g, "'")
-    .replace(/[\u201C\u201D\u201E]/g, '"')
-    .replace(/[\u2013\u2014]/g, '-')
-    .replace(/\u2026/g, '...')
-    .replace(/[^\x20-\x7E]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
+  return sanitizeSubtitleText(text);
 }
 
 function normalizeHashtags(rawTags) {
@@ -786,10 +783,12 @@ async function planMultipleClipSegmentsWithLLM({ sourceTitle, niche, segments = 
   const duration = last ? last.startSec + last.durationSec : 0;
   if (normSegments.length === 0 || duration < 20) return [];
 
+  // Build evenly-spaced timeline buckets covering 100% of long 1-4 hr podcasts/streams
+  const bucketSec = duration > 5400 ? 18 : (duration > 1800 ? 10 : 4.5);
   const blocks = [];
   let cur = null;
   for (const s of normSegments) {
-    if (!cur || (s.startSec - cur.startSec) >= 4.0) {
+    if (!cur || (s.startSec - cur.startSec) >= bucketSec) {
       if (cur) blocks.push(cur);
       cur = { startSec: s.startSec, text: s.text };
     } else {
@@ -798,16 +797,20 @@ async function planMultipleClipSegmentsWithLLM({ sourceTitle, niche, segments = 
   }
   if (cur) blocks.push(cur);
 
-  const step = blocks.length > 420 ? Math.ceil(blocks.length / 420) : 1;
+  const maxBuckets = 260;
+  const step = blocks.length > maxBuckets ? Math.ceil(blocks.length / maxBuckets) : 1;
   const sampled = blocks.filter((_, idx) => idx % step === 0);
-  const compactSegments = sampled.map((s) => `[${s.startSec.toFixed(1)}s] ${s.text}`).join('\n');
-  const safeMax = Math.max(1, Math.min(5, Number(maxClips) || 5));
+  const compactSegments = sampled
+    .map((s) => `[${s.startSec.toFixed(1)}s] ${String(s.text || '').slice(0, 120)}`)
+    .join('\n');
+  const safeMax = Math.max(1, Math.min(6, Number(maxClips) || 5));
 
   const systemPrompt = [
-    'You are an expert viral YouTube Shorts editor.',
-    `From the transcript, choose up to ${safeMax} NON-OVERLAPPING highlight clips.`,
-    'Choose as many strong, self-contained moments as the video genuinely supports (1 to ' + safeMax + '). A 2-minute video may support only 1; a 10+ minute video usually supports 3-5.',
-    'Each clip must be 30-54 seconds long, with a strong opening hook and a satisfying ending.',
+    'You are an expert viral YouTube Shorts editor specializing in Hindi Podcasts and Gaming Streams.',
+    `From the transcript, choose up to ${safeMax} NON-OVERLAPPING highlight clips spread across the full video.`,
+    'Choose as many strong, self-contained moments as the video genuinely supports (2 to ' + safeMax + ' on podcasts/streams > 10 minutes; 1 on 2-5 minute clips).',
+    'Each clip must be 32-55 seconds long, with a punchy opening hook, complete thought/story, and satisfying payoff.',
+    'If the transcript is Hindi/Devanagari or Hinglish, write hookBanner and clipTitle in crisp readable English or Hinglish (Roman script, NO Devanagari).',
     'Never choose the 0s-45s intro greeting when the video is longer than 3 minutes.',
     'Clips must not overlap and must be ordered from earliest to latest in the source video.',
     'For each clip craft: clipTitle (<=85 chars), hookBanner (3-5 words, ALL CAPS), caption (2 sentences + CTA), hashtags (6-8 tags, always include #Shorts).',
@@ -822,7 +825,7 @@ async function planMultipleClipSegmentsWithLLM({ sourceTitle, niche, segments = 
         { role: 'system', content: systemPrompt },
         {
           role: 'user',
-          content: `Video Title: ${sourceTitle}\nNiche: ${niche}\nVideo duration: ${Math.round(duration)}s\n\nTranscript:\n${compactSegments.slice(0, 22000)}`,
+          content: `Video Title: ${sourceTitle}\nNiche: ${niche}\nVideo duration: ${Math.round(duration)}s\n\nTranscript:\n${compactSegments.slice(0, 28000)}`,
         },
       ],
       max_tokens: 1800,
@@ -1114,7 +1117,47 @@ async function detectFacecamTimelineWithVision(frames = []) {
   }
 }
 
-async function handleWorkerWebhook(body = {}) {
+async function transcribeClipAudioWithGemini({ audioBase64, mimeType = 'audio/mp3', clipDur = 45, niche = 'general' }) {
+  if (!audioBase64) return [];
+  const geminiPool = require('./geminiPoolService');
+  const dur = Math.max(5, Number(clipDur || 45));
+  const prompt = [
+    `Listen carefully to this ${dur.toFixed(1)}-second audio clip (niche: ${niche}).`,
+    'Transcribe ALL spoken words verbatim with accurate startSec and endSec timestamps relative to 0.0s.',
+    'STRICT RULES:',
+    '1. If the speakers speak Hindi or Hinglish, write clean, natural Roman-script Hinglish (NO Devanagari script, NO translation to formal English — keep the exact spoken Hindi/Hinglish words in Roman script, e.g., "Aaj hum baat karenge ki yeh kaise hua").',
+    '2. If they speak English, write crisp verbatim English.',
+    '3. Split into short subtitle phrases of 3 to 6 words each (each ~1.0s to 2.8s long) so captions stay tightly synced to speech.',
+    `4. Keep startSec >= 0 and endSec <= ${dur.toFixed(2)}.`,
+    'Return ONLY a valid JSON array: [{"startSec": number, "endSec": number, "text": string}]',
+  ].join('\n');
+
+  const res = await geminiPool.callGeminiMultimodal({
+    prompt,
+    mediaParts: [{ mimeType, data: audioBase64 }],
+    temperature: 0.1,
+    max_tokens: 4096,
+    jsonMode: true,
+    timeoutMs: 45000,
+  });
+
+  const raw = typeof res === 'string' ? res : (res?.text || '');
+  const m = raw.match(/\[[\s\S]*\]/);
+  if (!m) return [];
+  const parsed = JSON.parse(m[0]);
+  if (!Array.isArray(parsed)) return [];
+  const out = [];
+  for (const item of parsed) {
+    const startSec = Math.max(0, Number(item?.startSec ?? 0));
+    const endSec = Math.min(dur, Number(item?.endSec ?? startSec + 1.5));
+    const cleanText = toAsciiSubtitle(item?.text || '');
+    if (!cleanText || !Number.isFinite(startSec) || !Number.isFinite(endSec) || endSec <= startSec + 0.15) continue;
+    out.push(...splitSubtitleLineIntoChunks(cleanText, startSec, endSec));
+  }
+  return out;
+}
+
+async function handleWorkerWebhook(body = {}, webhookBaseUrl = '') {
   const { event, jobId, userId } = body;
   if (!jobId || !userId) throw new Error('jobId and userId are required');
 
@@ -1147,6 +1190,19 @@ async function handleWorkerWebhook(body = {}) {
     return { ok: true, subtitles, segments: norm };
   }
 
+  if (event === 'transcribe_clip') {
+    const subtitles = await transcribeClipAudioWithGemini({
+      audioBase64: body.audioBase64,
+      mimeType: body.mimeType || 'audio/mp3',
+      clipDur: Number(body.clipDur || 45),
+      niche: existing.niche || body.niche || 'general',
+    }).catch((err) => {
+      console.warn('[clipService] transcribe_clip warn:', err.message);
+      return [];
+    });
+    return { ok: true, subtitles };
+  }
+
   if (event === 'plan_segment') {
     let segments = Array.isArray(body.segments)
       ? body.segments.filter((s) => s && typeof s === 'object' && typeof s.text === 'string' && Number.isFinite(Number(s.startSec)))
@@ -1167,21 +1223,45 @@ async function handleWorkerWebhook(body = {}) {
       caption: `${cleanSourceTitle}\n\nWhat do you think?`,
       hashtags: ['#Shorts', '#Trending'],
     };
-    const plan = segments.length > 0
-      ? await Promise.race([
-          planClipSegmentWithLLM({
-            sourceTitle: cleanSourceTitle,
-            niche: existing.niche || 'general',
-            segments,
-          }),
-          new Promise((resolve) => setTimeout(() => resolve(
-            buildFallbackClipPlans(normalizeTranscriptSegments(segments), cleanSourceTitle, existing.niche || 'general', 1)[0] || fallbackPlan
-          ), 28000)),
-        ])
-      : fallbackPlan;
+    let plan = fallbackPlan;
+    let extraPlans = [];
+    const requestedMaxClips = Math.max(1, Math.min(5, Number(existing.requestedMaxClips || body.maxClips || 1)));
+    const allowFanout = requestedMaxClips > 1 && Number(existing.clipIndex || 0) === 0 && segments.length >= 12;
+
+    if (segments.length > 0 && allowFanout) {
+      const multi = await Promise.race([
+        planMultipleClipSegmentsWithLLM({
+          sourceTitle: cleanSourceTitle,
+          niche: existing.niche || 'general',
+          segments,
+          maxClips: requestedMaxClips,
+        }),
+        new Promise((resolve) => setTimeout(() => resolve(
+          buildFallbackClipPlans(normalizeTranscriptSegments(segments), cleanSourceTitle, existing.niche || 'general', requestedMaxClips)
+        ), 32000)),
+      ]);
+      if (Array.isArray(multi) && multi.length > 0) {
+        plan = multi[0];
+        extraPlans = multi.slice(1);
+      }
+    } else if (segments.length > 0) {
+      plan = await Promise.race([
+        planClipSegmentWithLLM({
+          sourceTitle: cleanSourceTitle,
+          niche: existing.niche || 'general',
+          segments,
+        }),
+        new Promise((resolve) => setTimeout(() => resolve(
+          buildFallbackClipPlans(normalizeTranscriptSegments(segments), cleanSourceTitle, existing.niche || 'general', 1)[0] || fallbackPlan
+        ), 28000)),
+      ]);
+    }
+
+    const totalClipCount = 1 + extraPlans.length;
     await saveClipJob({
       ...existing,
       sourceTitle: cleanSourceTitle,
+      clipCount: Math.max(Number(existing.clipCount || 1), totalClipCount),
       clipStartSec: plan.startSec,
       clipEndSec: plan.endSec,
       clipTitle: plan.clipTitle,
@@ -1190,6 +1270,44 @@ async function handleWorkerWebhook(body = {}) {
       hashtags: plan.hashtags,
       progress: { phase: 2, label: `Segment selected (${plan.startSec}s - ${plan.endSec}s)`, done: 2, total: 5 },
     });
+
+    // Spawn sibling clip jobs for additional highlights discovered in the worker transcript!
+    if (extraPlans.length > 0 && webhookBaseUrl) {
+      const normSegs = normalizeTranscriptSegments(segments);
+      const spawnedIds = [existing.jobId];
+      for (let idx = 0; idx < extraPlans.length; idx += 1) {
+        const ep = extraPlans[idx];
+        const segWindow = normSegs.filter(
+          (s) => (s.startSec + (s.durationSec || 2)) > ep.startSec && s.startSec < ep.endSec
+        );
+        try {
+          const sibling = await createPlannedClipJob(userId, {
+            sourceUrl: existing.sourceUrl,
+            videoId: existing.videoId,
+            sourceVideoId: existing.sourceVideoId || existing.videoId,
+            sourceTitle: cleanSourceTitle,
+            niche: existing.niche || 'general',
+            runId: existing.runId || null,
+            batchId: existing.batchId || null,
+            clipIndex: idx + 1,
+            clipCount: totalClipCount,
+            segment: ep,
+            windowSegments: segWindow,
+            privacyStatus: existing.privacyStatus || 'public',
+          }, webhookBaseUrl);
+          if (sibling?.jobId) spawnedIds.push(sibling.jobId);
+        } catch (spawnErr) {
+          console.warn('[clipService] sibling multi-clip spawn warn:', spawnErr.message);
+        }
+      }
+      if (db && existing.videoId && spawnedIds.length > 1) {
+        await db.collection('users').doc(userId).collection('studioVideos').doc(existing.videoId).set({
+          clipCount: spawnedIds.length,
+          clipJobIds: spawnedIds,
+          updatedAt: new Date().toISOString(),
+        }, { merge: true }).catch(() => {});
+      }
+    }
     return { ok: true, plan, segments };
   }
 

@@ -32,7 +32,7 @@ router.post('/webhook', async (req, res) => {
         return res.status(401).json({ error: 'Unauthorized: invalid worker secret' });
       }
     }
-    const result = await clipService.handleWorkerWebhook(req.body);
+    const result = await clipService.handleWorkerWebhook(req.body, getRequestBaseUrl(req));
     res.json(result || { ok: true });
   } catch (err) {
     console.error('[clipsWebhook] Error:', err.message);

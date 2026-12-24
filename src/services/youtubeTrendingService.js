@@ -12,47 +12,114 @@ const { listRecentClipVideoIdsFromSupabase } = require('../config/supabase');
 const llmService = require('./llmService');
 const youtubeService = require('./youtubeService');
 
+const CURATED_HINDI_PODCAST_CHANNELS = [
+  { name: 'Raj Shamani (Figuring Out)', aliases: ['raj shamani', 'figuring out'] },
+  { name: 'Ranveer Allahbadia (The Ranveer Show)', aliases: ['ranveer allahbadia', 'the ranveer show', 'beerbiceps', 'trs clips'] },
+  { name: 'Smita Prakash (ANI Podcast)', aliases: ['smita prakash', 'ani podcast', 'ani news'] },
+  { name: 'Shubhankar Mishra (Unplugged)', aliases: ['shubhankar mishra', 'unplugged'] },
+  { name: 'RealHit', aliases: ['realhit', 'real hit'] },
+  { name: 'BHARTI TV', aliases: ['bharti tv', 'bharti tv podcast', 'lol podcast'] },
+  { name: 'Prakhar Gupta (PGX)', aliases: ['prakhar gupta', 'the prakhar gupta xperience', 'prakhar ke pravachan'] },
+  { name: 'Unfiltered by Samdish', aliases: ['unfiltered by samdish', 'samdish'] },
+  { name: 'Nikhil Kamath (WTF is)', aliases: ['nikhil kamath', 'wtf is'] },
+  { name: 'MensXP Podcasts', aliases: ['mensxp', 'mensxp podcast', 'mensxp podcasts'] },
+  { name: 'Neelesh Misra (The Slow Interview)', aliases: ['neelesh misra', 'the slow interview', 'slow interview'] },
+  { name: 'Vinamre Kasanaa (Dostcast)', aliases: ['vinamre kasanaa', 'dostcast'] },
+  { name: 'Vaad', aliases: ['vaad', 'vaad podcast'] },
+  { name: 'Abhijit Chavda', aliases: ['abhijit chavda'] },
+  { name: 'The Arun Pandit Show', aliases: ['arun pandit', 'the arun pandit show', 'astro arun pandit'] },
+  { name: 'Untriggered with AminJaz', aliases: ['untriggered', 'aminjaz', 'untriggered with aminjaz'] },
+  { name: 'Shantanu Deshpande (BarberShop)', aliases: ['shantanu deshpande', 'barbershop with shantanu', 'the barbershop with shantanu'] },
+  { name: 'Chalchitra Talks (The Longest Interview)', aliases: ['chalchitra talks', 'the longest interview'] },
+  { name: 'Desi Studios (Desi Crime Podcast)', aliases: ['desi studios', 'desi crime', 'desi crime podcast'] },
+  { name: 'Cyrus Broacha (Cyrus Says)', aliases: ['cyrus broacha', 'cyrus says'] },
+];
+
+const CURATED_PODCAST_ALIASES = CURATED_HINDI_PODCAST_CHANNELS.flatMap((c) => c.aliases);
+
+const GAMING_KEYWORDS = [
+  'gaming', 'gamer', 'gameplay', 'playthrough', 'walkthrough', 'stream', 'streamer',
+  'gta', 'gta 5', 'gta v', 'gta rp', 'minecraft', 'bgmi', 'pubg', 'valorant',
+  'free fire', 'fortnite', 'elden ring', 'horror game', 'lethal company', 'repo',
+  'techno gamerz', 'gamerfleet', 'beastboyshub', 'total gaming', 'live insaan',
+  'triggered insaan', 'carryislive', 'scout', 'mortal', 'payal gaming', 'jonathan gaming',
+  'mythpat', 'ujjwal',
+];
+
+function matchesCuratedHindiPodcastChannel(video = {}) {
+  const hay = `${video.channelTitle || ''} ${video.title || ''}`.toLowerCase();
+  return CURATED_PODCAST_ALIASES.some((alias) => hay.includes(alias));
+}
+
+function isGamingVideo(video = {}) {
+  if (String(video.categoryId || '') === '20') return true;
+  const hay = `${video.channelTitle || ''} ${video.title || ''}`.toLowerCase();
+  return GAMING_KEYWORDS.some((kw) => hay.includes(kw));
+}
+
+function isAllowedPodcastOrGamingVideo(video = {}) {
+  if (video.niche === 'gaming' || isGamingVideo(video)) return true;
+  if (matchesCuratedHindiPodcastChannel(video)) return true;
+  const hay = `${video.channelTitle || ''} ${video.title || ''} ${video.description || ''}`;
+  const lower = hay.toLowerCase();
+  const hasHindiScript = /[\u0900-\u097F]/.test(hay);
+  const hasHindiPodcastSignal = /\b(hindi|hinglish|india|indian|bharat|desi|pod|podcast|interview|unplugged|samdish|beerbiceps|shamani|dostcast|vaad|chavda|mensxp)\b/i.test(lower);
+  const hasPodcastForm = /\b(podcast|interview|conversation|episode|ep\.?\s*\d+|ft\.?|unfiltered|show|talk)\b/i.test(lower);
+  return hasHindiScript || (hasHindiPodcastSignal && hasPodcastForm);
+}
+
+function pickRandomQueries(pool = [], n = 2) {
+  const copy = [...pool];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy.slice(0, Math.min(n, copy.length));
+}
+
 const DEFAULT_NICHES = {
   podcasts: {
-    label: 'Podcasts & Interviews',
+    label: 'Hindi Podcasts (Curated)',
     queries: [
-      'startup founder podcast interview highlights',
-      'AI podcast interview founder conversation',
-      'indian business podcast interview clips',
-      'podcast interview mindset life story clips',
-      'indian podcast comedy storytelling interview',
-      'tech founder interview advice podcast',
-      'finance investing podcast interview clips',
-      'entrepreneurship podcast lessons interview',
-      'creator economy podcast interview highlights',
-      'health fitness science podcast interview',
-      'psychology habits podcast interview clips',
-      'indian startup podcast funding story',
-      'software engineering career podcast interview',
-      'productivity focus podcast interview clips',
-      'marketing growth podcast founder interview',
-      'indian standup comedian podcast interview',
+      'Raj Shamani Figuring Out podcast full episode',
+      'Ranveer Allahbadia BeerBiceps TRS hindi podcast',
+      'Smita Prakash ANI Podcast full interview',
+      'Shubhankar Mishra Unplugged podcast interview',
+      'RealHit podcast hindi full episode',
+      'BHARTI TV podcast full episode',
+      'Prakhar Gupta PGX podcast hindi',
+      'Unfiltered by Samdish full interview',
+      'Nikhil Kamath WTF is podcast full episode',
+      'MensXP podcast hindi full episode',
+      'Neelesh Misra The Slow Interview podcast',
+      'Vinamre Kasanaa Dostcast hindi podcast',
+      'Vaad podcast hindi full episode',
+      'Abhijit Chavda podcast hindi geopolitics history',
+      'The Arun Pandit Show podcast hindi',
+      'Untriggered with AminJaz podcast',
+      'Shantanu Deshpande BarberShop podcast',
+      'Chalchitra Talks The Longest Interview',
+      'Desi Studios Desi Crime Podcast hindi',
+      'Cyrus Broacha Cyrus Says podcast',
+      'hindi podcast full episode interview india',
     ],
   },
   gaming: {
-    label: 'Gaming & Facecam',
+    label: 'Gaming & Streamers',
     queries: [
-      'funny gameplay moments facecam english',
+      'Techno Gamerz GTA 5 gameplay commentary',
+      'GamerFleet Minecraft gameplay hindi',
+      'BeastBoyShub horror gameplay commentary',
+      'Total Gaming BGMI Free Fire gameplay',
+      'CarryisLive funny gaming stream highlights',
+      'Live Insaan gaming funny commentary',
+      'Scout Mortal Jonathan BGMI stream gameplay',
+      'Payal Gaming stream highlights gameplay',
+      'GTA 5 RP funny moments gameplay commentary',
+      'Minecraft survival funny gameplay commentary',
+      'Valorant funny moments gameplay commentary',
+      'indian gaming streamers funny gameplay highlights',
       'horror game facecam funny reaction gameplay',
-      'gta funny gameplay moments commentary',
-      'minecraft challenge funny gameplay commentary',
-      'valorant funny moments facecam gameplay',
-      'indian gaming funny commentary facecam',
-      'indie horror game funny reaction facecam',
-      'gta rp funny moments roleplay commentary',
-      'minecraft survival funny moments commentary',
-      'bgmi pubg funny gameplay commentary facecam',
-      'lethal company funny moments facecam',
-      'elden ring funny rage reaction facecam',
-      'fortnite funny moments commentary facecam',
-      'apex legends funny gameplay commentary',
-      'repo horror game funny moments facecam',
-      'coop survival game funny moments commentary',
     ],
   },
 };
@@ -247,9 +314,9 @@ async function fetchTrendingViaYouTubeApi({ apiKey, regionCode, query, maxResult
   const params = new URLSearchParams({
     part: 'snippet',
     type: 'video',
-    videoDuration: 'medium', // 4-20 min ideal for clipping
+    videoDuration: 'any',
     order: 'viewCount',
-    regionCode,
+    regionCode: regionCode || 'IN',
     publishedAfter,
     maxResults: String(maxResults),
     q: query,
@@ -318,7 +385,7 @@ async function fetchSearchFallbackNoKey(query, sp = 'CAMSBAgEEAE%3D') {
     const res = await httpFetch(url, {
       headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-        'Accept-Language': 'en-US,en;q=0.9',
+        'Accept-Language': 'hi-IN,hi;q=0.9,en-IN;q=0.8,en;q=0.7',
       },
     });
     if (!res.ok) return [];
@@ -337,7 +404,7 @@ async function fetchSearchFallbackNoKey(query, sp = 'CAMSBAgEEAE%3D') {
           const title = r.title?.runs?.map((x) => x.text).join('') || r.title?.simpleText || '';
           if (!title) continue;
           const durationSec = parseDurationTextToSec(r.lengthText?.simpleText) || 300;
-          const channelTitle = r.ownerText?.runs?.[0]?.text || '';
+          const channelTitle = r.ownerText?.runs?.[0]?.text || r.longBylineText?.runs?.[0]?.text || '';
           seen.add(vid);
           out.push({
             videoId: vid,
@@ -397,7 +464,7 @@ async function rankCandidatesWithLLM(candidates, targetCount) {
     const resp = await llmService.callLLM({
       role: 'research',
       messages: [
-        { role: 'system', content: 'You select the best YouTube videos for short-form vertical clipping (30-55s Shorts). ONLY pick engaging Podcasts/Interviews (founders, mindset, tech, comedy, storytelling) OR entertaining Gameplay with facecam/commentary (horror, GTA RP, Minecraft, Valorant, indie). STRICTLY REJECT movie trailers, fight scenes, music videos, silent/no-commentary gameplay, static slideshows, and generic clickbait. Return ONLY valid JSON: {"selectedIndices":[0,1,...]}.' },
+        { role: 'system', content: 'You select the best YouTube videos for short-form clipping. STRICTLY ONLY pick: (1) Hindi/Indian Podcasts & Interviews — strongly prioritize channels like Raj Shamani (Figuring Out), Ranveer Allahbadia (The Ranveer Show / BeerBiceps), Smita Prakash (ANI Podcast), Shubhankar Mishra (Unplugged), RealHit, BHARTI TV, Prakhar Gupta, Unfiltered by Samdish, Nikhil Kamath (WTF is), MensXP Podcasts, Neelesh Misra (The Slow Interview), Vinamre Kasanaa (Dostcast), Vaad, Abhijit Chavda, The Arun Pandit Show, Untriggered with AminJaz, Shantanu Deshpande (BarberShop), Chalchitra Talks, Desi Studios (Desi Crime Podcast), Cyrus Broacha (Cyrus Says); OR (2) Entertaining Gaming Streamer Gameplay & commentary (Techno Gamerz, GamerFleet, BeastBoyShub, Total Gaming, CarryisLive, Live Insaan, Scout, Mortal, Payal Gaming, GTA RP, Minecraft, BGMI, Valorant, horror games). STRICTLY REJECT foreign/non-Hindi non-gaming videos, movie trailers, music videos, and silent no-commentary clips. Return ONLY valid JSON: {"selectedIndices":[0,1,...]}.' },
         { role: 'user', content: `Pick the top ${targetCount} videos:\n${JSON.stringify(compact)}` },
       ],
       max_tokens: 350,
@@ -453,18 +520,21 @@ async function findDailyTrendingVideos(userId, opts = {}) {
   }
 
   const htmlScraped = [];
-  for (const nicheKey of htmlSearchNiches) {
+  for (const nicheKey of [...new Set([...apiSearchNiches, ...htmlSearchNiches])]) {
     const nicheDef = DEFAULT_NICHES[nicheKey] || DEFAULT_NICHES.gaming;
-    const query = nicheDef.queries[Math.floor(Math.random() * nicheDef.queries.length)];
-    const items = await fetchSearchFallbackNoKey(query);
-    for (const item of items.slice(0, 10)) {
-      if (!seenIds.has(item.videoId)) htmlScraped.push({ ...item, niche: nicheKey });
+    const queriesPerNiche = nicheKey === 'podcasts' ? 3 : 2;
+    const pickedQueries = pickRandomQueries(nicheDef.queries, queriesPerNiche);
+    for (const query of pickedQueries) {
+      const items = await fetchSearchFallbackNoKey(query);
+      for (const item of items.slice(0, 8)) {
+        if (!seenIds.has(item.videoId)) htmlScraped.push({ ...item, niche: nicheKey });
+      }
     }
   }
 
   if (htmlScraped.length > 0 && apiKey) {
     const nicheByVid = new Map(htmlScraped.map((v) => [v.videoId, v.niche]));
-    const detailed = await fetchVideoDetailsBatch(apiKey, htmlScraped.map((v) => v.videoId)).catch(() => []);
+    const detailed = await fetchVideoDetailsBatch(apiKey, htmlScraped.slice(0, 50).map((v) => v.videoId)).catch(() => []);
     if (detailed.length > 0) {
       for (const item of detailed) {
         rawPool.push({ ...item, niche: nicheByVid.get(item.videoId) || 'podcasts' });
@@ -484,16 +554,18 @@ async function findDailyTrendingVideos(userId, opts = {}) {
     if (v.liveBroadcastContent && v.liveBroadcastContent !== 'none') continue;
     if (v.categoryId === '10') continue; // Skip Music category
     if (isPromoOrMusicTitle(v.title)) continue; // Skip trailers, silent gameplay, music promos
-    // Note: YouTube Data API contentDetails.caption is 'false' for auto-generated
-    // ASR captions (which most podcasts & gaming channels rely on), so do NOT drop
-    // videos solely because caption !== 'true'.
-    if (v.durationSec > 0 && (v.durationSec < 120 || v.durationSec > 5400)) continue; // 2 min to 90 min
+    // Allow 3 min to 4 hr so full Hindi podcast episodes & long gaming streams qualify
+    if (v.durationSec > 0 && (v.durationSec < 180 || v.durationSec > 14400)) continue;
+    if (!isAllowedPodcastOrGamingVideo(v)) continue;
+    const isCurated = matchesCuratedHindiPodcastChannel(v);
     const titleKey = normalizeTitleKey(v.title);
     if (titleKey && batchTitleKeys.has(titleKey)) continue;
     batchIds.add(v.videoId);
     if (titleKey) batchTitleKeys.add(titleKey);
-    filtered.push(v);
+    filtered.push({ ...v, matchedCuratedChannel: isCurated });
   }
+
+  filtered.sort((a, b) => Number(b.matchedCuratedChannel) - Number(a.matchedCuratedChannel));
 
   // Interleave candidates round-robin by niche so verification & LLM ranking see
   // both Podcast and Gameplay videos instead of exhausting quota on the first niche.
@@ -573,8 +645,12 @@ async function findDailyTrendingVideos(userId, opts = {}) {
 
 module.exports = {
   DEFAULT_NICHES,
+  CURATED_HINDI_PODCAST_CHANNELS,
   LEGACY_NICHE_MAP,
   normalizeNicheWeights,
+  matchesCuratedHindiPodcastChannel,
+  isGamingVideo,
+  isAllowedPodcastOrGamingVideo,
   getUserClipSettings,
   findDailyTrendingVideos,
 };
