@@ -48,7 +48,27 @@ const DEFAULT_LOOP_STATE = Object.freeze({
   lockUntil: null,
   cookiesExpired: false,
   cookiesExpiredAt: null,
+  uploadBlockedUntil: null,
+  uploadBlockedReason: null,
 });
+
+function isUploadBlocked(state, nowMs = Date.now()) {
+  return Number(state?.uploadBlockedUntil || 0) > nowMs;
+}
+
+function computeUploadLimitCooldownUntil(nowMs = Date.now(), msg = '') {
+  const isQuota = /quotaExceeded/i.test(String(msg || ''));
+  if (isQuota) {
+    // YouTube API quota resets around midnight Pacific (~13:30 IST); wait at least 4h or until next 13:35 IST.
+    const today1335 = istStartOfDay(new Date(nowMs), 13, 35);
+    const target = today1335 > (nowMs + 2 * 60 * MINUTE_MS)
+      ? today1335
+      : nextIstDayStart(new Date(nowMs), 13, 35);
+    return Math.max(nowMs + 4 * 60 * MINUTE_MS, target);
+  }
+  // uploadLimitExceeded is a rolling 24h channel cap — check again after 6 hours instead of every 3 min.
+  return nowMs + 6 * 60 * MINUTE_MS;
+}
 
 const TICK_LOCKS = new Set();
 const STALE_CLIP_JOB_MS = 25 * MINUTE_MS;
@@ -160,6 +180,7 @@ function ensureRunState(state, dateKey = istDateKey()) {
   }
   const paused = state.status === 'paused';
   const cookiesExpired = Boolean(state.cookiesExpired);
+  const uploadBlockedActive = Number(state.uploadBlockedUntil || 0) > Date.now();
   const runId = `run_${dateKey}`;
   return {
     ...state,
@@ -176,18 +197,28 @@ function ensureRunState(state, dateKey = istDateKey()) {
     lastCollectAt: null,
     lastGenerateAt: null,
     lastUploadAt: null,
-    lastError: cookiesExpired ? state.lastError : null,
+    lastError: (cookiesExpired || uploadBlockedActive) ? state.lastError : null,
     cookiesExpired,
     cookiesExpiredAt: state.cookiesExpiredAt || null,
-    status: paused ? 'paused' : (state.enabled ? (cookiesExpired ? 'waiting' : 'collecting') : 'idle'),
-    step: paused ? 'paused' : (state.enabled ? (cookiesExpired ? 'waiting' : 'collecting') : 'idle'),
+    uploadBlockedUntil: uploadBlockedActive ? Number(state.uploadBlockedUntil) : null,
+    uploadBlockedReason: uploadBlockedActive ? (state.uploadBlockedReason || null) : null,
+    status: paused ? 'paused' : (state.enabled ? (cookiesExpired ? 'waiting' : (uploadBlockedActive ? 'completed_today' : 'collecting')) : 'idle'),
+    step: paused ? 'paused' : (state.enabled ? (cookiesExpired ? 'waiting' : (uploadBlockedActive ? 'completed_today' : 'collecting')) : 'idle'),
     stepLabel: paused
       ? state.stepLabel
       : (state.enabled
-        ? (cookiesExpired ? 'YouTube cookies expired — refresh YT_COOKIES_B64 in Bob HQ & GitHub Secrets' : 'New day — collecting fresh links')
+        ? (cookiesExpired
+          ? 'YouTube cookies expired — refresh YT_COOKIES_B64 in Bob HQ & GitHub Secrets'
+          : (uploadBlockedActive
+            ? `YouTube 24h upload limit cooldown active — resuming at ${formatIstDateTime(state.uploadBlockedUntil)}`
+            : 'New day — collecting fresh links'))
         : 'Loop is off'),
-    nextActionAt: state.enabled ? Date.now() : null,
-    nextActionLabel: state.enabled ? (cookiesExpired ? 'Checking upload queue' : 'Starting now') : 'Turn the loop on',
+    nextActionAt: state.enabled ? (uploadBlockedActive ? Number(state.uploadBlockedUntil) : Date.now()) : null,
+    nextActionLabel: state.enabled
+      ? (cookiesExpired
+        ? 'Checking upload queue'
+        : (uploadBlockedActive ? `Retry upload ${formatIstDateTime(state.uploadBlockedUntil)}` : 'Starting now'))
+      : 'Turn the loop on',
   };
 }
 
@@ -847,7 +878,31 @@ async function uploadNext(userId, baseUrl) {
   }
 
   const job = ready[0];
-  const updated = await clipService.uploadClipJob(userId, job.jobId);
+  let updated;
+  try {
+    updated = await clipService.uploadClipJob(userId, job.jobId);
+  } catch (err) {
+    const msg = String(err.message || '');
+    const isQuotaOrLimit = err?.code === 'YOUTUBE_UPLOAD_LIMIT'
+      || err?.code === 'YOUTUBE_QUOTA_EXCEEDED'
+      || /quotaExceeded|uploadLimitExceeded|exceeded the number of videos/i.test(msg);
+    if (isQuotaOrLimit) {
+      const blockedUntil = Number(err?.retryAfterMs) || computeUploadLimitCooldownUntil(Date.now(), msg);
+      state = {
+        ...state,
+        status: 'completed_today',
+        step: 'completed_today',
+        uploadBlockedUntil: blockedUntil,
+        uploadBlockedReason: msg,
+        lastError: msg,
+        stepLabel: `YouTube 24h upload limit reached — ${ready.length} clip(s) saved; resuming ${formatIstDateTime(blockedUntil)}`,
+        nextActionAt: blockedUntil,
+        nextActionLabel: `Resuming ${formatIstDateTime(blockedUntil)}`,
+      };
+      await saveLoopState(state);
+    }
+    throw err;
+  }
   const now = new Date();
   const nowIso = now.toISOString();
   const todayUploadedJobs = [
@@ -859,6 +914,8 @@ async function uploadNext(userId, baseUrl) {
     ...state,
     uploadedCount: uploadsToday + 1,
     lastUploadAt: nowIso,
+    uploadBlockedUntil: null,
+    uploadBlockedReason: null,
     nextActionAt: next.at,
     nextActionLabel: next.label,
     lastError: null,
@@ -909,9 +966,10 @@ async function runLoopTick(userId, baseUrl, opts = {}) {
     const startMs = istStartOfDay(now, settings.uploadStartHourIst, 0);
     let state = ensureRunState(rawState, dateKey);
     const sameDay = rawState.runDate === dateKey && Boolean(rawState.runId);
-    const graceMs = ['uploading', 'waiting'].includes(state.status) ? 2 * MINUTE_MS : 0;
+    const graceMs = ['uploading', 'waiting', 'completed_today'].includes(state.status) ? 2 * MINUTE_MS : 0;
+    const uploadBlockedActive = isUploadBlocked(state, nowMs);
     const nextActionNotDue = sameDay
-      && ['collecting', 'generating', 'uploading', 'waiting'].includes(state.status)
+      && ['collecting', 'generating', 'uploading', 'waiting', 'completed_today'].includes(state.status)
       && state.nextActionAt
       && toMs(state.nextActionAt) > (nowMs + graceMs);
     const gapMs = settings.uploadGapMinutes * MINUTE_MS;
@@ -920,15 +978,16 @@ async function runLoopTick(userId, baseUrl, opts = {}) {
     const catchUpSpacingMs = Math.min(gapMs, 8 * MINUTE_MS);
     const currentSlotIdx = nowMs < startMs ? -1 : Math.min(settings.dailyUploadLimit - 1, Math.floor((nowMs - startMs) / gapMs));
     const expectedDoneByNow = currentSlotIdx >= 0 ? (currentSlotIdx + 1) : 0;
-    const maybeUploadDue = nowMs >= startMs
+    const maybeUploadDue = !uploadBlockedActive
+      && nowMs >= startMs
       && Number(state.uploadedCount || 0) < Math.min(settings.dailyUploadLimit, expectedDoneByNow)
       && (!sameDayLastUp || (nowMs - lastUpMs) >= catchUpSpacingMs);
 
     if (sameDay) {
-      if (state.status === 'completed_today' && state.cookiesExpired) {
+      if (state.status === 'completed_today' && (state.cookiesExpired || uploadBlockedActive)) {
         const auditAttemptDate = state.lastAuditAttemptAt ? istDateKey(new Date(state.lastAuditAttemptAt)) : null;
-        if (auditAttemptDate === dateKey) {
-          return { action: 'wait', skipped: true, reason: 'Today uploads & audit complete', state };
+        if (auditAttemptDate === dateKey && nextActionNotDue) {
+          return { action: 'wait', skipped: true, reason: uploadBlockedActive ? 'YouTube upload limit cooldown active' : 'Today uploads & audit complete', state };
         }
       }
       if (nextActionNotDue && !maybeUploadDue) {
@@ -989,10 +1048,22 @@ async function runLoopTick(userId, baseUrl, opts = {}) {
       });
     };
 
+    // Auto-clear expired 24h YouTube upload cooldown so queued ready clips resume cleanly
+    if (state.uploadBlockedUntil && nowMs >= Number(state.uploadBlockedUntil)) {
+      state.uploadBlockedUntil = null;
+      state.uploadBlockedReason = null;
+      if (state.status === 'completed_today' && uploadsToday < settings.dailyUploadLimit && ready.length > 0) {
+        state.status = 'uploading';
+        state.step = 'uploading';
+        state.stepLabel = `Cooldown finished — resuming queued uploads (${ready.length} ready)`;
+      }
+    }
+
     // Never let video collection or clip generation block an upload slot that is
     // already due when rendered clips are waiting in the queue.
     const nextUploadCheck = computeNextUploadAt(now, settings, uploadsToday, state.lastUploadAt, todayUploadedJobs);
-    const uploadDueNow = uploadsToday < settings.dailyUploadLimit
+    const uploadDueNow = !isUploadBlocked(state, nowMs)
+      && uploadsToday < settings.dailyUploadLimit
       && ready.length > 0
       && nowMs >= startMs
       && nowMs >= nextUploadCheck.at;
@@ -1074,14 +1145,19 @@ async function runLoopTick(userId, baseUrl, opts = {}) {
         state.lastError = null;
       } catch (err) {
         const msg = String(err.message || '');
-        const isQuotaOrLimit = /quotaExceeded|uploadLimitExceeded|exceeded the number of videos/i.test(msg);
+        const isQuotaOrLimit = err?.code === 'YOUTUBE_UPLOAD_LIMIT'
+          || err?.code === 'YOUTUBE_QUOTA_EXCEEDED'
+          || /quotaExceeded|uploadLimitExceeded|exceeded the number of videos/i.test(msg);
         state.lastError = msg;
         if (isQuotaOrLimit) {
+          const blockedUntil = Number(err?.retryAfterMs) || computeUploadLimitCooldownUntil(Date.now(), msg);
           state.status = 'completed_today';
           state.step = 'completed_today';
-          state.stepLabel = 'YouTube upload/quota limit reached — resuming tomorrow at 00:15 IST';
-          state.nextActionAt = nextIstDayStart(now, 0, 15);
-          state.nextActionLabel = `Next cycle ${formatIstDateTime(state.nextActionAt)}`;
+          state.uploadBlockedUntil = blockedUntil;
+          state.uploadBlockedReason = msg;
+          state.stepLabel = `YouTube 24h upload limit reached — ${ready.length} clip(s) saved; resuming ${formatIstDateTime(blockedUntil)}`;
+          state.nextActionAt = blockedUntil;
+          state.nextActionLabel = `Resuming ${formatIstDateTime(blockedUntil)}`;
         } else {
           state.status = stillCollecting ? 'collecting' : (stillPendingGen ? 'generating' : 'uploading');
           state.step = state.status;
@@ -1286,6 +1362,13 @@ async function runLoopTick(userId, baseUrl, opts = {}) {
           state.lastAuditError = err.message;
         }
       }
+      if (isUploadBlocked(state, nowMs)) {
+        state.nextActionAt = Number(state.uploadBlockedUntil);
+        state.nextActionLabel = `Resuming ${formatIstDateTime(state.uploadBlockedUntil)}`;
+        state.stepLabel = `YouTube 24h upload limit active (${ready.length} ready stored) · retrying ${formatIstDateTime(state.uploadBlockedUntil)}`;
+        await saveAndSync();
+        return { action: 'wait', state };
+      }
       if (!state.cookiesExpired) {
         startNextReplenishBatch(
           state,
@@ -1453,14 +1536,19 @@ async function runLoopTick(userId, baseUrl, opts = {}) {
         state.lastError = null;
       } catch (err) {
         const msg = String(err.message || '');
-        const isQuotaOrLimit = /quotaExceeded|uploadLimitExceeded|exceeded the number of videos/i.test(msg);
+        const isQuotaOrLimit = err?.code === 'YOUTUBE_UPLOAD_LIMIT'
+          || err?.code === 'YOUTUBE_QUOTA_EXCEEDED'
+          || /quotaExceeded|uploadLimitExceeded|exceeded the number of videos/i.test(msg);
         state.status = isQuotaOrLimit ? 'completed_today' : 'uploading';
         state.step = state.status;
         state.lastError = msg;
         if (isQuotaOrLimit) {
-          state.stepLabel = 'YouTube upload/quota limit reached — resuming tomorrow at 00:15 IST';
-          state.nextActionAt = nextIstDayStart(now, 0, 15);
-          state.nextActionLabel = `Next cycle ${formatIstDateTime(state.nextActionAt)}`;
+          const blockedUntil = Number(err?.retryAfterMs) || computeUploadLimitCooldownUntil(Date.now(), msg);
+          state.uploadBlockedUntil = blockedUntil;
+          state.uploadBlockedReason = msg;
+          state.stepLabel = `YouTube 24h upload limit reached — ${ready.length} clip(s) saved; resuming ${formatIstDateTime(blockedUntil)}`;
+          state.nextActionAt = blockedUntil;
+          state.nextActionLabel = `Resuming ${formatIstDateTime(blockedUntil)}`;
         } else {
           state.stepLabel = `Upload failed — retrying shortly: ${msg}`;
           state.nextActionAt = nowMs + 5 * MINUTE_MS;
@@ -1944,6 +2032,8 @@ module.exports = {
   markCookiesRefreshed,
   computeNextUploadAt,
   buildUploadSlots,
+  isUploadBlocked,
+  computeUploadLimitCooldownUntil,
   formatIstTime,
   formatIstDateTime,
 };

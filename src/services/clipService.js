@@ -1327,15 +1327,41 @@ async function handleWorkerWebhook(body = {}, webhookBaseUrl = '') {
     const hashtagsStr = Array.isArray(existing.hashtags) ? existing.hashtags.join(' ') : '#Shorts';
     const fullDescription = `${existing.caption || ''}\n\n${hashtagsStr}\n\nSource: ${existing.sourceUrl || ''}`.trim();
 
-    const uploadResult = await youtubeUpload.uploadShortToYouTube({
-      userId,
-      videoBuffer,
-      title: body.clipTitle || existing.clipTitle || existing.sourceTitle,
-      description: fullDescription,
-      tags: existing.hashtags || ['Shorts'],
-      privacyStatus: existing.privacyStatus || 'public',
-      publishAt: existing.scheduledPublishAt || null,
-    });
+    let uploadResult;
+    try {
+      uploadResult = await youtubeUpload.uploadShortToYouTube({
+        userId,
+        videoBuffer,
+        title: body.clipTitle || existing.clipTitle || existing.sourceTitle,
+        description: fullDescription,
+        tags: existing.hashtags || ['Shorts'],
+        privacyStatus: existing.privacyStatus || 'public',
+        publishAt: existing.scheduledPublishAt || null,
+      });
+    } catch (uploadErr) {
+      const isLimit = uploadErr?.code === 'YOUTUBE_UPLOAD_LIMIT'
+        || uploadErr?.code === 'YOUTUBE_QUOTA_EXCEEDED'
+        || /uploadLimitExceeded|exceeded the number of videos|quotaExceeded/i.test(String(uploadErr?.message || ''));
+      if (isLimit) {
+        // Preserve the rendered MP4 in the Studio ready queue instead of discarding it on 24h limit
+        await saveClipJob({
+          ...existing,
+          deferUpload: true,
+          status: 'rendered',
+          clipVideoUrl,
+          error: null,
+          renderedAt: new Date().toISOString(),
+          progress: {
+            phase: 5,
+            label: 'Rendered & saved — paused for YouTube 24h upload limit',
+            done: 5,
+            total: 5,
+          },
+        });
+        return { ok: true, deferredForLimit: true, reason: uploadErr.message };
+      }
+      throw uploadErr;
+    }
 
     await saveClipJob({
       ...existing,

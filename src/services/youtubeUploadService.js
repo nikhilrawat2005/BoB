@@ -15,6 +15,24 @@ let cachedAccessTokenExpiresAt = 0;
 let cachedChannelInfo = null;
 let cachedChannelInfoExpiresAt = 0;
 const CHANNEL_INFO_TTL_MS = 30 * 60 * 1000;
+const UPLOAD_LIMIT_COOLDOWN_MS = 6 * 60 * 60 * 1000;
+let uploadLimitBlockedUntil = 0;
+let uploadLimitBlockedReason = '';
+
+function isUploadLimitErrorText(text = '') {
+  return /uploadLimitExceeded|exceeded the number of videos|quotaExceeded/i.test(String(text || ''));
+}
+
+function buildUploadLimitError(rawMessage, blockedUntilMs) {
+  const isQuota = /quotaExceeded/i.test(String(rawMessage || ''));
+  const friendly = isQuota
+    ? 'YouTube Data API daily quota exceeded. Ready clips stay queued until quota resets.'
+    : 'YouTube channel daily upload limit reached (uploadLimitExceeded — rolling 24h cap on this channel). Ready clips stay safely queued for retry; verify phone & enable Advanced Features in YouTube Studio to raise the daily limit.';
+  const err = new Error(`${friendly} Raw: ${String(rawMessage || '').slice(0, 220)}`);
+  err.code = isQuota ? 'YOUTUBE_QUOTA_EXCEEDED' : 'YOUTUBE_UPLOAD_LIMIT';
+  err.retryAfterMs = blockedUntilMs;
+  return err;
+}
 
 function getCredentialConfig() {
   const clientId = (process.env.YOUTUBE_CLIENT_ID || '').trim();
@@ -112,7 +130,11 @@ async function uploadShortToYouTube({
   tags = [],
   privacyStatus = 'private',
   publishAt = null,
+  bypassLimitCooldown = false,
 }) {
+  if (!bypassLimitCooldown && uploadLimitBlockedUntil > Date.now()) {
+    throw buildUploadLimitError(uploadLimitBlockedReason || 'uploadLimitExceeded', uploadLimitBlockedUntil);
+  }
   const accessToken = await getValidAccessToken();
   const buf = videoBuffer || fs.readFileSync(filePath);
   const rawTitle = String(title || 'Trending Clip #Shorts')
@@ -171,6 +193,11 @@ async function uploadShortToYouTube({
 
   if (!initRes.ok) {
     const errText = await initRes.text();
+    if (isUploadLimitErrorText(errText)) {
+      uploadLimitBlockedUntil = Date.now() + UPLOAD_LIMIT_COOLDOWN_MS;
+      uploadLimitBlockedReason = errText.slice(0, 300);
+      throw buildUploadLimitError(errText, uploadLimitBlockedUntil);
+    }
     throw new Error(`YouTube upload init failed (${initRes.status}): ${errText.slice(0, 300)}`);
   }
 
@@ -188,8 +215,17 @@ async function uploadShortToYouTube({
 
   const putJson = await putRes.json().catch(() => ({}));
   if (!putRes.ok || !putJson.id) {
-    throw new Error(`YouTube upload PUT failed (${putRes.status}): ${JSON.stringify(putJson).slice(0, 300)}`);
+    const errSummary = JSON.stringify(putJson).slice(0, 300);
+    if (isUploadLimitErrorText(errSummary)) {
+      uploadLimitBlockedUntil = Date.now() + UPLOAD_LIMIT_COOLDOWN_MS;
+      uploadLimitBlockedReason = errSummary;
+      throw buildUploadLimitError(errSummary, uploadLimitBlockedUntil);
+    }
+    throw new Error(`YouTube upload PUT failed (${putRes.status}): ${errSummary}`);
   }
+
+  uploadLimitBlockedUntil = 0;
+  uploadLimitBlockedReason = '';
 
   return {
     youtubeVideoId: putJson.id,
