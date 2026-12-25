@@ -1,0 +1,559 @@
+{
+  "generatedAt": "2026-12-25T11:50:30.628Z",
+  "command": "audit",
+  "targetDir": "C:\\Users\\NIKHIL RAWAT\\OneDrive\\Desktop\\Nikhil PROJECT\\Resume project\\bob-and-builder\\desktop-app",
+  "stack": {
+    "name": "bob-desktop-app",
+    "framework": "React",
+    "reactVer": "^19.1.0",
+    "hasTypeScript": true,
+    "tailwindVer": "^4.1.6",
+    "hasDesignMd": false,
+    "iconLibraries": [
+      "lucide-react"
+    ],
+    "motionLibraries": [],
+    "webglLibraries": [],
+    "backendLibraries": [
+      "firebase"
+    ]
+  },
+  "routes": {
+    "apiRoutes": [],
+    "pageRoutes": [
+      "/"
+    ],
+    "adminRoutes": [],
+    "authRoutes": [],
+    "dynamicApiTemplates": []
+  },
+  "scores": {
+    "overallScore": 84,
+    "securityScore": 96,
+    "tasteScore": 61,
+    "responsiveScore": 88,
+    "counts": {
+      "CRITICAL": 0,
+      "HIGH": 0,
+      "MEDIUM": 31,
+      "LOW": 4,
+      "INFO": 0
+    }
+  },
+  "autoFix": null,
+  "astMeta": {
+    "executed": true,
+    "filesParsed": 23
+  },
+  "security": {
+    "sastMeta": {
+      "filesScanned": 34,
+      "npmAudit": {
+        "executed": false
+      }
+    },
+    "dastMeta": {
+      "executed": false,
+      "probesCount": 0,
+      "error": null
+    },
+    "allFindings": [
+      {
+        "id": "AST-CLIENT-TABNABBING",
+        "severity": "LOW",
+        "category": "Client Security",
+        "file": "src/pages/YouTubeStudioPage.tsx",
+        "line": 816,
+        "title": "External <a target=\"_blank\"> missing rel=\"noopener noreferrer\"",
+        "evidence": "<a target=\"_blank\">",
+        "remediation": "Add rel=\"noopener noreferrer\" to prevent reverse tabnabbing."
+      },
+      {
+        "id": "CLIENT-TABNABBING",
+        "severity": "LOW",
+        "category": "Client Security",
+        "file": "src/pages/YouTubeStudioPage.tsx",
+        "line": 818,
+        "title": "External target=\"_blank\" link missing rel=\"noopener noreferrer\"",
+        "evidence": "target=\"_blank\"",
+        "remediation": "Add rel=\"noopener noreferrer\" to all target=\"_blank\" anchor elements."
+      }
+    ]
+  },
+  "frontend": {
+    "findings": [
+      {
+        "id": "RESP-H-SCREEN",
+        "severity": "MEDIUM",
+        "category": "Responsive / Mobile",
+        "file": "src/App.tsx",
+        "line": 53,
+        "title": "100vh class (h-screen / min-h-screen) causes viewport height jumps on mobile browsers",
+        "evidence": "className=\"h-screen w-screen flex items-center justify-center text-xs font-mono\"",
+        "remediation": "Replace h-screen / min-h-screen with min-h-[100dvh]."
+      },
+      {
+        "id": "A11Y-OUTLINE-NONE",
+        "severity": "MEDIUM",
+        "category": "Accessibility",
+        "file": "src/components/AgyChatPane.tsx",
+        "line": 468,
+        "title": "outline-none used without focus-visible ring replacement",
+        "evidence": "className=\"w-full resize-none bg-transparent outline-none text-[13.5px]\"",
+        "remediation": "Always provide focus-visible:ring-2 or visible outline styling for keyboard navigation."
+      },
+      {
+        "id": "A11Y-OUTLINE-NONE",
+        "severity": "MEDIUM",
+        "category": "Accessibility",
+        "file": "src/components/AgyChatPane.tsx",
+        "line": 477,
+        "title": "outline-none used without focus-visible ring replacement",
+        "evidence": "className=\"px-2 py-1 rounded border text-xs font-medium outline-none\"",
+        "remediation": "Always provide focus-visible:ring-2 or visible outline styling for keyboard navigation."
+      },
+      {
+        "id": "A11Y-OUTLINE-NONE",
+        "severity": "MEDIUM",
+        "category": "Accessibility",
+        "file": "src/components/AgyChatPane.tsx",
+        "line": 493,
+        "title": "outline-none used without focus-visible ring replacement",
+        "evidence": "className=\"px-2 py-1 rounded border text-xs font-medium outline-none\"",
+        "remediation": "Always provide focus-visible:ring-2 or visible outline styling for keyboard navigation."
+      },
+      {
+        "id": "AST-A11Y-CLICKABLE-DIV",
+        "severity": "MEDIUM",
+        "category": "Accessibility",
+        "file": "src/components/AppShell.tsx",
+        "line": 329,
+        "title": "Interactive <div onClick> used without semantic <button> or role/keyboard handler",
+        "evidence": "<div onClick={...}>",
+        "remediation": "Use <button type=\"button\"> for actions or <a href> for navigation."
+      },
+      {
+        "id": "AST-A11Y-CLICKABLE-DIV",
+        "severity": "MEDIUM",
+        "category": "Accessibility",
+        "file": "src/components/AppShell.tsx",
+        "line": 333,
+        "title": "Interactive <div onClick> used without semantic <button> or role/keyboard handler",
+        "evidence": "<div onClick={...}>",
+        "remediation": "Use <button type=\"button\"> for actions or <a href> for navigation."
+      },
+      {
+        "id": "RESP-H-SCREEN",
+        "severity": "MEDIUM",
+        "category": "Responsive / Mobile",
+        "file": "src/components/AppShell.tsx",
+        "line": 89,
+        "title": "100vh class (h-screen / min-h-screen) causes viewport height jumps on mobile browsers",
+        "evidence": "className=\"flex h-screen w-screen overflow-hidden\"",
+        "remediation": "Replace h-screen / min-h-screen with min-h-[100dvh]."
+      },
+      {
+        "id": "A11Y-OUTLINE-NONE",
+        "severity": "MEDIUM",
+        "category": "Accessibility",
+        "file": "src/components/AuthModal.tsx",
+        "line": 60,
+        "title": "outline-none used without focus-visible ring replacement",
+        "evidence": "className=\"w-full px-3 py-1.5 rounded border text-xs outline-none\"",
+        "remediation": "Always provide focus-visible:ring-2 or visible outline styling for keyboard navigation."
+      },
+      {
+        "id": "A11Y-OUTLINE-NONE",
+        "severity": "MEDIUM",
+        "category": "Accessibility",
+        "file": "src/components/AuthModal.tsx",
+        "line": 76,
+        "title": "outline-none used without focus-visible ring replacement",
+        "evidence": "className=\"w-full px-3 py-1.5 rounded border text-xs outline-none\"",
+        "remediation": "Always provide focus-visible:ring-2 or visible outline styling for keyboard navigation."
+      },
+      {
+        "id": "A11Y-OUTLINE-NONE",
+        "severity": "MEDIUM",
+        "category": "Accessibility",
+        "file": "src/pages/SeoPage.tsx",
+        "line": 135,
+        "title": "outline-none used without focus-visible ring replacement",
+        "evidence": "className=\"flex-1 px-2.5 py-1.5 rounded border text-xs outline-none\"",
+        "remediation": "Always provide focus-visible:ring-2 or visible outline styling for keyboard navigation."
+      },
+      {
+        "id": "TASTE-EM-DASH",
+        "severity": "MEDIUM",
+        "category": "Taste / Typography",
+        "file": "src/pages/SeoPage.tsx",
+        "line": 178,
+        "title": "Forbidden em-dash or en-dash character found",
+        "evidence": "{score ?? '—'}",
+        "remediation": "Replace em-dashes and en-dashes with regular hyphens (-), commas, or periods."
+      },
+      {
+        "id": "TASTE-EM-DASH",
+        "severity": "MEDIUM",
+        "category": "Taste / Typography",
+        "file": "src/pages/SeoPage.tsx",
+        "line": 214,
+        "title": "Forbidden em-dash or en-dash character found",
+        "evidence": "{activeSite.audit?.score ?? activeSite.score ?? '—'}/100",
+        "remediation": "Replace em-dashes and en-dashes with regular hyphens (-), commas, or periods."
+      },
+      {
+        "id": "A11Y-OUTLINE-NONE",
+        "severity": "MEDIUM",
+        "category": "Accessibility",
+        "file": "src/pages/SettingsPage.tsx",
+        "line": 103,
+        "title": "outline-none used without focus-visible ring replacement",
+        "evidence": "className=\"flex-1 px-3 py-1.5 rounded border text-xs font-mono outline-none\"",
+        "remediation": "Always provide focus-visible:ring-2 or visible outline styling for keyboard navigation."
+      },
+      {
+        "id": "A11Y-OUTLINE-NONE",
+        "severity": "MEDIUM",
+        "category": "Accessibility",
+        "file": "src/pages/SettingsPage.tsx",
+        "line": 55,
+        "title": "outline-none used without focus-visible ring replacement",
+        "evidence": "className=\"w-full px-3 py-1.5 rounded border text-xs font-mono outline-none\"",
+        "remediation": "Always provide focus-visible:ring-2 or visible outline styling for keyboard navigation."
+      },
+      {
+        "id": "A11Y-OUTLINE-NONE",
+        "severity": "MEDIUM",
+        "category": "Accessibility",
+        "file": "src/pages/SettingsPage.tsx",
+        "line": 72,
+        "title": "outline-none used without focus-visible ring replacement",
+        "evidence": "className=\"w-full px-3 py-1.5 rounded border text-xs font-mono outline-none\"",
+        "remediation": "Always provide focus-visible:ring-2 or visible outline styling for keyboard navigation."
+      },
+      {
+        "id": "A11Y-OUTLINE-NONE",
+        "severity": "MEDIUM",
+        "category": "Accessibility",
+        "file": "src/pages/SettingsPage.tsx",
+        "line": 87,
+        "title": "outline-none used without focus-visible ring replacement",
+        "evidence": "className=\"w-full px-3 py-1.5 rounded border text-xs font-mono outline-none\"",
+        "remediation": "Always provide focus-visible:ring-2 or visible outline styling for keyboard navigation."
+      },
+      {
+        "id": "A11Y-OUTLINE-NONE",
+        "severity": "MEDIUM",
+        "category": "Accessibility",
+        "file": "src/pages/TasteBuilderPage.tsx",
+        "line": 146,
+        "title": "outline-none used without focus-visible ring replacement",
+        "evidence": "className=\"flex-1 px-3 py-1.5 rounded-md border text-xs font-mono outline-none\"",
+        "remediation": "Always provide focus-visible:ring-2 or visible outline styling for keyboard navigation."
+      },
+      {
+        "id": "A11Y-OUTLINE-NONE",
+        "severity": "MEDIUM",
+        "category": "Accessibility",
+        "file": "src/pages/TasteBuilderPage.tsx",
+        "line": 177,
+        "title": "outline-none used without focus-visible ring replacement",
+        "evidence": "className=\"w-full px-3 py-1.5 rounded-md border text-xs font-mono outline-none\"",
+        "remediation": "Always provide focus-visible:ring-2 or visible outline styling for keyboard navigation."
+      },
+      {
+        "id": "TASTE-EM-DASH",
+        "severity": "MEDIUM",
+        "category": "Taste / Typography",
+        "file": "src/pages/TasteBuilderPage.tsx",
+        "line": 246,
+        "title": "Forbidden em-dash or en-dash character found",
+        "evidence": "{report.overallScore ?? '—'}",
+        "remediation": "Replace em-dashes and en-dashes with regular hyphens (-), commas, or periods."
+      },
+      {
+        "id": "A11Y-OUTLINE-NONE",
+        "severity": "MEDIUM",
+        "category": "Accessibility",
+        "file": "src/pages/TasteBuilderPage.tsx",
+        "line": 316,
+        "title": "outline-none used without focus-visible ring replacement",
+        "evidence": "className=\"px-2 py-1 rounded border text-xs outline-none\"",
+        "remediation": "Always provide focus-visible:ring-2 or visible outline styling for keyboard navigation."
+      },
+      {
+        "id": "AST-A11Y-ICON-BUTTON-LABEL",
+        "severity": "MEDIUM",
+        "category": "Accessibility",
+        "file": "src/pages/YouTubeStudioPage.tsx",
+        "line": 350,
+        "title": "Icon-only <button> lacks aria-label for screen readers",
+        "evidence": "<button>...</button>",
+        "remediation": "Add aria-label=\"Descriptive action\" on icon-only buttons."
+      },
+      {
+        "id": "AST-A11Y-ICON-BUTTON-LABEL",
+        "severity": "MEDIUM",
+        "category": "Accessibility",
+        "file": "src/pages/YouTubeStudioPage.tsx",
+        "line": 376,
+        "title": "Icon-only <button> lacks aria-label for screen readers",
+        "evidence": "<button>...</button>",
+        "remediation": "Add aria-label=\"Descriptive action\" on icon-only buttons."
+      },
+      {
+        "id": "AST-A11Y-ICON-BUTTON-LABEL",
+        "severity": "MEDIUM",
+        "category": "Accessibility",
+        "file": "src/pages/YouTubeStudioPage.tsx",
+        "line": 407,
+        "title": "Icon-only <button> lacks aria-label for screen readers",
+        "evidence": "<button>...</button>",
+        "remediation": "Add aria-label=\"Descriptive action\" on icon-only buttons."
+      },
+      {
+        "id": "TASTE-EM-DASH",
+        "severity": "MEDIUM",
+        "category": "Taste / Typography",
+        "file": "src/pages/YouTubeStudioPage.tsx",
+        "line": 500,
+        "title": "Forbidden em-dash or en-dash character found",
+        "evidence": "{stats.avgScore ?? '—'}",
+        "remediation": "Replace em-dashes and en-dashes with regular hyphens (-), commas, or periods."
+      },
+      {
+        "id": "RESP-NO-MOBILE-COLLAPSE",
+        "severity": "MEDIUM",
+        "category": "Responsive / Mobile",
+        "file": "src/pages/YouTubeStudioPage.tsx",
+        "line": 517,
+        "title": "Multi-column grid lacks explicit mobile single-column base (grid-cols-1)",
+        "evidence": "<div className=\"grid grid-cols-5 gap-2\">",
+        "remediation": "Start with grid-cols-1 for mobile (<768px), add md:grid-cols-2 for tablet, and lg:grid-cols-* for laptop."
+      },
+      {
+        "id": "A11Y-OUTLINE-NONE",
+        "severity": "MEDIUM",
+        "category": "Accessibility",
+        "file": "src/pages/YouTubeStudioPage.tsx",
+        "line": 672,
+        "title": "outline-none used without focus-visible ring replacement",
+        "evidence": "className=\"w-full px-3 py-1.5 rounded border text-xs font-mono outline-none\"",
+        "remediation": "Always provide focus-visible:ring-2 or visible outline styling for keyboard navigation."
+      },
+      {
+        "id": "RESP-NO-MOBILE-COLLAPSE",
+        "severity": "MEDIUM",
+        "category": "Responsive / Mobile",
+        "file": "src/pages/YouTubeStudioPage.tsx",
+        "line": 681,
+        "title": "Multi-column grid lacks explicit mobile single-column base (grid-cols-1)",
+        "evidence": "<div className=\"grid grid-cols-3 gap-2\">",
+        "remediation": "Start with grid-cols-1 for mobile (<768px), add md:grid-cols-2 for tablet, and lg:grid-cols-* for laptop."
+      },
+      {
+        "id": "A11Y-OUTLINE-NONE",
+        "severity": "MEDIUM",
+        "category": "Accessibility",
+        "file": "src/pages/YouTubeStudioPage.tsx",
+        "line": 687,
+        "title": "outline-none used without focus-visible ring replacement",
+        "evidence": "className=\"w-full px-2 py-1.5 rounded border text-xs outline-none\"",
+        "remediation": "Always provide focus-visible:ring-2 or visible outline styling for keyboard navigation."
+      },
+      {
+        "id": "A11Y-OUTLINE-NONE",
+        "severity": "MEDIUM",
+        "category": "Accessibility",
+        "file": "src/pages/YouTubeStudioPage.tsx",
+        "line": 704,
+        "title": "outline-none used without focus-visible ring replacement",
+        "evidence": "className=\"w-full px-2 py-1.5 rounded border text-xs outline-none\"",
+        "remediation": "Always provide focus-visible:ring-2 or visible outline styling for keyboard navigation."
+      },
+      {
+        "id": "A11Y-OUTLINE-NONE",
+        "severity": "MEDIUM",
+        "category": "Accessibility",
+        "file": "src/pages/YouTubeStudioPage.tsx",
+        "line": 726,
+        "title": "outline-none used without focus-visible ring replacement",
+        "evidence": "className=\"w-full px-2 py-1.5 rounded border text-xs font-mono outline-none\"",
+        "remediation": "Always provide focus-visible:ring-2 or visible outline styling for keyboard navigation."
+      },
+      {
+        "id": "A11Y-OUTLINE-NONE",
+        "severity": "MEDIUM",
+        "category": "Accessibility",
+        "file": "src/pages/YouTubeStudioPage.tsx",
+        "line": 777,
+        "title": "outline-none used without focus-visible ring replacement",
+        "evidence": "className=\"w-full px-3 py-2 rounded border text-xs outline-none resize-none\"",
+        "remediation": "Always provide focus-visible:ring-2 or visible outline styling for keyboard navigation."
+      },
+      {
+        "id": "PERF-GOOGLE-FONTS-LINK",
+        "severity": "LOW",
+        "category": "Performance / Typography",
+        "file": "index.html",
+        "line": 1,
+        "title": "External Google Fonts <link> detected in index.html",
+        "evidence": "fonts.googleapis.com",
+        "remediation": "Self-host fonts via @fontsource/* or next/font with font-display: swap."
+      },
+      {
+        "id": "PERF-TRANSITION-ALL",
+        "severity": "LOW",
+        "category": "Web Guidelines",
+        "file": "src/components/AppShell.tsx",
+        "line": 94,
+        "title": "transition-all / transition: all animates expensive layout properties",
+        "evidence": "className=\"flex flex-col border-r transition-all duration-150 shrink-0\"",
+        "remediation": "List animated properties explicitly (e.g., transition-colors, transition-transform, transition-opacity)."
+      }
+    ],
+    "metrics": {
+      "uiFilesScanned": 17,
+      "sectionCount": 0,
+      "eyebrowCount": 4,
+      "maxEyebrows": 3,
+      "canvasCount": 0,
+      "marqueeCount": 0,
+      "usesReducedMotionAny": true,
+      "tabletResponsiveHintCount": 7
+    }
+  },
+  "buildAssets": {
+    "findings": [],
+    "stats": {
+      "sourceMapsFound": 0,
+      "largeImages": 0,
+      "oversizedJsChunks": 0,
+      "totalBuildJsKb": 568
+    }
+  },
+  "browser": {
+    "executed": false,
+    "routesTested": [],
+    "error": null,
+    "findings": []
+  },
+  "planner": {
+    "designRead": "Reading this as: existing production app/redesign in the Developer Tools / Cloud / Infrastructure domain, leaning toward vercel or linear.app tokens with Tailwind CSS and restrained motion.",
+    "detectedNiche": "Developer Tools / Cloud / Infrastructure",
+    "recommendedDials": {
+      "DESIGN_VARIANCE": 7,
+      "MOTION_INTENSITY": 6,
+      "VISUAL_DENSITY": 4
+    },
+    "recommendedDesignMdPreset": "vercel or linear.app",
+    "recommended3DTier": "Tier B (cobe <5KB edge globe) + Tier A exploded architecture depth layers",
+    "avoidTraps": "Fake terminal divs, purple-cyan neural net cliches, or unrequested v0.1 badges.",
+    "threeBeatStoryboard": [
+      "0% Hook: Asymmetric split hero pairing tight technical headline with interactive cobe edge network.",
+      "15%-75% Spatial Transformation: Scroll-linked Z-axis layer separation (Client -> Edge -> Storage).",
+      "75%-100% Resolution: Real interactive code/preview stage settling into single-intent CTA."
+    ],
+    "deviceBlueprint": {
+      "mobile": {
+        "viewport": "375x812 (coarse pointer, touch)",
+        "rules": [
+          "Single-column stack (grid-cols-1) with px-4 container padding and zero horizontal overflow.",
+          "Minimum 44x44px hit targets on all buttons, nav links, and form inputs; touch-action: manipulation.",
+          "Use min-h-[100dvh] (never h-screen) and env(safe-area-inset-*) for notched screens.",
+          "Collapse heavy 3D tilt/hover shaders to static high-res visual or gentle touch-safe motion; respect user zoom."
+        ]
+      },
+      "tablet": {
+        "viewport": "768x1024 portrait & 1024x768 landscape",
+        "rules": [
+          "Dedicated md:grid-cols-2 intermediate grids (never squeeze 3-4 desktop columns onto 768px).",
+          "Verify top nav fits on 1 clean line or transitions gracefully to drawer at <1024px without wrapping.",
+          "Keep comfortable reading measure (max-w-[65ch]) and spacious interactive controls for both touch and trackpad."
+        ]
+      },
+      "laptop": {
+        "viewport": "1280x800 & 1440x900 (fine pointer)",
+        "rules": [
+          "Asymmetric split hero (50/50 or 7/5) fitting cleanly above the fold (pt-24 max, single-line nav <= 80px, CTA never wraps).",
+          "Asymmetric Bento grids with visual diversity and zero empty trailing grid cells.",
+          "Full subtle cursor physics (SpotlightCard, MagneticButton) via useMotionValue + 60fps GPU transforms."
+        ]
+      }
+    },
+    "discoveredTokens": {
+      "discoveredHexTokens": [
+        "#0b0d10",
+        "#0f1217",
+        "#141820",
+        "#1a1f29",
+        "#11151c",
+        "#222733",
+        "#323949",
+        "#f3f4f6",
+        "#a1a1aa",
+        "#71717a",
+        "#4f7df3",
+        "#3f6be0",
+        "#22c55e",
+        "#f59e0b",
+        "#ef4444",
+        "#f8fafc",
+        "#f1f5f9",
+        "#ffffff"
+      ],
+      "discoveredCssFonts": [
+        "var(--font-sans)",
+        "var(--font-mono)"
+      ],
+      "pageFiles": [
+        "src/pages/BuilderPlannerPage.tsx",
+        "src/pages/HomePage.tsx",
+        "src/pages/SeoPage.tsx",
+        "src/pages/SettingsPage.tsx",
+        "src/pages/TasteBuilderPage.tsx",
+        "src/pages/YouTubeStudioPage.tsx"
+      ],
+      "componentFiles": [
+        "src/components/AgyChatPane.tsx",
+        "src/components/AppShell.tsx",
+        "src/components/AuthModal.tsx"
+      ]
+    },
+    "discoveredRoutes": {
+      "apiRoutes": [],
+      "pageRoutes": [
+        "/"
+      ],
+      "adminRoutes": [],
+      "authRoutes": [],
+      "dynamicApiTemplates": []
+    },
+    "predictedMistakes": [
+      {
+        "risk": "Flat Static Sections vs Over-Engineered Heavy 3D",
+        "why": "Adding full Three.js bundles when Tier A CSS 3D / cobe suffices inflates LCP past 2.5s on mobile 4G connections.",
+        "prevention": "Use Tier A PerspectiveCard3D / ScrollDepthStage or <5KB cobe before reaching for full R3F."
+      },
+      {
+        "risk": "iOS Safari Address-Bar Viewport Jump",
+        "why": "100vh / h-screen recalculates height when the mobile URL bar collapses on scroll, causing layout shifts.",
+        "prevention": "Use min-h-[100dvh] across all full-viewport hero and modal containers."
+      }
+    ]
+  },
+  "regressionDiff": {
+    "previousTimestamp": "2026-12-25T11:49:53.379Z",
+    "scoreDeltas": {
+      "overall": 2,
+      "security": 0,
+      "taste": 6,
+      "responsive": 0
+    },
+    "resolvedCount": 2,
+    "newFindingsCount": 0,
+    "newCriticalOrHighCount": 0,
+    "newFindings": []
+  }
+}

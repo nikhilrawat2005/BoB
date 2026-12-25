@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Taste Beast Audit Report - bob-desktop-app</title>
+  <style>
+    :root {
+      --bg: #0b0d10;
+      --surface: #12161c;
+      --border: #232a35;
+      --text: #eef2f6;
+      --muted: #9aa5b5;
+      --accent: #10b981;
+      --crit: #ef4444;
+      --high: #f97316;
+      --med: #eab308;
+      --low: #38bdf8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 24px;
+    }
+    .wrap { max-width: 1280px; margin: 0 auto; display: grid; gap: 20px; }
+    .header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; border-bottom: 1px solid var(--border); padding-bottom: 16px; }
+    h1 { margin: 0; font-size: 1.5rem; letter-spacing: -0.02em; }
+    h2 { margin: 0 0 12px 0; font-size: 1.1rem; }
+    .meta { color: var(--muted); font-size: 0.9rem; }
+    .scores { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+    .card, .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+    .score-num { font-size: 2rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .score-label { color: var(--muted); font-size: 0.85rem; }
+    .ok { color: var(--accent); }
+    .warn { color: var(--med); }
+    .bad { color: var(--crit); }
+    .diff-grid { display: flex; flex-wrap: wrap; gap: 18px; font-size: 0.95rem; }
+    .shots-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+    .shot-card { margin: 0; background: #080a0d; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+    .shot-card figcaption { padding: 8px 10px; font-size: 0.8rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; border-bottom: 1px solid var(--border); }
+    .shot-card img { display: block; width: 100%; height: auto; }
+    .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
+    .controls input, .controls select, .btn {
+      background: #0d1015; color: var(--text); border: 1px solid var(--border);
+      border-radius: 6px; padding: 8px 12px; font-size: 0.9rem;
+    }
+    .btn { cursor: pointer; background: #14362b; border-color: #10b981; color: #d1fae5; font-weight: 600; }
+    .btn:hover { background: #164e3d; }
+    .finding { border-top: 1px solid var(--border); padding: 12px 0; }
+    .finding:first-child { border-top: 0; }
+    .badge { display: inline-block; font-size: 0.72rem; font-weight: 700; padding: 2px 7px; border-radius: 4px; margin-right: 8px; }
+    .b-CRITICAL { background: #450a0a; color: #fecaca; border: 1px solid var(--crit); }
+    .b-HIGH { background: #431407; color: #fed7aa; border: 1px solid var(--high); }
+    .b-MEDIUM { background: #422006; color: #fef08a; border: 1px solid var(--med); }
+    .b-LOW { background: #082f49; color: #bae6fd; border: 1px solid var(--low); }
+    .b-INFO { background: #1e293b; color: #cbd5e1; border: 1px solid #475569; }
+    code { background: #080a0d; padding: 2px 6px; border-radius: 4px; font-size: 0.85em; }
+    .two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+    ul { margin: 6px 0 0 18px; padding: 0; color: var(--muted); }
+    li { margin-bottom: 4px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="header">
+      <div>
+        <h1>Taste Beast v2.0 Audit Dashboard</h1>
+        <div class="meta">bob-desktop-app (React) &middot; 2026-12-25T11:50:30.628Z</div>
+      </div>
+      <button id="copyPromptBtn" class="btn" type="button">Copy AI Fix Prompt</button>
+    </header>
+
+    <section class="scores">
+      <div class="card"><div class="score-label">Overall Readiness</div><div class="score-num">84/100</div></div>
+      <div class="card"><div class="score-label">Security (SAST + DAST)</div><div class="score-num">96/100</div></div>
+      <div class="card"><div class="score-label">Taste, 3D &amp; A11y</div><div class="score-num">61/100</div></div>
+      <div class="card"><div class="score-label">Responsive (Mobile / Tablet / Laptop)</div><div class="score-num">88/100</div></div>
+      <div class="card"><div class="score-label">Total Findings</div><div class="score-num">35</div></div>
+    </section>
+
+    <div class="panel diff-panel">
+        <h2>Baseline Regression Diff (vs previous run)</h2>
+        <div class="diff-grid">
+          <div>Overall: <strong>+2</strong></div>
+          <div>Security: <strong>+0</strong></div>
+          <div>Taste/A11y: <strong>+6</strong></div>
+          <div>Responsive: <strong>+0</strong></div>
+          <div>Resolved: <strong class="ok">2</strong></div>
+          <div>New Issues: <strong class="ok">0</strong></div>
+        </div>
+      </div>
+
+    <section class="panel">
+      <h2>Project Study &amp; Architecture Blueprint</h2>
+      <p><strong>Design Read:</strong> Reading this as: existing production app/redesign in the Developer Tools / Cloud / Infrastructure domain, leaning toward vercel or linear.app tokens with Tailwind CSS and restrained motion.</p>
+      <p><strong>Dials:</strong> <code>DESIGN_VARIANCE=7</code> <code>MOTION_INTENSITY=6</code> <code>VISUAL_DENSITY=4</code> &middot; <strong>3D Plan:</strong> Tier B (cobe &lt;5KB edge globe) + Tier A exploded architecture depth layers</p>
+      <div class="two-col">
+        <div>
+          <strong>3-Beat Scroll Storyboard</strong>
+          <ul><li>0% Hook: Asymmetric split hero pairing tight technical headline with interactive cobe edge network.</li><li>15%-75% Spatial Transformation: Scroll-linked Z-axis layer separation (Client -&gt; Edge -&gt; Storage).</li><li>75%-100% Resolution: Real interactive code/preview stage settling into single-intent CTA.</li></ul>
+        </div>
+        <div>
+          <strong>Predicted Mistakes</strong>
+          <ul><li><strong>Flat Static Sections vs Over-Engineered Heavy 3D:</strong> Use Tier A PerspectiveCard3D / ScrollDepthStage or &lt;5KB cobe before reaching for full R3F.</li><li><strong>iOS Safari Address-Bar Viewport Jump:</strong> Use min-h-[100dvh] across all full-viewport hero and modal containers.</li></ul>
+        </div>
+      </div>
+    </section>
+
+    
+
+    <section class="panel">
+      <h2>Findings Explorer (<span id="shownCount">35</span>)</h2>
+      <div class="controls">
+        <select id="sevFilter" aria-label="Filter by severity">
+          <option value="ALL">All Severities</option>
+          <option value="CRITICAL">CRITICAL</option>
+          <option value="HIGH">HIGH</option>
+          <option value="MEDIUM">MEDIUM</option>
+          <option value="LOW">LOW</option>
+          <option value="INFO">INFO</option>
+        </select>
+        <select id="trackFilter" aria-label="Filter by track">
+          <option value="ALL">All Tracks</option>
+          <option value="Security">Security</option>
+          <option value="Frontend & Taste">Frontend &amp; Taste</option>
+          <option value="Build & Assets">Build &amp; Assets</option>
+          <option value="Live Browser QA">Live Browser QA</option>
+        </select>
+        <input id="searchBox" type="search" placeholder="Filter by file, rule, or text..." aria-label="Search findings" />
+      </div>
+      <div id="findingsList"></div>
+    </section>
+  </div>
+
+  <script>
+    const DATA = {"findings":[{"id":"AST-CLIENT-TABNABBING","severity":"LOW","category":"Client Security","file":"src/pages/YouTubeStudioPage.tsx","line":816,"title":"External \u003ca target=\"_blank\"> missing rel=\"noopener noreferrer\"","evidence":"\u003ca target=\"_blank\">","remediation":"Add rel=\"noopener noreferrer\" to prevent reverse tabnabbing.","track":"Security"},{"id":"CLIENT-TABNABBING","severity":"LOW","category":"Client Security","file":"src/pages/YouTubeStudioPage.tsx","line":818,"title":"External target=\"_blank\" link missing rel=\"noopener noreferrer\"","evidence":"target=\"_blank\"","remediation":"Add rel=\"noopener noreferrer\" to all target=\"_blank\" anchor elements.","track":"Security"},{"id":"RESP-H-SCREEN","severity":"MEDIUM","category":"Responsive / Mobile","file":"src/App.tsx","line":53,"title":"100vh class (h-screen / min-h-screen) causes viewport height jumps on mobile browsers","evidence":"className=\"h-screen w-screen flex items-center justify-center text-xs font-mono\"","remediation":"Replace h-screen / min-h-screen with min-h-[100dvh].","track":"Frontend & Taste"},{"id":"A11Y-OUTLINE-NONE","severity":"MEDIUM","category":"Accessibility","file":"src/components/AgyChatPane.tsx","line":468,"title":"outline-none used without focus-visible ring replacement","evidence":"className=\"w-full resize-none bg-transparent outline-none text-[13.5px]\"","remediation":"Always provide focus-visible:ring-2 or visible outline styling for keyboard navigation.","track":"Frontend & Taste"},{"id":"A11Y-OUTLINE-NONE","severity":"MEDIUM","category":"Accessibility","file":"src/components/AgyChatPane.tsx","line":477,"title":"outline-none used without focus-visible ring replacement","evidence":"className=\"px-2 py-1 rounded border text-xs font-medium outline-none\"","remediation":"Always provide focus-visible:ring-2 or visible outline styling for keyboard navigation.","track":"Frontend & Taste"},{"id":"A11Y-OUTLINE-NONE","severity":"MEDIUM","category":"Accessibility","file":"src/components/AgyChatPane.tsx","line":493,"title":"outline-none used without focus-visible ring replacement","evidence":"className=\"px-2 py-1 rounded border text-xs font-medium outline-none\"","remediation":"Always provide focus-visible:ring-2 or visible outline styling for keyboard navigation.","track":"Frontend & Taste"},{"id":"AST-A11Y-CLICKABLE-DIV","severity":"MEDIUM","category":"Accessibility","file":"src/components/AppShell.tsx","line":329,"title":"Interactive \u003cdiv onClick> used without semantic \u003cbutton> or role/keyboard handler","evidence":"\u003cdiv onClick={...}>","remediation":"Use \u003cbutton type=\"button\"> for actions or \u003ca href> for navigation.","track":"Frontend & Taste"},{"id":"AST-A11Y-CLICKABLE-DIV","severity":"MEDIUM","category":"Accessibility","file":"src/components/AppShell.tsx","line":333,"title":"Interactive \u003cdiv onClick> used without semantic \u003cbutton> or role/keyboard handler","evidence":"\u003cdiv onClick={...}>","remediation":"Use \u003cbutton type=\"button\"> for actions or \u003ca href> for navigation.","track":"Frontend & Taste"},{"id":"RESP-H-SCREEN","severity":"MEDIUM","category":"Responsive / Mobile","file":"src/components/AppShell.tsx","line":89,"title":"100vh class (h-screen / min-h-screen) causes viewport height jumps on mobile browsers","evidence":"className=\"flex h-screen w-screen overflow-hidden\"","remediation":"Replace h-screen / min-h-screen with min-h-[100dvh].","track":"Frontend & Taste"},{"id":"A11Y-OUTLINE-NONE","severity":"MEDIUM","category":"Accessibility","file":"src/components/AuthModal.tsx","line":60,"title":"outline-none used without focus-visible ring replacement","evidence":"className=\"w-full px-3 py-1.5 rounded border text-xs outline-none\"","remediation":"Always provide focus-visible:ring-2 or visible outline styling for keyboard navigation.","track":"Frontend & Taste"},{"id":"A11Y-OUTLINE-NONE","severity":"MEDIUM","category":"Accessibility","file":"src/components/AuthModal.tsx","line":76,"title":"outline-none used without focus-visible ring replacement","evidence":"className=\"w-full px-3 py-1.5 rounded border text-xs outline-none\"","remediation":"Always provide focus-visible:ring-2 or visible outline styling for keyboard navigation.","track":"Frontend & Taste"},{"id":"A11Y-OUTLINE-NONE","severity":"MEDIUM","category":"Accessibility","file":"src/pages/SeoPage.tsx","line":135,"title":"outline-none used without focus-visible ring replacement","evidence":"className=\"flex-1 px-2.5 py-1.5 rounded border text-xs outline-none\"","remediation":"Always provide focus-visible:ring-2 or visible outline styling for keyboard navigation.","track":"Frontend & Taste"},{"id":"TASTE-EM-DASH","severity":"MEDIUM","category":"Taste / Typography","file":"src/pages/SeoPage.tsx","line":178,"title":"Forbidden em-dash or en-dash character found","evidence":"{score ?? '—'}","remediation":"Replace em-dashes and en-dashes with regular hyphens (-), commas, or periods.","track":"Frontend & Taste"},{"id":"TASTE-EM-DASH","severity":"MEDIUM","category":"Taste / Typography","file":"src/pages/SeoPage.tsx","line":214,"title":"Forbidden em-dash or en-dash character found","evidence":"{activeSite.audit?.score ?? activeSite.score ?? '—'}/100","remediation":"Replace em-dashes and en-dashes with regular hyphens (-), commas, or periods.","track":"Frontend & Taste"},{"id":"A11Y-OUTLINE-NONE","severity":"MEDIUM","category":"Accessibility","file":"src/pages/SettingsPage.tsx","line":103,"title":"outline-none used without focus-visible ring replacement","evidence":"className=\"flex-1 px-3 py-1.5 rounded border text-xs font-mono outline-none\"","remediation":"Always provide focus-visible:ring-2 or visible outline styling for keyboard navigation.","track":"Frontend & Taste"},{"id":"A11Y-OUTLINE-NONE","severity":"MEDIUM","category":"Accessibility","file":"src/pages/SettingsPage.tsx","line":55,"title":"outline-none used without focus-visible ring replacement","evidence":"className=\"w-full px-3 py-1.5 rounded border text-xs font-mono outline-none\"","remediation":"Always provide focus-visible:ring-2 or visible outline styling for keyboard navigation.","track":"Frontend & Taste"},{"id":"A11Y-OUTLINE-NONE","severity":"MEDIUM","category":"Accessibility","file":"src/pages/SettingsPage.tsx","line":72,"title":"outline-none used without focus-visible ring replacement","evidence":"className=\"w-full px-3 py-1.5 rounded border text-xs font-mono outline-none\"","remediation":"Always provide focus-visible:ring-2 or visible outline styling for keyboard navigation.","track":"Frontend & Taste"},{"id":"A11Y-OUTLINE-NONE","severity":"MEDIUM","category":"Accessibility","file":"src/pages/SettingsPage.tsx","line":87,"title":"outline-none used without focus-visible ring replacement","evidence":"className=\"w-full px-3 py-1.5 rounded border text-xs font-mono outline-none\"","remediation":"Always provide focus-visible:ring-2 or visible outline styling for keyboard navigation.","track":"Frontend & Taste"},{"id":"A11Y-OUTLINE-NONE","severity":"MEDIUM","category":"Accessibility","file":"src/pages/TasteBuilderPage.tsx","line":146,"title":"outline-none used without focus-visible ring replacement","evidence":"className=\"flex-1 px-3 py-1.5 rounded-md border text-xs font-mono outline-none\"","remediation":"Always provide focus-visible:ring-2 or visible outline styling for keyboard navigation.","track":"Frontend & Taste"},{"id":"A11Y-OUTLINE-NONE","severity":"MEDIUM","category":"Accessibility","file":"src/pages/TasteBuilderPage.tsx","line":177,"title":"outline-none used without focus-visible ring replacement","evidence":"className=\"w-full px-3 py-1.5 rounded-md border text-xs font-mono outline-none\"","remediation":"Always provide focus-visible:ring-2 or visible outline styling for keyboard navigation.","track":"Frontend & Taste"},{"id":"TASTE-EM-DASH","severity":"MEDIUM","category":"Taste / Typography","file":"src/pages/TasteBuilderPage.tsx","line":246,"title":"Forbidden em-dash or en-dash character found","evidence":"{report.overallScore ?? '—'}","remediation":"Replace em-dashes and en-dashes with regular hyphens (-), commas, or periods.","track":"Frontend & Taste"},{"id":"A11Y-OUTLINE-NONE","severity":"MEDIUM","category":"Accessibility","file":"src/pages/TasteBuilderPage.tsx","line":316,"title":"outline-none used without focus-visible ring replacement","evidence":"className=\"px-2 py-1 rounded border text-xs outline-none\"","remediation":"Always provide focus-visible:ring-2 or visible outline styling for keyboard navigation.","track":"Frontend & Taste"},{"id":"AST-A11Y-ICON-BUTTON-LABEL","severity":"MEDIUM","category":"Accessibility","file":"src/pages/YouTubeStudioPage.tsx","line":350,"title":"Icon-only \u003cbutton> lacks aria-label for screen readers","evidence":"\u003cbutton>...\u003c/button>","remediation":"Add aria-label=\"Descriptive action\" on icon-only buttons.","track":"Frontend & Taste"},{"id":"AST-A11Y-ICON-BUTTON-LABEL","severity":"MEDIUM","category":"Accessibility","file":"src/pages/YouTubeStudioPage.tsx","line":376,"title":"Icon-only \u003cbutton> lacks aria-label for screen readers","evidence":"\u003cbutton>...\u003c/button>","remediation":"Add aria-label=\"Descriptive action\" on icon-only buttons.","track":"Frontend & Taste"},{"id":"AST-A11Y-ICON-BUTTON-LABEL","severity":"MEDIUM","category":"Accessibility","file":"src/pages/YouTubeStudioPage.tsx","line":407,"title":"Icon-only \u003cbutton> lacks aria-label for screen readers","evidence":"\u003cbutton>...\u003c/button>","remediation":"Add aria-label=\"Descriptive action\" on icon-only buttons.","track":"Frontend & Taste"},{"id":"TASTE-EM-DASH","severity":"MEDIUM","category":"Taste / Typography","file":"src/pages/YouTubeStudioPage.tsx","line":500,"title":"Forbidden em-dash or en-dash character found","evidence":"{stats.avgScore ?? '—'}","remediation":"Replace em-dashes and en-dashes with regular hyphens (-), commas, or periods.","track":"Frontend & Taste"},{"id":"RESP-NO-MOBILE-COLLAPSE","severity":"MEDIUM","category":"Responsive / Mobile","file":"src/pages/YouTubeStudioPage.tsx","line":517,"title":"Multi-column grid lacks explicit mobile single-column base (grid-cols-1)","evidence":"\u003cdiv className=\"grid grid-cols-5 gap-2\">","remediation":"Start with grid-cols-1 for mobile (\u003c768px), add md:grid-cols-2 for tablet, and lg:grid-cols-* for laptop.","track":"Frontend & Taste"},{"id":"A11Y-OUTLINE-NONE","severity":"MEDIUM","category":"Accessibility","file":"src/pages/YouTubeStudioPage.tsx","line":672,"title":"outline-none used without focus-visible ring replacement","evidence":"className=\"w-full px-3 py-1.5 rounded border text-xs font-mono outline-none\"","remediation":"Always provide focus-visible:ring-2 or visible outline styling for keyboard navigation.","track":"Frontend & Taste"},{"id":"RESP-NO-MOBILE-COLLAPSE","severity":"MEDIUM","category":"Responsive / Mobile","file":"src/pages/YouTubeStudioPage.tsx","line":681,"title":"Multi-column grid lacks explicit mobile single-column base (grid-cols-1)","evidence":"\u003cdiv className=\"grid grid-cols-3 gap-2\">","remediation":"Start with grid-cols-1 for mobile (\u003c768px), add md:grid-cols-2 for tablet, and lg:grid-cols-* for laptop.","track":"Frontend & Taste"},{"id":"A11Y-OUTLINE-NONE","severity":"MEDIUM","category":"Accessibility","file":"src/pages/YouTubeStudioPage.tsx","line":687,"title":"outline-none used without focus-visible ring replacement","evidence":"className=\"w-full px-2 py-1.5 rounded border text-xs outline-none\"","remediation":"Always provide focus-visible:ring-2 or visible outline styling for keyboard navigation.","track":"Frontend & Taste"},{"id":"A11Y-OUTLINE-NONE","severity":"MEDIUM","category":"Accessibility","file":"src/pages/YouTubeStudioPage.tsx","line":704,"title":"outline-none used without focus-visible ring replacement","evidence":"className=\"w-full px-2 py-1.5 rounded border text-xs outline-none\"","remediation":"Always provide focus-visible:ring-2 or visible outline styling for keyboard navigation.","track":"Frontend & Taste"},{"id":"A11Y-OUTLINE-NONE","severity":"MEDIUM","category":"Accessibility","file":"src/pages/YouTubeStudioPage.tsx","line":726,"title":"outline-none used without focus-visible ring replacement","evidence":"className=\"w-full px-2 py-1.5 rounded border text-xs font-mono outline-none\"","remediation":"Always provide focus-visible:ring-2 or visible outline styling for keyboard navigation.","track":"Frontend & Taste"},{"id":"A11Y-OUTLINE-NONE","severity":"MEDIUM","category":"Accessibility","file":"src/pages/YouTubeStudioPage.tsx","line":777,"title":"outline-none used without focus-visible ring replacement","evidence":"className=\"w-full px-3 py-2 rounded border text-xs outline-none resize-none\"","remediation":"Always provide focus-visible:ring-2 or visible outline styling for keyboard navigation.","track":"Frontend & Taste"},{"id":"PERF-GOOGLE-FONTS-LINK","severity":"LOW","category":"Performance / Typography","file":"index.html","line":1,"title":"External Google Fonts \u003clink> detected in index.html","evidence":"fonts.googleapis.com","remediation":"Self-host fonts via @fontsource/* or next/font with font-display: swap.","track":"Frontend & Taste"},{"id":"PERF-TRANSITION-ALL","severity":"LOW","category":"Web Guidelines","file":"src/components/AppShell.tsx","line":94,"title":"transition-all / transition: all animates expensive layout properties","evidence":"className=\"flex flex-col border-r transition-all duration-150 shrink-0\"","remediation":"List animated properties explicitly (e.g., transition-colors, transition-transform, transition-opacity).","track":"Frontend & Taste"}],"fixPrompt":"Read `.taste-audit/AUDIT_REPORT.md` and fix all CRITICAL, HIGH, MEDIUM, and LOW findings systematically without breaking existing routes or functionality.\n\nAlso apply the project blueprint from Section 1:\n- Reading this as: existing production app/redesign in the Developer Tools / Cloud / Infrastructure domain, leaning toward vercel or linear.app tokens with Tailwind CSS and restrained motion.\n- Dials: DESIGN_VARIANCE=7, MOTION_INTENSITY=6, VISUAL_DENSITY=4\n- 3D Plan: Tier B (cobe \u003c5KB edge globe) + Tier A exploded architecture depth layers\n- Ensure individual dedicated UX across Mobile (375px), Tablet (768px/1024px), and Laptop (1440px).\n\nTop priority items (35 total):\n1. [LOW] src/pages/YouTubeStudioPage.tsx:816 - External \u003ca target=\"_blank\"> missing rel=\"noopener noreferrer\" -> Add rel=\"noopener noreferrer\" to prevent reverse tabnabbing.\n2. [LOW] src/pages/YouTubeStudioPage.tsx:818 - External target=\"_blank\" link missing rel=\"noopener noreferrer\" -> Add rel=\"noopener noreferrer\" to all target=\"_blank\" anchor elements.\n3. [MEDIUM] src/App.tsx:53 - 100vh class (h-screen / min-h-screen) causes viewport height jumps on mobile browsers -> Replace h-screen / min-h-screen with min-h-[100dvh].\n4. [MEDIUM] src/components/AgyChatPane.tsx:468 - outline-none used without focus-visible ring replacement -> Always provide focus-visible:ring-2 or visible outline styling for keyboard navigation.\n5. [MEDIUM] src/components/AgyChatPane.tsx:477 - outline-none used without focus-visible ring replacement -> Always provide focus-visible:ring-2 or visible outline styling for keyboard navigation.\n6. [MEDIUM] src/components/AgyChatPane.tsx:493 - outline-none used without focus-visible ring replacement -> Always provide focus-visible:ring-2 or visible outline styling for keyboard navigation.\n7. [MEDIUM] src/components/AppShell.tsx:329 - Interactive \u003cdiv onClick> used without semantic \u003cbutton> or role/keyboard handler -> Use \u003cbutton type=\"button\"> for actions or \u003ca href> for navigation.\n8. [MEDIUM] src/components/AppShell.tsx:333 - Interactive \u003cdiv onClick> used without semantic \u003cbutton> or role/keyboard handler -> Use \u003cbutton type=\"button\"> for actions or \u003ca href> for navigation.\n9. [MEDIUM] src/components/AppShell.tsx:89 - 100vh class (h-screen / min-h-screen) causes viewport height jumps on mobile browsers -> Replace h-screen / min-h-screen with min-h-[100dvh].\n10. [MEDIUM] src/components/AuthModal.tsx:60 - outline-none used without focus-visible ring replacement -> Always provide focus-visible:ring-2 or visible outline styling for keyboard navigation.\n11. [MEDIUM] src/components/AuthModal.tsx:76 - outline-none used without focus-visible ring replacement -> Always provide focus-visible:ring-2 or visible outline styling for keyboard navigation.\n12. [MEDIUM] src/pages/SeoPage.tsx:135 - outline-none used without focus-visible ring replacement -> Always provide focus-visible:ring-2 or visible outline styling for keyboard navigation.\n13. [MEDIUM] src/pages/SeoPage.tsx:178 - Forbidden em-dash or en-dash character found -> Replace em-dashes and en-dashes with regular hyphens (-), commas, or periods.\n14. [MEDIUM] src/pages/SeoPage.tsx:214 - Forbidden em-dash or en-dash character found -> Replace em-dashes and en-dashes with regular hyphens (-), commas, or periods.\n15. [MEDIUM] src/pages/SettingsPage.tsx:103 - outline-none used without focus-visible ring replacement -> Always provide focus-visible:ring-2 or visible outline styling for keyboard navigation.\n16. [MEDIUM] src/pages/SettingsPage.tsx:55 - outline-none used without focus-visible ring replacement -> Always provide focus-visible:ring-2 or visible outline styling for keyboard navigation.\n17. [MEDIUM] src/pages/SettingsPage.tsx:72 - outline-none used without focus-visible ring replacement -> Always provide focus-visible:ring-2 or visible outline styling for keyboard navigation.\n18. [MEDIUM] src/pages/SettingsPage.tsx:87 - outline-none used without focus-visible ring replacement -> Always provide focus-visible:ring-2 or visible outline styling for keyboard navigation.\n19. [MEDIUM] src/pages/TasteBuilderPage.tsx:146 - outline-none used without focus-visible ring replacement -> Always provide focus-visible:ring-2 or visible outline styling for keyboard navigation.\n20. [MEDIUM] src/pages/TasteBuilderPage.tsx:177 - outline-none used without focus-visible ring replacement -> Always provide focus-visible:ring-2 or visible outline styling for keyboard navigation.\n\nAfter fixing, re-run `node frontend-taste-stack/bin/taste-beast.mjs audit . --live` until CRITICAL and HIGH findings reach 0."};
+    const listEl = document.getElementById('findingsList');
+    const sevEl = document.getElementById('sevFilter');
+    const trackEl = document.getElementById('trackFilter');
+    const searchEl = document.getElementById('searchBox');
+    const countEl = document.getElementById('shownCount');
+
+    function esc(s) {
+      return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    }
+
+    function render() {
+      const sev = sevEl.value;
+      const track = trackEl.value;
+      const q = searchEl.value.trim().toLowerCase();
+      const filtered = DATA.findings.filter((f) => {
+        if (sev !== 'ALL' && f.severity !== sev) return false;
+        if (track !== 'ALL' && f.track !== track) return false;
+        if (q && !(f.file + ' ' + f.id + ' ' + f.title + ' ' + f.category).toLowerCase().includes(q)) return false;
+        return true;
+      });
+      countEl.textContent = String(filtered.length);
+      listEl.innerHTML = filtered.length
+        ? filtered.map((f) =>
+            '<div class="finding">' +
+            '<div><span class="badge b-' + esc(f.severity) + '">' + esc(f.severity) + '</span>' +
+            '<strong>' + esc(f.id) + '</strong> &middot; <code>' + esc(f.file) + ':' + esc(f.line) + '</code> <span class="meta">(' + esc(f.track) + ' / ' + esc(f.category) + ')</span></div>' +
+            '<div style="margin-top:4px">' + esc(f.title) + '</div>' +
+            (f.evidence ? '<div class="meta" style="margin-top:3px">Evidence: <code>' + esc(f.evidence) + '</code></div>' : '') +
+            '<div class="meta" style="margin-top:3px">Fix: ' + esc(f.remediation) + '</div>' +
+            '</div>'
+          ).join('')
+        : '<p class="meta">No findings match the active filter.</p>';
+    }
+
+    sevEl.addEventListener('change', render);
+    trackEl.addEventListener('change', render);
+    searchEl.addEventListener('input', render);
+    render();
+
+    document.getElementById('copyPromptBtn').addEventListener('click', async (e) => {
+      try {
+        await navigator.clipboard.writeText(DATA.fixPrompt);
+        e.target.textContent = 'Copied!';
+        setTimeout(() => { e.target.textContent = 'Copy AI Fix Prompt'; }, 1600);
+      } catch {}
+    });
+  </script>
+</body>
+</html>

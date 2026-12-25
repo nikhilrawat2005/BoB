@@ -1,0 +1,36 @@
+{
+  "name": "bob-desktop-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Local-first Windows studio workstation powered by agy CLI, Taste-Builder, SEO Diagnostics, and YouTube Automation.",
+  "main": "dist-electron/main.cjs",
+  "scripts": {
+    "dev:renderer": "vite --port 5179 --strictPort",
+    "build:electron": "node scripts/build-electron.mjs",
+    "dev": "concurrently -k -n vite,electron \"npm run dev:renderer\" \"wait-on http://127.0.0.1:5179 && npm run build:electron && electron .\"",
+    "build": "vite build && npm run build:electron",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.electron.json --noEmit",
+    "start": "npm run build && electron ."
+  },
+  "dependencies": {
+    "firebase": "^11.6.0",
+    "lucide-react": "^0.511.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.6",
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.1.2",
+    "@types/react-dom": "^19.1.2",
+    "@vitejs/plugin-react": "^4.4.1",
+    "concurrently": "^9.1.2",
+    "electron": "^35.2.0",
+    "esbuild": "^0.25.4",
+    "tailwindcss": "^4.1.6",
+    "typescript": "^5.8.3",
+    "wait-on": "^8.0.3"
+  }
+}
