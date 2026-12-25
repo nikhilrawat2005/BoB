@@ -53,8 +53,8 @@
   --text2:       #a9b2c0;   /*  9.3:1 on --bg — secondary, labels */
   --text3:       #868f9e;   /*  6.1:1 on --bg, 4.8:1 on --surface2 — captions, hints */
 
-  --user-bubble: linear-gradient(135deg, #4d9fff, #2f7cf6);
-  --bob-bubble:  #15181f;
+  --user-bubble: #3b66df;
+  --bob-bubble:  #141820;
 
   /* ── Legacy aliases ───────────────────────────────────────────────────────
      app.js builds inline styles with an older set of token names that were
@@ -264,15 +264,14 @@ input:-webkit-autofill:focus {
 /* Cat logo image — replaces logo-orb where used */
 .logo-cat {
   width: 44px; height: 44px;
-  border-radius: 50%;
+  border-radius: 12px;
   object-fit: cover;
   flex-shrink: 0;
-  box-shadow: 0 0 18px var(--accent-glow), 0 0 6px rgba(var(--accent-rgb),0.5);
-  border: 2px solid rgba(var(--accent-rgb),0.4);
-  transition: box-shadow 0.3s ease, transform 0.3s ease;
+  border: 1px solid var(--border2);
+  transition: border-color var(--transition);
 }
-.logo-cat:hover { box-shadow: 0 0 28px var(--accent-glow), 0 0 12px rgba(var(--accent-rgb),0.7); transform: scale(1.05); }
-.logo-cat.small { width: 28px; height: 28px; border-width: 1.5px; }
+.logo-cat:hover { border-color: var(--accent); }
+.logo-cat.small { width: 28px; height: 28px; border-radius: 8px; }
 
 
 .logo-text { font-size: 22px; font-weight: 700; letter-spacing: -0.5px; }
@@ -305,18 +304,17 @@ input:focus, textarea:focus, select:focus {
 }
 
 .btn-primary {
-  width: 100%; padding: 12px;
-  background: linear-gradient(135deg, var(--accent), var(--accent2));
-  border: none; border-radius: var(--radius-sm);
+  width: 100%; padding: 11px 14px;
+  background: var(--accent);
+  border: 1px solid transparent; border-radius: var(--radius-sm);
   color: #fff; font-size: 14px; font-weight: 600;
   cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px;
-  transition: opacity var(--transition), transform var(--transition), box-shadow var(--transition);
+  transition: background var(--transition), opacity var(--transition);
   margin-top: 8px;
-  box-shadow: 0 4px 20px var(--accent-glow);
 }
-.btn-primary:hover { opacity: 0.9; transform: translateY(-1px); box-shadow: 0 8px 28px var(--accent-glow); }
-.btn-primary:active { transform: translateY(0); }
-.btn-primary:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+.btn-primary:hover { background: #3f6be0; }
+.btn-primary:active { opacity: 0.92; }
+.btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
 
 .auth-divider {
   display: flex;
@@ -646,16 +644,13 @@ input:focus, textarea:focus, select:focus {
 .welcome-screen { margin: auto; text-align: center; padding: 32px 24px; max-width: 400px; animation: fadeUp 0.5s ease both; }
 .welcome-orb { width: 72px; height: 72px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), var(--accent2)); box-shadow: 0 0 40px var(--accent-glow); margin: 0 auto 20px; animation: pulse 3s ease-in-out infinite; }
 .welcome-cat-logo {
-  width: 100px; height: 100px;
-  border-radius: 50%;
+  width: 88px; height: 88px;
+  border-radius: 22px;
   object-fit: cover;
   margin: 0 auto 20px;
   display: block;
-  box-shadow: 0 0 40px var(--accent-glow), 0 0 12px rgba(var(--accent-rgb),0.6);
-  border: 3px solid rgba(var(--accent-rgb),0.5);
-  animation: pulse 3s ease-in-out infinite;
+  border: 1px solid var(--border2);
 }
-@keyframes pulse { 0%,100% { box-shadow: 0 0 30px var(--accent-glow); } 50% { box-shadow: 0 0 60px rgba(var(--accent-rgb),0.5); } }
 .welcome-screen h1 { font-size: 28px; font-weight: 700; margin-bottom: 10px; }
 .welcome-screen p { font-size: 14px; color: var(--text2); line-height: 1.6; margin-bottom: 24px; }
 .welcome-screen .btn-primary { width: auto; padding: 12px 28px; margin: 0 auto; }
@@ -684,11 +679,9 @@ input:focus, textarea:focus, select:focus {
   transition: all var(--transition);
 }
 .welcome-chip:hover {
-  background: rgba(var(--accent-rgb), 0.12);
-  border-color: rgba(var(--accent-rgb), 0.4);
+  background: var(--surface2);
+  border-color: var(--border3);
   color: var(--text);
-  transform: translateY(-2px);
-  box-shadow: 0 6px 18px rgba(var(--accent-rgb), 0.15);
 }
 .welcome-chip:active { transform: translateY(0); }
 
@@ -732,8 +725,8 @@ input:focus, textarea:focus, select:focus {
   to   { opacity: 1; transform: translateY(0) scale(1); }
 }
 
-.message-row.user   .message-bubble { background: var(--user-bubble); color: #fff; border-bottom-right-radius: 4px; box-shadow: 0 4px 18px rgba(var(--accent-rgb),0.25); }
-.message-row.assistant .message-bubble { background: var(--bob-bubble); border: 1px solid var(--border2); border-bottom-left-radius: 4px; box-shadow: 0 6px 24px rgba(0,0,0,0.25); }
+.message-row.user   .message-bubble { background: var(--user-bubble); color: #fff; border-bottom-right-radius: 4px; }
+.message-row.assistant .message-bubble { background: var(--bob-bubble); border: 1px solid var(--border); border-bottom-left-radius: 4px; }
 
 
 /* Bob's messages inside a Builder project chat (amber, distinct from user/Builder) */

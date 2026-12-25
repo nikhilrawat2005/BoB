@@ -90,17 +90,25 @@ export const HomePage: React.FC<HomePageProps> = ({
     <div className="h-full overflow-y-auto p-6">
       <div className="max-w-5xl mx-auto space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h1 className="text-xl font-semibold tracking-tight">Bob Studio Workstation</h1>
-            <p className="text-xs mt-1" style={{ color: 'var(--text-secondary)' }}>
-              Local-first control center connected to AGY CLI, Taste-Builder, and your shared Bob Firebase workspace.
-            </p>
+          <div className="flex items-center gap-3.5">
+            <img
+              src="./logo.png"
+              alt="Bob Studio"
+              className="w-11 h-11 rounded-xl border object-cover shrink-0"
+              style={{ borderColor: 'var(--border-strong)' }}
+            />
+            <div>
+              <h1 className="text-xl font-semibold tracking-tight">Bob Studio</h1>
+              <p className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+                Local-first workstation connected to AGY CLI, Taste-Builder, Screaming-Frog SEO, and Firebase.
+              </p>
+            </div>
           </div>
           {!userEmail && (
             <button
               type="button"
               onClick={onOpenAuth}
-              className="px-3 py-1.5 rounded-md text-xs font-medium text-white"
+              className="px-3.5 py-2 rounded-lg text-xs font-medium text-white transition-colors duration-150"
               style={{ backgroundColor: 'var(--accent)' }}
             >
               Connect Firebase Account
@@ -163,7 +171,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 key={card.tab}
                 type="button"
                 onClick={() => onNavigate(card.tab)}
-                className="group text-left p-5 rounded-lg border transition-colors duration-150"
+                className="group text-left p-5 rounded-xl border transition-colors duration-150 hover:border-[var(--border-strong)]"
                 style={{
                   backgroundColor: 'var(--bg-surface)',
                   borderColor: 'var(--border-subtle)',
