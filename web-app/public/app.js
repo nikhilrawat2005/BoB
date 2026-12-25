@@ -25,7 +25,7 @@ let idToken = null;
 let currentSession = null;
 let pendingFile = null;
 let pendingPasteImage = null;
-let currentHqSection = localStorage.getItem('bob_hq_section') === 'builder' ? 'builder' : 'bob'; // 'bob' | 'builder'
+let currentHqSection = localStorage.getItem('bob_hq_section') === 'automate' ? 'automate' : 'bob'; // 'bob' | 'automate'
 
 // ── DOM refs ─────────────────────────────────────────
 const screens = {
@@ -1807,7 +1807,7 @@ function syncHqSwitchUI() {
 }
 
 function shiftHqSection(section, { openHq = true } = {}) {
-  const next = section === 'builder' ? 'builder' : (section === 'automate' ? 'automate' : 'bob');
+  const next = section === 'automate' ? 'automate' : 'bob';
   currentHqSection = next;
   localStorage.setItem('bob_hq_section', next);
   syncHqSwitchUI();
@@ -2358,11 +2358,11 @@ function showView(name, opts = {}) {
 // Reopen wherever the user was before closing/reloading the page.
 async function restoreWorkspaceState() {
   const view = localStorage.getItem('bob_last_view') || '';
-  const savedHq = localStorage.getItem('bob_hq_section') === 'builder' ? 'builder' : 'bob';
+  const savedHq = localStorage.getItem('bob_hq_section') === 'automate' ? 'automate' : 'bob';
   currentHqSection = savedHq;
   syncHqSwitchUI();
   const sid = localStorage.getItem('bob_chat_session') || '';
-  if (['hackathons', 'stalking', 'seo', 'routines', 'live', 'memory', 'files', 'keys', 'hq', 'reel-web'].includes(view)) {
+  if (['hackathons', 'stalking', 'routines', 'live', 'memory', 'files', 'keys', 'hq', 'reel-web', 'yt-automate', 'cookies-b64'].includes(view)) {
     openHqCard(view);
     return;
   }
@@ -4116,113 +4116,26 @@ async function loadHQSummary() {
   const subEl = document.querySelector('#view-hq .view-sub');
   syncHqSwitchUI();
 
-  // ── Builder HQ: separate HQ section (shared single Bob chat) ──
-  if (currentHqSection === 'builder') {
-    if (titleEl) titleEl.textContent = '🏗️ Builder HQ';
-    if (subEl) subEl.textContent = 'Builder workspace — development tools, code generation & testing suites.';
+  // ── Automate HQ: YouTube Automation, Reels & Cookies Manager ──
+  if (currentHqSection === 'automate') {
+    if (titleEl) titleEl.textContent = '⚡ Automate HQ';
+    if (subEl) subEl.textContent = 'YouTube Automation, Reel Knowledge Web & Cookies Manager.';
 
-    let webTests = {};
+    let ytClips = {};
     let reelWeb = {};
-    let bragVideos = {};
     try {
       const hqUrl = rwNeedsHqRefresh ? '/api/hq/summary?fresh=true' : '/api/hq/summary';
       rwNeedsHqRefresh = false;
       const data = await apiFetch(hqUrl);
-      webTests = data?.cards?.websiteTests || {};
-      reelWeb = data?.cards?.reelWeb || {};
-      bragVideos = data?.cards?.bragVideos || {};
-    } catch {}
-
-    const webTestsMeta = `completed ${webTests.completed || 0} · running ${webTests.running || 0}`;
-    const reelWebMeta = `${reelWeb.nodesCount || 0} nodes · ${reelWeb.reelsCount || 0} reels · ${reelWeb.edgesCount || 0} links`;
-    const bragMeta = `completed ${bragVideos.completed || 0} · running ${bragVideos.running || 0}`;
-
-    const builderCards = [
-      hqCard({
-        id: 'reel-web',
-        icon: '🕸️',
-        title: 'Reel Knowledge Web',
-        color: (reelWeb.processingCount || 0) > 0 ? 'amber' : 'green',
-        badge: 'Obsidian Map',
-        meta: reelWebMeta,
-        items: (reelWeb.topNodes || []).slice(0, 3).map(n => ({
-          text: n.label,
-          sub: `${n.domain || 'tools'} · ${n.reelCount || 1} reel(s)`,
-          dot: 'green'
-        })).concat(reelWeb.topNodes?.length ? [] : [
-          { text: 'Audio STT + Frame Vision OCR', sub: 'Reads slides, code, repos & voice', dot: 'green' },
-          { text: 'Zero Retained Media', sub: 'Deletes video/audio after mapping', dot: 'green' }
-        ]),
-        action: 'Open Mind Map'
-      }),
-      hqCard({
-        id: 'website-tester',
-        icon: '🧪',
-        title: 'Autonomous AI Website Tester',
-        color: (webTests.running || 0) > 0 ? 'amber' : 'green',
-        badge: 'Real Browser',
-        meta: webTestsMeta,
-        items: (webTests.items || []).slice(0, 3).map(t => ({
-          text: t.url,
-          sub: `${t.status} · ${t.findingsCount || 0} bugs`,
-          dot: t.status === 'done' ? 'green' : (t.status === 'running' || t.status === 'waking_worker' ? 'amber' : 'grey')
-        })).concat(webTests.items?.length ? [] : [
-          { text: 'Autonomous Playwright Agent', sub: 'Stateless Render worker', dot: 'green' },
-          { text: 'Desktop & Mobile Walk', sub: 'WebP evidence + Claim verification', dot: 'green' }
-        ]),
-        action: 'Open Website Tester'
-      }),
-      hqCard({
-        id: 'seo',
-        icon: '🔍',
-        title: 'SEO Working',
-        color: 'amber',
-        badge: 'V1',
-        meta: 'website audit · score · fix recommendations',
-        items: [],
-        action: 'Open SEO Workspace'
-      }),
-      hqCard({
-        id: 'brag-video',
-        icon: '🎬',
-        title: 'Launch Video (/brag)',
-        color: (bragVideos.running || 0) > 0 ? 'amber' : 'green',
-        badge: 'Hyperframes',
-        meta: bragMeta,
-        items: (bragVideos.items || []).slice(0, 3).map(v => ({
-          text: v.url,
-          sub: `${v.tone || 'cinematic'} · ${v.format || 'landscape'} · ${v.status}`,
-          dot: v.status === 'done' ? 'green' : (v.status === 'running' || v.status === 'queued' ? 'amber' : 'grey')
-        })).concat(bragVideos.items?.length ? [] : [
-          { text: 'Website / GitHub Repo → 20s MP4', sub: 'All 7 tones + Hyperframes render', dot: 'green' },
-          { text: '16GB Cloud Worker + Storage', sub: 'Supabase / Cloudinary + Share Copy', dot: 'green' }
-        ]),
-        action: 'Open Video Studio'
-      }),
-    ];
-
-    grid.innerHTML = `<div class="hq-grid-inner">${builderCards.join('')}</div>`;
-    grid.querySelectorAll('[data-open]').forEach(card => {
-      card.addEventListener('click', () => openHqCard(card.dataset.open));
-    });
-    return;
-  }
-
-  // ── Automate HQ: third HQ section for autonomous pipelines ──
-  if (currentHqSection === 'automate') {
-    if (titleEl) titleEl.textContent = '⚡ Automate HQ';
-    if (subEl) subEl.textContent = 'Autonomous content & growth pipelines — daily discovery, AI editing, auto-publishing & self-auditing loops.';
-
-    let ytClips = {};
-    try {
-      const data = await apiFetch('/api/hq/summary');
       ytClips = data?.cards?.ytClips || {};
+      reelWeb = data?.cards?.reelWeb || {};
     } catch {}
 
     const schedInfo = (ytClips.publishMode || 'scheduled') === 'scheduled'
       ? `Night 02:00 AM IST · ${ytClips.scheduleStartHourIst ?? 9}:00 +${ytClips.scheduleGapHours ?? 2}h`
       : 'Immediate upload';
     const ytMeta = `${ytClips.youtubeConnected ? `Connected: ${ytClips.channelTitle || 'YouTube'}` : 'Channel Not Connected'} · ${ytClips.totalViews || 0} views · ${ytClips.scheduledCount || 0} scheduled · ${schedInfo}`;
+    const reelWebMeta = `${reelWeb.nodesCount || 0} nodes · ${reelWeb.reelsCount || 0} reels · ${reelWeb.edgesCount || 0} links`;
 
     const automateCards = [
       hqCard({
@@ -4241,6 +4154,23 @@ async function loadHQSummary() {
           { text: 'Staggered Publishing (09:00 AM +2h IST)', sub: 'Auto-scheduled Shorts + public response niche audit', dot: 'green' }
         ]),
         action: 'Open Studio Dashboard'
+      }),
+      hqCard({
+        id: 'reel-web',
+        icon: '🕸️',
+        title: 'Reel Knowledge Web',
+        color: (reelWeb.processingCount || 0) > 0 ? 'amber' : 'green',
+        badge: 'Obsidian Map',
+        meta: reelWebMeta,
+        items: (reelWeb.topNodes || []).slice(0, 3).map(n => ({
+          text: n.label,
+          sub: `${n.domain || 'tools'} · ${n.reelCount || 1} reel(s)`,
+          dot: 'green'
+        })).concat(reelWeb.topNodes?.length ? [] : [
+          { text: 'Audio STT + Frame Vision OCR', sub: 'Reads slides, code, repos & voice', dot: 'green' },
+          { text: 'Zero Retained Media', sub: 'Deletes video/audio after mapping', dot: 'green' }
+        ]),
+        action: 'Open Mind Map'
       }),
       hqCard({
         id: 'cookies-b64',
@@ -4291,7 +4221,6 @@ function renderHQ(data) {
   const discMeta = disc.enabled === false ? 'auto-scan: paused' : `auto-scan: ${nextScanText} · 4-day cycle`;
 
   const cards = [
-    hqCard({ id: 'resume', icon: '📄', title: 'Resume Audit & Builder', color: 'green', badge: 'ATS 75%+', meta: 'institutional standard · 1-page · X-Y-Z rewrites · gap analysis', items: [{ text: 'Deep ATS Audit Engine', sub: 'Instant PDF/DOCX scan', dot: 'green' }, { text: 'ABES & Industry Standard', sub: 'Zero-tolerance rule checking', dot: 'green' }], action: 'Open Resume Audit' }),
     hqCard({ id: 'keys', icon: '🔑', title: 'Keys Limit', color: 'amber', badge: 'OpenRouter', meta: 'key health · auto-refresh', items: [], action: 'Open Keys Management' }),
     hqCard({ id: 'hackathons', icon: '🏆', title: 'Hackathons', color: (hacks.active || 0) > 0 ? 'green' : 'amber', badge: `${hacks.count || 0}`, meta: `active ${hacks.active || 0} · tracking ${hacks.tracking || 0} · 🟢 ${hacks.participating || 0}`, items: (hacks.items || []).slice(0, 3).map(h => ({ text: h.title, sub: `${h.status} · ${fmtDate(h.endDate)}`, dot: h.statusColor })), action: 'Open Hackathon Workspace' }),
     hqCard({ id: 'stalking', icon: '🕵️', title: 'Developer Radar', color: (stalks.researching || 0) > 0 ? 'amber' : 'green', badge: `${stalks.count || 0}`, meta: `ready ${stalks.ready || 0} · researching ${stalks.researching || 0}`, items: (stalks.items || []).slice(0, 3).map(s => ({ text: s.name, sub: s.status, dot: s.status === 'ready' ? 'green' : (s.status === 'researching' ? 'amber' : 'grey') })), action: 'Open Developer Radar' }),
@@ -4299,7 +4228,6 @@ function renderHQ(data) {
     hqCard({ id: 'memory', icon: '🧠', title: 'Memory', color: 'green', badge: `${facts.length} facts`, meta: `months ${months.length}`, items: facts.slice(0, 3).map(f => ({ text: f.text, sub: '', dot: 'green' })), action: 'Open Memory Workspace' }),
     hqCard({ id: 'files', icon: '📁', title: 'Files', color: 'grey', badge: `${files.length}`, meta: 'uploaded files', items: files.slice(0, 3).map(f => ({ text: f.filename || f.id, sub: '', dot: 'grey' })), action: 'Open Files Workspace' }),
     hqCard({ id: 'live', icon: '⚡', title: 'Hackathon Radar', color: disc.enabled === false ? 'amber' : 'green', badge: `${disc.count || 0} discovered`, meta: discMeta, items: (disc.items || []).map(d => ({ text: d.title, sub: `${d.platform} · ${d.prize || 'open'}`, dot: 'green' })), action: 'Open Hackathon Radar' }),
-    hqCard({ id: 'cookies-b64', icon: '🍪', title: 'YT Cookies → Base64', color: 'amber', badge: 'YT_COOKIES_B64', meta: 'cookies.txt → Base64 · quick refresh', items: [{ text: 'Drop cookies.txt file', sub: 'Converts to Base64 for GitHub Secrets', dot: 'green' }, { text: '1-click Copy & Resume', sub: 'Refresh YouTube Studio cookies fast', dot: 'amber' }], action: 'Open Cookies Converter' }),
   ];
 
   grid.innerHTML = `<div class="hq-grid-inner">${cards.join('')}</div>`;
@@ -4325,16 +4253,12 @@ function openHqCard(id) {
   if (id === 'files') { showView('files'); loadFiles(); return; }
   if (id === 'hackathons') { showView('hackathons'); loadHackathons(); return; }
   if (id === 'stalking') { showView('stalking'); loadStalking(); return; }
-  if (id === 'resume') { showView('resume'); initResumeAuditWorkspace(); return; }
-  if (id === 'website-tester') { showView('website-tester'); initWebsiteTesterWorkspace(); return; }
   if (id === 'reel-web') { showView('reel-web'); initReelWebWorkspace(); return; }
-  if (id === 'brag-video') { showView('brag-video'); initBragWorkspace(); return; }
   if (id === 'yt-automate') { showView('yt-automate'); initYtAutomateWorkspace(); return; }
   if (id === 'cookies-b64') { showView('cookies-b64'); initCookiesB64Workspace(); return; }
-  if (id === 'seo') { showView('seo'); loadSeoSites(); return; }
   if (id === 'routines') { showView('routines'); loadRoutines(); return; }
   if (id === 'live') { showView('live'); loadLive(); return; }
-  if (id === 'hq') { showView('hq', { force: true }); loadHQSummary(); return; }
+  if (id === 'hq' || id === 'resume' || id === 'website-tester' || id === 'brag-video' || id === 'seo') { showView('hq', { force: true }); loadHQSummary(); return; }
 }
 
 // ═══════════════════════════════════════════════════════
