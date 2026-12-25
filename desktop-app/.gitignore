@@ -1,0 +1,22 @@
+node_modules/
+dist/
+out/
+release/
+build/
+
+# Env & secrets
+.env*
+!.env.example
+*.log
+
+# Firebase / Service accounts / Cookies / API keys
+*firebase-adminsdk*.json
+*service-account*.json
+*keys*.txt
+*cookies*.txt
+*.pem
+*.key
+
+# OS
+.DS_Store
+Thumbs.db
