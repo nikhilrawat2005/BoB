@@ -2,6 +2,7 @@ import { initializeApp, getApps, type FirebaseApp } from 'firebase/app';
 import {
   getAuth,
   onAuthStateChanged,
+  signInWithCustomToken,
   signInWithEmailAndPassword,
   signOut,
   type Auth,
@@ -57,6 +58,28 @@ export async function signInDesktopUser(email: string, password: string): Promis
     );
   }
   const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+  return cred.user;
+}
+
+export async function setPasswordAndSignInDesktopUser(
+  email: string,
+  password: string,
+): Promise<User> {
+  const auth = await ensureFirebaseAuth();
+  if (!auth) {
+    throw new Error(
+      'Unable to fetch Firebase config from backend (/api/config). Check Backend URL in Settings.',
+    );
+  }
+  const res = await window.bobDesktop.apiRequest<{ customToken?: string; error?: string }>({
+    path: '/api/auth/set-password',
+    method: 'POST',
+    body: { email: email.trim(), password },
+  });
+  if (!res.ok || !res.data?.customToken) {
+    throw new Error(res.error || res.data?.error || 'Failed to set password on server.');
+  }
+  const cred = await signInWithCustomToken(auth, res.data.customToken);
   return cred.user;
 }
 
