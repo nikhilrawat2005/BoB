@@ -19,16 +19,16 @@ router.post('/', requireAuth, async (req, res) => {
   if (!link && !name) return res.status(400).json({ error: 'Provide a name or a link (LinkedIn / GitHub / site) to stalk.' });
   try {
     const profile = await stalk.createProfile(req.userId, { name, link, notes });
-    // Kick off the deep-dive research (background — response returns immediately).
-    // FIX (#9): researchProfile() already persists status:'error' to Firestore on
-    // failure (visible in the UI), but the route-level .catch(() => {}) silently
-    // dropped the error server-side too — so a bug in the write itself, or any
-    // failure before that persistence happens, left zero trace anywhere. Now it's
-    // at least logged so it shows up in server logs instead of vanishing.
-    stalk.researchProfile(req.userId, profile.id).catch(err =>
-      console.error(`[stalking] background research failed (profile ${profile.id}):`, err.message)
-    );
-    res.json({ profile });
+    // Await research synchronously inside the request so serverless hosts (Vercel)
+    // do not freeze/kill the background task before Firestore is updated.
+    let finalProfile = profile;
+    try {
+      finalProfile = await stalk.researchProfile(req.userId, profile.id);
+    } catch (err) {
+      console.error(`[stalking] research failed (profile ${profile.id}):`, err.message);
+      finalProfile = (await stalk.getProfile(req.userId, profile.id)) || profile;
+    }
+    res.json({ profile: finalProfile });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -68,12 +68,13 @@ router.delete('/:id', requireAuth, async (req, res) => {
 // POST /api/stalking/:id/research — re-run deep-dive
 router.post('/:id/research', requireAuth, async (req, res) => {
   try {
-    stalk.researchProfile(req.userId, req.params.id).catch(err =>
-      console.error(`[stalking] background re-research failed (profile ${req.params.id}):`, err.message)
-    );
-    res.json({ status: 'researching' });
+    const profile = await stalk.researchProfile(req.userId, req.params.id);
+    res.json({ status: profile.status || 'ready', profile });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error(`[stalking] re-research failed (profile ${req.params.id}):`, err.message);
+    const fallback = await stalk.getProfile(req.userId, req.params.id).catch(() => null);
+    if (!fallback) return res.status(404).json({ error: err.message || 'Profile not found' });
+    res.status(500).json({ error: err.message, profile: fallback });
   }
 });
 

@@ -9,6 +9,7 @@
 //       lastResearchAt }, notes, chatSessionId, createdAt, updatedAt, error }
 // ---------------------------------------------------------------------------
 const { db } = require('../config/firebase');
+const fetch = require('node-fetch');
 const memory = require('./memoryService');
 const crawler = require('./crawlerService');
 const web = require('./webSearchService');
@@ -16,32 +17,103 @@ const repo = require('./repoService');
 const devPlatforms = require('./developerPlatformsService');
 const { callLLM } = require('./llmService');
 
+const STALE_RESEARCHING_MS = 90 * 1000;
+
 function coll(userId) {
   return db.collection('users').doc(userId).collection('stalkingProfiles');
 }
 
+function normalizeUrl(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  if (/^https?:\/\//i.test(s)) return s;
+  if (/^[a-z0-9.-]+\.[a-z]{2,}(\/|$)/i.test(s)) return `https://${s}`;
+  return s;
+}
+
+function withTimeout(promise, ms, label = 'operation') {
+  let timer;
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
+
 function extractGitHubHandle(text) {
-  const m = String(text || '').match(/github\.com\/([A-Za-z0-9_.-]+)/);
-  return m ? m[1].replace(/\/.*$/, '') : null;
+  const m = String(text || '').match(/github\.com\/([A-Za-z0-9_.-]+)/i);
+  if (!m) return null;
+  const h = m[1].replace(/\/.*$/, '');
+  const reserved = new Set(['features', 'security', 'pricing', 'marketplace', 'about', 'contact', 'explore', 'blog', 'docs', 'topics', 'trending', 'sponsors', 'login', 'signup', 'settings', 'orgs', 'apps']);
+  return reserved.has(h.toLowerCase()) ? null : h;
+}
+
+function extractCodingHandles(text, fallbackHandle) {
+  const handles = {};
+  const lc = text.match(/leetcode\.com\/(?:u\/|users?\/)?([A-Za-z0-9_.-]+)/i);
+  if (lc && !['problemset', 'problems', 'contest', 'explore', 'discuss'].includes(lc[1].toLowerCase())) {
+    handles.leetcode = lc[1];
+  }
+  const cf = text.match(/codeforces\.com\/profile\/([A-Za-z0-9_.-]+)/i);
+  if (cf) handles.codeforces = cf[1];
+  const hr = text.match(/hackerrank\.com\/(?:profile\/)?([A-Za-z0-9_.-]+)/i);
+  if (hr && !['domains', 'challenges', 'skills-verification', 'dashboard'].includes(hr[1].toLowerCase())) {
+    handles.hackerrank = hr[1];
+  }
+  const devto = text.match(/dev\.to\/([A-Za-z0-9_.-]+)/i);
+  if (devto && !['t', 'top', 'latest', 'videos', 'podcasts'].includes(devto[1].toLowerCase())) {
+    handles.devto = devto[1];
+  }
+  if (!Object.keys(handles).length && fallbackHandle && text.includes('leetcode.com/')) {
+    handles.leetcode = fallbackHandle;
+  }
+  return handles;
+}
+
+async function recoverIfStale(userId, prof) {
+  if (
+    prof &&
+    prof.status === 'researching' &&
+    Date.now() - (prof.updatedAt || prof.createdAt || 0) > STALE_RESEARCHING_MS
+  ) {
+    const errMsg = 'Previous research timed out. Click Re-Research to try again.';
+    await coll(userId).doc(prof.id).set({ status: 'error', error: errMsg, updatedAt: Date.now() }, { merge: true }).catch(() => {});
+    return { ...prof, status: 'error', error: errMsg };
+  }
+  return prof;
 }
 
 async function getProfile(userId, profId) {
   const doc = await coll(userId).doc(profId).get();
-  return doc.exists ? { id: doc.id, ...doc.data() } : null;
+  if (!doc.exists) return null;
+  return recoverIfStale(userId, { id: doc.id, ...doc.data() });
 }
 
 async function listProfiles(userId) {
   const snap = await coll(userId).orderBy('createdAt', 'desc').limit(50).get();
-  return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  return Promise.all(list.map(p => recoverIfStale(userId, p)));
 }
 
 async function createProfile(userId, { name, link, notes = '' }) {
   const ref = coll(userId).doc();
   const now = Date.now();
+  const cleanLink = normalizeUrl(link);
+  let fallbackName = 'Unknown';
+  if (cleanLink) {
+    try {
+      const u = new URL(cleanLink);
+      const segs = u.pathname.split('/').filter(Boolean);
+      fallbackName = segs[segs.length - 1] || u.hostname.replace(/^www\./, '');
+    } catch {
+      fallbackName = cleanLink.slice(0, 50);
+    }
+  }
   const prof = {
     id: ref.id,
-    name: String(name || '').trim() || (link ? new URL(link).hostname.replace(/^www\./, '') : 'Unknown'),
-    link: String(link || '').trim(),
+    name: String(name || '').trim() || fallbackName,
+    link: cleanLink,
     status: 'idle',
     profileData: null,
     notes: String(notes || ''),
@@ -113,36 +185,44 @@ async function probePlatformProfiles(handle) {
   return found;
 }
 
-// ── Helper: Targeted Search Operator for LinkedIn posts & experience ──
-async function scrapeLinkedInSnippets(handle, name) {
+// ── Helper: Targeted Search Operator for LinkedIn posts & GitHub discovery ──
+async function runParallelDiscoverySearches(handle, name, needsGitHubSearch) {
   const snippets = [];
+  const discoveredFromSearch = [];
   const queries = [];
   if (handle) {
     queries.push(`site:linkedin.com/in/${handle}`);
-    queries.push(`"${handle}" "LinkedIn" post OR article OR experience OR project`);
+    if (needsGitHubSearch) queries.push(`"${handle}" site:github.com`);
   }
   if (name && name !== 'Unknown') {
     queries.push(`"${name}" site:linkedin.com/in/`);
-    queries.push(`"${name}" site:linkedin.com/posts/`);
+    if (needsGitHubSearch) queries.push(`"${name}" site:github.com`);
   }
+  if (!queries.length) return { snippetsText: '', discoveredFromSearch: [] };
 
-  for (const q of queries) {
-    try {
-      const search = await web.searchWeb(q, { count: 4 });
-      search.results.forEach(r => {
-        if (r.snippet && r.snippet.length > 20) {
-          snippets.push(`[LINKEDIN SNIPPET: ${r.title}]\nURL: ${r.url}\nContent: ${r.snippet}`);
-        }
-      });
-    } catch (e) { /* best effort */ }
+  const results = await Promise.allSettled(
+    queries.slice(0, 4).map(q => withTimeout(web.searchWeb(q, { count: 4 }), 6000, `search:${q}`))
+  );
+
+  for (const r of results) {
+    if (r.status !== 'fulfilled' || !r.value?.results) continue;
+    for (const item of r.value.results) {
+      if (item.url) {
+        discoveredFromSearch.push({ url: item.url, label: item.title || item.url, source: 'Web Search' });
+      }
+      if (item.snippet && item.snippet.length > 20) {
+        snippets.push(`[SEARCH RESULT: ${item.title}]\nURL: ${item.url}\nContent: ${item.snippet}`);
+      }
+    }
   }
-  return snippets.join('\n\n');
+  return { snippetsText: snippets.join('\n\n'), discoveredFromSearch };
 }
 
 // ── Deep-dive research pipeline ──────────────────────────
 async function researchProfile(userId, profId) {
-  const prof = await getProfile(userId, profId);
-  if (!prof) throw new Error('Profile not found');
+  const doc = await coll(userId).doc(profId).get();
+  if (!doc.exists) throw new Error('Profile not found');
+  const prof = { id: doc.id, ...doc.data() };
 
   await coll(userId).doc(profId).set({ status: 'researching', error: null, updatedAt: Date.now() }, { merge: true });
 
@@ -151,70 +231,76 @@ async function researchProfile(userId, profId) {
     const collectedLinks = [];
     const seenUrls = new Set();
     const { isHighValueProfileUrl, isJunkUrl } = crawler;
-    if (prof.link) seenUrls.add(prof.link);
+    const primaryUrl = normalizeUrl(prof.link);
+    if (primaryUrl) seenUrls.add(primaryUrl);
 
     // Extract handle from primary link or profile name
     let handle = '';
-    if (prof.link) {
-      const m = prof.link.match(/(?:linkedin\.com\/in\/|github\.com\/|twitter\.com\/|x\.com\/|instagram\.com\/)([A-Za-z0-9_.-]+)/i);
+    if (primaryUrl) {
+      const m = primaryUrl.match(/(?:linkedin\.com\/in\/|github\.com\/|twitter\.com\/|x\.com\/|instagram\.com\/)([A-Za-z0-9_.-]+)/i);
       if (m) handle = m[1];
     }
-    if (!handle && prof.name && !prof.name.includes(' ')) {
+    if (!handle && prof.name && !prof.name.includes(' ') && prof.name !== 'Unknown') {
       handle = prof.name;
     }
 
-    // ── Step 1: Scrape the primary link provided by the user ──
-    if (prof.link) {
-      try {
-        const s = await crawler.scrapeURL(prof.link);
-        raw.push(`[PRIMARY LINK: ${prof.link}]\nTitle: ${s.title}\nDescription: ${s.description}\nSnippet: ${s.contentSnippet}`);
-        if (s.links && s.links.length) {
-          s.links.forEach(l => {
-            if (!seenUrls.has(l.url) && !isJunkUrl(l.url)) {
-              seenUrls.add(l.url);
-              collectedLinks.push({ url: l.url, label: l.text, source: 'Primary Link', highValue: isHighValueProfileUrl(l.url) });
-            }
+    let primaryScrapeMeta = null;
+    const directGitHubHandle = extractGitHubHandle(primaryUrl);
+
+    // ── Step 1 + 2: Scrape primary link & run discovery searches in parallel ──
+    const [scrapeRes, searchRes] = await Promise.allSettled([
+      primaryUrl
+        ? withTimeout(crawler.scrapeURL(primaryUrl, 7000), 8000, 'scrapeURL')
+        : Promise.resolve(null),
+      runParallelDiscoverySearches(handle, prof.name, !directGitHubHandle),
+    ]);
+
+    if (scrapeRes.status === 'fulfilled' && scrapeRes.value) {
+      const s = scrapeRes.value;
+      primaryScrapeMeta = s;
+      raw.push(`[PRIMARY LINK: ${primaryUrl}]\nTitle: ${s.title}\nDescription: ${s.description}\nSnippet: ${s.contentSnippet}`);
+      const candidateLinks = [
+        ...(s.links || []),
+        ...((s.sameAsLinks || []).map(u => ({ url: u, text: u }))),
+      ];
+      candidateLinks.forEach(l => {
+        if (l.url && !seenUrls.has(l.url) && !isJunkUrl(l.url)) {
+          seenUrls.add(l.url);
+          collectedLinks.push({
+            url: l.url,
+            label: l.text || l.url,
+            source: 'Primary Link',
+            highValue: isHighValueProfileUrl(l.url),
           });
         }
-      } catch (e) {
-        raw.push(`[PRIMARY LINK: ${prof.link}]\n(scrape failed: ${e.message})`);
+      });
+    } else if (primaryUrl) {
+      const reason = scrapeRes.status === 'rejected' ? scrapeRes.reason?.message : 'unavailable';
+      raw.push(`[PRIMARY LINK: ${primaryUrl}]\n(direct scrape skipped: ${reason})`);
+    }
+
+    if (searchRes.status === 'fulfilled' && searchRes.value) {
+      if (searchRes.value.snippetsText) raw.push(searchRes.value.snippetsText);
+      for (const l of searchRes.value.discoveredFromSearch || []) {
+        if (l.url && !seenUrls.has(l.url) && !isJunkUrl(l.url) && isHighValueProfileUrl(l.url)) {
+          seenUrls.add(l.url);
+          collectedLinks.push({ ...l, highValue: true });
+        }
       }
     }
 
-    // ── Step 2: Handle Hunter probing disabled per user instruction ──
-    // Only verified links found via direct scraping, search results, or APIs are included.
-
-    // ── Step 3: Targeted LinkedIn Posts & Experience Mining ──
-    const linkedinSnippets = await scrapeLinkedInSnippets(handle, prof.name);
-    if (linkedinSnippets) {
-      raw.push(linkedinSnippets);
+    if (prof.notes) {
+      raw.push(`[USER NOTES]\n${prof.notes}`);
     }
 
     const allText = raw.join('\n\n');
-    let githubHandle = extractGitHubHandle(allText + ' ' + (prof.link || ''));
+    const githubHandle =
+      directGitHubHandle ||
+      extractGitHubHandle(allText + ' ' + collectedLinks.map(l => l.url).join(' '));
 
-    // ── Step 3.5: Fetch Official Coding Platform Stats ONLY if explicitly discovered ──
-    let codingStats = {};
-    const textToScan = (prof.link || '') + ' ' + allText + ' ' + collectedLinks.map(l => l.url).join(' ');
-    const handlesToFetch = {};
-    if (textToScan.includes('leetcode.com/')) handlesToFetch.leetcode = handle;
-    if (textToScan.includes('codeforces.com/')) handlesToFetch.codeforces = handle;
-    if (textToScan.includes('hackerrank.com/')) handlesToFetch.hackerrank = handle;
-    if (textToScan.includes('dev.to/')) handlesToFetch.devto = handle;
-
-    if (Object.keys(handlesToFetch).length > 0 && handle) {
-      try {
-        codingStats = await devPlatforms.fetchAllDeveloperProfiles(handlesToFetch);
-        if (Object.keys(codingStats).length > 0) {
-          raw.push(`[CODING PLATFORM STATS]\n${JSON.stringify(codingStats, null, 2)}`);
-        }
-      } catch (e) {
-        console.error('[stalking] Developer platform stats fetch error:', e.message);
-      }
-    }
-
-    // ── Step 5: GitHub Deep API & package.json Mining ──
+    // ── Step 3: GitHub Deep API & README/package.json Mining (parallelized) ──
     const github = { handle: githubHandle, repos: [], analyzed: [], techStack: [] };
+    let ghUserMeta = null;
     if (githubHandle) {
       try {
         const GITHUB_TOKEN = process.env.GITHUB_TOKEN || '';
@@ -224,14 +310,30 @@ async function researchProfile(userId, profId) {
           'X-GitHub-Api-Version': '2022-11-28',
           ...(GITHUB_TOKEN ? { 'Authorization': `Bearer ${GITHUB_TOKEN}` } : {}),
         };
-        const ghProfileRes = await fetch(`https://api.github.com/users/${encodeURIComponent(githubHandle)}`, { headers: ghHeaders });
+
+        const [ghProfileRes, reposRes] = await Promise.all([
+          withTimeout(
+            fetch(`https://api.github.com/users/${encodeURIComponent(githubHandle)}`, { headers: ghHeaders }),
+            5000,
+            'GitHub profile',
+          ),
+          withTimeout(
+            fetch(`https://api.github.com/users/${encodeURIComponent(githubHandle)}/repos?sort=updated&per_page=10&type=owner`, { headers: ghHeaders }),
+            5000,
+            'GitHub repos',
+          ),
+        ]);
+
         if (ghProfileRes.ok) {
           const ghUser = await ghProfileRes.json();
+          ghUserMeta = ghUser;
           raw.push(`[GITHUB PROFILE]\nName: ${ghUser.name || ''}\nBio: ${ghUser.bio || ''}\nLocation: ${ghUser.location || ''}\nBlog: ${ghUser.blog || ''}\nTwitter: ${ghUser.twitter_username || ''}\nPublic Repos: ${ghUser.public_repos}\nFollowers: ${ghUser.followers}`);
-          if (ghUser.blog && !seenUrls.has(ghUser.blog)) {
-            const blogUrl = ghUser.blog.startsWith('http') ? ghUser.blog : 'https://' + ghUser.blog;
-            seenUrls.add(blogUrl);
-            collectedLinks.push({ url: blogUrl, label: `${ghUser.name || githubHandle}'s Portfolio/Website`, source: 'GitHub Profile', highValue: true });
+          if (ghUser.blog) {
+            const blogUrl = normalizeUrl(ghUser.blog);
+            if (blogUrl && !seenUrls.has(blogUrl) && !isJunkUrl(blogUrl)) {
+              seenUrls.add(blogUrl);
+              collectedLinks.push({ url: blogUrl, label: `${ghUser.name || githubHandle}'s Portfolio/Website`, source: 'GitHub Profile', highValue: true });
+            }
           }
           if (ghUser.twitter_username) {
             const twitterUrl = `https://x.com/${ghUser.twitter_username}`;
@@ -242,7 +344,6 @@ async function researchProfile(userId, profId) {
           }
         }
 
-        const reposRes = await fetch(`https://api.github.com/users/${encodeURIComponent(githubHandle)}/repos?sort=updated&per_page=10&type=owner`, { headers: ghHeaders });
         if (reposRes.ok) {
           const reposList = await reposRes.json();
           github.repos = reposList.slice(0, 8).map(r => ({
@@ -255,80 +356,134 @@ async function researchProfile(userId, profId) {
           }));
 
           for (const r of reposList) {
-            if (r.homepage && !seenUrls.has(r.homepage) && !isJunkUrl(r.homepage)) {
-              seenUrls.add(r.homepage);
-              collectedLinks.push({ url: r.homepage, label: `${r.name} — Deployed Live Demo`, source: 'GitHub Repo Homepage', highValue: true });
+            if (r.language) github.techStack.push(r.language);
+            if (r.homepage) {
+              const hp = normalizeUrl(r.homepage);
+              if (hp && !seenUrls.has(hp) && !isJunkUrl(hp)) {
+                seenUrls.add(hp);
+                collectedLinks.push({ url: hp, label: `${r.name} — Deployed Live Demo`, source: 'GitHub Repo Homepage', highValue: true });
+              }
             }
           }
 
-          // Scan READMEs and package.json of top 3 repos
+          // Scan READMEs and package.json of top 3 repos in parallel
           const topRepos = reposList.slice(0, 3);
-          for (const r of topRepos) {
-            try {
-              const readmeRes = await fetch(`https://raw.githubusercontent.com/${r.full_name}/${r.default_branch || 'main'}/README.md`, { headers: ghHeaders });
-              if (readmeRes.ok) {
+          await Promise.allSettled(
+            topRepos.map(async (r) => {
+              const branch = r.default_branch || 'main';
+              const [readmeRes, pkgRes] = await Promise.all([
+                withTimeout(
+                  fetch(`https://raw.githubusercontent.com/${r.full_name}/${branch}/README.md`, { headers: ghHeaders }),
+                  4000,
+                  `readme:${r.full_name}`,
+                ).catch(() => null),
+                withTimeout(
+                  fetch(`https://raw.githubusercontent.com/${r.full_name}/${branch}/package.json`, { headers: ghHeaders }),
+                  4000,
+                  `pkg:${r.full_name}`,
+                ).catch(() => null),
+              ]);
+
+              if (readmeRes && readmeRes.ok) {
                 const readmeText = await readmeRes.text();
-                raw.push(`[README: ${r.full_name}]\n${readmeText.slice(0, 3000)}`);
+                raw.push(`[README: ${r.full_name}]\n${readmeText.slice(0, 2500)}`);
                 const urlRe = /https?:\/\/[^\s\)\"\'<>\]]+/g;
                 let m;
                 while ((m = urlRe.exec(readmeText)) !== null) {
                   const url = m[0].replace(/[.,;!?]+$/, '');
                   if (!seenUrls.has(url) && !isJunkUrl(url)) {
                     seenUrls.add(url);
-                    const isHV = isHighValueProfileUrl(url);
-                    collectedLinks.push({ url, label: `${r.name} — README link`, source: 'README', highValue: isHV });
+                    collectedLinks.push({ url, label: `${r.name} — README link`, source: 'README', highValue: isHighValueProfileUrl(url) });
                   }
                 }
               }
 
-              // Scan package.json for tech dependencies
-              const pkgRes = await fetch(`https://raw.githubusercontent.com/${r.full_name}/${r.default_branch || 'main'}/package.json`, { headers: ghHeaders });
-              if (pkgRes.ok) {
-                const pkg = await pkgRes.json();
-                const deps = Object.keys({ ...(pkg.dependencies || {}), ...(pkg.devDependencies || {}) });
-                github.techStack.push(...deps.slice(0, 10));
+              if (pkgRes && pkgRes.ok) {
+                const pkg = await pkgRes.json().catch(() => null);
+                if (pkg) {
+                  const deps = Object.keys({ ...(pkg.dependencies || {}), ...(pkg.devDependencies || {}) });
+                  github.techStack.push(...deps.slice(0, 10));
+                }
               }
-            } catch (e) { /* best effort */ }
-          }
+            })
+          );
         }
       } catch (e) { console.error('[stalking] GitHub API error:', e.message); }
     }
 
+    // ── Step 4: Coding Platform Stats (discovered across primary link, search & READMEs) ──
+    let codingStats = {};
+    const textToScan = (primaryUrl || '') + ' ' + raw.join('\n') + ' ' + collectedLinks.map(l => l.url).join(' ');
+    const handlesToFetch = extractCodingHandles(textToScan, handle || githubHandle);
+    if (Object.keys(handlesToFetch).length > 0) {
+      try {
+        codingStats = await withTimeout(
+          devPlatforms.fetchAllDeveloperProfiles(handlesToFetch),
+          5500,
+          'codingStats',
+        );
+        if (Object.keys(codingStats).length > 0) {
+          raw.push(`[CODING PLATFORM STATS]\n${JSON.stringify(codingStats, null, 2)}`);
+        }
+      } catch (e) {
+        console.error('[stalking] Developer platform stats fetch error:', e.message);
+      }
+    }
+
     const allTextFinal = raw.join('\n\n');
 
-    // LLM → structured profile card
+    // ── Step 5: LLM → structured profile card (with deterministic fallback) ──
     let card = null;
     try {
-      const res = await callLLM({
-        role: 'review',
-        messages: [
-          { role: 'system', content: 'You build a concise intelligence Profile Card from scraped research about a person/org. Reply with clean JSON only (no markdown fences).' },
-          { role: 'user', content: `RESEARCH:\n\n${allTextFinal.slice(0, 16000)}\n\nGITHUB TECH DEPS:\n${JSON.stringify(github.techStack)}\n\nReturn JSON: { "name" (the ACTUAL person's real name), "headline" (job title/role), "bio" (2-3 sentences), "location", "links" (array of key URLs), "socials" (array of strings like "github/username"), "tech" (array of technologies/skills), "certifications" (array of hackathons, badges, or certifications found), "summary" (5-6 bullet insights as array of strings) }` },
-        ],
-        temperature: 0.2,
-        max_tokens: 1200,
-      });
+      const res = await withTimeout(
+        callLLM({
+          role: 'review',
+          messages: [
+            { role: 'system', content: 'You build a concise intelligence Profile Card from scraped research about a person/org. Reply with clean JSON only (no markdown fences).' },
+            { role: 'user', content: `RESEARCH:\n\n${allTextFinal.slice(0, 16000)}\n\nGITHUB TECH DEPS:\n${JSON.stringify([...new Set(github.techStack)])}\n\nReturn JSON: { "name" (the ACTUAL person's real name), "headline" (job title/role), "bio" (2-3 sentences), "location", "links" (array of key URLs), "socials" (array of strings like "github/username"), "tech" (array of technologies/skills), "certifications" (array of hackathons, badges, or certifications found), "summary" (5-6 bullet insights as array of strings) }` },
+          ],
+          temperature: 0.2,
+          max_tokens: 1200,
+        }),
+        18000,
+        'callLLM',
+      );
       card = JSON.parse(res.text.replace(/```json|```/g, '').trim());
-    } catch (e) { card = null; }
+    } catch (e) {
+      console.warn('[stalking] LLM profile card parse fallback:', e.message);
+      card = null;
+    }
 
     // Deduplicate and filter links
     const validLinks = collectedLinks.filter(l => l.url && !isJunkUrl(l.url));
-
     const isCleanName = (n) => n && typeof n === 'string' && n.trim() !== '' && !n.toLowerCase().includes('unknown');
-    const resolvedName = isCleanName(card?.name) 
-      ? card.name.trim() 
-      : (isCleanName(prof.name) ? prof.name.trim() : (handle || 'Unknown Profile'));
+    const resolvedName = isCleanName(card?.name)
+      ? card.name.trim()
+      : (isCleanName(ghUserMeta?.name) ? ghUserMeta.name.trim() : (isCleanName(prof.name) ? prof.name.trim() : (handle || githubHandle || 'Unknown Profile')));
+
+    const fallbackSummary = [];
+    if (ghUserMeta) {
+      fallbackSummary.push(`GitHub @${githubHandle}: ${ghUserMeta.public_repos} public repos, ${ghUserMeta.followers} followers.`);
+    }
+    if (github.repos.length) {
+      fallbackSummary.push(`Top recent repositories: ${github.repos.slice(0, 3).map(r => r.name).join(', ')}.`);
+    }
+    if (primaryScrapeMeta?.description) {
+      fallbackSummary.push(primaryScrapeMeta.description.slice(0, 220));
+    }
+
+    const dedupTech = [...new Set([...(card?.tech || []), ...github.techStack])].slice(0, 16);
 
     const profileData = {
-      headline: card?.headline || resolvedName,
-      bio: card?.bio || 'No public bio available.',
-      location: card?.location || 'unknown',
-      links: card?.links || (prof.link ? [prof.link] : []),
+      headline: card?.headline || ghUserMeta?.bio || primaryScrapeMeta?.title || resolvedName,
+      bio: card?.bio || ghUserMeta?.bio || primaryScrapeMeta?.description || 'Public profile indexed from available links and repositories.',
+      location: (card?.location && card.location !== 'unknown') ? card.location : (ghUserMeta?.location || ''),
+      links: (card?.links && card.links.length) ? card.links : (primaryUrl ? [primaryUrl] : []),
       discoveredLinks: validLinks.sort((a, b) => (b.highValue ? 1 : 0) - (a.highValue ? 1 : 0)).slice(0, 20),
       socials: card?.socials || (githubHandle ? [`github/${githubHandle}`] : []),
-      tech: [...new Set([...(card?.tech || []), ...github.techStack.slice(0, 8)])],
+      tech: dedupTech,
       certifications: card?.certifications || [],
-      summary: card?.summary || [],
+      summary: (card?.summary && card.summary.length) ? card.summary : fallbackSummary,
       githubHandle,
       githubRepos: github.repos,
       codingStats: codingStats || {},
@@ -339,6 +494,8 @@ async function researchProfile(userId, profId) {
       profileData,
       status: 'ready',
       name: resolvedName,
+      link: primaryUrl || prof.link || '',
+      error: null,
       updatedAt: Date.now(),
     }, { merge: true });
 
@@ -582,43 +739,47 @@ async function findMoreLinks(userId, profId) {
     queries.push(`"${prof.name}" site:linkedin.com OR site:github.com OR site:twitter.com`);
   }
 
-  for (const q of queries) {
-    try {
-      const search = await web.searchWeb(q, { count: 5 });
-      for (const r of search.results) {
-        if (!r.url || existingUrls.has(r.url) || isJunkUrl(r.url)) continue;
+  const searchResults = await Promise.allSettled(
+    queries.map(q => withTimeout(web.searchWeb(q, { count: 5 }), 6000, `findLinks:${q}`))
+  );
 
-        const isHV = isHighValueProfileUrl(r.url);
-        const lowerUrl = r.url.toLowerCase();
-        const lowerTitle = (r.title || '').toLowerCase();
-        const lowerHandle = handle ? handle.toLowerCase() : '';
+  for (const res of searchResults) {
+    if (res.status !== 'fulfilled' || !res.value?.results) continue;
+    for (const r of res.value.results) {
+      if (!r.url || existingUrls.has(r.url) || isJunkUrl(r.url)) continue;
 
-        // Strict relevance check: must be a high-value profile URL OR contain the handle/name
-        const isRelevant = isHV || (lowerHandle && (lowerUrl.includes(lowerHandle) || lowerTitle.includes(lowerHandle)));
+      const isHV = isHighValueProfileUrl(r.url);
+      const lowerUrl = r.url.toLowerCase();
+      const lowerTitle = (r.title || '').toLowerCase();
+      const lowerHandle = handle ? handle.toLowerCase() : '';
 
-        if (isRelevant) {
-          existingUrls.add(r.url);
-          newLinks.push({ url: r.url, label: r.title || r.url, source: 'Find More Search', highValue: isHV });
-        }
+      // Strict relevance check: must be a high-value profile URL OR contain the handle/name
+      const isRelevant = isHV || (lowerHandle && (lowerUrl.includes(lowerHandle) || lowerTitle.includes(lowerHandle)));
+
+      if (isRelevant) {
+        existingUrls.add(r.url);
+        newLinks.push({ url: r.url, label: r.title || r.url, source: 'Find More Search', highValue: isHV });
       }
-    } catch (e) { /* best effort */ }
+    }
   }
 
-  // Also try scraping top 2 new high-value links
+  // Also try scraping top 2 new high-value links in parallel
   const toScrape = newLinks.filter(l => l.highValue).slice(0, 2);
-  for (const item of toScrape) {
-    try {
-      const s = await crawler.scrapeURL(item.url, 4000);
-      if (s.links) {
-        s.links.filter(l => isHighValueProfileUrl(l.url)).slice(0, 4).forEach(l => {
-          if (!existingUrls.has(l.url) && !isJunkUrl(l.url)) {
-            existingUrls.add(l.url);
-            newLinks.push({ url: l.url, label: l.text || l.url, source: 'Find More Crawl', highValue: true });
-          }
-        });
-      }
-    } catch (e) { /* best effort */ }
-  }
+  await Promise.allSettled(
+    toScrape.map(async (item) => {
+      try {
+        const s = await withTimeout(crawler.scrapeURL(item.url, 4000), 5000, 'findMoreCrawl');
+        if (s.links) {
+          s.links.filter(l => isHighValueProfileUrl(l.url)).slice(0, 4).forEach(l => {
+            if (!existingUrls.has(l.url) && !isJunkUrl(l.url)) {
+              existingUrls.add(l.url);
+              newLinks.push({ url: l.url, label: l.text || l.url, source: 'Find More Crawl', highValue: true });
+            }
+          });
+        }
+      } catch (e) { /* best effort */ }
+    })
+  );
 
   if (newLinks.length === 0) {
     return { reply: 'Bhai maine kafi dhundha — koi naye links nahi mile jo already profile me na ho. Koi specific link paste karo `add link: [url]` se!', updatedProfile: prof };
@@ -645,27 +806,32 @@ async function deepStudyProfile(userId, profId) {
   const raw = [];
   const { isJunkUrl } = crawler;
 
-  // Re-crawl existing primary + high-value links
+  // Re-crawl existing primary + high-value links and run deep search in parallel
   const toCrawl = [
     ...(pd.links || []).map(u => ({ url: u, label: 'Primary Link' })),
     ...(pd.discoveredLinks || []).filter(l => l.highValue).slice(0, 3),
   ].slice(0, 5);
 
-  for (const item of toCrawl) {
-    try {
-      const s = await crawler.scrapeURL(item.url || item, 6000);
-      if (s.contentSnippet) {
-        raw.push(`[RE-CRAWL: ${item.url || item}]\nTitle: ${s.title}\nContent: ${s.contentSnippet.slice(0, 3000)}`);
-      }
-    } catch (e) { /* best effort */ }
-  }
+  const q = `${prof.name} ${pd.tech && pd.tech.length ? pd.tech.slice(0, 3).join(' ') : ''} projects work achievements`;
 
-  // Additional targeted search
-  try {
-    const q = `${prof.name} ${pd.tech && pd.tech.length ? pd.tech.slice(0, 3).join(' ') : ''} projects work achievements`;
-    const search = await web.searchWeb(q, { count: 5 });
-    raw.push(`[DEEP SEARCH]\n${search.results.map(r => `- ${r.title}\n  ${r.snippet}`).join('\n')}`);
-  } catch (e) { /* best effort */ }
+  const [crawlSettled, searchSettled] = await Promise.all([
+    Promise.allSettled(
+      toCrawl.map(async (item) => {
+        const target = normalizeUrl(item.url || item);
+        if (!target) return null;
+        const s = await withTimeout(crawler.scrapeURL(target, 5000), 6000, 'deepStudyCrawl');
+        return s.contentSnippet ? `[RE-CRAWL: ${target}]\nTitle: ${s.title}\nContent: ${s.contentSnippet.slice(0, 3000)}` : null;
+      })
+    ),
+    withTimeout(web.searchWeb(q, { count: 5 }), 6000, 'deepStudySearch').catch(() => null),
+  ]);
+
+  for (const cRes of crawlSettled) {
+    if (cRes.status === 'fulfilled' && cRes.value) raw.push(cRes.value);
+  }
+  if (searchSettled?.results?.length) {
+    raw.push(`[DEEP SEARCH]\n${searchSettled.results.map(r => `- ${r.title}\n  ${r.snippet}`).join('\n')}`);
+  }
 
   if (!raw.length) {
     return { reply: 'Deep study ke liye koi crawlable links nahi mile. Pehle kuch links add karo `add link: [url]` se!', updatedProfile: prof };
@@ -675,15 +841,19 @@ async function deepStudyProfile(userId, profId) {
   const context = buildProfileContext(prof);
   let newInsights = [];
   try {
-    const res = await callLLM({
-      role: 'review',
-      messages: [
-        { role: 'system', content: 'You are a deep intelligence analyst. Given existing profile data and newly scraped content, extract NEW insights not already in the profile. Return JSON array of insight strings only.' },
-        { role: 'user', content: `EXISTING PROFILE:\n${context}\n\nNEW SCRAPED DATA:\n${raw.join('\n\n').slice(0, 12000)}\n\nReturn JSON array of 3-6 NEW specific insights (things not already covered). Each insight should be a complete sentence.` },
-      ],
-      temperature: 0.3,
-      max_tokens: 800,
-    });
+    const res = await withTimeout(
+      callLLM({
+        role: 'review',
+        messages: [
+          { role: 'system', content: 'You are a deep intelligence analyst. Given existing profile data and newly scraped content, extract NEW insights not already in the profile. Return JSON array of insight strings only.' },
+          { role: 'user', content: `EXISTING PROFILE:\n${context}\n\nNEW SCRAPED DATA:\n${raw.join('\n\n').slice(0, 12000)}\n\nReturn JSON array of 3-6 NEW specific insights (things not already covered). Each insight should be a complete sentence.` },
+        ],
+        temperature: 0.3,
+        max_tokens: 800,
+      }),
+      15000,
+      'deepStudyLLM',
+    );
     newInsights = JSON.parse(res.text.replace(/```json|```/g, '').trim());
     if (!Array.isArray(newInsights)) newInsights = [];
   } catch (e) { newInsights = []; }
@@ -712,10 +882,9 @@ async function chatSend(userId, profId, message) {
   const command = detectChatCommand(message);
 
   if (command) {
-    // Async background operations
+    // Await deep_study / re_research inside request so serverless hosts (Vercel) complete them cleanly
     if (command.type === 'find_links') {
       const result = await findMoreLinks(userId, profId);
-      // Save to chat history
       const sid = await ensureChatSession(userId, prof);
       await memory.addMessage(userId, sid, 'user', message);
       await memory.addMessage(userId, sid, 'assistant', result.reply);
@@ -725,20 +894,18 @@ async function chatSend(userId, profId, message) {
     if (command.type === 'deep_study') {
       const sid = await ensureChatSession(userId, prof);
       await memory.addMessage(userId, sid, 'user', message);
-      // Start deep study in background, return immediate ack
-      deepStudyProfile(userId, profId).then(async result => {
-        await memory.addMessage(userId, sid, 'assistant', result.reply);
-      }).catch(err => console.error('[stalking] deep study error:', err.message));
-      return { reply: '🔍 Deep study shuru ho gayi... thoda wait karo. Profile card update hogi. Tum tab tak kuch aur pucho!', action: 'studying', updatedProfile: prof };
+      const result = await deepStudyProfile(userId, profId);
+      await memory.addMessage(userId, sid, 'assistant', result.reply);
+      return { reply: result.reply, action: 'data_updated', updatedProfile: result.updatedProfile };
     }
 
     if (command.type === 're_research') {
       const sid = await ensureChatSession(userId, prof);
       await memory.addMessage(userId, sid, 'user', message);
-      researchProfile(userId, profId).then(async updated => {
-        await memory.addMessage(userId, sid, 'assistant', `✅ Re-research complete! Profile card refresh kar di gayi hai.`);
-      }).catch(err => console.error('[stalking] re-research error:', err.message));
-      return { reply: '🔄 Fresh re-research background me shuru ho gaya hai! Clean search engine se research ho raha hai, thodi der me card update hoga.', action: 'studying', updatedProfile: prof };
+      const updated = await researchProfile(userId, profId);
+      const reply = '✅ Re-research complete! Profile card refresh kar di gayi hai.';
+      await memory.addMessage(userId, sid, 'assistant', reply);
+      return { reply, action: 'data_updated', updatedProfile: updated };
     }
 
     // Synchronous data patch commands

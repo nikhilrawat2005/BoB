@@ -6546,25 +6546,30 @@ function renderStalkList() {
 
   list.querySelectorAll('.ws-re-research').forEach(btn => btn.addEventListener('click', async () => {
     btn.disabled = true;
-    btn.textContent = '⏳ Starting…';
+    btn.textContent = '⏳ Researching…';
+    const p = stalkCache.find(x => String(x.id) === String(btn.dataset.id));
+    if (p) p.status = 'researching';
+    if (currentStalk && String(currentStalk.id) === String(btn.dataset.id)) {
+      currentStalk.status = 'researching';
+      updateStalkHeader(currentStalk);
+    }
     try {
-      await apiFetch(`/api/stalking/${btn.dataset.id}/research`, { method: 'POST' });
-      const p = stalkCache.find(x => String(x.id) === String(btn.dataset.id));
-      if (p) p.status = 'researching';
-      if (currentStalk && String(currentStalk.id) === String(btn.dataset.id)) {
-        currentStalk.status = 'researching';
-        updateStalkHeader(currentStalk);
+      const res = await apiFetch(`/api/stalking/${btn.dataset.id}/research`, { method: 'POST' });
+      if (res?.profile) {
+        const idx = stalkCache.findIndex(x => String(x.id) === String(btn.dataset.id));
+        if (idx !== -1) stalkCache[idx] = res.profile;
+        if (currentStalk && String(currentStalk.id) === String(btn.dataset.id)) {
+          currentStalk = res.profile;
+          renderProfileCard(res.profile);
+          updateStalkHeader(res.profile);
+        }
+        renderStalkList();
+      } else {
+        await loadStalking();
       }
-      renderStalkList();
-      if (stalkPollTimer) clearTimeout(stalkPollTimer);
-      stalkPollTimer = setTimeout(() => {
-        stalkPollTimer = null;
-        loadStalking();
-      }, 2000);
     } catch (err) {
       alert('Re-research error: ' + err.message);
-      btn.disabled = false;
-      btn.textContent = '🔍 Re-Research';
+      await loadStalking();
     }
   }));
 }
@@ -6657,6 +6662,13 @@ function renderProfileCard(p) {
     }
   });
   
+  const codingRows = [];
+  const cs = d.codingStats || {};
+  if (cs.leetcode) codingRows.push(`🏆 LeetCode (@${cs.leetcode.username}): ${cs.leetcode.solvedTotal} solved (Rank: ${cs.leetcode.ranking})`);
+  if (cs.codeforces) codingRows.push(`⚡ Codeforces (@${cs.codeforces.handle || cs.codeforces.username}): ${cs.codeforces.rating || 'N/A'} (${cs.codeforces.rank || 'unrated'})`);
+  if (cs.hackerrank) codingRows.push(`🧩 HackerRank (@${cs.hackerrank.username}): ${cs.hackerrank.badgesCount ?? cs.hackerrank.badges?.length ?? 0} badges`);
+  if (cs.devto) codingRows.push(`✍️ DEV.to (@${cs.devto.username}): ${cs.devto.articlesCount ?? 0} articles`);
+
   el.innerHTML = `
     <div class="profile-card">
       <div class="profile-head">
@@ -6664,10 +6676,12 @@ function renderProfileCard(p) {
         <div>
           <div class="profile-name">${escHtml(p.name)}</div>
           <div class="profile-headline">${escHtml((d.headline && d.headline !== 'Unknown' && d.headline !== p.name) ? d.headline : '')}</div>
-          <div class="profile-meta">${escHtml(d.location || '')}</div>
+          <div class="profile-meta">${escHtml(d.location && d.location.toLowerCase() !== 'unknown' ? d.location : '')}</div>
         </div>
       </div>
+      ${p.status === 'error' && p.error ? `<div class="profile-sec" style="border-color:rgba(239,68,68,0.4);background:rgba(239,68,68,0.08);padding:8px 10px;border-radius:6px;font-size:12px;color:#fca5a5;">⚠️ ${escHtml(p.error)}</div>` : ''}
       ${d.bio ? `<div class="profile-sec"><div class="profile-sec-title">Bio</div><div>${escHtml(d.bio)}</div></div>` : ''}
+      ${codingRows.length ? `<div class="profile-sec"><div class="profile-sec-title">💻 Coding Platform Stats</div><div>${codingRows.map(r => `<div class="profile-bullet">${escHtml(r)}</div>`).join('')}</div></div>` : ''}
       ${(d.certifications || []).length ? `<div class="profile-sec"><div class="profile-sec-title">🏆 Certifications, Badges & Achievements (${d.certifications.length})</div><div>${d.certifications.map(c => `<div class="profile-bullet">🏅 ${escHtml(c)}</div>`).join('')}</div></div>` : ''}
       ${(d.tech || []).length ? `<div class="profile-sec"><div class="profile-sec-title">Tech Stack</div><div class="tech-chips">${d.tech.map(t => `<span class="tech-chip">${escHtml(t)}</span>`).join('')}</div></div>` : ''}
       ${(d.summary || []).length ? `<div class="profile-sec"><div class="profile-sec-title">Deep-Dive Insights</div><div>${d.summary.map(s => `<div class="profile-bullet">• ${escHtml(s)}</div>`).join('')}</div></div>` : ''}
@@ -6740,17 +6754,19 @@ async function sendStalkMessage() {
     // No profile selected → treat as "add new person" via description
     const loadingMsg = document.createElement('div');
     loadingMsg.className = 'ws-msg assistant';
-    loadingMsg.innerHTML = '<div class="ws-msg-role">Bob 🔎</div><div class="ws-msg-text">⏳ Profile create kar raha hu…</div>';
+    loadingMsg.innerHTML = '<div class="ws-msg-role">Bob 🔎</div><div class="ws-msg-text">⏳ Deep-dive research chal raha hai (GitHub, search & profile card build ho rahi hai)…</div>';
     el.appendChild(loadingMsg); el.scrollTop = el.scrollHeight;
     try {
-      const urlMatch = text.match(/https?:\/\/[^\s]+/);
-      const link = urlMatch ? urlMatch[0] : null;
-      const name = text.replace(link || '', '').replace(/[\-–:|,]/g, ' ').trim().split('\n')[0].substring(0, 60) || 'Unknown';
-      const { profile } = await apiFetch('/api/stalking', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: name || text.substring(0,60), link, notes: text }) });
+      const urlMatch = text.match(/(?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/[^\s]*)?/i);
+      const link = urlMatch ? urlMatch[0] : '';
+      const rawName = text.replace(link || '', '').replace(/[\-–:|,]/g, ' ').trim().split('\n')[0].substring(0, 60);
+      const { profile } = await apiFetch('/api/stalking', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: rawName, link, notes: text }) });
       el.removeChild(loadingMsg);
       await loadStalking();
       await selectStalk(String(profile.id));
-      appendWsMsg(el, 'assistant', 'Bob 🔎', `✅ "${profile.name}" profile list me add ho gaya! Research background me chal raha hai. Ab tum directly iske baare me chat kar sakte ho.`);
+      appendWsMsg(el, 'assistant', 'Bob 🔎', profile.status === 'ready'
+        ? `✅ "${profile.name}" ki deep-dive research complete ho gayi! Right panel me report dekho — ab tum iske baare me kuch bhi puch sakte ho.`
+        : `⚠️ "${profile.name}" profile add hui hai (status: ${profile.status}). Re-Research button se retry kar sakte ho.`);
     } catch (err) {
       try { el.removeChild(loadingMsg); } catch(_) {}
       appendWsMsg(el, 'assistant', 'Bob 🔎', '⚠️ ' + err.message + '\n\nTip: Name aur LinkedIn/GitHub URL dena zaroori hai, jaise: "Rahul Sharma - https://linkedin.com/in/rahul"');
@@ -6794,10 +6810,13 @@ function openAddStalkModal() {
       <label>Notes / Context<textarea id="sk-notes" rows="3" placeholder="Pehle se kya pata hai, ya kis topic pe deep-dive karwani hai..."></textarea></label>
       <button id="sk-save" class="btn-primary" style="width:100%;">Start Deep-Dive Research</button>
     </div>`);
-  document.getElementById('sk-save').addEventListener('click', async () => {
+  const saveBtn = document.getElementById('sk-save');
+  saveBtn.addEventListener('click', async () => {
     const name = document.getElementById('sk-name').value.trim();
     const link = document.getElementById('sk-link').value.trim();
     if (!name && !link) { alert('Provide a name or link to stalk.'); return; }
+    saveBtn.disabled = true;
+    saveBtn.textContent = '⏳ Researching profile…';
     try {
       const { profile } = await apiFetch('/api/stalking', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, link, notes: document.getElementById('sk-notes').value.trim() }) });
       closeModal();
@@ -6805,7 +6824,11 @@ function openAddStalkModal() {
       if (profile && profile.id) {
         await selectStalk(String(profile.id));
       }
-    } catch (err) { alert(err.message); }
+    } catch (err) {
+      alert(err.message);
+      saveBtn.disabled = false;
+      saveBtn.textContent = 'Start Deep-Dive Research';
+    }
   });
 }
 
