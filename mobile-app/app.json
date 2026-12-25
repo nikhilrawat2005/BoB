@@ -10,7 +10,7 @@
     "splash": {
       "image": "./assets/splash.png",
       "resizeMode": "contain",
-      "backgroundColor": "#040508"
+      "backgroundColor": "#0b0d10"
     },
     "assetBundlePatterns": [
       "**/*"
@@ -24,7 +24,7 @@
       "edgeToEdgeEnabled": true,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#040508"
+        "backgroundColor": "#0b0d10"
       },
       "googleServicesFile": "./google-services.json",
       "intentFilters": [

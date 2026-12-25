@@ -10,7 +10,6 @@ import {
   Sun,
   Moon,
   Youtube,
-  Command,
   PanelLeftClose,
   PanelLeftOpen,
   LogIn,
@@ -104,12 +103,11 @@ export const AppShell: React.FC<AppShellProps> = ({
         >
           {!collapsed && (
             <div className="flex items-center gap-2 min-w-0">
-              <div
-                className="w-6 h-6 rounded-md flex items-center justify-center shrink-0"
-                style={{ backgroundColor: 'var(--accent)', color: '#ffffff' }}
-              >
-                <Command size={14} />
-              </div>
+              <img
+                src="./logo.png"
+                alt="Bob Studio"
+                className="w-6 h-6 rounded-md object-cover shrink-0"
+              />
               <span className="font-semibold text-sm tracking-tight truncate">
                 Bob Studio
               </span>

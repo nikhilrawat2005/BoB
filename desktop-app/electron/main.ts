@@ -24,6 +24,7 @@ function createWindow() {
     minHeight: 700,
     backgroundColor: '#0b0d10',
     title: 'Bob Studio - Desktop Workstation',
+    icon: path.join(__dirname, '..', app.isPackaged ? 'dist' : 'public', 'logo.png'),
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
