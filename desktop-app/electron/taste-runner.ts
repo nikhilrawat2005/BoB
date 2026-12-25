@@ -83,10 +83,11 @@ function normalizeTasteReport(raw: unknown, targetDir: string): TasteReport {
           ? obj.score
           : undefined;
 
-  // Read any persisted taste-audit markdown or screenshot artifacts if created on disk
-  const auditDir = path.join(targetDir, 'taste-audit');
+  // Read any persisted screenshot artifacts if created on disk
   const screenshots: TasteReport['screenshots'] = [];
-  if (fs.existsSync(auditDir)) {
+  for (const dirName of ['.taste-audit', 'taste-audit']) {
+    const auditDir = path.join(targetDir, dirName);
+    if (!fs.existsSync(auditDir)) continue;
     const walkScreens = (dir: string) => {
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
         const full = path.join(dir, entry.name);
@@ -176,12 +177,15 @@ export async function runTasteBuilderAudit(
       }
 
       if (!parsed) {
-        const diskReport = path.join(targetDir, 'taste-audit', 'report.json');
-        if (fs.existsSync(diskReport)) {
-          try {
-            parsed = JSON.parse(fs.readFileSync(diskReport, 'utf8'));
-          } catch {
-            parsed = null;
+        for (const relPath of ['.taste-audit/AUDIT_REPORT.json', 'taste-audit/report.json']) {
+          const diskReport = path.join(targetDir, relPath);
+          if (fs.existsSync(diskReport)) {
+            try {
+              parsed = JSON.parse(fs.readFileSync(diskReport, 'utf8'));
+              break;
+            } catch {
+              parsed = null;
+            }
           }
         }
       }

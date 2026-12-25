@@ -33,6 +33,7 @@ mobile-app/ios/
 **/*.keystore
 
 # Audit & temp outputs
+**/.taste-audit/
 **/taste-audit/
 **/.taste-history/
 *.log
