@@ -79,7 +79,7 @@ jobs:
           npx --yes hyperframes@0.10.20 browser ensure || true
 
       - name: Execute /brag Launch Video Pipeline
-        working-directory: src/worker
+        working-directory: web-app/src/worker
         env:
           JOB_ID: ${{ github.event.inputs.jobId }}
           USER_ID: ${{ github.event.inputs.userId }}

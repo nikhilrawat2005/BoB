@@ -59,18 +59,18 @@ jobs:
       - name: Cache worker node_modules
         uses: actions/cache@v4
         with:
-          path: src/worker/node_modules
-          key: reel-worker-deps-${{ hashFiles('src/worker/package.json') }}
+          path: web-app/src/worker/node_modules
+          key: reel-worker-deps-${{ hashFiles('web-app/src/worker/package.json') }}
 
       - name: Install worker dependencies
-        working-directory: src/worker
+        working-directory: web-app/src/worker
         run: |
           if [ ! -d node_modules ]; then
             npm install --omit=dev
           fi
 
       - name: Execute Ephemeral Reel Ingestion
-        working-directory: src/worker
+        working-directory: web-app/src/worker
         env:
           JOB_ID: ${{ github.event.inputs.jobId }}
           USER_ID: ${{ github.event.inputs.userId }}

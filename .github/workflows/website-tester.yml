@@ -30,7 +30,7 @@ jobs:
           node-version: '20'
 
       - name: Install worker dependencies
-        working-directory: src/worker
+        working-directory: web-app/src/worker
         run: npm install --omit=dev
 
       - name: Cache Playwright Chromium
@@ -38,14 +38,14 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-chromium-${{ hashFiles('src/worker/package.json') }}
+          key: playwright-chromium-${{ hashFiles('web-app/src/worker/package.json') }}
 
       - name: Install Playwright Chromium
-        working-directory: src/worker
+        working-directory: web-app/src/worker
         run: npx playwright install chromium && sudo npx playwright install-deps chromium
 
       - name: Execute Autonomous Website Audit
-        working-directory: src/worker
+        working-directory: web-app/src/worker
         env:
           TEST_ID: ${{ github.event.inputs.testId }}
           USER_ID: ${{ github.event.inputs.userId }}

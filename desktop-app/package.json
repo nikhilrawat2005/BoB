@@ -9,8 +9,28 @@
     "build:electron": "node scripts/build-electron.mjs",
     "dev": "concurrently -k -n vite,electron \"npm run dev:renderer\" \"wait-on http://127.0.0.1:5179 && npm run build:electron && electron .\"",
     "build": "vite build && npm run build:electron",
+    "pack:win": "npm run build && electron-builder --win dir --x64",
+    "dist:win": "npm run build && electron-builder --win portable --x64",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.electron.json --noEmit",
     "start": "npm run build && electron ."
+  },
+  "build": {
+    "appId": "com.nikhilrawat.bobstudio",
+    "productName": "Bob Studio",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "dist-electron/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "portable",
+        "dir"
+      ]
+    }
   },
   "dependencies": {
     "firebase": "^11.6.0",
@@ -28,6 +48,7 @@
     "@vitejs/plugin-react": "^4.4.1",
     "concurrently": "^9.1.2",
     "electron": "^35.2.0",
+    "electron-builder": "^26.18.0",
     "esbuild": "^0.25.4",
     "tailwindcss": "^4.1.6",
     "typescript": "^5.8.3",

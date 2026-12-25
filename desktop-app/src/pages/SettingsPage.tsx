@@ -44,14 +44,34 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
         >
           <div>
-            <label className="block text-xs font-medium mb-1">
-              Shared Web Backend URL (for Firebase Config, YouTube Studio &amp; SEO)
-            </label>
+            <div className="flex items-center justify-between mb-1">
+              <label className="text-xs font-medium">
+                Shared Web Backend URL (for Firebase Config, YouTube Studio &amp; SEO)
+              </label>
+              <div className="flex gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setForm({ ...form, backendUrl: 'https://bob-jade-tau.vercel.app' })}
+                  className="px-2 py-0.5 rounded border text-[11px]"
+                  style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border-subtle)' }}
+                >
+                  Live Vercel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setForm({ ...form, backendUrl: 'http://localhost:3000' })}
+                  className="px-2 py-0.5 rounded border text-[11px]"
+                  style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border-subtle)' }}
+                >
+                  Local :3000
+                </button>
+              </div>
+            </div>
             <input
               type="url"
               value={form.backendUrl}
               onChange={(e) => setForm({ ...form, backendUrl: e.target.value })}
-              placeholder="http://localhost:3000 or https://your-bob.vercel.app"
+              placeholder="https://bob-jade-tau.vercel.app"
               className="w-full px-3 py-1.5 rounded border text-xs font-mono outline-none"
               style={{
                 backgroundColor: 'var(--bg-canvas)',

@@ -73,7 +73,7 @@ jobs:
           (sudo curl -fsSL https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux -o /usr/local/bin/yt-dlp && sudo chmod a+rx /usr/local/bin/yt-dlp)
 
       - name: Execute YouTube Clipping & Upload Pipeline
-        working-directory: src/worker
+        working-directory: web-app/src/worker
         env:
           JOB_ID: ${{ github.event.inputs.jobId }}
           USER_ID: ${{ github.event.inputs.userId }}

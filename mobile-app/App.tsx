@@ -63,10 +63,10 @@ const DarkTheme = {
   ...DefaultTheme,
   colors: {
     ...DefaultTheme.colors,
-    background: '#040508',
-    card: '#080a10',
-    text: '#f8fafc',
-    border: '#151b2a',
+    background: '#0b0d10',
+    card: '#0f1217',
+    text: '#f3f4f6',
+    border: '#222733',
   },
 };
 
@@ -86,10 +86,10 @@ function ShareToastOverlay({
 
   const accent =
     banner.tone === 'error'
-      ? '#f43f5e'
+      ? '#ef4444'
       : banner.tone === 'info'
       ? '#f59e0b'
-      : '#00f2fe';
+      : '#4f7df3';
 
   return (
     <View

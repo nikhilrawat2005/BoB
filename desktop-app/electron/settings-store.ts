@@ -16,7 +16,7 @@ const DEFAULT_TASTE_PATH = path.join(
 const DEFAULT_MONOREPO_ROOT = path.resolve(__dirname, '..', '..');
 
 export const DEFAULT_SETTINGS: DesktopSettings = {
-  backendUrl: 'http://localhost:3000',
+  backendUrl: 'https://bob-jade-tau.vercel.app',
   tasteBuilderPath: fs.existsSync(DEFAULT_TASTE_PATH) ? DEFAULT_TASTE_PATH : '',
   agyExecutable: 'agy',
   defaultWorkspace: DEFAULT_MONOREPO_ROOT,
