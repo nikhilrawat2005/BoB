@@ -1,16 +1,44 @@
-node_modules/
-# Ignore every .env variant (.env, .env1, .env.local, .env.production ...)
-# but keep the committed template. Order matters: the negation must come last.
-.env*
-!.env.example
-.vercel
+# Dependencies & local caches
+**/node_modules/
+**/.expo/
+**/.next/
+**/dist/
+**/out/
+**/release/
+**/build/
+**/web-build/
+**/.vercel/
+
+# Native mobile generated builds
+mobile-app/android/
+mobile-app/ios/
+**/*.apk
+**/*.aab
+**/*.ipa
+
+# Secrets, Env & Keys — NEVER commit
+**/.env
+**/.env.*
+!**/.env.example
+**/*firebase-adminsdk*.json
+**/*service-account*.json
+**/google-services.json
+**/GoogleService-Info.plist
+**/geminikeys.txt
+**/*keys*.txt
+**/*cookies*.txt
+**/*.pem
+**/*.key
+**/*.jks
+**/*.keystore
+
+# Audit & temp outputs
+**/taste-audit/
+**/.taste-history/
 *.log
+npm-debug.*
+yarn-error.*
 
-# Firebase service account keys — NEVER commit these
-*firebase-adminsdk*.json
-*service-account*.json
-
-# Plaintext API key & cookie dumps — NEVER commit these
-geminikeys.txt
-*keys*.txt
-*cookies*.txt
+# OS
+.DS_Store
+Thumbs.db
