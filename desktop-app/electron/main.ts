@@ -1,4 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { abortAllAgyRuns, abortAgyRun, checkAgyStatus, runAgyPrompt } from './agy-bridge';
@@ -115,6 +116,27 @@ function registerIpc() {
   ipcMain.handle('backend:request', (_e, req: ApiProxyRequest) => {
     const s = store.getSettings();
     return proxyBackendApi(s.backendUrl, req);
+  });
+
+  ipcMain.handle('seo:openScreamingFrog', async (_e, targetUrl: string) => {
+    const candidates = [
+      'C:\\Program Files (x86)\\Screaming Frog SEO Spider\\ScreamingFrogSEOSpider.exe',
+      'C:\\Program Files\\Screaming Frog SEO Spider\\ScreamingFrogSEOSpider.exe',
+    ];
+    const exe = candidates.find((p) => fs.existsSync(p));
+    if (!exe) {
+      return { launched: false, error: 'Screaming Frog SEO Spider not found on this PC.' };
+    }
+    try {
+      const child = spawn(exe, ['--crawl', targetUrl], {
+        detached: true,
+        stdio: 'ignore',
+      });
+      child.unref();
+      return { launched: true, exe };
+    } catch (err) {
+      return { launched: false, error: err instanceof Error ? err.message : 'Launch failed' };
+    }
   });
 }
 

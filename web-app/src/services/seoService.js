@@ -3,6 +3,12 @@ const { db } = require('../config/firebase');
 const memory = require('./memoryService');
 const { callLLM, callLLMParallel } = require('./llmService');
 const { validatePublicUrl, fetchWithTimeout } = require('./crawlerService');
+const {
+  estimateSerpPixelWidth,
+  inspectPageHygiene,
+  traceRedirectChain,
+  buildScreamingFrogMatrix,
+} = require('./screamingFrogRules');
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 
@@ -47,10 +53,13 @@ function calculateMaxDepth($root) {
 }
 
 // Fetch a page and return SEO-relevant fields only (no raw HTML blob stored / sent to LLM).
-function parsePage(html, origin, rawHeaders = {}) {
+function parsePage(html, origin, rawHeaders = {}, pageUrl = '') {
   const $ = cheerio.load(html);
+  const hygiene = inspectPageHygiene(pageUrl || origin, $, rawHeaders, Buffer.byteLength(html || ''), origin);
   const title = $('title').first().text().trim();
   const metaDescription = $('meta[name="description"]').attr('content') || '';
+  const titlePx = estimateSerpPixelWidth(title, 'title');
+  const metaDescriptionPx = estimateSerpPixelWidth(metaDescription, 'meta');
   const canonical = $('link[rel="canonical"]').attr('href') || '';
   const robotsMeta = ($('meta[name="robots"]').attr('content') || '').toLowerCase();
   const viewportRaw = $('meta[name="viewport"]').attr('content') || '';
@@ -254,7 +263,10 @@ function parsePage(html, origin, rawHeaders = {}) {
 
   return {
     title,
+    titlePx,
     metaDescription,
+    metaDescriptionPx,
+    ...hygiene,
     canonical: canonical || '',
     noindex: robotsMeta.includes('noindex'),
     viewport,
@@ -748,7 +760,7 @@ async function runAudit(originUrl, { skipLlm = false, keywords = [], crawlDeadli
         ttfb: homepage.ttfb ?? 0,
         loadMs: homepage.loadMs ?? 0,
         htmlBytes: homepage.htmlBytes ?? Buffer.byteLength(homepage.text),
-        ...parsePage(homepage.text, origin, homepage.headers || {}),
+        ...parsePage(homepage.text, origin, homepage.headers || {}, u.href),
       }
     : {
         https,
@@ -807,10 +819,11 @@ async function runAudit(originUrl, { skipLlm = false, keywords = [], crawlDeadli
         loadMsMs: 0,
       };
 
-  const [robots, broken, pageSpeedRes] = await Promise.all([
+  const [robots, broken, pageSpeedRes, redirectTrace] = await Promise.all([
     fetchRobotsAndSitemap(origin),
-    checkBrokenLinks(home.internalLinks, 6),
+    checkBrokenLinks(home.internalLinks, 16),
     fetchGooglePageSpeed(u.href, 8000),
+    traceRedirectChain(u.href, validatePublicUrl, fetchWithTimeout, 5),
   ]);
 
   // When site is inaccessible, do NOT fake Core Web Vitals metrics —
@@ -861,7 +874,7 @@ async function runAudit(originUrl, { skipLlm = false, keywords = [], crawlDeadli
       try {
         const p = await fetchText(link, 9000);
         if (p.status !== 200) return { url: link, status: p.status, title: '', h1Count: 0, wordCount: 0, internalLinks: [] };
-        const parsed = parsePage(p.text, origin);
+        const parsed = parsePage(p.text, origin, p.headers || {}, link);
         return { url: link, status: p.status, ...parsed };
       } catch {
         return { url: link, status: 0, title: '', h1Count: 0, wordCount: 0, internalLinks: [] };
@@ -964,6 +977,23 @@ async function runAudit(originUrl, { skipLlm = false, keywords = [], crawlDeadli
     audit.issues.push({ severity: 'low', category: 'onpage', text: `Duplicate H1 tags across pages: ${[...new Set(dupH1s)].slice(0, 3).map(h => `"${h}"`).join(' | ')}` });
   }
   } // end if (siteAccessible && pages.length > 0)
+
+  const sf = siteAccessible
+    ? buildScreamingFrogMatrix({
+        origin,
+        homeUrl: u.href,
+        home,
+        pagesWithMeta,
+        robots,
+        redirectTrace,
+      })
+    : { matrix: [], extraIssues: [] };
+
+  for (const extra of sf.extraIssues) {
+    if (!audit.issues.some((i) => i.text === extra.text)) {
+      audit.issues.push(extra);
+    }
+  }
 
   // ── LLM pass ──
   // When the site is inaccessible we do NOT ask the LLM to "analyze" an error
@@ -1080,7 +1110,9 @@ async function runAudit(originUrl, { skipLlm = false, keywords = [], crawlDeadli
     audit: {
       score: audit.score,
       breakdown: audit.breakdown,
-      issues: audit.issues.slice(0, 20),
+      issues: audit.issues.slice(0, 45),
+      screamingFrogMatrix: sf.matrix,
+      redirectTrace,
       summary: llm ? llm.summary : 'Deterministic audit (LLM analysis skipped for comparison).',
       recommendations: llm ? llm.recommendations : (audit.issues.slice(0, 5).map((i) => ({ priority: i.severity, issue: i.category, fix: i.text }))),
       siteAccessible,
@@ -1097,13 +1129,18 @@ async function runAudit(originUrl, { skipLlm = false, keywords = [], crawlDeadli
         url: p.url,
         path: (() => { try { return new URL(p.url).pathname; } catch { return p.url; } })(),
         title: p.title || '',
+        titlePx: p.titlePx || 0,
         h1: Array.isArray(p.h1Texts) && p.h1Texts.length ? p.h1Texts[0] : (p.h1Count ? '(found)' : ''),
+        h2Count: p.h2Count || 0,
         metaDesc: p.metaDescription || '',
+        metaDescPx: p.metaDescriptionPx || 0,
         wordCount: p.wordCount || 0,
         status: p.status,
         incomingLinks: p.incomingLinks || 0,
         isOrphan: !!p.isOrphan,
         hasCanonical: !!p.canonical,
+        noindex: !!(p.noindex || p.xRobotsNoindex),
+        urlFlags: p.urlFlags || [],
         blockingScripts: p.blockingScripts || 0,
         semanticCount: p.semanticCount || 0,
       })).slice(0, 1000),

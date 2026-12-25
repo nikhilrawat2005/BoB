@@ -53,6 +53,12 @@ export const desktopApi = {
   // Shared web-app / Bob backend API proxy
   apiRequest: <T = unknown>(req: ApiProxyRequest): Promise<ApiProxyResponse<T>> =>
     ipcRenderer.invoke('backend:request', req),
+
+  // Screaming Frog desktop launcher (optional local tool)
+  openInScreamingFrog: (
+    url: string,
+  ): Promise<{ launched: boolean; exe?: string; error?: string }> =>
+    ipcRenderer.invoke('seo:openScreamingFrog', url),
 };
 
 contextBridge.exposeInMainWorld('bobDesktop', desktopApi);

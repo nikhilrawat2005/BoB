@@ -1,5 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { Bot, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
+import {
+  Bot,
+  Download,
+  ExternalLink,
+  Plus,
+  RefreshCw,
+  Search,
+  Trash2,
+} from 'lucide-react';
 import { apiCall } from '../lib/api';
 
 interface SeoPageProps {
@@ -9,16 +17,61 @@ interface SeoPageProps {
   onOpenAuth: () => void;
 }
 
+interface SeoIssue {
+  title?: string;
+  text?: string;
+  severity?: string;
+  category?: string;
+  detail?: string;
+}
+
+interface ScreamingFrogTab {
+  tab: string;
+  checks: Array<{
+    label: string;
+    count: number;
+    severity: string;
+    samples?: string[];
+  }>;
+}
+
+interface CrawledPageRow {
+  url: string;
+  path?: string;
+  title?: string;
+  titlePx?: number;
+  h1?: string;
+  h2Count?: number;
+  metaDesc?: string;
+  metaDescPx?: number;
+  wordCount?: number;
+  status?: number;
+  incomingLinks?: number;
+  isOrphan?: boolean;
+  hasCanonical?: boolean;
+  noindex?: boolean;
+  urlFlags?: string[];
+}
+
 interface SeoSite {
   id: string;
   url: string;
+  lastScore?: number;
   score?: number;
+  pagesFound?: number;
+  crawledPages?: CrawledPageRow[];
   audit?: {
     score?: number;
-    issues?: Array<{ title?: string; severity?: string; detail?: string }>;
-    recommendations?: string[];
+    breakdown?: {
+      technical?: number;
+      onpage?: number;
+      content?: number;
+      links?: number;
+    };
+    issues?: SeoIssue[];
+    screamingFrogMatrix?: ScreamingFrogTab[];
+    summary?: string;
   };
-  updatedAt?: string;
 }
 
 export const SeoPage: React.FC<SeoPageProps> = ({
@@ -29,10 +82,24 @@ export const SeoPage: React.FC<SeoPageProps> = ({
 }) => {
   const [sites, setSites] = useState<SeoSite[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [activeSite, setActiveSite] = useState<SeoSite | null>(null);
   const [newUrl, setNewUrl] = useState('');
   const [loading, setLoading] = useState(false);
+  const [loadingSite, setLoadingSite] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [sfNotice, setSfNotice] = useState<string | null>(null);
+  const [activeSubTab, setActiveSubTab] = useState<'issues' | 'matrix' | 'pages'>('issues');
+  const [sevFilter, setSevFilter] = useState<string>('all');
+
+  const loadSiteDetails = async (id: string) => {
+    setLoadingSite(true);
+    const res = await apiCall<{ site: SeoSite }>(`/api/seo/${id}`);
+    setLoadingSite(false);
+    if (res.ok && res.data?.site) {
+      setActiveSite(res.data.site);
+    }
+  };
 
   const loadSites = async () => {
     if (!userEmail) return;
@@ -46,12 +113,23 @@ export const SeoPage: React.FC<SeoPageProps> = ({
     }
     const list = res.data?.sites || [];
     setSites(list);
-    if (!selectedId && list.length > 0) setSelectedId(list[0].id);
+    if (!selectedId && list.length > 0) {
+      setSelectedId(list[0].id);
+      void loadSiteDetails(list[0].id);
+    } else if (selectedId) {
+      void loadSiteDetails(selectedId);
+    }
   };
 
   useEffect(() => {
     void loadSites();
   }, [userEmail]);
+
+  const handleSelectSite = (id: string) => {
+    setSelectedId(id);
+    setSfNotice(null);
+    void loadSiteDetails(id);
+  };
 
   const handleAddSite = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -69,24 +147,94 @@ export const SeoPage: React.FC<SeoPageProps> = ({
     }
     setNewUrl('');
     await loadSites();
-    if (res.data?.site?.id) setSelectedId(res.data.site.id);
+    if (res.data?.site?.id) {
+      setSelectedId(res.data.site.id);
+      setActiveSite(res.data.site);
+    }
   };
 
   const handleReAudit = async (id: string) => {
     setBusyId(id);
-    await apiCall(`/api/seo/${id}/analyze`, { method: 'POST' });
+    setError(null);
+    const res = await apiCall<{ site: SeoSite }>(`/api/seo/${id}/analyze`, { method: 'POST' });
     setBusyId(null);
+    if (res.ok && res.data?.site) {
+      setActiveSite(res.data.site);
+    }
     await loadSites();
   };
 
   const handleDelete = async (id: string) => {
     await apiCall(`/api/seo/${id}`, { method: 'DELETE' });
-    if (selectedId === id) setSelectedId(null);
+    if (selectedId === id) {
+      setSelectedId(null);
+      setActiveSite(null);
+    }
     await loadSites();
   };
 
-  const activeSite = sites.find((s) => s.id === selectedId) || null;
-  const issues = activeSite?.audit?.issues || [];
+  const handleExportCsv = () => {
+    if (!activeSite) return;
+    const rows = activeSite.crawledPages || [];
+    const header = [
+      'URL',
+      'Status',
+      'Title',
+      'Title Length',
+      'Title Pixel Width',
+      'Meta Description',
+      'Meta Desc Length',
+      'Meta Desc Pixel Width',
+      'H1',
+      'H2 Count',
+      'Word Count',
+      'Inlinks',
+      'Canonical',
+      'Noindex',
+      'URL Flags',
+    ];
+    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const lines = [
+      header.map(esc).join(','),
+      ...rows.map((r) =>
+        [
+          r.url,
+          r.status ?? '',
+          r.title ?? '',
+          (r.title || '').length,
+          r.titlePx ?? '',
+          r.metaDesc ?? '',
+          (r.metaDesc || '').length,
+          r.metaDescPx ?? '',
+          r.h1 ?? '',
+          r.h2Count ?? 0,
+          r.wordCount ?? 0,
+          r.incomingLinks ?? 0,
+          r.hasCanonical ? 'Yes' : 'No',
+          r.noindex ? 'Noindex' : 'Indexable',
+          (r.urlFlags || []).join('; '),
+        ]
+          .map(esc)
+          .join(','),
+      ),
+    ];
+    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `seo-crawl-${activeSite.id}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+
+  const handleOpenScreamingFrog = async () => {
+    if (!activeSite?.url) return;
+    const res = await window.bobDesktop.openInScreamingFrog(activeSite.url);
+    setSfNotice(
+      res.launched
+        ? `Launched Screaming Frog SEO Spider crawling ${activeSite.url}`
+        : res.error || 'Could not launch Screaming Frog',
+    );
+  };
 
   if (!userEmail) {
     return (
@@ -98,7 +246,7 @@ export const SeoPage: React.FC<SeoPageProps> = ({
           <Search size={24} className="mx-auto" style={{ color: 'var(--accent)' }} />
           <h2 className="text-base font-semibold">Connect Firebase for SEO Diagnostics</h2>
           <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-            Sign in with your Bob account so your audited sites and keyword rankings stay synced across Web, Mobile, and Desktop.
+            Sign in with your Bob account so your audited sites, Screaming-Frog-grade checks, and fixes stay synced.
           </p>
           <button
             type="button"
@@ -112,6 +260,20 @@ export const SeoPage: React.FC<SeoPageProps> = ({
       </div>
     );
   }
+
+  const issues = (activeSite?.audit?.issues || []).filter(
+    (i) => sevFilter === 'all' || String(i.severity || '').toLowerCase() === sevFilter,
+  );
+  const matrix = activeSite?.audit?.screamingFrogMatrix || [];
+  const pages = activeSite?.crawledPages || [];
+  const breakdown = activeSite?.audit?.breakdown;
+
+  const sevColor = (sev?: string) => {
+    const s = String(sev || '').toLowerCase();
+    if (s === 'high' || s === 'critical') return 'var(--status-err)';
+    if (s === 'medium') return 'var(--status-warn)';
+    return 'var(--text-secondary)';
+  };
 
   return (
     <div className="flex h-full overflow-hidden">
@@ -158,15 +320,15 @@ export const SeoPage: React.FC<SeoPageProps> = ({
             </div>
           ) : (
             sites.map((site) => {
-              const score = site.audit?.score ?? site.score;
+              const score = site.lastScore ?? site.audit?.score ?? site.score;
               const selected = site.id === selectedId;
               return (
                 <div
                   key={site.id}
-                  onClick={() => setSelectedId(site.id)}
+                  onClick={() => handleSelectSite(site.id)}
                   role="button"
                   tabIndex={0}
-                  onKeyDown={(e) => e.key === 'Enter' && setSelectedId(site.id)}
+                  onKeyDown={(e) => e.key === 'Enter' && handleSelectSite(site.id)}
                   className="flex items-center justify-between gap-2 px-3 py-2 rounded-md border text-xs"
                   style={{
                     backgroundColor: selected ? 'var(--bg-elevated)' : 'transparent',
@@ -174,9 +336,7 @@ export const SeoPage: React.FC<SeoPageProps> = ({
                   }}
                 >
                   <span className="truncate font-mono">{site.url}</span>
-                  <span className="tabular-nums font-semibold shrink-0">
-                    {score ?? '—'}
-                  </span>
+                  <span className="tabular-nums font-semibold shrink-0">{score ?? '-'}</span>
                 </div>
               );
             })
@@ -184,7 +344,7 @@ export const SeoPage: React.FC<SeoPageProps> = ({
         </div>
       </div>
 
-      {/* Main Audit Report */}
+      {/* Main Audit Workspace */}
       <div className="flex-1 overflow-y-auto p-6">
         {error && (
           <div
@@ -201,26 +361,51 @@ export const SeoPage: React.FC<SeoPageProps> = ({
 
         {!activeSite ? (
           <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-            Select or add a website to view its SEO audit.
+            {loadingSite ? 'Loading audit data…' : 'Select or add a website to view its SEO audit.'}
           </div>
         ) : (
-          <div className="max-w-4xl mx-auto space-y-5">
+          <div className="max-w-5xl mx-auto space-y-5">
+            {/* Header + Action Buttons */}
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h1 className="text-lg font-semibold font-mono">{activeSite.url}</h1>
-                <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-                  SEO Score:{' '}
-                  <strong className="tabular-nums">
-                    {activeSite.audit?.score ?? activeSite.score ?? '—'}/100
-                  </strong>
+                <p className="text-xs mt-0.5 tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+                  Overall Score: <strong>{activeSite.audit?.score ?? activeSite.lastScore ?? '-'}/100</strong>
+                  {' · '}Crawled Pages: <strong>{pages.length}</strong>
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {pages.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleExportCsv}
+                    className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-xs font-medium"
+                    style={{
+                      backgroundColor: 'var(--bg-surface)',
+                      borderColor: 'var(--border-subtle)',
+                    }}
+                  >
+                    <Download size={13} />
+                    <span>Export CSV</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleOpenScreamingFrog}
+                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-xs font-medium"
+                  style={{
+                    backgroundColor: 'var(--bg-surface)',
+                    borderColor: 'var(--border-subtle)',
+                  }}
+                >
+                  <ExternalLink size={13} />
+                  <span>Open in Screaming Frog</span>
+                </button>
                 <button
                   type="button"
                   onClick={() =>
                     onSendToAgy(
-                      `Analyze and fix the SEO issues for ${activeSite.url}:\n${JSON.stringify(issues.slice(0, 12), null, 2)}`,
+                      `Fix the highest-impact technical SEO & Screaming Frog audit findings for ${activeSite.url}:\n${JSON.stringify((activeSite.audit?.issues || []).slice(0, 15), null, 2)}`,
                       defaultWorkspace,
                     )
                   }
@@ -259,40 +444,289 @@ export const SeoPage: React.FC<SeoPageProps> = ({
               </div>
             </div>
 
-            <div className="space-y-2">
-              <h2 className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-                Issues ({issues.length})
-              </h2>
-              {issues.map((issue, idx) => (
-                <div
-                  key={idx}
-                  className="p-3.5 rounded-lg border"
-                  style={{
-                    backgroundColor: 'var(--bg-surface)',
-                    borderColor: 'var(--border-subtle)',
-                  }}
-                >
-                  <div className="text-sm font-medium">{issue.title || 'SEO Issue'}</div>
-                  {issue.detail && (
-                    <div className="text-xs mt-1" style={{ color: 'var(--text-secondary)' }}>
-                      {issue.detail}
+            {sfNotice && (
+              <div
+                className="px-3 py-2 rounded border text-xs"
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                {sfNotice}
+              </div>
+            )}
+
+            {/* Pillar Breakdown Cards */}
+            {breakdown && (
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                {(
+                  [
+                    ['Technical', breakdown.technical],
+                    ['On-Page', breakdown.onpage],
+                    ['Content', breakdown.content],
+                    ['Links', breakdown.links],
+                  ] as const
+                ).map(([label, val]) => (
+                  <div
+                    key={label}
+                    className="p-3.5 rounded-lg border"
+                    style={{
+                      backgroundColor: 'var(--bg-surface)',
+                      borderColor: 'var(--border-subtle)',
+                    }}
+                  >
+                    <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                      {label}
                     </div>
-                  )}
-                </div>
-              ))}
-              {issues.length === 0 && (
-                <div
-                  className="p-4 rounded-lg border text-xs"
+                    <div className="mt-1 text-xl font-semibold tabular-nums">{val ?? '-'}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Sub-Tabs */}
+            <div
+              className="flex flex-wrap items-center justify-between gap-2 border-b pb-2"
+              style={{ borderColor: 'var(--border-subtle)' }}
+            >
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setActiveSubTab('issues')}
+                  className="px-3 py-1 rounded text-xs font-medium border"
+                  style={{
+                    backgroundColor: activeSubTab === 'issues' ? 'var(--bg-elevated)' : 'transparent',
+                    borderColor: activeSubTab === 'issues' ? 'var(--border-strong)' : 'transparent',
+                  }}
+                >
+                  Issues ({activeSite.audit?.issues?.length ?? 0})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveSubTab('matrix')}
+                  className="px-3 py-1 rounded text-xs font-medium border"
+                  style={{
+                    backgroundColor: activeSubTab === 'matrix' ? 'var(--bg-elevated)' : 'transparent',
+                    borderColor: activeSubTab === 'matrix' ? 'var(--border-strong)' : 'transparent',
+                  }}
+                >
+                  Screaming Frog Matrix ({matrix.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveSubTab('pages')}
+                  className="px-3 py-1 rounded text-xs font-medium border"
+                  style={{
+                    backgroundColor: activeSubTab === 'pages' ? 'var(--bg-elevated)' : 'transparent',
+                    borderColor: activeSubTab === 'pages' ? 'var(--border-strong)' : 'transparent',
+                  }}
+                >
+                  Crawled Pages ({pages.length})
+                </button>
+              </div>
+
+              {activeSubTab === 'issues' && (
+                <select
+                  value={sevFilter}
+                  onChange={(e) => setSevFilter(e.target.value)}
+                  className="px-2 py-1 rounded border text-xs outline-none"
                   style={{
                     backgroundColor: 'var(--bg-surface)',
                     borderColor: 'var(--border-subtle)',
-                    color: 'var(--text-secondary)',
+                    color: 'var(--text-primary)',
                   }}
                 >
-                  No technical SEO issues reported on the latest scan.
-                </div>
+                  <option value="all">All Severities</option>
+                  <option value="high">High</option>
+                  <option value="medium">Medium</option>
+                  <option value="low">Low</option>
+                </select>
               )}
             </div>
+
+            {/* Issues List */}
+            {activeSubTab === 'issues' && (
+              <div className="space-y-2">
+                {issues.map((issue, idx) => {
+                  const headline = issue.text || issue.title || 'SEO Issue';
+                  return (
+                    <div
+                      key={idx}
+                      className="p-3.5 rounded-lg border flex items-start justify-between gap-4"
+                      style={{
+                        backgroundColor: 'var(--bg-surface)',
+                        borderColor: 'var(--border-subtle)',
+                      }}
+                    >
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className="text-[11px] font-mono uppercase font-semibold"
+                            style={{ color: sevColor(issue.severity) }}
+                          >
+                            {issue.severity || 'info'}
+                          </span>
+                          {issue.category && (
+                            <span
+                              className="px-1.5 py-0.5 rounded text-[10px] font-mono border"
+                              style={{
+                                borderColor: 'var(--border-subtle)',
+                                color: 'var(--text-muted)',
+                              }}
+                            >
+                              {issue.category}
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-sm">{headline}</div>
+                        {issue.detail && (
+                          <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                            {issue.detail}
+                          </div>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onSendToAgy(
+                            `Fix this SEO issue on ${activeSite.url}: ${headline}`,
+                            defaultWorkspace,
+                          )
+                        }
+                        className="shrink-0 flex items-center gap-1 px-2.5 py-1 rounded border text-xs"
+                        style={{
+                          backgroundColor: 'var(--bg-elevated)',
+                          borderColor: 'var(--border-subtle)',
+                        }}
+                      >
+                        <Bot size={12} style={{ color: 'var(--accent)' }} />
+                        <span>Fix</span>
+                      </button>
+                    </div>
+                  );
+                })}
+                {issues.length === 0 && (
+                  <div
+                    className="p-4 rounded-lg border text-xs"
+                    style={{
+                      backgroundColor: 'var(--bg-surface)',
+                      borderColor: 'var(--border-subtle)',
+                      color: 'var(--text-secondary)',
+                    }}
+                  >
+                    No issues found in this filter.
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Screaming Frog Tab Matrix */}
+            {activeSubTab === 'matrix' && (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {matrix.length === 0 ? (
+                  <div
+                    className="p-4 rounded-lg border text-xs col-span-2"
+                    style={{
+                      backgroundColor: 'var(--bg-surface)',
+                      borderColor: 'var(--border-subtle)',
+                      color: 'var(--text-secondary)',
+                    }}
+                  >
+                    Click <strong>Re-Audit</strong> on this site to populate the full Screaming Frog multi-tab crawl matrix.
+                  </div>
+                ) : (
+                  matrix.map((group) => (
+                    <div
+                      key={group.tab}
+                      className="p-4 rounded-lg border space-y-2.5"
+                      style={{
+                        backgroundColor: 'var(--bg-surface)',
+                        borderColor: 'var(--border-subtle)',
+                      }}
+                    >
+                      <h3 className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                        {group.tab}
+                      </h3>
+                      <div className="space-y-1.5">
+                        {group.checks.map((chk) => (
+                          <div key={chk.label} className="text-xs">
+                            <div className="flex items-center justify-between gap-2">
+                              <span>{chk.label}</span>
+                              <span
+                                className="font-mono tabular-nums font-semibold"
+                                style={{
+                                  color: chk.count > 0 ? sevColor(chk.severity) : 'var(--status-ok)',
+                                }}
+                              >
+                                {chk.count}
+                              </span>
+                            </div>
+                            {chk.samples && chk.samples.length > 0 && chk.count > 0 && (
+                              <div className="text-[11px] font-mono truncate" style={{ color: 'var(--text-muted)' }}>
+                                {chk.samples.join(', ')}
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+
+            {/* Crawled Pages Table */}
+            {activeSubTab === 'pages' && (
+              <div
+                className="rounded-lg border overflow-x-auto"
+                style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
+              >
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b" style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}>
+                      <th className="p-2.5 font-medium">Status</th>
+                      <th className="p-2.5 font-medium">Path</th>
+                      <th className="p-2.5 font-medium">Title (px)</th>
+                      <th className="p-2.5 font-medium">Words</th>
+                      <th className="p-2.5 font-medium">Inlinks</th>
+                      <th className="p-2.5 font-medium">Flags</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pages.map((p) => (
+                      <tr key={p.url} className="border-b" style={{ borderColor: 'var(--border-subtle)' }}>
+                        <td className="p-2.5 font-mono tabular-nums">{p.status ?? '-'}</td>
+                        <td className="p-2.5 font-mono max-w-[220px] truncate" title={p.url}>
+                          {p.path || p.url}
+                        </td>
+                        <td className="p-2.5 max-w-[240px] truncate">
+                          {p.title || '-'}
+                          {p.titlePx ? (
+                            <span className="ml-1 font-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                              ({p.titlePx}px)
+                            </span>
+                          ) : null}
+                        </td>
+                        <td className="p-2.5 font-mono tabular-nums">{p.wordCount ?? 0}</td>
+                        <td className="p-2.5 font-mono tabular-nums">{p.incomingLinks ?? 0}</td>
+                        <td className="p-2.5 font-mono text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                          {[
+                            p.noindex ? 'noindex' : '',
+                            !p.hasCanonical ? 'no-canonical' : '',
+                            p.isOrphan ? 'orphan' : '',
+                            ...(p.urlFlags || []),
+                          ]
+                            .filter(Boolean)
+                            .join(', ') || 'ok'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         )}
       </div>
