@@ -299,7 +299,7 @@ function AppShell() {
     return (
       <View style={styles.center}>
         <StatusBar style="light" />
-        <ActivityIndicator size="large" color="#00f2fe" />
+        <ActivityIndicator size="large" color="#4f7df3" />
         <Text style={styles.bootText}>Igniting Bob Core...</Text>
       </View>
     );
@@ -329,9 +329,9 @@ function AppShell() {
         <StatusBar style="light" />
         <Stack.Navigator
           screenOptions={{
-            headerStyle: { backgroundColor: '#080a10' },
-            headerTintColor: '#38bdf8',
-            headerTitleStyle: { fontWeight: '800', fontSize: 16, color: '#f8fafc' },
+            headerStyle: { backgroundColor: '#0f1217' },
+            headerTintColor: '#93b4fa',
+            headerTitleStyle: { fontWeight: '800', fontSize: 16, color: '#f3f4f6' },
             headerBackTitle: 'Back',
             headerShadowVisible: false,
           }}
@@ -450,39 +450,39 @@ export default function App() {
 const styles = StyleSheet.create({
   center: {
     flex: 1,
-    backgroundColor: '#0b0b0f',
+    backgroundColor: '#0b0d10',
     justifyContent: 'center',
     alignItems: 'center',
   },
   bootText: {
-    color: '#38bdf8',
+    color: '#93b4fa',
     marginTop: 16,
     fontSize: 13,
     fontWeight: '600',
     letterSpacing: 0.5,
   },
   errTitle: {
-    color: '#f43f5e',
+    color: '#ef4444',
     fontSize: 18,
     fontWeight: '700',
     textAlign: 'center',
     marginBottom: 10,
   },
   errBody: {
-    color: '#94a3b8',
+    color: '#a1a1aa',
     fontSize: 13,
     textAlign: 'center',
     marginBottom: 20,
     lineHeight: 18,
   },
   retryButton: {
-    backgroundColor: '#fff',
+    backgroundColor: '#4f7df3',
     paddingHorizontal: 24,
     paddingVertical: 12,
     borderRadius: 12,
   },
   retryText: {
-    color: '#000',
+    color: '#ffffff',
     fontWeight: '700',
     fontSize: 14,
   },
@@ -493,16 +493,16 @@ const styles = StyleSheet.create({
     zIndex: 999,
   },
   toastCard: {
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     borderRadius: 16,
-    borderWidth: 1.2,
+    borderWidth: 1,
     padding: 13,
     gap: 10,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.45,
-    shadowRadius: 12,
-    elevation: 10,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    elevation: 3,
   },
   toastHeader: {
     flexDirection: 'row',
@@ -517,12 +517,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   toastTitle: {
-    color: '#f8fafc',
+    color: '#f3f4f6',
     fontSize: 13.5,
     fontWeight: '800',
   },
   toastSub: {
-    color: '#94a3b8',
+    color: '#a1a1aa',
     fontSize: 11.5,
     marginTop: 2,
     lineHeight: 16,
@@ -538,20 +538,20 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
   },
   toastPrimaryText: {
-    color: '#040508',
+    color: '#ffffff',
     fontSize: 12,
-    fontWeight: '900',
+    fontWeight: '800',
   },
   toastDismissBtn: {
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#222733',
     borderRadius: 9,
     paddingHorizontal: 12,
     paddingVertical: 7,
   },
   toastDismissText: {
-    color: '#94a3b8',
+    color: '#a1a1aa',
     fontSize: 12,
     fontWeight: '700',
   },

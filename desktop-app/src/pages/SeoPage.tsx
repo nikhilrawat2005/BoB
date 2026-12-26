@@ -74,6 +74,13 @@ interface SeoSite {
   };
 }
 
+const scoreAccent = (score?: number) => {
+  if (typeof score !== 'number') return 'var(--accent)';
+  if (score >= 85) return 'var(--status-ok)';
+  if (score >= 65) return 'var(--status-warn)';
+  return 'var(--status-err)';
+};
+
 export const SeoPage: React.FC<SeoPageProps> = ({
   userEmail,
   defaultWorkspace,
@@ -239,20 +246,25 @@ export const SeoPage: React.FC<SeoPageProps> = ({
   if (!userEmail) {
     return (
       <div className="h-full flex items-center justify-center p-6">
-        <div
-          className="max-w-md w-full p-6 rounded-lg border text-center space-y-3"
-          style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
-        >
-          <Search size={24} className="mx-auto" style={{ color: 'var(--accent)' }} />
+        <div className="max-w-md w-full p-6 rounded-xl surface-card text-center space-y-3">
+          <div
+            className="w-10 h-10 rounded-lg border flex items-center justify-center mx-auto"
+            style={{
+              backgroundColor: 'var(--bg-elevated)',
+              borderColor: 'var(--border-strong)',
+              color: 'var(--accent)',
+            }}
+          >
+            <Search size={18} />
+          </div>
           <h2 className="text-base font-semibold">Connect Firebase for SEO Diagnostics</h2>
-          <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+          <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
             Sign in with your Bob account so your audited sites, Screaming-Frog-grade checks, and fixes stay synced.
           </p>
           <button
             type="button"
             onClick={onOpenAuth}
-            className="px-4 py-2 rounded-md text-xs font-medium text-white"
-            style={{ backgroundColor: 'var(--accent)' }}
+            className="studio-btn-primary mx-auto"
           >
             Connect Firebase
           </button>
@@ -261,7 +273,13 @@ export const SeoPage: React.FC<SeoPageProps> = ({
     );
   }
 
-  const issues = (activeSite?.audit?.issues || []).filter(
+  const allIssues = activeSite?.audit?.issues || [];
+  const issueSevCounts = {
+    high: allIssues.filter((i) => ['high', 'critical'].includes(String(i.severity || '').toLowerCase())).length,
+    medium: allIssues.filter((i) => String(i.severity || '').toLowerCase() === 'medium').length,
+    low: allIssues.filter((i) => String(i.severity || '').toLowerCase() === 'low').length,
+  };
+  const issues = allIssues.filter(
     (i) => sevFilter === 'all' || String(i.severity || '').toLowerCase() === sevFilter,
   );
   const matrix = activeSite?.audit?.screamingFrogMatrix || [];
@@ -275,10 +293,17 @@ export const SeoPage: React.FC<SeoPageProps> = ({
     return 'var(--text-secondary)';
   };
 
+  const sevBg = (sev?: string) => {
+    const s = String(sev || '').toLowerCase();
+    if (s === 'high' || s === 'critical') return 'var(--status-err-soft)';
+    if (s === 'medium') return 'var(--status-warn-soft)';
+    return 'var(--bg-elevated)';
+  };
+
   return (
     <div className="flex h-full overflow-hidden">
       {/* Left Site List */}
-      <div
+      <aside
         className="w-72 border-r flex flex-col shrink-0"
         style={{ backgroundColor: 'var(--bg-subtle)', borderColor: 'var(--border-subtle)' }}
       >
@@ -287,14 +312,25 @@ export const SeoPage: React.FC<SeoPageProps> = ({
           className="p-3 border-b space-y-2"
           style={{ borderColor: 'var(--border-subtle)' }}
         >
-          <div className="text-xs font-semibold">Tracked Sites ({sites.length})</div>
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold tracking-tight" style={{ color: 'var(--text-secondary)' }}>
+              Tracked Sites
+            </span>
+            <span
+              className="text-[10px] font-mono px-1.5 py-0.5 rounded tabular-nums"
+              style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-muted)' }}
+            >
+              {sites.length}
+            </span>
+          </div>
           <div className="flex gap-1.5">
             <input
               type="url"
               value={newUrl}
               onChange={(e) => setNewUrl(e.target.value)}
               placeholder="https://example.com"
-              className="flex-1 px-2.5 py-1.5 rounded border text-xs outline-none"
+              aria-label="Website URL to audit"
+              className="flex-1 min-w-0 px-2.5 py-1.5 rounded-md border text-xs outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
               style={{
                 backgroundColor: 'var(--bg-surface)',
                 borderColor: 'var(--border-subtle)',
@@ -304,8 +340,7 @@ export const SeoPage: React.FC<SeoPageProps> = ({
             <button
               type="submit"
               disabled={busyId === 'new'}
-              className="px-2.5 py-1.5 rounded text-xs font-medium text-white flex items-center gap-1"
-              style={{ backgroundColor: 'var(--accent)' }}
+              className="studio-btn-primary px-2.5 py-1.5 shrink-0 disabled:opacity-50"
             >
               <Plus size={13} />
               <span>Audit</span>
@@ -316,39 +351,58 @@ export const SeoPage: React.FC<SeoPageProps> = ({
         <div className="flex-1 overflow-y-auto p-2 space-y-1">
           {loading ? (
             <div className="p-3 text-xs" style={{ color: 'var(--text-muted)' }}>
-              Loading sites…
+              Loading sites...
+            </div>
+          ) : sites.length === 0 ? (
+            <div className="p-3 rounded-lg border text-xs" style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}>
+              No tracked sites yet. Enter a URL above to run your first SEO crawl.
             </div>
           ) : (
             sites.map((site) => {
               const score = site.lastScore ?? site.audit?.score ?? site.score;
               const selected = site.id === selectedId;
               return (
-                <div
+                <button
                   key={site.id}
+                  type="button"
                   onClick={() => handleSelectSite(site.id)}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => e.key === 'Enter' && handleSelectSite(site.id)}
-                  className="flex items-center justify-between gap-2 px-3 py-2 rounded-md border text-xs"
+                  className="relative w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg border text-left text-xs transition-colors duration-150 hover:bg-[var(--bg-elevated)]"
                   style={{
                     backgroundColor: selected ? 'var(--bg-elevated)' : 'transparent',
                     borderColor: selected ? 'var(--border-subtle)' : 'transparent',
+                    color: selected ? 'var(--text-primary)' : 'var(--text-secondary)',
+                    boxShadow: selected ? 'var(--surface-highlight)' : 'none',
                   }}
                 >
+                  {selected && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute left-0 top-1.5 bottom-1.5 w-[2px] rounded-r"
+                      style={{ backgroundColor: 'var(--accent)' }}
+                    />
+                  )}
                   <span className="truncate font-mono">{site.url}</span>
-                  <span className="tabular-nums font-semibold shrink-0">{score ?? '-'}</span>
-                </div>
+                  <span
+                    className="tabular-nums font-semibold shrink-0 px-1.5 py-0.5 rounded text-[11px]"
+                    style={{
+                      color: scoreAccent(score),
+                      backgroundColor: 'var(--bg-canvas)',
+                    }}
+                  >
+                    {score ?? '-'}
+                  </span>
+                </button>
               );
             })
           )}
         </div>
-      </div>
+      </aside>
 
       {/* Main Audit Workspace */}
       <div className="flex-1 overflow-y-auto p-6">
         {error && (
           <div
-            className="mb-4 p-3 rounded border text-xs"
+            className="mb-4 p-3 rounded-xl border text-xs"
             style={{
               backgroundColor: 'var(--status-err-soft)',
               borderColor: 'var(--status-err)',
@@ -360,17 +414,26 @@ export const SeoPage: React.FC<SeoPageProps> = ({
         )}
 
         {!activeSite ? (
-          <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-            {loadingSite ? 'Loading audit data…' : 'Select or add a website to view its SEO audit.'}
+          <div className="max-w-lg mx-auto mt-12 p-8 rounded-xl surface-card text-center space-y-2">
+            <Search size={20} className="mx-auto" style={{ color: 'var(--accent)' }} />
+            <div className="text-sm font-medium">
+              {loadingSite ? 'Loading audit data...' : 'Select or add a website'}
+            </div>
+            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+              Inspect pillar scores, Screaming Frog crawl matrices, and actionable AGY fixes.
+            </p>
           </div>
         ) : (
           <div className="max-w-5xl mx-auto space-y-5">
             {/* Header + Action Buttons */}
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h1 className="text-lg font-semibold font-mono">{activeSite.url}</h1>
-                <p className="text-xs mt-0.5 tabular-nums" style={{ color: 'var(--text-secondary)' }}>
-                  Overall Score: <strong>{activeSite.audit?.score ?? activeSite.lastScore ?? '-'}/100</strong>
+            <div className="surface-card p-5 rounded-xl flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h1 className="text-base font-semibold font-mono truncate">{activeSite.url}</h1>
+                <p className="text-xs mt-1 tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+                  Overall Score:{' '}
+                  <strong style={{ color: scoreAccent(activeSite.audit?.score ?? activeSite.lastScore) }}>
+                    {activeSite.audit?.score ?? activeSite.lastScore ?? '-'}/100
+                  </strong>
                   {' · '}Crawled Pages: <strong>{pages.length}</strong>
                 </p>
               </div>
@@ -379,11 +442,7 @@ export const SeoPage: React.FC<SeoPageProps> = ({
                   <button
                     type="button"
                     onClick={handleExportCsv}
-                    className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-xs font-medium"
-                    style={{
-                      backgroundColor: 'var(--bg-surface)',
-                      borderColor: 'var(--border-subtle)',
-                    }}
+                    className="studio-btn-secondary"
                   >
                     <Download size={13} />
                     <span>Export CSV</span>
@@ -392,11 +451,7 @@ export const SeoPage: React.FC<SeoPageProps> = ({
                 <button
                   type="button"
                   onClick={handleOpenScreamingFrog}
-                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-xs font-medium"
-                  style={{
-                    backgroundColor: 'var(--bg-surface)',
-                    borderColor: 'var(--border-subtle)',
-                  }}
+                  className="studio-btn-secondary"
                 >
                   <ExternalLink size={13} />
                   <span>Open in Screaming Frog</span>
@@ -409,11 +464,7 @@ export const SeoPage: React.FC<SeoPageProps> = ({
                       defaultWorkspace,
                     )
                   }
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-xs font-medium"
-                  style={{
-                    backgroundColor: 'var(--bg-elevated)',
-                    borderColor: 'var(--border-strong)',
-                  }}
+                  className="studio-btn-secondary"
                 >
                   <Bot size={13} style={{ color: 'var(--accent)' }} />
                   <span>Fix in AGY</span>
@@ -422,8 +473,7 @@ export const SeoPage: React.FC<SeoPageProps> = ({
                   type="button"
                   disabled={busyId === activeSite.id}
                   onClick={() => void handleReAudit(activeSite.id)}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium text-white"
-                  style={{ backgroundColor: 'var(--accent)' }}
+                  className="studio-btn-primary disabled:opacity-50"
                 >
                   <RefreshCw size={13} className={busyId === activeSite.id ? 'animate-spin' : ''} />
                   <span>Re-Audit</span>
@@ -431,13 +481,14 @@ export const SeoPage: React.FC<SeoPageProps> = ({
                 <button
                   type="button"
                   onClick={() => void handleDelete(activeSite.id)}
-                  className="p-1.5 rounded-md border"
+                  className="p-2 rounded-lg border transition-colors duration-150 hover:border-[var(--status-err)]"
                   style={{
                     backgroundColor: 'var(--bg-surface)',
                     borderColor: 'var(--border-subtle)',
                     color: 'var(--status-err)',
                   }}
                   title="Delete site"
+                  aria-label="Delete site"
                 >
                   <Trash2 size={14} />
                 </button>
@@ -446,7 +497,7 @@ export const SeoPage: React.FC<SeoPageProps> = ({
 
             {sfNotice && (
               <div
-                className="px-3 py-2 rounded border text-xs"
+                className="px-3.5 py-2.5 rounded-xl border text-xs"
                 style={{
                   backgroundColor: 'var(--bg-surface)',
                   borderColor: 'var(--border-subtle)',
@@ -459,7 +510,7 @@ export const SeoPage: React.FC<SeoPageProps> = ({
 
             {/* Pillar Breakdown Cards */}
             {breakdown && (
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
                 {(
                   [
                     ['Technical', breakdown.technical],
@@ -468,47 +519,49 @@ export const SeoPage: React.FC<SeoPageProps> = ({
                     ['Links', breakdown.links],
                   ] as const
                 ).map(([label, val]) => (
-                  <div
-                    key={label}
-                    className="p-3.5 rounded-lg border"
-                    style={{
-                      backgroundColor: 'var(--bg-surface)',
-                      borderColor: 'var(--border-subtle)',
-                    }}
-                  >
-                    <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                  <div key={label} className="surface-card p-4 rounded-xl">
+                    <div className="text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
                       {label}
                     </div>
-                    <div className="mt-1 text-xl font-semibold tabular-nums">{val ?? '-'}</div>
+                    <div className="mt-1.5 text-xl font-semibold tabular-nums">{val ?? '-'}</div>
+                    <div className="mt-2 h-1.5 w-full rounded-full overflow-hidden" style={{ backgroundColor: 'var(--bg-elevated)' }}>
+                      <div
+                        className="h-full rounded-full"
+                        style={{
+                          width: `${Math.min(100, Math.max(0, Number(val) || 0))}%`,
+                          backgroundColor: scoreAccent(val),
+                        }}
+                      />
+                    </div>
                   </div>
                 ))}
               </div>
             )}
 
-            {/* Sub-Tabs */}
-            <div
-              className="flex flex-wrap items-center justify-between gap-2 border-b pb-2"
-              style={{ borderColor: 'var(--border-subtle)' }}
-            >
-              <div className="flex items-center gap-2">
+            {/* Segmented Sub-Tabs & Severity Summary */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div
+                className="inline-flex rounded-lg border p-0.5 gap-0.5"
+                style={{ backgroundColor: 'var(--bg-rail)', borderColor: 'var(--border-subtle)' }}
+              >
                 <button
                   type="button"
                   onClick={() => setActiveSubTab('issues')}
-                  className="px-3 py-1 rounded text-xs font-medium border"
+                  className="px-3 py-1.5 rounded-md text-xs font-medium transition-colors duration-150"
                   style={{
                     backgroundColor: activeSubTab === 'issues' ? 'var(--bg-elevated)' : 'transparent',
-                    borderColor: activeSubTab === 'issues' ? 'var(--border-strong)' : 'transparent',
+                    color: activeSubTab === 'issues' ? 'var(--text-primary)' : 'var(--text-secondary)',
                   }}
                 >
-                  Issues ({activeSite.audit?.issues?.length ?? 0})
+                  Issues ({allIssues.length})
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveSubTab('matrix')}
-                  className="px-3 py-1 rounded text-xs font-medium border"
+                  className="px-3 py-1.5 rounded-md text-xs font-medium transition-colors duration-150"
                   style={{
                     backgroundColor: activeSubTab === 'matrix' ? 'var(--bg-elevated)' : 'transparent',
-                    borderColor: activeSubTab === 'matrix' ? 'var(--border-strong)' : 'transparent',
+                    color: activeSubTab === 'matrix' ? 'var(--text-primary)' : 'var(--text-secondary)',
                   }}
                 >
                   Screaming Frog Matrix ({matrix.length})
@@ -516,10 +569,10 @@ export const SeoPage: React.FC<SeoPageProps> = ({
                 <button
                   type="button"
                   onClick={() => setActiveSubTab('pages')}
-                  className="px-3 py-1 rounded text-xs font-medium border"
+                  className="px-3 py-1.5 rounded-md text-xs font-medium transition-colors duration-150"
                   style={{
                     backgroundColor: activeSubTab === 'pages' ? 'var(--bg-elevated)' : 'transparent',
-                    borderColor: activeSubTab === 'pages' ? 'var(--border-strong)' : 'transparent',
+                    color: activeSubTab === 'pages' ? 'var(--text-primary)' : 'var(--text-secondary)',
                   }}
                 >
                   Crawled Pages ({pages.length})
@@ -527,43 +580,56 @@ export const SeoPage: React.FC<SeoPageProps> = ({
               </div>
 
               {activeSubTab === 'issues' && (
-                <select
-                  value={sevFilter}
-                  onChange={(e) => setSevFilter(e.target.value)}
-                  className="px-2 py-1 rounded border text-xs outline-none"
-                  style={{
-                    backgroundColor: 'var(--bg-surface)',
-                    borderColor: 'var(--border-subtle)',
-                    color: 'var(--text-primary)',
-                  }}
-                >
-                  <option value="all">All Severities</option>
-                  <option value="high">High</option>
-                  <option value="medium">Medium</option>
-                  <option value="low">Low</option>
-                </select>
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex items-center gap-1.5 text-[10px] font-mono tabular-nums">
+                    <span className="px-1.5 py-0.5 rounded" style={{ backgroundColor: 'var(--status-err-soft)', color: 'var(--status-err)' }}>
+                      HIGH: {issueSevCounts.high}
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded" style={{ backgroundColor: 'var(--status-warn-soft)', color: 'var(--status-warn)' }}>
+                      MED: {issueSevCounts.medium}
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded" style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}>
+                      LOW: {issueSevCounts.low}
+                    </span>
+                  </div>
+                  <select
+                    value={sevFilter}
+                    onChange={(e) => setSevFilter(e.target.value)}
+                    aria-label="Filter SEO issues by severity"
+                    className="px-2.5 py-1.5 rounded-md border text-xs outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                    style={{
+                      backgroundColor: 'var(--bg-surface)',
+                      borderColor: 'var(--border-subtle)',
+                      color: 'var(--text-primary)',
+                    }}
+                  >
+                    <option value="all">All Severities</option>
+                    <option value="high">High</option>
+                    <option value="medium">Medium</option>
+                    <option value="low">Low</option>
+                  </select>
+                </div>
               )}
             </div>
 
             {/* Issues List */}
             {activeSubTab === 'issues' && (
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 {issues.map((issue, idx) => {
                   const headline = issue.text || issue.title || 'SEO Issue';
                   return (
                     <div
                       key={idx}
-                      className="p-3.5 rounded-lg border flex items-start justify-between gap-4"
-                      style={{
-                        backgroundColor: 'var(--bg-surface)',
-                        borderColor: 'var(--border-subtle)',
-                      }}
+                      className="surface-card p-4 rounded-xl flex flex-col sm:flex-row sm:items-start justify-between gap-4"
                     >
-                      <div className="space-y-1 min-w-0">
-                        <div className="flex items-center gap-2">
+                      <div className="space-y-1.5 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span
-                            className="text-[11px] font-mono uppercase font-semibold"
-                            style={{ color: sevColor(issue.severity) }}
+                            className="px-1.5 py-0.5 rounded text-[10px] font-mono uppercase font-semibold"
+                            style={{
+                              color: sevColor(issue.severity),
+                              backgroundColor: sevBg(issue.severity),
+                            }}
                           >
                             {issue.severity || 'info'}
                           </span>
@@ -579,9 +645,9 @@ export const SeoPage: React.FC<SeoPageProps> = ({
                             </span>
                           )}
                         </div>
-                        <div className="text-sm">{headline}</div>
+                        <div className="text-sm font-medium">{headline}</div>
                         {issue.detail && (
-                          <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                          <div className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
                             {issue.detail}
                           </div>
                         )}
@@ -595,11 +661,7 @@ export const SeoPage: React.FC<SeoPageProps> = ({
                             defaultWorkspace,
                           )
                         }
-                        className="shrink-0 flex items-center gap-1 px-2.5 py-1 rounded border text-xs"
-                        style={{
-                          backgroundColor: 'var(--bg-elevated)',
-                          borderColor: 'var(--border-subtle)',
-                        }}
+                        className="shrink-0 studio-btn-secondary"
                       >
                         <Bot size={12} style={{ color: 'var(--accent)' }} />
                         <span>Fix</span>
@@ -608,14 +670,7 @@ export const SeoPage: React.FC<SeoPageProps> = ({
                   );
                 })}
                 {issues.length === 0 && (
-                  <div
-                    className="p-4 rounded-lg border text-xs"
-                    style={{
-                      backgroundColor: 'var(--bg-surface)',
-                      borderColor: 'var(--border-subtle)',
-                      color: 'var(--text-secondary)',
-                    }}
-                  >
+                  <div className="surface-card p-6 rounded-xl text-xs text-center" style={{ color: 'var(--text-secondary)' }}>
                     No issues found in this filter.
                   </div>
                 )}
@@ -624,32 +679,18 @@ export const SeoPage: React.FC<SeoPageProps> = ({
 
             {/* Screaming Frog Tab Matrix */}
             {activeSubTab === 'matrix' && (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                 {matrix.length === 0 ? (
-                  <div
-                    className="p-4 rounded-lg border text-xs col-span-2"
-                    style={{
-                      backgroundColor: 'var(--bg-surface)',
-                      borderColor: 'var(--border-subtle)',
-                      color: 'var(--text-secondary)',
-                    }}
-                  >
+                  <div className="surface-card p-6 rounded-xl text-xs md:col-span-2 text-center" style={{ color: 'var(--text-secondary)' }}>
                     Click <strong>Re-Audit</strong> on this site to populate the full Screaming Frog multi-tab crawl matrix.
                   </div>
                 ) : (
                   matrix.map((group) => (
-                    <div
-                      key={group.tab}
-                      className="p-4 rounded-lg border space-y-2.5"
-                      style={{
-                        backgroundColor: 'var(--bg-surface)',
-                        borderColor: 'var(--border-subtle)',
-                      }}
-                    >
-                      <h3 className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                    <div key={group.tab} className="surface-card p-4 rounded-xl space-y-2.5">
+                      <h3 className="text-xs font-semibold tracking-tight pb-2 border-b" style={{ color: 'var(--text-secondary)', borderColor: 'var(--border-subtle)' }}>
                         {group.tab}
                       </h3>
-                      <div className="space-y-1.5">
+                      <div className="space-y-2">
                         {group.checks.map((chk) => (
                           <div key={chk.label} className="text-xs">
                             <div className="flex items-center justify-between gap-2">
@@ -664,7 +705,7 @@ export const SeoPage: React.FC<SeoPageProps> = ({
                               </span>
                             </div>
                             {chk.samples && chk.samples.length > 0 && chk.count > 0 && (
-                              <div className="text-[11px] font-mono truncate" style={{ color: 'var(--text-muted)' }}>
+                              <div className="text-[11px] font-mono truncate mt-0.5" style={{ color: 'var(--text-muted)' }}>
                                 {chk.samples.join(', ')}
                               </div>
                             )}
@@ -679,29 +720,26 @@ export const SeoPage: React.FC<SeoPageProps> = ({
 
             {/* Crawled Pages Table */}
             {activeSubTab === 'pages' && (
-              <div
-                className="rounded-lg border overflow-x-auto"
-                style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
-              >
+              <div className="surface-card rounded-xl overflow-x-auto">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr className="border-b" style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}>
-                      <th className="p-2.5 font-medium">Status</th>
-                      <th className="p-2.5 font-medium">Path</th>
-                      <th className="p-2.5 font-medium">Title (px)</th>
-                      <th className="p-2.5 font-medium">Words</th>
-                      <th className="p-2.5 font-medium">Inlinks</th>
-                      <th className="p-2.5 font-medium">Flags</th>
+                    <tr className="border-b" style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)', backgroundColor: 'var(--bg-rail)' }}>
+                      <th className="p-3 font-medium">Status</th>
+                      <th className="p-3 font-medium">Path</th>
+                      <th className="p-3 font-medium">Title (px)</th>
+                      <th className="p-3 font-medium">Words</th>
+                      <th className="p-3 font-medium">Inlinks</th>
+                      <th className="p-3 font-medium">Flags</th>
                     </tr>
                   </thead>
                   <tbody>
                     {pages.map((p) => (
-                      <tr key={p.url} className="border-b" style={{ borderColor: 'var(--border-subtle)' }}>
-                        <td className="p-2.5 font-mono tabular-nums">{p.status ?? '-'}</td>
-                        <td className="p-2.5 font-mono max-w-[220px] truncate" title={p.url}>
+                      <tr key={p.url} className="border-b last:border-b-0" style={{ borderColor: 'var(--border-subtle)' }}>
+                        <td className="p-3 font-mono tabular-nums">{p.status ?? '-'}</td>
+                        <td className="p-3 font-mono max-w-[220px] truncate" title={p.url}>
                           {p.path || p.url}
                         </td>
-                        <td className="p-2.5 max-w-[240px] truncate">
+                        <td className="p-3 max-w-[240px] truncate">
                           {p.title || '-'}
                           {p.titlePx ? (
                             <span className="ml-1 font-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
@@ -709,9 +747,9 @@ export const SeoPage: React.FC<SeoPageProps> = ({
                             </span>
                           ) : null}
                         </td>
-                        <td className="p-2.5 font-mono tabular-nums">{p.wordCount ?? 0}</td>
-                        <td className="p-2.5 font-mono tabular-nums">{p.incomingLinks ?? 0}</td>
-                        <td className="p-2.5 font-mono text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                        <td className="p-3 font-mono tabular-nums">{p.wordCount ?? 0}</td>
+                        <td className="p-3 font-mono tabular-nums">{p.incomingLinks ?? 0}</td>
+                        <td className="p-3 font-mono text-[11px]" style={{ color: 'var(--text-muted)' }}>
                           {[
                             p.noindex ? 'noindex' : '',
                             !p.hasCanonical ? 'no-canonical' : '',

@@ -1,13 +1,18 @@
 export const Theme = {
   colors: {
-    // Refined Obsidian Base Canvas
+    // Obsidian Slate Canvas & Surfaces (DESIGN.md)
     bgVoid: '#0b0d10',
     bgBase: '#0f1217',
     bgSurface: '#141820',
     bgSurface2: '#1a1f29',
     bgSurface3: '#222733',
 
-    // Calm Studio Indigo & Neutral Accents
+    // Restrained Steel Indigo Accents (DESIGN.md)
+    accent: '#4f7df3',
+    accent2: '#6b93f8',
+    accentSoft: 'rgba(79, 125, 243, 0.12)',
+    accentMuted: '#93b4fa',
+
     flameCyan: '#4f7df3',
     flameSky: '#6b93f8',
     flameBlue: '#4f7df3',
@@ -15,7 +20,7 @@ export const Theme = {
     flameIndigo: '#4f7df3',
     flameViolet: '#6b93f8',
 
-    // Signals & Accents
+    // Semantic Status
     neonGreen: '#22c55e',
     neonGreenGlow: 'rgba(34, 197, 94, 0.12)',
     neonAmber: '#f59e0b',
@@ -23,9 +28,10 @@ export const Theme = {
     neonRed: '#ef4444',
     neonRedGlow: 'rgba(239, 68, 68, 0.12)',
 
-    // Borders & Hairlines
+    // Hairline Borders
     borderSubtle: '#222733',
-    borderGlass: '#262d3b',
+    borderStrong: '#2d3444',
+    borderGlass: '#2d3444',
     borderGlow: 'rgba(79, 125, 243, 0.25)',
     borderActive: '#4f7df3',
 
@@ -33,22 +39,22 @@ export const Theme = {
     textPrimary: '#f3f4f6',
     textSecondary: '#a1a1aa',
     textMuted: '#71717a',
-    textFlame: '#6b93f8',
+    textFlame: '#93b4fa',
   },
   shadows: {
     flameGlow: {
       shadowColor: '#000',
-      shadowOffset: { width: 0, height: 2 },
-      shadowOpacity: 0.25,
-      shadowRadius: 6,
-      elevation: 3,
+      shadowOffset: { width: 0, height: 1 },
+      shadowOpacity: 0.15,
+      shadowRadius: 3,
+      elevation: 1,
     },
     cardElevation: {
       shadowColor: '#000',
-      shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: 0.5,
-      shadowRadius: 8,
-      elevation: 4,
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.22,
+      shadowRadius: 4,
+      elevation: 2,
     },
   },
   radius: {

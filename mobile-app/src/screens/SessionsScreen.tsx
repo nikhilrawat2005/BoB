@@ -110,7 +110,7 @@ export default function SessionsScreen({ navigation }: any) {
   if (loading && !sessions.length) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color="#00f2fe" />
+        <ActivityIndicator size="large" color="#4f7df3" />
       </View>
     );
   }
@@ -215,7 +215,7 @@ export default function SessionsScreen({ navigation }: any) {
               setRefreshing(true);
               load();
             }}
-            tintColor="#00f2fe"
+            tintColor="#4f7df3"
           />
         }
         contentContainerStyle={[
@@ -288,7 +288,7 @@ export default function SessionsScreen({ navigation }: any) {
         activeOpacity={0.85}
       >
         {creating ? (
-          <ActivityIndicator color="#040508" size="small" />
+          <ActivityIndicator color="#ffffff" size="small" />
         ) : (
           <Text style={styles.fabText}>
             {persona === 'builder' ? '＋  New Spec Project' : '＋  New Thread 🔥'}
@@ -300,10 +300,10 @@ export default function SessionsScreen({ navigation }: any) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#040508' },
+  container: { flex: 1, backgroundColor: '#0b0d10' },
   center: {
     flex: 1,
-    backgroundColor: '#040508',
+    backgroundColor: '#0b0d10',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -315,7 +315,7 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     paddingBottom: 14,
     borderBottomWidth: 1,
-    borderBottomColor: '#131826',
+    borderBottomColor: '#222733',
   },
   headerLeft: {
     flexDirection: 'row',
@@ -327,55 +327,49 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 14,
-    backgroundColor: '#0d111b',
-    borderWidth: 1.5,
-    borderColor: '#00f2fe',
+    backgroundColor: '#141820',
+    borderWidth: 1,
+    borderColor: '#2d3444',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#00f2fe',
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
   },
-  avatarLetter: { color: '#00f2fe', fontSize: 16, fontWeight: '800' },
-  headerTitle: { fontSize: 16, fontWeight: '900', color: '#f8fafc', letterSpacing: 0.5 },
+  avatarLetter: { color: '#93b4fa', fontSize: 16, fontWeight: '800' },
+  headerTitle: { fontSize: 16, fontWeight: '900', color: '#f3f4f6', letterSpacing: 0.5 },
   liveIndicator: {
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: '#10b981',
-    shadowColor: '#10b981',
-    shadowOpacity: 0.8,
-    shadowRadius: 4,
+    backgroundColor: '#22c55e',
   },
-  headerSubtitle: { fontSize: 11, color: '#64748b', marginTop: 1, maxWidth: 160 },
+  headerSubtitle: { fontSize: 11, color: '#71717a', marginTop: 1, maxWidth: 160 },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   hqBtn: {
-    backgroundColor: 'rgba(0, 242, 254, 0.1)',
+    backgroundColor: 'rgba(79, 125, 243, 0.12)',
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: 'rgba(0, 242, 254, 0.3)',
+    borderColor: 'rgba(79, 125, 243, 0.25)',
   },
-  hqBtnText: { color: '#00f2fe', fontSize: 12, fontWeight: '800' },
+  hqBtnText: { color: '#93b4fa', fontSize: 12, fontWeight: '800' },
   logoutBtn: {
     paddingHorizontal: 10,
     paddingVertical: 7,
     borderRadius: 8,
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#222733',
   },
-  logoutText: { color: '#64748b', fontSize: 11, fontWeight: '600' },
+  logoutText: { color: '#a1a1aa', fontSize: 11, fontWeight: '600' },
   personaSwitchRow: {
     flexDirection: 'row',
     marginHorizontal: 16,
     marginTop: 12,
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     borderRadius: 12,
     padding: 3,
     borderWidth: 1,
-    borderColor: '#1a2236',
+    borderColor: '#222733',
   },
   switchTab: {
     flex: 1,
@@ -387,72 +381,73 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   switchTabActive: {
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.3)',
+    borderColor: 'rgba(79, 125, 243, 0.25)',
   },
   switchIcon: { fontSize: 13 },
-  switchLabel: { color: '#64748b', fontSize: 12, fontWeight: '600' },
-  switchLabelActive: { color: '#00f2fe', fontWeight: '800' },
+  switchLabel: { color: '#71717a', fontSize: 12, fontWeight: '600' },
+  switchLabelActive: { color: '#93b4fa', fontWeight: '800' },
   searchContainer: {
     paddingHorizontal: 16,
     paddingVertical: 10,
   },
   searchInput: {
-    backgroundColor: '#0d111b',
-    color: '#f8fafc',
+    backgroundColor: '#141820',
+    color: '#f3f4f6',
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 9,
     fontSize: 13,
     borderWidth: 1,
-    borderColor: '#1a2236',
+    borderColor: '#222733',
   },
   sessionItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     borderRadius: 14,
     padding: 13,
     marginBottom: 8,
     gap: 12,
     borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.1)',
+    borderColor: '#222733',
   },
   sessionAvatar: {
     width: 38,
     height: 38,
     borderRadius: 10,
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#222733',
   },
-  sessionAvatarText: { color: '#00f2fe', fontWeight: '800', fontSize: 14 },
+  sessionAvatarText: { color: '#93b4fa', fontWeight: '800', fontSize: 14 },
   sessionInfo: { flex: 1 },
-  sessionTitle: { color: '#f8fafc', fontSize: 14, fontWeight: '700', marginBottom: 2 },
-  sessionTime: { color: '#475569', fontSize: 11, fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace' },
+  sessionTitle: { color: '#f3f4f6', fontSize: 14, fontWeight: '700', marginBottom: 2 },
+  sessionTime: { color: '#71717a', fontSize: 11, fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace' },
   deleteAction: {
     padding: 6,
     borderRadius: 6,
   },
-  deleteText: { color: '#475569', fontSize: 14, fontWeight: '700' },
+  deleteText: { color: '#71717a', fontSize: 14, fontWeight: '700' },
   emptyWrap: { alignItems: 'center', marginTop: -40 },
   emptyEmoji: { fontSize: 40, marginBottom: 10 },
-  empty: { color: '#f8fafc', fontSize: 16, fontWeight: '800' },
-  emptySub: { color: '#64748b', fontSize: 12, marginTop: 4, textAlign: 'center', paddingHorizontal: 20 },
+  empty: { color: '#f3f4f6', fontSize: 16, fontWeight: '800' },
+  emptySub: { color: '#71717a', fontSize: 12, marginTop: 4, textAlign: 'center', paddingHorizontal: 20 },
   fab: {
     position: 'absolute',
     alignSelf: 'center',
-    backgroundColor: '#00f2fe',
+    backgroundColor: '#4f7df3',
     paddingHorizontal: 26,
     paddingVertical: 13,
     borderRadius: 30,
-    shadowColor: '#00f2fe',
-    shadowOpacity: 0.4,
-    shadowRadius: 12,
-    elevation: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    elevation: 3,
   },
-  fabText: { color: '#040508', fontWeight: '900', fontSize: 14, letterSpacing: 0.3 },
+  fabText: { color: '#ffffff', fontWeight: '800', fontSize: 14, letterSpacing: 0.3 },
 });

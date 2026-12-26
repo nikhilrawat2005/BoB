@@ -174,7 +174,7 @@ export default function MemoryScreen() {
           activeOpacity={0.8}
         >
           {consolidating ? (
-            <ActivityIndicator size="small" color="#38bdf8" />
+            <ActivityIndicator size="small" color="#93b4fa" />
           ) : (
             <Text style={styles.syncBtnText}>🔄 Sync Now</Text>
           )}
@@ -197,7 +197,7 @@ export default function MemoryScreen() {
           activeOpacity={0.8}
         >
           {adding ? (
-            <ActivityIndicator color="#040508" size="small" />
+            <ActivityIndicator color="#ffffff" size="small" />
           ) : (
             <Text style={styles.addBtnText}>＋ Add Fact</Text>
           )}
@@ -218,7 +218,7 @@ export default function MemoryScreen() {
       {/* 4. Facts List */}
       {loading ? (
         <View style={styles.center}>
-          <ActivityIndicator size="large" color="#00f2fe" />
+          <ActivityIndicator size="large" color="#4f7df3" />
         </View>
       ) : (
         <FlatList
@@ -231,8 +231,8 @@ export default function MemoryScreen() {
                 setRefreshing(true);
                 loadFacts(true);
               }}
-              tintColor="#00f2fe"
-              colors={['#00f2fe']}
+              tintColor="#4f7df3"
+              colors={['#4f7df3']}
             />
           }
           contentContainerStyle={[
@@ -280,33 +280,33 @@ export default function MemoryScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#040508' },
+  container: { flex: 1, backgroundColor: '#0b0d10' },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   catTabsWrap: {
     paddingVertical: 10,
-    backgroundColor: '#080a10',
+    backgroundColor: '#0f1217',
     borderBottomWidth: 1,
-    borderBottomColor: '#131826',
+    borderBottomColor: '#222733',
   },
   catScroll: { paddingHorizontal: 16, gap: 8 },
   catTab: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#222733',
     gap: 6,
   },
   catTabActive: {
-    backgroundColor: 'rgba(0, 242, 254, 0.1)',
-    borderColor: '#00f2fe',
+    backgroundColor: 'rgba(79, 125, 243, 0.12)',
+    borderColor: '#4f7df3',
   },
   catIcon: { fontSize: 13 },
-  catText: { color: '#64748b', fontSize: 12, fontWeight: '700' },
-  catTextActive: { color: '#00f2fe' },
+  catText: { color: '#71717a', fontSize: 12, fontWeight: '700' },
+  catTextActive: { color: '#93b4fa' },
   addCard: {
     flexDirection: 'row',
     paddingHorizontal: 16,
@@ -315,41 +315,41 @@ const styles = StyleSheet.create({
   },
   addInput: {
     flex: 1,
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 9,
-    color: '#f8fafc',
+    color: '#f3f4f6',
     fontSize: 13,
     borderWidth: 1,
-    borderColor: '#1a2236',
+    borderColor: '#222733',
   },
   addBtn: {
-    backgroundColor: '#00f2fe',
+    backgroundColor: '#4f7df3',
     borderRadius: 12,
     paddingHorizontal: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  addBtnText: { color: '#040508', fontWeight: '800', fontSize: 12 },
+  addBtnText: { color: '#ffffff', fontWeight: '800', fontSize: 12 },
   searchWrap: { paddingHorizontal: 16, paddingVertical: 10 },
   searchInput: {
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 8,
-    color: '#f8fafc',
+    color: '#f3f4f6',
     fontSize: 13,
     borderWidth: 1,
-    borderColor: '#1a2236',
+    borderColor: '#222733',
   },
   listContent: { paddingHorizontal: 16, gap: 10 },
   factCard: {
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     borderRadius: 14,
     padding: 14,
     borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.12)',
+    borderColor: '#222733',
   },
   factTop: {
     flexDirection: 'row',
@@ -365,49 +365,49 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   catBadge: {
-    backgroundColor: 'rgba(0, 242, 254, 0.08)',
+    backgroundColor: 'rgba(79, 125, 243, 0.12)',
     paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: 4,
   },
-  catBadgeText: { color: '#38bdf8', fontSize: 9, fontWeight: '800', letterSpacing: 0.5 },
+  catBadgeText: { color: '#93b4fa', fontSize: 9, fontWeight: '800', letterSpacing: 0.5 },
   sourceBadge: {
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: 4,
     maxWidth: 160,
   },
-  sourceBadgeText: { color: '#94a3b8', fontSize: 9, fontWeight: '600' },
-  deleteBtnText: { color: '#475569', fontSize: 14, fontWeight: '700' },
+  sourceBadgeText: { color: '#a1a1aa', fontSize: 9, fontWeight: '600' },
+  deleteBtnText: { color: '#71717a', fontSize: 14, fontWeight: '700' },
   factText: { color: '#e2e8f0', fontSize: 13, lineHeight: 18 },
   emptyWrap: { alignItems: 'center', paddingVertical: 60 },
   emptyEmoji: { fontSize: 40, marginBottom: 10 },
-  emptyTitle: { fontSize: 16, fontWeight: '800', color: '#f8fafc' },
-  emptySub: { fontSize: 12, color: '#64748b', marginTop: 4 },
+  emptyTitle: { fontSize: 16, fontWeight: '800', color: '#f3f4f6' },
+  emptySub: { fontSize: 12, color: '#71717a', marginTop: 4 },
   syncBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#0a101d',
+    backgroundColor: '#141820',
     marginHorizontal: 16,
     marginTop: 10,
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.25)',
+    borderColor: '#222733',
   },
   syncBannerLeft: { flex: 1, marginRight: 10 },
-  syncBannerTitle: { color: '#38bdf8', fontSize: 12, fontWeight: '800' },
-  syncBannerSub: { color: '#94a3b8', fontSize: 10, marginTop: 2 },
+  syncBannerTitle: { color: '#93b4fa', fontSize: 12, fontWeight: '800' },
+  syncBannerSub: { color: '#a1a1aa', fontSize: 10, marginTop: 2 },
   syncBtn: {
-    backgroundColor: 'rgba(56, 189, 248, 0.12)',
+    backgroundColor: 'rgba(79, 125, 243, 0.12)',
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#38bdf8',
+    borderColor: 'rgba(79, 125, 243, 0.25)',
   },
-  syncBtnText: { color: '#38bdf8', fontSize: 11, fontWeight: '700' },
+  syncBtnText: { color: '#93b4fa', fontSize: 11, fontWeight: '700' },
 });

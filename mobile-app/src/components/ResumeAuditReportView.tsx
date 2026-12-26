@@ -16,17 +16,17 @@ const BREAKDOWN_CATEGORIES: { key: string; label: string; max: number }[] = [
 ];
 
 function scoreColor(score: number): string {
-  if (score >= 85) return '#10b981';
-  if (score >= 75) return '#38bdf8';
+  if (score >= 85) return '#22c55e';
+  if (score >= 75) return '#6b93f8';
   return '#f59e0b';
 }
 
 function statusColors(status?: string): { fg: string; bg: string } {
   const s = String(status || '').toUpperCase();
-  if (s === 'EXCELLENT') return { fg: '#10b981', bg: 'rgba(16, 185, 129, 0.14)' };
-  if (s === 'GOOD') return { fg: '#38bdf8', bg: 'rgba(56, 189, 248, 0.14)' };
-  if (s === 'CRITICAL_ERROR') return { fg: '#f43f5e', bg: 'rgba(244, 63, 94, 0.14)' };
-  return { fg: '#f59e0b', bg: 'rgba(245, 158, 11, 0.14)' };
+  if (s === 'EXCELLENT') return { fg: '#22c55e', bg: 'rgba(34, 197, 94, 0.12)' };
+  if (s === 'GOOD') return { fg: '#93b4fa', bg: 'rgba(79, 125, 243, 0.12)' };
+  if (s === 'CRITICAL_ERROR') return { fg: '#ef4444', bg: 'rgba(239, 68, 68, 0.12)' };
+  return { fg: '#f59e0b', bg: 'rgba(245, 158, 11, 0.12)' };
 }
 
 export function ResumeAuditReportView({
@@ -235,8 +235,8 @@ export function ResumeAuditReportView({
                     </Text>
                   )}
                   {!!sec.actionableAdvice && (
-                    <Text style={[styles.secLine, { color: '#bae6fd' }]}>
-                      <Text style={[styles.secStrong, { color: '#00f2fe' }]}>Action: </Text>
+                    <Text style={[styles.secLine, { color: '#cbd5e1' }]}>
+                      <Text style={[styles.secStrong, { color: '#93b4fa' }]}>Action: </Text>
                       {sec.actionableAdvice}
                     </Text>
                   )}
@@ -298,7 +298,7 @@ export function ResumeAuditReportView({
               {(kw.recommendedKeywordsToInject || []).length > 0 ? (
                 kw.recommendedKeywordsToInject!.map((k, i) => (
                   <View key={i} style={[styles.kwPill, styles.kwInject]}>
-                    <Text style={[styles.kwPillText, { color: '#00f2fe' }]}>+ {k}</Text>
+                    <Text style={[styles.kwPillText, { color: '#93b4fa' }]}>+ {k}</Text>
                   </View>
                 ))
               ) : (
@@ -401,14 +401,14 @@ export function ResumeHistoryTimeline({
 const styles = StyleSheet.create({
   wrap: { gap: 12 },
   card: {
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     borderRadius: 16,
     padding: 15,
     borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.14)',
+    borderColor: '#222733',
     gap: 12,
   },
-  cardTitle: { color: '#f8fafc', fontSize: 14, fontWeight: '800' },
+  cardTitle: { color: '#f3f4f6', fontSize: 14, fontWeight: '800' },
   subTitle: { color: '#cbd5e1', fontSize: 12, fontWeight: '800' },
 
   heroRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
@@ -417,12 +417,12 @@ const styles = StyleSheet.create({
     height: 84,
     borderRadius: 42,
     borderWidth: 3.5,
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     alignItems: 'center',
     justifyContent: 'center',
   },
   scoreNum: { fontSize: 28, fontWeight: '900', lineHeight: 32 },
-  scoreDenom: { color: '#64748b', fontSize: 11, fontWeight: '700' },
+  scoreDenom: { color: '#71717a', fontSize: 11, fontWeight: '700' },
   heroMeta: { flex: 1, gap: 6 },
   tierPill: {
     alignSelf: 'flex-start',
@@ -440,21 +440,21 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
   },
   deltaText: { fontSize: 11, fontWeight: '800' },
-  fileCaption: { color: '#94a3b8', fontSize: 11.5 },
+  fileCaption: { color: '#a1a1aa', fontSize: 11.5 },
 
   verdictBox: {
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     borderRadius: 10,
     padding: 11,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#222733',
     gap: 4,
   },
-  verdictTitle: { color: '#00f2fe', fontSize: 11, fontWeight: '800' },
+  verdictTitle: { color: '#93b4fa', fontSize: 11, fontWeight: '800' },
   verdictBody: { color: '#e2e8f0', fontSize: 12.5, lineHeight: 18 },
   prioritiesBox: { gap: 6 },
   bulletRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
-  bulletNum: { color: '#38bdf8', fontSize: 12, fontWeight: '800', minWidth: 14 },
+  bulletNum: { color: '#93b4fa', fontSize: 12, fontWeight: '800', minWidth: 14 },
   bulletText: { flex: 1, color: '#cbd5e1', fontSize: 12.5, lineHeight: 18 },
 
   breakdownItem: { gap: 5 },
@@ -468,7 +468,7 @@ const styles = StyleSheet.create({
   breakdownScore: { fontSize: 12, fontWeight: '800' },
   track: {
     height: 7,
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     borderRadius: 4,
     overflow: 'hidden',
   },
@@ -478,37 +478,37 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 6,
-    backgroundColor: 'rgba(244, 63, 94, 0.08)',
+    backgroundColor: 'rgba(239, 68, 68, 0.1)',
     borderRadius: 7,
     paddingHorizontal: 8,
     paddingVertical: 5,
   },
-  deductionPts: { color: '#f43f5e', fontSize: 11, fontWeight: '900' },
+  deductionPts: { color: '#ef4444', fontSize: 11, fontWeight: '900' },
   deductionReason: { flex: 1, color: '#fca5a5', fontSize: 11.5, lineHeight: 16 },
-  verdictMuted: { color: '#64748b', fontSize: 11.5, lineHeight: 16 },
+  verdictMuted: { color: '#71717a', fontSize: 11.5, lineHeight: 16 },
 
   flagGroup: { gap: 6 },
-  okNote: { color: '#10b981', fontSize: 12.5, fontWeight: '600' },
+  okNote: { color: '#22c55e', fontSize: 12.5, fontWeight: '600' },
   issueCard: {
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     borderRadius: 10,
     padding: 10,
     borderWidth: 1,
-    borderColor: 'rgba(244, 63, 94, 0.28)',
+    borderColor: 'rgba(239, 68, 68, 0.25)',
     gap: 4,
   },
   issueHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  issueSection: { color: '#f8fafc', fontSize: 12, fontWeight: '800' },
-  issueSev: { color: '#f43f5e', fontSize: 10.5, fontWeight: '900' },
+  issueSection: { color: '#f3f4f6', fontSize: 12, fontWeight: '800' },
+  issueSev: { color: '#ef4444', fontSize: 10.5, fontWeight: '900' },
   issueDetail: { color: '#fca5a5', fontSize: 12, lineHeight: 17 },
-  issueFix: { color: '#7dd3fc', fontSize: 11.5, lineHeight: 16 },
+  issueFix: { color: '#93b4fa', fontSize: 11.5, lineHeight: 16 },
 
   sectionCard: {
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     borderRadius: 10,
     padding: 11,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#222733',
     gap: 5,
   },
   sectionTop: {
@@ -517,38 +517,38 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
-  sectionName: { flex: 1, color: '#f8fafc', fontSize: 13, fontWeight: '800' },
+  sectionName: { flex: 1, color: '#f3f4f6', fontSize: 13, fontWeight: '800' },
   sectionBadge: { borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 },
   sectionBadgeText: { fontSize: 10, fontWeight: '900' },
   secLine: { color: '#cbd5e1', fontSize: 12, lineHeight: 17 },
-  secStrong: { fontWeight: '800', color: '#f8fafc' },
+  secStrong: { fontWeight: '800', color: '#f3f4f6' },
 
   rewriteCard: {
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     borderRadius: 10,
     padding: 11,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#222733',
     gap: 5,
   },
-  rwTagWeak: { color: '#f43f5e', fontSize: 10, fontWeight: '900' },
+  rwTagWeak: { color: '#ef4444', fontSize: 10, fontWeight: '900' },
   rwOriginal: { color: '#fca5a5', fontSize: 12, lineHeight: 17 },
   rwCritique: { color: '#f59e0b', fontSize: 11.5, lineHeight: 16 },
-  rwTagStrong: { color: '#10b981', fontSize: 10, fontWeight: '900', marginTop: 4 },
+  rwTagStrong: { color: '#22c55e', fontSize: 10, fontWeight: '900', marginTop: 4 },
   rwOptimized: { color: '#ecfdf5', fontSize: 12.5, fontWeight: '700', lineHeight: 18 },
 
-  kwDomain: { color: '#94a3b8', fontSize: 12.5 },
-  kwDomainVal: { color: '#00f2fe', fontWeight: '800' },
+  kwDomain: { color: '#a1a1aa', fontSize: 12.5 },
+  kwDomainVal: { color: '#93b4fa', fontWeight: '800' },
   kwGroup: { gap: 6 },
   pillsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   kwPill: { borderRadius: 8, borderWidth: 1, paddingHorizontal: 9, paddingVertical: 4 },
   kwPresent: {
-    backgroundColor: 'rgba(16, 185, 129, 0.12)',
-    borderColor: 'rgba(16, 185, 129, 0.35)',
+    backgroundColor: 'rgba(34, 197, 94, 0.12)',
+    borderColor: 'rgba(34, 197, 94, 0.25)',
   },
   kwInject: {
-    backgroundColor: 'rgba(0, 242, 254, 0.1)',
-    borderColor: 'rgba(0, 242, 254, 0.32)',
+    backgroundColor: 'rgba(79, 125, 243, 0.12)',
+    borderColor: 'rgba(79, 125, 243, 0.25)',
   },
   kwPillText: { fontSize: 11.5, fontWeight: '700' },
 
@@ -559,16 +559,16 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 6,
   },
-  historySummary: { color: '#94a3b8', fontSize: 11.5 },
+  historySummary: { color: '#a1a1aa', fontSize: 11.5 },
   timelineItem: {
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     borderRadius: 10,
     padding: 11,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#222733',
     gap: 4,
   },
-  timelineLatest: { borderColor: 'rgba(0, 242, 254, 0.35)' },
+  timelineLatest: { borderColor: 'rgba(79, 125, 243, 0.28)' },
   timelineTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -576,10 +576,10 @@ const styles = StyleSheet.create({
   },
   timelineScoreRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   timelineDot: { width: 8, height: 8, borderRadius: 4 },
-  timelineScore: { color: '#f8fafc', fontSize: 14, fontWeight: '900' },
-  timelineDenom: { color: '#64748b', fontSize: 11, fontWeight: '600' },
+  timelineScore: { color: '#f3f4f6', fontSize: 14, fontWeight: '900' },
+  timelineDenom: { color: '#71717a', fontSize: 11, fontWeight: '600' },
   timelineDelta: { fontSize: 11.5, fontWeight: '800' },
-  timelineDate: { color: '#64748b', fontSize: 11 },
+  timelineDate: { color: '#71717a', fontSize: 11 },
   timelineFile: { color: '#cbd5e1', fontSize: 12, fontWeight: '700' },
-  timelineVerdict: { color: '#94a3b8', fontSize: 11.5, lineHeight: 16 },
+  timelineVerdict: { color: '#a1a1aa', fontSize: 11.5, lineHeight: 16 },
 });

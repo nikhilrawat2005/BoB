@@ -84,7 +84,7 @@ export default function FileVaultScreen() {
   if (loading) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color="#00f2fe" />
+        <ActivityIndicator size="large" color="#4f7df3" />
       </View>
     );
   }
@@ -99,11 +99,11 @@ export default function FileVaultScreen() {
         </View>
         <View style={styles.statPill}>
           <Text style={styles.statLabel}>STORAGE USED</Text>
-          <Text style={[styles.statValue, { color: '#00f2fe' }]}>{formatSize(totalBytes)}</Text>
+          <Text style={[styles.statValue, { color: '#93b4fa' }]}>{formatSize(totalBytes)}</Text>
         </View>
         <View style={styles.statPill}>
           <Text style={styles.statLabel}>AI READABLE</Text>
-          <Text style={[styles.statValue, { color: '#10b981' }]}>{readableCount}</Text>
+          <Text style={[styles.statValue, { color: '#22c55e' }]}>{readableCount}</Text>
         </View>
       </View>
 
@@ -173,47 +173,47 @@ export default function FileVaultScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#040508' },
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  container: { flex: 1, backgroundColor: '#0b0d10' },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#0b0d10' },
   statsBar: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 16,
     paddingVertical: 12,
-    backgroundColor: '#080a10',
+    backgroundColor: '#0f1217',
     borderBottomWidth: 1,
-    borderBottomColor: '#131826',
+    borderBottomColor: '#222733',
     gap: 10,
   },
   statPill: {
     flex: 1,
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     borderRadius: 10,
     padding: 8,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#222733',
     alignItems: 'center',
   },
-  statLabel: { fontSize: 9, color: '#64748b', fontWeight: '800', letterSpacing: 0.5 },
-  statValue: { fontSize: 15, fontWeight: '900', color: '#f8fafc', marginTop: 2 },
+  statLabel: { fontSize: 9, color: '#71717a', fontWeight: '800', letterSpacing: 0.5 },
+  statValue: { fontSize: 15, fontWeight: '900', color: '#f3f4f6', marginTop: 2 },
   searchContainer: { paddingHorizontal: 16, paddingVertical: 10 },
   searchInput: {
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 9,
-    color: '#f8fafc',
+    color: '#f3f4f6',
     fontSize: 13,
     borderWidth: 1,
-    borderColor: '#1a2236',
+    borderColor: '#222733',
   },
   listContent: { padding: 16, gap: 10 },
   fileCard: {
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     borderRadius: 14,
     padding: 14,
     borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.12)',
+    borderColor: '#222733',
   },
   fileHeader: {
     flexDirection: 'row',
@@ -224,35 +224,35 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 10,
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#222733',
   },
   fileIcon: { fontSize: 18 },
-  fileName: { fontSize: 14, fontWeight: '800', color: '#f8fafc' },
+  fileName: { fontSize: 14, fontWeight: '800', color: '#f3f4f6' },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
-  fileSize: { fontSize: 11, color: '#64748b' },
+  fileSize: { fontSize: 11, color: '#71717a' },
   aiBadge: {
-    backgroundColor: 'rgba(16, 185, 129, 0.1)',
+    backgroundColor: 'rgba(34, 197, 94, 0.12)',
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,
   },
-  aiBadgeText: { color: '#10b981', fontSize: 9, fontWeight: '800' },
-  deleteText: { color: '#475569', fontSize: 14, fontWeight: '700', padding: 4 },
+  aiBadgeText: { color: '#22c55e', fontSize: 9, fontWeight: '800' },
+  deleteText: { color: '#71717a', fontSize: 14, fontWeight: '700', padding: 4 },
   downloadBtn: {
-    backgroundColor: 'rgba(0, 242, 254, 0.08)',
+    backgroundColor: 'rgba(79, 125, 243, 0.12)',
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 6,
     alignSelf: 'flex-start',
     marginTop: 10,
   },
-  downloadBtnText: { color: '#00f2fe', fontSize: 11, fontWeight: '700' },
+  downloadBtnText: { color: '#93b4fa', fontSize: 11, fontWeight: '700' },
   emptyWrap: { alignItems: 'center', paddingVertical: 60 },
   emptyEmoji: { fontSize: 40, marginBottom: 10 },
-  emptyTitle: { fontSize: 16, fontWeight: '800', color: '#f8fafc' },
-  emptySub: { fontSize: 12, color: '#64748b', marginTop: 4 },
+  emptyTitle: { fontSize: 16, fontWeight: '800', color: '#f3f4f6' },
+  emptySub: { fontSize: 12, color: '#71717a', marginTop: 4 },
 });

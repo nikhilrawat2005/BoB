@@ -126,9 +126,9 @@ function buildHierarchicalTopics(
 }
 
 function studyStatusMeta(status?: string): { label: string; color: string } {
-  if (status === 'applied') return { label: 'Applied', color: '#10b981' };
+  if (status === 'applied') return { label: 'Applied', color: '#22c55e' };
   if (status === 'studying') return { label: 'Studying', color: '#f59e0b' };
-  return { label: 'Unread', color: '#38bdf8' };
+  return { label: 'Unread', color: '#93b4fa' };
 }
 
 export default function ReelWebScreen({ route }: any) {
@@ -522,7 +522,7 @@ export default function ReelWebScreen({ route }: any) {
   if (loading) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color="#00f2fe" />
+        <ActivityIndicator size="large" color="#4f7df3" />
         <Text style={styles.loadingText}>Loading Reel Knowledge Web...</Text>
       </View>
     );
@@ -543,7 +543,7 @@ export default function ReelWebScreen({ route }: any) {
               setRefreshing(true);
               loadGraph();
             }}
-            tintColor="#00f2fe"
+            tintColor="#4f7df3"
           />
         }
         keyboardShouldPersistTaps="handled"
@@ -592,7 +592,7 @@ export default function ReelWebScreen({ route }: any) {
               onPress={() => setGrandChatOpen(true)}
               activeOpacity={0.85}
             >
-              <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#040508" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+              <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
                 <Path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
                 <Path d="M8 10h8" />
                 <Path d="M8 14h4" />
@@ -608,7 +608,7 @@ export default function ReelWebScreen({ route }: any) {
               }}
               activeOpacity={0.8}
             >
-              <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#38bdf8" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+              <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#93b4fa" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
                 <Polyline points="23 4 23 10 17 10" />
                 <Polyline points="1 20 1 14 7 14" />
                 <Path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
@@ -623,9 +623,9 @@ export default function ReelWebScreen({ route }: any) {
               activeOpacity={0.8}
             >
               {rebuildingLabel ? (
-                <ActivityIndicator size="small" color="#38bdf8" />
+                <ActivityIndicator size="small" color="#93b4fa" />
               ) : (
-                <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#38bdf8" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#93b4fa" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
                   <Path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
                 </Svg>
               )}
@@ -655,8 +655,8 @@ export default function ReelWebScreen({ route }: any) {
               <Switch
                 value={forceReprocess}
                 onValueChange={setForceReprocess}
-                trackColor={{ false: '#1e293b', true: 'rgba(0, 242, 254, 0.45)' }}
-                thumbColor={forceReprocess ? '#00f2fe' : '#64748b'}
+                trackColor={{ false: '#222733', true: 'rgba(79, 125, 243, 0.4)' }}
+                thumbColor={forceReprocess ? '#4f7df3' : '#71717a'}
               />
               <Text style={styles.reprocessText}>Reprocess</Text>
             </View>
@@ -669,7 +669,7 @@ export default function ReelWebScreen({ route }: any) {
                 activeOpacity={0.8}
               >
                 {uploadingMp4 ? (
-                  <ActivityIndicator size="small" color="#38bdf8" />
+                  <ActivityIndicator size="small" color="#93b4fa" />
                 ) : (
                   <Text style={styles.mp4BtnText}>Drop .mp4</Text>
                 )}
@@ -685,10 +685,10 @@ export default function ReelWebScreen({ route }: any) {
                 activeOpacity={0.85}
               >
                 {submitting ? (
-                  <ActivityIndicator size="small" color="#040508" />
+                  <ActivityIndicator size="small" color="#ffffff" />
                 ) : (
                   <>
-                    <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#040508" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                    <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
                       <Polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
                     </Svg>
                     <Text style={styles.extractBtnText}>Extract & Map</Text>
@@ -1113,33 +1113,33 @@ export default function ReelWebScreen({ route }: any) {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#040508' },
+  screen: { flex: 1, backgroundColor: '#0b0d10' },
   content: { padding: 14, gap: 12 },
   center: {
     flex: 1,
-    backgroundColor: '#040508',
+    backgroundColor: '#0b0d10',
     justifyContent: 'center',
     alignItems: 'center',
   },
-  loadingText: { color: '#38bdf8', marginTop: 12, fontSize: 13, fontWeight: '600' },
+  loadingText: { color: '#93b4fa', marginTop: 12, fontSize: 13, fontWeight: '600' },
 
   errorBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 10,
-    backgroundColor: 'rgba(244, 63, 94, 0.12)',
+    backgroundColor: 'rgba(239, 68, 68, 0.12)',
     borderWidth: 1,
-    borderColor: 'rgba(244, 63, 94, 0.45)',
+    borderColor: 'rgba(239, 68, 68, 0.35)',
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
   errorBannerText: { flex: 1, color: '#fda4af', fontSize: 12, fontWeight: '600' },
   errorRetryBtn: {
-    backgroundColor: 'rgba(244, 63, 94, 0.22)',
+    backgroundColor: 'rgba(239, 68, 68, 0.2)',
     borderWidth: 1,
-    borderColor: 'rgba(244, 63, 94, 0.5)',
+    borderColor: 'rgba(239, 68, 68, 0.45)',
     borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 6,
@@ -1147,11 +1147,11 @@ const styles = StyleSheet.create({
   errorRetryText: { color: '#fecdd3', fontSize: 11.5, fontWeight: '800' },
 
   topCard: {
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     borderRadius: 16,
     padding: 12,
     borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.16)',
+    borderColor: '#222733',
     gap: 10,
   },
   countersRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
@@ -1159,20 +1159,20 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#222733',
     borderRadius: 14,
     paddingHorizontal: 10,
     paddingVertical: 5,
   },
-  counterVal: { color: '#f8fafc', fontSize: 12, fontWeight: '900' },
-  counterLbl: { color: '#94a3b8', fontSize: 11.5, fontWeight: '600' },
+  counterVal: { color: '#f3f4f6', fontSize: 12, fontWeight: '900' },
+  counterLbl: { color: '#a1a1aa', fontSize: 11.5, fontWeight: '600' },
   zeroMediaPill: {
-    borderColor: 'rgba(16, 185, 129, 0.35)',
-    backgroundColor: 'rgba(16, 185, 129, 0.1)',
+    borderColor: 'rgba(34, 197, 94, 0.28)',
+    backgroundColor: 'rgba(34, 197, 94, 0.12)',
   },
-  zeroMediaText: { color: '#10b981', fontSize: 11, fontWeight: '800' },
+  zeroMediaText: { color: '#22c55e', fontSize: 11, fontWeight: '800' },
   topActionsRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
   grandChatBtn: {
     flex: 1,
@@ -1180,40 +1180,40 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    backgroundColor: '#00f2fe',
+    backgroundColor: '#4f7df3',
     borderRadius: 11,
     paddingVertical: 10,
     paddingHorizontal: 12,
   },
-  grandChatBtnText: { color: '#040508', fontSize: 12.5, fontWeight: '900' },
+  grandChatBtnText: { color: '#ffffff', fontSize: 12.5, fontWeight: '800' },
   headerActionBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.25)',
+    borderColor: '#2d3444',
     borderRadius: 11,
     paddingVertical: 10,
     paddingHorizontal: 11,
   },
-  headerActionText: { color: '#38bdf8', fontSize: 12, fontWeight: '800' },
+  headerActionText: { color: '#93b4fa', fontSize: 12, fontWeight: '800' },
 
   ingestCard: {
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     borderRadius: 16,
     padding: 13,
     borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.14)',
+    borderColor: '#222733',
     gap: 10,
   },
-  ingestTitle: { color: '#f8fafc', fontSize: 13.5, fontWeight: '800' },
+  ingestTitle: { color: '#f3f4f6', fontSize: 13.5, fontWeight: '800' },
   urlInput: {
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     borderRadius: 11,
     borderWidth: 1,
-    borderColor: '#1e293b',
-    color: '#f8fafc',
+    borderColor: '#222733',
+    color: '#f3f4f6',
     fontSize: 13,
     paddingHorizontal: 12,
     paddingVertical: 10,
@@ -1228,34 +1228,34 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
   },
   reprocessWrap: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  reprocessText: { color: '#94a3b8', fontSize: 12, fontWeight: '700' },
+  reprocessText: { color: '#a1a1aa', fontSize: 12, fontWeight: '700' },
   ingestBtnsRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
   mp4Btn: {
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.28)',
+    borderColor: '#2d3444',
     borderRadius: 10,
     paddingHorizontal: 11,
     paddingVertical: 9,
   },
-  mp4BtnText: { color: '#38bdf8', fontSize: 12, fontWeight: '800' },
+  mp4BtnText: { color: '#93b4fa', fontSize: 12, fontWeight: '800' },
   extractBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#00f2fe',
+    backgroundColor: '#4f7df3',
     borderRadius: 10,
     paddingHorizontal: 13,
     paddingVertical: 9,
   },
-  extractBtnText: { color: '#040508', fontSize: 12.5, fontWeight: '900' },
+  extractBtnText: { color: '#ffffff', fontSize: 12.5, fontWeight: '800' },
 
   queueWrap: {
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     borderRadius: 16,
     padding: 12,
     borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.16)',
+    borderColor: '#222733',
     gap: 10,
   },
   queueHeader: {
@@ -1264,59 +1264,59 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   queueHeaderLeft: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  queueTitle: { color: '#f8fafc', fontSize: 13, fontWeight: '800' },
+  queueTitle: { color: '#f3f4f6', fontSize: 13, fontWeight: '800' },
   liveQueueBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: 'rgba(0, 242, 254, 0.12)',
+    backgroundColor: 'rgba(79, 125, 243, 0.12)',
     borderRadius: 10,
     paddingHorizontal: 8,
     paddingVertical: 3,
   },
-  liveDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#00f2fe' },
-  liveQueueText: { color: '#00f2fe', fontSize: 10.5, fontWeight: '800' },
-  queueCollapseText: { color: '#38bdf8', fontSize: 11.5, fontWeight: '700' },
+  liveDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#4f7df3' },
+  liveQueueText: { color: '#93b4fa', fontSize: 10.5, fontWeight: '800' },
+  queueCollapseText: { color: '#93b4fa', fontSize: 11.5, fontWeight: '700' },
   jobsCarousel: { gap: 10, paddingRight: 4 },
   jobCard: {
     width: 276,
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     borderRadius: 12,
     padding: 11,
     borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.22)',
+    borderColor: '#222733',
     gap: 8,
   },
-  jobCardDone: { borderColor: 'rgba(16, 185, 129, 0.4)' },
-  jobCardBlocked: { borderColor: 'rgba(245, 158, 11, 0.45)' },
-  jobCardError: { borderColor: 'rgba(244, 63, 94, 0.45)' },
+  jobCardDone: { borderColor: 'rgba(34, 197, 94, 0.35)' },
+  jobCardBlocked: { borderColor: 'rgba(245, 158, 11, 0.35)' },
+  jobCardError: { borderColor: 'rgba(239, 68, 68, 0.35)' },
   jobTopRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: 8,
   },
-  jobTitle: { flex: 1, color: '#f8fafc', fontSize: 12.5, fontWeight: '800' },
+  jobTitle: { flex: 1, color: '#f3f4f6', fontSize: 12.5, fontWeight: '800' },
   jobStatusPill: {
-    backgroundColor: '#080a10',
+    backgroundColor: '#0f1217',
     borderRadius: 8,
     paddingHorizontal: 7,
     paddingVertical: 3,
   },
-  jobStatusText: { color: '#38bdf8', fontSize: 10, fontWeight: '700' },
+  jobStatusText: { color: '#93b4fa', fontSize: 10, fontWeight: '700' },
   stepperRow: { flexDirection: 'row', gap: 4 },
   stepItem: { flex: 1, gap: 3, alignItems: 'center' },
   stepBar: {
     width: '100%',
     height: 4,
     borderRadius: 2,
-    backgroundColor: '#1e293b',
+    backgroundColor: '#222733',
   },
-  stepBarDone: { backgroundColor: '#10b981' },
-  stepBarActive: { backgroundColor: '#00f2fe' },
-  stepLabel: { color: '#64748b', fontSize: 8.5, fontWeight: '700' },
+  stepBarDone: { backgroundColor: '#22c55e' },
+  stepBarActive: { backgroundColor: '#4f7df3' },
+  stepLabel: { color: '#71717a', fontSize: 8.5, fontWeight: '700' },
   stepLabelActive: { color: '#e2e8f0' },
-  jobMessage: { color: '#94a3b8', fontSize: 11.5, lineHeight: 16 },
+  jobMessage: { color: '#a1a1aa', fontSize: 11.5, lineHeight: 16 },
   jobActionsRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1324,27 +1324,27 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   jobActionBtn: {
-    backgroundColor: 'rgba(56, 189, 248, 0.14)',
+    backgroundColor: 'rgba(79, 125, 243, 0.12)',
     borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.3)',
+    borderColor: 'rgba(79, 125, 243, 0.25)',
     borderRadius: 8,
     paddingHorizontal: 9,
     paddingVertical: 5,
   },
-  jobActionText: { color: '#38bdf8', fontSize: 11, fontWeight: '800' },
-  jobActionPrimary: { backgroundColor: '#00f2fe', borderColor: '#00f2fe' },
-  jobActionPrimaryText: { color: '#040508', fontSize: 11, fontWeight: '900' },
+  jobActionText: { color: '#93b4fa', fontSize: 11, fontWeight: '800' },
+  jobActionPrimary: { backgroundColor: '#4f7df3', borderColor: '#4f7df3' },
+  jobActionPrimaryText: { color: '#ffffff', fontSize: 11, fontWeight: '800' },
   jobDelBtn: { paddingHorizontal: 6, paddingVertical: 4 },
-  jobDelText: { color: '#64748b', fontSize: 13, fontWeight: '800' },
+  jobDelText: { color: '#71717a', fontSize: 13, fontWeight: '800' },
 
   explorerBar: { gap: 10 },
   modeSwitch: {
     flexDirection: 'row',
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     borderRadius: 12,
     padding: 3,
     borderWidth: 1,
-    borderColor: '#1a2236',
+    borderColor: '#222733',
   },
   modeTab: {
     flex: 1,
@@ -1353,66 +1353,66 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   modeTabActive: {
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     borderWidth: 1,
-    borderColor: 'rgba(0, 242, 254, 0.35)',
+    borderColor: 'rgba(79, 125, 243, 0.25)',
   },
-  modeTabText: { color: '#64748b', fontSize: 12.5, fontWeight: '700' },
-  modeTabTextActive: { color: '#00f2fe', fontWeight: '900' },
+  modeTabText: { color: '#71717a', fontSize: 12.5, fontWeight: '700' },
+  modeTabTextActive: { color: '#93b4fa', fontWeight: '900' },
 
   searchWrap: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     borderRadius: 11,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#222733',
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
-  searchInput: { flex: 1, color: '#f8fafc', fontSize: 13, paddingVertical: 2 },
-  clearSearch: { color: '#64748b', fontSize: 14, fontWeight: '700', paddingHorizontal: 4 },
+  searchInput: { flex: 1, color: '#f3f4f6', fontSize: 13, paddingVertical: 2 },
+  clearSearch: { color: '#71717a', fontSize: 14, fontWeight: '700', paddingHorizontal: 4 },
 
   domainPillsRow: { gap: 6, paddingRight: 6 },
   domainPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#222733',
     borderRadius: 16,
     paddingHorizontal: 11,
     paddingVertical: 6,
   },
   domainPillActive: {
-    borderColor: '#00f2fe',
-    backgroundColor: 'rgba(0, 242, 254, 0.14)',
+    borderColor: '#4f7df3',
+    backgroundColor: 'rgba(79, 125, 243, 0.14)',
   },
   domainDot: { width: 7, height: 7, borderRadius: 4 },
-  domainPillText: { color: '#94a3b8', fontSize: 11.5, fontWeight: '700' },
-  domainPillTextActive: { color: '#00f2fe' },
+  domainPillText: { color: '#a1a1aa', fontSize: 11.5, fontWeight: '700' },
+  domainPillTextActive: { color: '#93b4fa' },
 
   listEmptyCard: {
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     borderRadius: 16,
     padding: 28,
     borderWidth: 1,
-    borderColor: '#151b2a',
+    borderColor: '#222733',
     alignItems: 'center',
     gap: 6,
   },
-  listEmptyTitle: { color: '#f8fafc', fontSize: 15, fontWeight: '800' },
-  listEmptySub: { color: '#64748b', fontSize: 12.5, textAlign: 'center', lineHeight: 18 },
+  listEmptyTitle: { color: '#f3f4f6', fontSize: 15, fontWeight: '800' },
+  listEmptySub: { color: '#71717a', fontSize: 12.5, textAlign: 'center', lineHeight: 18 },
 
   topicsWrap: { gap: 10 },
   topicGroupCard: {
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     borderRadius: 15,
     padding: 12,
     borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.14)',
+    borderColor: '#222733',
     gap: 8,
   },
   hubRow: {
@@ -1450,26 +1450,26 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingLeft: 10,
     borderLeftWidth: 2,
-    borderLeftColor: '#1e293b',
+    borderLeftColor: '#222733',
   },
   childRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     borderRadius: 10,
     padding: 10,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#222733',
   },
   childDot: { width: 8, height: 8, borderRadius: 4 },
-  childTitle: { color: '#f8fafc', fontSize: 13, fontWeight: '700' },
+  childTitle: { color: '#f3f4f6', fontSize: 13, fontWeight: '700' },
   statusBadge: {
     borderWidth: 1,
     borderRadius: 8,
     paddingHorizontal: 8,
     paddingVertical: 3,
-    backgroundColor: '#080a10',
+    backgroundColor: '#0f1217',
   },
   statusBadgeText: { fontSize: 10, fontWeight: '800' },
 });

@@ -139,11 +139,11 @@ export default function BuilderScreen() {
         <View style={styles.phaseBanner}>
           <Text style={styles.phaseLabel}>Phase 1: Consultation Mode (Default)</Text>
           <Text style={styles.phaseText}>Discuss ideas, tech stacks, design systems, schemas. No code generation yet.</Text>
-          <Text style={[styles.phaseLabel, { marginTop: 6, color: "#38bdf8" }]}>Phase 2: Code Generation Mode</Text>
+          <Text style={[styles.phaseLabel, { marginTop: 6, color: "#93b4fa" }]}>Phase 2: Code Generation Mode</Text>
           <Text style={styles.phaseText}>"start building" / "files banao" bolne pe full codebase generate hoga.</Text>
         </View>
         {loadingSessions ? (
-          <View style={styles.center}><ActivityIndicator size="large" color="#00f2fe" /></View>
+          <View style={styles.center}><ActivityIndicator size="large" color="#4f7df3" /></View>
         ) : sessions.length === 0 ? (
           <View style={styles.emptyState}>
             <Image source={require("../../assets/icon.png")} style={styles.emptyLogo} resizeMode="cover" />
@@ -199,7 +199,7 @@ export default function BuilderScreen() {
       )}
 
       {loadingMessages ? (
-        <View style={styles.center}><ActivityIndicator size="large" color="#00f2fe" /></View>
+        <View style={styles.center}><ActivityIndicator size="large" color="#4f7df3" /></View>
       ) : (
         <FlatList
           ref={listRef}
@@ -239,7 +239,7 @@ export default function BuilderScreen() {
 
       {sending && (
         <View style={styles.typingBar}>
-          <ActivityIndicator size="small" color="#00f2fe" />
+          <ActivityIndicator size="small" color="#4f7df3" />
           <Text style={styles.typingText}>Bob the Builder is thinking...</Text>
         </View>
       )}
@@ -271,67 +271,67 @@ export default function BuilderScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#040508" },
+  container: { flex: 1, backgroundColor: "#0b0d10" },
   center: { flex: 1, justifyContent: "center", alignItems: "center" },
-  header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: "rgba(56,189,248,0.1)" },
+  header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: "#222733" },
   headerLeft: { flexDirection: "row", alignItems: "center", gap: 10 },
-  headerLogo: { width: 36, height: 36, borderRadius: 10, borderWidth: 1, borderColor: "#00f2fe", overflow: "hidden" },
-  headerTitle: { fontSize: 17, fontWeight: "900", color: "#f8fafc" },
-  headerSub: { fontSize: 11, color: "#64748b", marginTop: 1 },
-  newBtn: { backgroundColor: "rgba(0,242,254,0.12)", paddingHorizontal: 14, paddingVertical: 7, borderRadius: 10, borderWidth: 1, borderColor: "rgba(0,242,254,0.3)" },
-  newBtnText: { color: "#00f2fe", fontSize: 13, fontWeight: "800" },
-  phaseBanner: { margin: 16, backgroundColor: "#0d111b", borderRadius: 12, padding: 12, borderWidth: 1, borderColor: "rgba(56,189,248,0.15)" },
-  phaseLabel: { color: "#00f2fe", fontSize: 11, fontWeight: "800", marginBottom: 2 },
-  phaseText: { color: "#64748b", fontSize: 11, lineHeight: 16 },
+  headerLogo: { width: 36, height: 36, borderRadius: 10, borderWidth: 1, borderColor: "#2d3444", overflow: "hidden" },
+  headerTitle: { fontSize: 17, fontWeight: "900", color: "#f3f4f6" },
+  headerSub: { fontSize: 11, color: "#71717a", marginTop: 1 },
+  newBtn: { backgroundColor: "rgba(79, 125, 243, 0.12)", paddingHorizontal: 14, paddingVertical: 7, borderRadius: 10, borderWidth: 1, borderColor: "rgba(79, 125, 243, 0.25)" },
+  newBtnText: { color: "#93b4fa", fontSize: 13, fontWeight: "800" },
+  phaseBanner: { margin: 16, backgroundColor: "#141820", borderRadius: 12, padding: 12, borderWidth: 1, borderColor: "#222733" },
+  phaseLabel: { color: "#6b93f8", fontSize: 11, fontWeight: "800", marginBottom: 2 },
+  phaseText: { color: "#a1a1aa", fontSize: 11, lineHeight: 16 },
   emptyState: { flex: 1, justifyContent: "center", alignItems: "center", paddingHorizontal: 28 },
-  emptyLogo: { width: 80, height: 80, borderRadius: 24, borderWidth: 1.5, borderColor: "#00f2fe", overflow: "hidden", marginBottom: 16 },
-  emptyTitle: { fontSize: 20, fontWeight: "900", color: "#f8fafc", marginBottom: 6, textAlign: "center" },
-  emptySub: { fontSize: 12, color: "#64748b", textAlign: "center", lineHeight: 17, marginBottom: 24 },
-  startBtn: { backgroundColor: "#00f2fe", paddingHorizontal: 24, paddingVertical: 13, borderRadius: 12, shadowColor: "#00f2fe", shadowOpacity: 0.35, shadowRadius: 10, elevation: 6 },
-  startBtnText: { color: "#040508", fontSize: 14, fontWeight: "900" },
-  sessionCard: { backgroundColor: "#0d111b", borderRadius: 14, padding: 14, borderWidth: 1, borderColor: "rgba(56,189,248,0.14)", flexDirection: "row", alignItems: "center" },
+  emptyLogo: { width: 80, height: 80, borderRadius: 24, borderWidth: 1, borderColor: "#2d3444", overflow: "hidden", marginBottom: 16 },
+  emptyTitle: { fontSize: 20, fontWeight: "900", color: "#f3f4f6", marginBottom: 6, textAlign: "center" },
+  emptySub: { fontSize: 12, color: "#71717a", textAlign: "center", lineHeight: 17, marginBottom: 24 },
+  startBtn: { backgroundColor: "#4f7df3", paddingHorizontal: 24, paddingVertical: 13, borderRadius: 12 },
+  startBtnText: { color: "#ffffff", fontSize: 14, fontWeight: "800" },
+  sessionCard: { backgroundColor: "#141820", borderRadius: 14, padding: 14, borderWidth: 1, borderColor: "#222733", flexDirection: "row", alignItems: "center" },
   sessionLeft: { flex: 1, flexDirection: "row", alignItems: "center", gap: 12 },
   sessionIcon: { fontSize: 22 },
-  sessionTitle: { fontSize: 14, fontWeight: "700", color: "#f8fafc" },
-  sessionType: { fontSize: 11, color: "#38bdf8", marginTop: 2, fontWeight: "600" },
+  sessionTitle: { fontSize: 14, fontWeight: "700", color: "#f3f4f6" },
+  sessionType: { fontSize: 11, color: "#93b4fa", marginTop: 2, fontWeight: "600" },
   delBtn: { padding: 8 },
-  delBtnText: { color: "#475569", fontSize: 14, fontWeight: "700" },
-  chatHeader: { flexDirection: "row", alignItems: "center", paddingHorizontal: 12, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: "rgba(56,189,248,0.1)", gap: 10 },
+  delBtnText: { color: "#71717a", fontSize: 14, fontWeight: "700" },
+  chatHeader: { flexDirection: "row", alignItems: "center", paddingHorizontal: 12, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: "#222733", gap: 10 },
   backBtn: { paddingVertical: 6, paddingRight: 8 },
-  backText: { color: "#38bdf8", fontSize: 14, fontWeight: "700" },
-  chatTitle: { fontSize: 15, fontWeight: "800", color: "#f8fafc" },
-  chatSub: { fontSize: 10, color: "#64748b", marginTop: 1 },
-  savedBadge: { backgroundColor: "rgba(16,185,129,0.15)", paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, borderWidth: 1, borderColor: "rgba(16,185,129,0.3)" },
-  savedText: { color: "#10b981", fontSize: 10, fontWeight: "800" },
-  notesBar: { maxHeight: 40, borderBottomWidth: 1, borderBottomColor: "rgba(56,189,248,0.08)" },
-  noteChip: { backgroundColor: "rgba(56,189,248,0.08)", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6, borderWidth: 1, borderColor: "rgba(56,189,248,0.18)" },
-  noteChipText: { color: "#38bdf8", fontSize: 10, fontWeight: "600" },
+  backText: { color: "#93b4fa", fontSize: 14, fontWeight: "700" },
+  chatTitle: { fontSize: 15, fontWeight: "800", color: "#f3f4f6" },
+  chatSub: { fontSize: 10, color: "#71717a", marginTop: 1 },
+  savedBadge: { backgroundColor: "rgba(34, 197, 94, 0.12)", paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, borderWidth: 1, borderColor: "rgba(34, 197, 94, 0.25)" },
+  savedText: { color: "#22c55e", fontSize: 10, fontWeight: "800" },
+  notesBar: { maxHeight: 40, borderBottomWidth: 1, borderBottomColor: "#222733" },
+  noteChip: { backgroundColor: "rgba(79, 125, 243, 0.12)", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6, borderWidth: 1, borderColor: "rgba(79, 125, 243, 0.25)" },
+  noteChipText: { color: "#93b4fa", fontSize: 10, fontWeight: "600" },
   msgList: { paddingHorizontal: 14, paddingTop: 14 },
   msgRow: { flexDirection: "row", marginBottom: 12, alignItems: "flex-start", gap: 8 },
   userRow: { justifyContent: "flex-end" },
   asstRow: { justifyContent: "flex-start" },
-  avatar: { width: 30, height: 30, borderRadius: 10, borderWidth: 1, borderColor: "rgba(0,242,254,0.35)", marginTop: 2, overflow: "hidden" },
+  avatar: { width: 30, height: 30, borderRadius: 10, borderWidth: 1, borderColor: "#2d3444", marginTop: 2, overflow: "hidden" },
   bubble: { maxWidth: "82%", borderRadius: 16, paddingHorizontal: 14, paddingVertical: 10 },
-  userBubble: { backgroundColor: "#131826", borderWidth: 1, borderColor: "rgba(0,242,254,0.35)", borderBottomRightRadius: 4 },
-  asstBubble: { backgroundColor: "#0d111b", borderWidth: 1, borderColor: "rgba(56,189,248,0.12)", borderBottomLeftRadius: 4 },
-  senderLabel: { color: "#38bdf8", fontSize: 10, fontWeight: "800", marginBottom: 4 },
+  userBubble: { backgroundColor: "#1a1f29", borderWidth: 1, borderColor: "rgba(79, 125, 243, 0.25)", borderBottomRightRadius: 4 },
+  asstBubble: { backgroundColor: "#141820", borderWidth: 1, borderColor: "#222733", borderBottomLeftRadius: 4 },
+  senderLabel: { color: "#93b4fa", fontSize: 10, fontWeight: "800", marginBottom: 4 },
   msgText: { fontSize: 14, lineHeight: 20 },
-  userText: { color: "#f8fafc" },
+  userText: { color: "#f3f4f6" },
   asstText: { color: "#e2e8f0" },
   emptyChat: { alignItems: "center", paddingTop: 30, paddingHorizontal: 16 },
-  emptyChatLogo: { width: 80, height: 80, borderRadius: 24, borderWidth: 1.5, borderColor: "#00f2fe", overflow: "hidden", marginBottom: 14 },
-  emptyChatTitle: { fontSize: 18, fontWeight: "900", color: "#f8fafc", marginBottom: 4 },
-  emptyChatSub: { fontSize: 12, color: "#64748b", textAlign: "center", lineHeight: 16, marginBottom: 20 },
+  emptyChatLogo: { width: 80, height: 80, borderRadius: 24, borderWidth: 1, borderColor: "#2d3444", overflow: "hidden", marginBottom: 14 },
+  emptyChatTitle: { fontSize: 18, fontWeight: "900", color: "#f3f4f6", marginBottom: 4 },
+  emptyChatSub: { fontSize: 12, color: "#71717a", textAlign: "center", lineHeight: 16, marginBottom: 20 },
   qpWrap: { gap: 8, width: "100%" },
-  qpChip: { backgroundColor: "#0d111b", paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: "rgba(56,189,248,0.14)" },
-  qpText: { color: "#38bdf8", fontSize: 12, fontWeight: "600" },
+  qpChip: { backgroundColor: "#141820", paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: "#222733" },
+  qpText: { color: "#93b4fa", fontSize: 12, fontWeight: "600" },
   typingBar: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 8, gap: 8 },
-  typingText: { color: "#38bdf8", fontSize: 12, fontWeight: "600" },
-  inputWrap: { backgroundColor: "#040508", paddingTop: 6 },
-  inputRow: { flexDirection: "row", alignItems: "flex-end", backgroundColor: "#0d111b", borderRadius: 24, borderWidth: 1, borderColor: "rgba(56,189,248,0.25)", paddingHorizontal: 14, paddingVertical: 6, gap: 8 },
-  input: { flex: 1, color: "#f8fafc", fontSize: 14, maxHeight: 100, paddingTop: 8, paddingBottom: 8 },
-  sendBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: "#00f2fe", alignItems: "center", justifyContent: "center", marginBottom: 2, shadowColor: "#00f2fe", shadowOpacity: 0.4, shadowRadius: 8 },
-  sendBtnOff: { backgroundColor: "#1e293b", shadowOpacity: 0 },
-  sendIcon: { color: "#040508", fontSize: 16, fontWeight: "900" },
-  hint: { color: "#334155", fontSize: 10, textAlign: "center", marginTop: 4, marginBottom: 2 },
+  typingText: { color: "#93b4fa", fontSize: 12, fontWeight: "600" },
+  inputWrap: { backgroundColor: "#0b0d10", paddingTop: 6 },
+  inputRow: { flexDirection: "row", alignItems: "flex-end", backgroundColor: "#141820", borderRadius: 24, borderWidth: 1, borderColor: "#222733", paddingHorizontal: 14, paddingVertical: 6, gap: 8 },
+  input: { flex: 1, color: "#f3f4f6", fontSize: 14, maxHeight: 100, paddingTop: 8, paddingBottom: 8 },
+  sendBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: "#4f7df3", alignItems: "center", justifyContent: "center", marginBottom: 2 },
+  sendBtnOff: { backgroundColor: "#1a1f29" },
+  sendIcon: { color: "#ffffff", fontSize: 16, fontWeight: "900" },
+  hint: { color: "#71717a", fontSize: 10, textAlign: "center", marginTop: 4, marginBottom: 2 },
 });

@@ -24,6 +24,13 @@ const SEVERITY_ORDER: Record<string, number> = {
   info: 4,
 };
 
+const scoreAccent = (score?: number) => {
+  if (typeof score !== 'number') return 'var(--accent)';
+  if (score >= 85) return 'var(--status-ok)';
+  if (score >= 65) return 'var(--status-warn)';
+  return 'var(--status-err)';
+};
+
 export const TasteBuilderPage: React.FC<TasteBuilderPageProps> = ({
   defaultWorkspace,
   onSendToAgy,
@@ -122,7 +129,15 @@ export const TasteBuilderPage: React.FC<TasteBuilderPageProps> = ({
     onSendToAgy(prompt, targetDir);
   };
 
-  const sortedFindings = [...(report?.findings || [])]
+  const allFindings = report?.findings || [];
+  const sevCounts = {
+    critical: allFindings.filter((f) => f.severity === 'critical').length,
+    high: allFindings.filter((f) => f.severity === 'high').length,
+    medium: allFindings.filter((f) => f.severity === 'medium').length,
+    low: allFindings.filter((f) => f.severity === 'low').length,
+  };
+
+  const sortedFindings = [...allFindings]
     .filter((f) => severityFilter === 'all' || f.severity === severityFilter)
     .sort((a, b) => (SEVERITY_ORDER[a.severity] ?? 9) - (SEVERITY_ORDER[b.severity] ?? 9));
 
@@ -132,37 +147,52 @@ export const TasteBuilderPage: React.FC<TasteBuilderPageProps> = ({
     return 'var(--text-secondary)';
   };
 
+  const severityBg = (sev: string) => {
+    if (sev === 'critical' || sev === 'high') return 'var(--status-err-soft)';
+    if (sev === 'medium') return 'var(--status-warn-soft)';
+    return 'var(--bg-elevated)';
+  };
+
   return (
     <div className="h-full overflow-y-auto p-6">
       <div className="max-w-5xl mx-auto space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h1 className="text-lg font-semibold tracking-tight flex items-center gap-2">
-              <ShieldCheck size={18} style={{ color: 'var(--accent)' }} />
-              <span>Taste-Builder Security &amp; UI/UX Lab</span>
-            </h1>
-            <p className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
-              Red-team SAST/AST/DAST/IDOR checks, Anti-Slop TasteSkill, WebGL inspection, and multi-device Playwright QA.
-            </p>
+          <div className="flex items-center gap-3">
+            <div
+              className="w-9 h-9 rounded-lg border flex items-center justify-center shrink-0"
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                borderColor: 'var(--border-strong)',
+                color: 'var(--accent)',
+              }}
+            >
+              <ShieldCheck size={18} />
+            </div>
+            <div>
+              <h1 className="text-lg font-semibold tracking-tight">
+                Taste-Builder Security &amp; UI/UX Lab
+              </h1>
+              <p className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+                Red-team SAST/AST/DAST/IDOR checks, Anti-Slop TasteSkill, WebGL inspection, and multi-device Playwright QA.
+              </p>
+            </div>
           </div>
         </div>
 
         {/* Runner Configuration Card */}
-        <div
-          className="p-4 rounded-lg border space-y-3"
-          style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
-        >
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div className="surface-card p-5 rounded-xl space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
             <div>
-              <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
+              <label htmlFor="taste-target-dir" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
                 Target Project Folder
               </label>
               <div className="flex gap-2">
                 <input
+                  id="taste-target-dir"
                   type="text"
                   value={targetDir}
                   onChange={(e) => setTargetDir(e.target.value)}
-                  className="flex-1 px-3 py-1.5 rounded-md border text-xs font-mono outline-none"
+                  className="flex-1 px-3 py-1.5 rounded-md border text-xs font-mono outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                   style={{
                     backgroundColor: 'var(--bg-canvas)',
                     borderColor: 'var(--border-subtle)',
@@ -172,11 +202,7 @@ export const TasteBuilderPage: React.FC<TasteBuilderPageProps> = ({
                 <button
                   type="button"
                   onClick={handlePickDir}
-                  className="px-2.5 py-1.5 rounded-md border text-xs flex items-center gap-1"
-                  style={{
-                    backgroundColor: 'var(--bg-elevated)',
-                    borderColor: 'var(--border-subtle)',
-                  }}
+                  className="studio-btn-secondary"
                 >
                   <FolderOpen size={14} />
                   <span>Browse</span>
@@ -185,15 +211,16 @@ export const TasteBuilderPage: React.FC<TasteBuilderPageProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
+              <label htmlFor="taste-live-url" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
                 Live URL (optional for DAST &amp; Playwright)
               </label>
               <input
+                id="taste-live-url"
                 type="url"
                 value={url}
                 onChange={(e) => setUrl(e.target.value)}
                 placeholder="http://localhost:3000"
-                className="w-full px-3 py-1.5 rounded-md border text-xs font-mono outline-none"
+                className="w-full px-3 py-1.5 rounded-md border text-xs font-mono outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                 style={{
                   backgroundColor: 'var(--bg-canvas)',
                   borderColor: 'var(--border-subtle)',
@@ -203,8 +230,8 @@ export const TasteBuilderPage: React.FC<TasteBuilderPageProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
-            <div className="flex flex-wrap items-center gap-4 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+            <div className="flex flex-wrap items-center gap-4 text-xs" style={{ color: 'var(--text-secondary)' }}>
               <label className="flex items-center gap-1.5 cursor-pointer">
                 <input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} />
                 <span>Auto-start Dev Server (--live)</span>
@@ -227,18 +254,17 @@ export const TasteBuilderPage: React.FC<TasteBuilderPageProps> = ({
               type="button"
               disabled={running || !targetDir.trim()}
               onClick={handleRun}
-              className="flex items-center gap-1.5 px-4 py-1.5 rounded-md text-xs font-medium text-white disabled:opacity-50"
-              style={{ backgroundColor: 'var(--accent)' }}
+              className="studio-btn-primary disabled:opacity-50"
             >
               <Play size={13} />
-              <span>{running ? 'Running Audit…' : 'Run Taste-Builder Audit'}</span>
+              <span>{running ? 'Running Audit...' : 'Run Taste-Builder Audit'}</span>
             </button>
           </div>
         </div>
 
         {error && (
           <div
-            className="p-3 rounded-lg border text-xs flex items-center gap-2"
+            className="p-3.5 rounded-xl border text-xs flex items-center gap-2"
             style={{
               backgroundColor: 'var(--status-err-soft)',
               borderColor: 'var(--status-err)',
@@ -250,52 +276,92 @@ export const TasteBuilderPage: React.FC<TasteBuilderPageProps> = ({
           </div>
         )}
 
-        {/* Scorecards */}
+        {!report && !running && (
+          <div className="surface-card p-8 rounded-xl text-center space-y-2">
+            <ShieldCheck size={22} className="mx-auto" style={{ color: 'var(--accent)' }} />
+            <div className="text-sm font-medium">Ready for multi-engine security &amp; taste inspection</div>
+            <p className="text-xs max-w-md mx-auto" style={{ color: 'var(--text-secondary)' }}>
+              Select a workspace directory above and run Taste-Builder to compute security, taste, and responsive scores with actionable AGY fix tasks.
+            </p>
+          </div>
+        )}
+
+        {/* Scorecards & Severity Distribution */}
         {report && (
           <>
-            <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-              <div
-                className="p-3.5 rounded-lg border"
-                style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
-              >
-                <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+              <div className="surface-card p-4 rounded-xl">
+                <div className="text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
                   Overall Score
                 </div>
-                <div className="mt-1 text-2xl font-semibold tabular-nums">
-                  {report.overallScore ?? '—'}
+                <div className="mt-1.5 text-2xl font-semibold tabular-nums">
+                  {report.overallScore ?? '-'}
+                </div>
+                <div className="mt-2 h-1.5 w-full rounded-full overflow-hidden" style={{ backgroundColor: 'var(--bg-elevated)' }}>
+                  <div
+                    className="h-full rounded-full"
+                    style={{
+                      width: `${Math.min(100, Math.max(0, report.overallScore ?? 0))}%`,
+                      backgroundColor: scoreAccent(report.overallScore),
+                    }}
+                  />
                 </div>
               </div>
               {Object.entries(report.scores || {})
                 .slice(0, 4)
                 .map(([key, val]) => (
-                  <div
-                    key={key}
-                    className="p-3.5 rounded-lg border"
-                    style={{
-                      backgroundColor: 'var(--bg-surface)',
-                      borderColor: 'var(--border-subtle)',
-                    }}
-                  >
-                    <div className="text-[11px] capitalize" style={{ color: 'var(--text-muted)' }}>
+                  <div key={key} className="surface-card p-4 rounded-xl">
+                    <div className="text-[11px] font-medium capitalize" style={{ color: 'var(--text-muted)' }}>
                       {key}
                     </div>
-                    <div className="mt-1 text-2xl font-semibold tabular-nums">{val}</div>
+                    <div className="mt-1.5 text-2xl font-semibold tabular-nums">{val}</div>
+                    <div className="mt-2 h-1.5 w-full rounded-full overflow-hidden" style={{ backgroundColor: 'var(--bg-elevated)' }}>
+                      <div
+                        className="h-full rounded-full"
+                        style={{
+                          width: `${Math.min(100, Math.max(0, Number(val) || 0))}%`,
+                          backgroundColor: scoreAccent(Number(val)),
+                        }}
+                      />
+                    </div>
                   </div>
                 ))}
             </div>
 
-            {/* Sub-tabs */}
-            <div className="flex items-center justify-between gap-3 border-b pb-2" style={{ borderColor: 'var(--border-subtle)' }}>
-              <div className="flex items-center gap-2">
+            {/* Severity Distribution Bar */}
+            <div className="surface-card px-4 py-3 rounded-xl flex flex-wrap items-center justify-between gap-3">
+              <span className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+                Severity Distribution
+              </span>
+              <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono tabular-nums">
+                <span className="px-2 py-0.5 rounded" style={{ backgroundColor: 'var(--status-err-soft)', color: 'var(--status-err)' }}>
+                  CRITICAL: {sevCounts.critical}
+                </span>
+                <span className="px-2 py-0.5 rounded" style={{ backgroundColor: 'var(--status-err-soft)', color: 'var(--status-err)' }}>
+                  HIGH: {sevCounts.high}
+                </span>
+                <span className="px-2 py-0.5 rounded" style={{ backgroundColor: 'var(--status-warn-soft)', color: 'var(--status-warn)' }}>
+                  MEDIUM: {sevCounts.medium}
+                </span>
+                <span className="px-2 py-0.5 rounded" style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}>
+                  LOW: {sevCounts.low}
+                </span>
+              </div>
+            </div>
+
+            {/* Segmented Sub-tabs */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div
+                className="inline-flex rounded-lg border p-0.5 gap-0.5"
+                style={{ backgroundColor: 'var(--bg-rail)', borderColor: 'var(--border-subtle)' }}
+              >
                 <button
                   type="button"
                   onClick={() => setActiveSubTab('findings')}
-                  className="px-3 py-1 rounded text-xs font-medium border"
+                  className="px-3 py-1.5 rounded-md text-xs font-medium transition-colors duration-150"
                   style={{
-                    backgroundColor:
-                      activeSubTab === 'findings' ? 'var(--bg-elevated)' : 'transparent',
-                    borderColor:
-                      activeSubTab === 'findings' ? 'var(--border-strong)' : 'transparent',
+                    backgroundColor: activeSubTab === 'findings' ? 'var(--bg-elevated)' : 'transparent',
+                    color: activeSubTab === 'findings' ? 'var(--text-primary)' : 'var(--text-secondary)',
                   }}
                 >
                   Findings ({report.findings.length})
@@ -303,12 +369,10 @@ export const TasteBuilderPage: React.FC<TasteBuilderPageProps> = ({
                 <button
                   type="button"
                   onClick={() => setActiveSubTab('screenshots')}
-                  className="px-3 py-1 rounded text-xs font-medium border flex items-center gap-1"
+                  className="px-3 py-1.5 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors duration-150"
                   style={{
-                    backgroundColor:
-                      activeSubTab === 'screenshots' ? 'var(--bg-elevated)' : 'transparent',
-                    borderColor:
-                      activeSubTab === 'screenshots' ? 'var(--border-strong)' : 'transparent',
+                    backgroundColor: activeSubTab === 'screenshots' ? 'var(--bg-elevated)' : 'transparent',
+                    color: activeSubTab === 'screenshots' ? 'var(--text-primary)' : 'var(--text-secondary)',
                   }}
                 >
                   <Camera size={12} />
@@ -317,10 +381,10 @@ export const TasteBuilderPage: React.FC<TasteBuilderPageProps> = ({
                 <button
                   type="button"
                   onClick={() => setActiveSubTab('logs')}
-                  className="px-3 py-1 rounded text-xs font-medium border flex items-center gap-1"
+                  className="px-3 py-1.5 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors duration-150"
                   style={{
                     backgroundColor: activeSubTab === 'logs' ? 'var(--bg-elevated)' : 'transparent',
-                    borderColor: activeSubTab === 'logs' ? 'var(--border-strong)' : 'transparent',
+                    color: activeSubTab === 'logs' ? 'var(--text-primary)' : 'var(--text-secondary)',
                   }}
                 >
                   <Terminal size={12} />
@@ -332,7 +396,8 @@ export const TasteBuilderPage: React.FC<TasteBuilderPageProps> = ({
                 <select
                   value={severityFilter}
                   onChange={(e) => setSeverityFilter(e.target.value)}
-                  className="px-2 py-1 rounded border text-xs outline-none"
+                  aria-label="Filter findings by severity"
+                  className="px-2.5 py-1.5 rounded-md border text-xs outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                   style={{
                     backgroundColor: 'var(--bg-surface)',
                     borderColor: 'var(--border-subtle)',
@@ -349,33 +414,25 @@ export const TasteBuilderPage: React.FC<TasteBuilderPageProps> = ({
             </div>
 
             {activeSubTab === 'findings' && (
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 {sortedFindings.length === 0 ? (
-                  <div
-                    className="p-5 rounded-lg border text-xs text-center"
-                    style={{
-                      backgroundColor: 'var(--bg-surface)',
-                      borderColor: 'var(--border-subtle)',
-                      color: 'var(--text-secondary)',
-                    }}
-                  >
+                  <div className="surface-card p-6 rounded-xl text-xs text-center" style={{ color: 'var(--text-secondary)' }}>
                     No findings in this filter. Your project passed cleanly.
                   </div>
                 ) : (
                   sortedFindings.map((f, idx) => (
                     <div
                       key={f.id || idx}
-                      className="p-4 rounded-lg border flex items-start justify-between gap-4"
-                      style={{
-                        backgroundColor: 'var(--bg-surface)',
-                        borderColor: 'var(--border-subtle)',
-                      }}
+                      className="surface-card p-4 rounded-xl flex flex-col sm:flex-row sm:items-start justify-between gap-4"
                     >
-                      <div className="space-y-1 min-w-0">
-                        <div className="flex items-center gap-2">
+                      <div className="space-y-1.5 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span
-                            className="text-[11px] font-mono uppercase font-semibold"
-                            style={{ color: severityColor(f.severity) }}
+                            className="px-1.5 py-0.5 rounded text-[10px] font-mono uppercase font-semibold"
+                            style={{
+                              color: severityColor(f.severity),
+                              backgroundColor: severityBg(f.severity),
+                            }}
                           >
                             {f.severity}
                           </span>
@@ -399,13 +456,13 @@ export const TasteBuilderPage: React.FC<TasteBuilderPageProps> = ({
                           </div>
                         )}
                         {f.description && (
-                          <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                          <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
                             {f.description}
                           </p>
                         )}
                         {f.remediation && (
-                          <p className="text-xs flex items-center gap-1" style={{ color: 'var(--text-muted)' }}>
-                            <Wrench size={11} />
+                          <p className="text-xs flex items-center gap-1.5" style={{ color: 'var(--text-muted)' }}>
+                            <Wrench size={11} className="shrink-0" />
                             <span>{f.remediation}</span>
                           </p>
                         )}
@@ -414,11 +471,7 @@ export const TasteBuilderPage: React.FC<TasteBuilderPageProps> = ({
                       <button
                         type="button"
                         onClick={() => handleFixFindingWithAgy(f)}
-                        className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-xs font-medium"
-                        style={{
-                          backgroundColor: 'var(--bg-elevated)',
-                          borderColor: 'var(--border-strong)',
-                        }}
+                        className="shrink-0 studio-btn-secondary"
                       >
                         <Bot size={13} style={{ color: 'var(--accent)' }} />
                         <span>Fix with AGY</span>
@@ -432,16 +485,9 @@ export const TasteBuilderPage: React.FC<TasteBuilderPageProps> = ({
             {activeSubTab === 'screenshots' && (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {(report.screenshots || []).map((s) => (
-                  <div
-                    key={s.path}
-                    className="rounded-lg border overflow-hidden"
-                    style={{
-                      backgroundColor: 'var(--bg-surface)',
-                      borderColor: 'var(--border-subtle)',
-                    }}
-                  >
+                  <div key={s.path} className="surface-card rounded-xl overflow-hidden">
                     <div
-                      className="px-3 py-2 border-b text-xs font-mono flex items-center justify-between"
+                      className="px-3.5 py-2.5 border-b text-xs font-mono flex items-center justify-between"
                       style={{ borderColor: 'var(--border-subtle)' }}
                     >
                       <span>{s.viewport}</span>
@@ -449,7 +495,7 @@ export const TasteBuilderPage: React.FC<TasteBuilderPageProps> = ({
                         type="button"
                         onClick={() => void window.bobDesktop.openPathInExplorer(s.path)}
                         className="underline text-[11px]"
-                        style={{ color: 'var(--text-muted)' }}
+                        style={{ color: 'var(--accent-2)' }}
                       >
                         Open File
                       </button>
@@ -462,7 +508,7 @@ export const TasteBuilderPage: React.FC<TasteBuilderPageProps> = ({
                       />
                     ) : (
                       <div className="p-6 text-xs" style={{ color: 'var(--text-muted)' }}>
-                        Loading screenshot…
+                        Loading screenshot...
                       </div>
                     )}
                   </div>
@@ -472,7 +518,7 @@ export const TasteBuilderPage: React.FC<TasteBuilderPageProps> = ({
 
             {activeSubTab === 'logs' && (
               <pre
-                className="p-4 rounded-lg border text-xs font-mono overflow-x-auto max-h-96"
+                className="p-4 rounded-xl border text-xs font-mono overflow-x-auto max-h-96"
                 style={{
                   backgroundColor: 'var(--bg-rail)',
                   borderColor: 'var(--border-subtle)',

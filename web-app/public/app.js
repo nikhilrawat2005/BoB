@@ -4192,7 +4192,7 @@ function hqCard(o) {
     <div class="hq-item"><span class="status-dot ${i.dot || 'grey'}"></span><div class="hq-item-text"><span class="hq-item-title">${escHtml(i.text)}</span><span class="hq-item-sub">${escHtml(i.sub || '')}</span></div></div>
   `).join('');
   return `
-    <div class="card ${o.color ? 'card-' + o.color : ''}" data-open="${escHtml(o.id)}">
+    <div class="card hq-card ${o.color ? 'card-' + o.color : ''}" data-open="${escHtml(o.id)}">
       <div class="card-top">
         <div class="card-icon">${o.icon}</div>
         <span class="card-badge">${escHtml(o.badge || '')}</span>
@@ -4289,7 +4289,7 @@ async function loadHQSummary() {
   }
 
   if (titleEl) titleEl.textContent = '🏠 Bob HQ';
-  if (subEl) subEl.textContent = 'Interconnected headquarters — saare modules ek nazar me, har ek ka apna alag mind.';
+  if (subEl) subEl.textContent = 'Interconnected headquarters: saare modules ek nazar me, har ek ka apna alag mind.';
 
   grid.innerHTML = '<div class="empty-msg">Loading HQ…</div>';
   try {
@@ -5589,7 +5589,7 @@ function renderSeoIssues(site) {
             ${allCompiled.length} total issues compiled across Crawl, Topics, Dashboard & Pages — 
             <span style="color:#f87171;font-weight:700;">${counts.high} high</span> · 
             <span style="color:#fbbf24;font-weight:700;">${counts.medium} med</span> · 
-            <span style="color:#38bdf8;font-weight:700;">${counts.low} low</span>
+            <span style="color:var(--accent-dim);font-weight:700;">${counts.low} low</span>
           </div>
         </div>
         <!-- 1-Click Copy & PDF Actions -->
@@ -6037,12 +6037,12 @@ function renderSeoKeywords(site) {
   const isReal = (k) => !!k && k.source && k.source !== 'estimated' && typeof k.volume === 'number' && typeof k.competitionIndex === 'number';
   const hasRealMetrics = kws.some(isReal);
   const blankCell = '<span style="color:var(--text3);">—</span>';
-  const fmtRank = (k) => { const pos = typeof k.currentRank === 'number' && k.currentRank > 0 ? k.currentRank : null; return pos ? `<span style="font-weight:800;color:${pos <= 3 ? 'var(--green)' : pos <= 10 ? '#38bdf8' : pos <= 30 ? 'var(--amber)' : 'var(--text2)'};">#${pos}</span>` : '<span style="color:var(--text3);">—</span>'; };
+  const fmtRank = (k) => { const pos = typeof k.currentRank === 'number' && k.currentRank > 0 ? k.currentRank : null; return pos ? `<span style="font-weight:800;color:${pos <= 3 ? 'var(--green)' : pos <= 10 ? 'var(--accent-dim)' : pos <= 30 ? 'var(--amber)' : 'var(--text2)'};">#${pos}</span>` : '<span style="color:var(--text3);">—</span>'; };
   const fmtTrend = (k) => {
     const rh = (Array.isArray(k.rankHistory) ? k.rankHistory : []).map(r => typeof r.position === 'number' && r.position > 0 ? r.position : null).filter(n => n !== null);
     if (!rh.length) return '<span style="color:var(--text3);">—</span>';
     const now = rh[rh.length - 1];
-    if (rh.length === 1) return '<span style="color:#38bdf8;">new</span>';
+    if (rh.length === 1) return '<span style="color:var(--accent-dim);">new</span>';
     const prev = rh[rh.length - 2];
     if (now < prev) return `<span style="color:var(--green);font-weight:700;">▲ ${prev - now}</span>`;
     if (now > prev) return `<span style="color:#f87171;font-weight:700;">▼ ${now - prev}</span>`;
@@ -6090,7 +6090,7 @@ function renderSeoKeywords(site) {
     return `<tr style="border-bottom:1px solid #ffffff0d;">
       <td style="padding:7px 8px;font-weight:600;color:var(--text1);white-space:nowrap;">
         ${escHtml(k.keyword)}
-        ${promos ? `<span style="font-size:8px;padding:1px 4px;border-radius:3px;background:rgba(56,189,248,0.12);color:#38bdf8;margin-left:4px;">${escHtml(lastSrc)}</span>` : ''}
+        ${promos ? `<span style="font-size:8px;padding:1px 4px;border-radius:3px;background:var(--accent-soft);color:var(--accent-dim);margin-left:4px;">${escHtml(lastSrc)}</span>` : ''}
       </td>
       <td style="padding:7px 8px;text-align:right;color:var(--text2);">${real ? fmtVol(k.volume) : blankCell}</td>
       <td style="padding:7px 8px;text-align:center;">${real ? `<span class="seo-badge-tag ${compClass(k.competitionIndex)}" style="font-size:9px;">${compLabel(k.competitionIndex)}</span>` : blankCell}</td>
@@ -6136,7 +6136,7 @@ function renderSeoKeywords(site) {
   const compRows = comps.length ? comps.map(c => `
     <div style="display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid #ffffff0d;">
       <span style="font-size:11px;font-weight:600;color:var(--text1);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escHtml(c.url)}">${escHtml(c.url)}</span>
-      <span style="font-size:9px;padding:1px 5px;border-radius:3px;background:${c.source === 'user' ? 'rgba(52,211,153,0.12)' : 'rgba(56,189,248,0.12)'};color:${c.source === 'user' ? 'var(--green)' : '#38bdf8'};">${c.source === 'user' ? 'USER' : 'AUTO'}</span>
+      <span style="font-size:9px;padding:1px 5px;border-radius:3px;background:${c.source === 'user' ? 'rgba(var(--green-rgb),0.12)' : 'var(--accent-soft)'};color:${c.source === 'user' ? 'var(--green)' : 'var(--accent-dim)'};">${c.source === 'user' ? 'USER' : 'AUTO'}</span>
       ${c.title ? `<span style="font-size:10px;color:var(--text3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:120px;" title="${escHtml(c.title)}">${escHtml(c.title)}</span>` : ''}
       <button data-remove-url="${escHtml(c.url)}" style="background:none;border:none;color:#f87171;cursor:pointer;font-size:11px;padding:2px 4px;" title="Remove competitor">✕</button>
     </div>
@@ -6962,16 +6962,16 @@ async function loadRoutines() {
     }
 
     const radarAckCard = `
-      <div class="routine-item" style="border: 1px solid rgba(139, 92, 246, 0.35); background: rgba(139, 92, 246, 0.05); grid-column: 1 / -1; margin-bottom: 12px;">
+      <div class="routine-item" style="border: 1px solid rgba(var(--accent-rgb), 0.35); background: rgba(var(--accent-rgb), 0.06); grid-column: 1 / -1; margin-bottom: 12px;">
         <div class="routine-head">
-          <span class="routine-title" style="color: #c084fc;">⚡ Hackathon Discovery Engine — Autonomous 4-Day Cycle</span>
-          <span class="routine-ws" style="background: rgba(139, 92, 246, 0.2); color: #c084fc;">AUTONOMOUS CYCLE</span>
+          <span class="routine-title" style="color: var(--accent-dim);">⚡ Hackathon Discovery Engine - Autonomous 4-Day Cycle</span>
+          <span class="routine-ws" style="background: var(--accent-soft); color: var(--accent-dim);">AUTONOMOUS CYCLE</span>
         </div>
         <div class="routine-prompt" style="color: var(--text2);">
           Ye schedule Bob backend me autonomously active rehta hai. Har 4 din ke gap me Devpost, Unstop aur Devfolio se naye CSE hackathons automatically scan karke radar me populate karta hai.
         </div>
-        <div class="routine-meta" style="color: #38bdf8; font-weight: 600;">
-          Status: <span style="color: ${isPaused ? '#f59e0b' : '#4ade80'};">${isPaused ? '⏸ PAUSED' : '🟢 ACTIVE (Running every 4 days)'}</span> · Next Auto-Scan: <span style="color: #facc15;">${nextScanStr}</span>
+        <div class="routine-meta" style="color: var(--text2); font-weight: 600;">
+          Status: <span style="color: ${isPaused ? 'var(--amber)' : 'var(--green)'};">${isPaused ? '⏸ PAUSED' : '🟢 ACTIVE (Running every 4 days)'}</span> · Next Auto-Scan: <span style="color: var(--amber);">${nextScanStr}</span>
         </div>
         <div style="font-size: 11px; color: var(--text3); margin-top: 6px;">
           💡 Tip: Iska "Run Now", "Pause/Resume" aur discovery management seedha <strong>⚡ Hackathon Radar</strong> card ke andar se operate hota hai.
@@ -7094,14 +7094,14 @@ function renderLiveRadar() {
 
   // Dynamic Hero Control Bar visible inside page body
   const heroBarHtml = `
-    <div style="background: rgba(139, 92, 246, 0.08); border: 1px solid rgba(139, 92, 246, 0.25); border-radius: 12px; padding: 14px 18px; margin-bottom: 20px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;">
+    <div style="background: var(--surface); border: 1px solid var(--border); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04); border-radius: 12px; padding: 14px 18px; margin-bottom: 20px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;">
       <div>
-        <div style="font-weight: 800; font-size: 15px; color: #c084fc; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+        <div style="font-weight: 800; font-size: 15px; color: var(--text); display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
           <span>⚡ Autonomous Crawler Radar</span>
-          <span style="font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 10px; background: ${isPaused ? 'rgba(245, 158, 11, 0.2)' : 'rgba(74, 222, 128, 0.2)'}; color: ${isPaused ? '#f59e0b' : '#4ade80'};">
+          <span style="font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 10px; background: ${isPaused ? 'rgba(var(--amber-rgb), 0.14)' : 'rgba(var(--green-rgb), 0.14)'}; color: ${isPaused ? 'var(--amber)' : 'var(--green)'};">
             ${isPaused ? '⏸ PAUSED' : '🟢 ACTIVE (4-Day Auto Cycle)'}
           </span>
-          <span id="live-countdown-badge" style="font-size: 11px; font-weight: 800; padding: 2px 9px; border-radius: 10px; background: rgba(139, 92, 246, 0.2); color: #c084fc; border: 1px solid rgba(139, 92, 246, 0.35);">
+          <span id="live-countdown-badge" style="font-size: 11px; font-weight: 700; padding: 2px 9px; border-radius: 10px; background: var(--accent-soft); color: var(--accent-dim); border: 1px solid rgba(var(--accent-rgb), 0.35);">
             ${countdownStr}
           </span>
         </div>
@@ -7111,10 +7111,10 @@ function renderLiveRadar() {
       </div>
       <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
         <button id="live-hero-to-ws" class="btn-small btn-secondary" title="Switch to Tracked Hackathons Workspace">🏆 My Hackathons</button>
-        <button id="live-hero-toggle" class="btn-small" style="background: ${isPaused ? 'rgba(74, 222, 128, 0.15)' : 'rgba(245, 158, 11, 0.15)'}; color: ${isPaused ? '#4ade80' : '#f59e0b'}; border: 1px solid ${isPaused ? '#4ade80' : '#f59e0b'};">
+        <button id="live-hero-toggle" class="btn-small" style="background: ${isPaused ? 'rgba(var(--green-rgb), 0.14)' : 'rgba(var(--amber-rgb), 0.14)'}; color: ${isPaused ? 'var(--green)' : 'var(--amber)'}; border: 1px solid ${isPaused ? 'rgba(var(--green-rgb), 0.45)' : 'rgba(var(--amber-rgb), 0.45)'};">
           ${isPaused ? '▶ Resume Auto-Scan' : '⏸ Pause'}
         </button>
-        <button id="live-hero-scan" class="btn-small btn-primary" style="font-weight: 700; box-shadow: 0 2px 10px rgba(56, 189, 248, 0.3);">
+        <button id="live-hero-scan" class="btn-small btn-primary" style="font-weight: 700;">
           🔍 Scan Now
         </button>
       </div>
@@ -7125,13 +7125,13 @@ function renderLiveRadar() {
     body.innerHTML = `
       <div style="max-width:800px; margin:0 auto;">
         ${heroBarHtml}
-        <div class="empty-msg" style="padding: 50px 20px; text-align: center; background: var(--surface); border: 1px dashed rgba(139, 92, 246, 0.3); border-radius: 16px;">
+        <div class="empty-msg" style="padding: 50px 20px; text-align: center; background: var(--surface); border: 1px dashed var(--border2); border-radius: 16px;">
           <div style="font-size: 40px; margin-bottom: 12px;">🛰️</div>
           <div style="font-weight: 800; font-size: 18px; color: var(--text);">No Hackathons in Discovery Radar</div>
           <div style="font-size: 13px; color: var(--text2); max-width: 460px; margin: 8px auto 20px; line-height: 1.5;">
             Bob automatically crawls Devpost, Unstop and Devfolio every 4 days. Click below to trigger an immediate live scan right now!
           </div>
-          <button id="live-empty-scan-btn" class="btn-primary" style="padding: 10px 24px; font-size: 14px; font-weight: 800; box-shadow: 0 4px 15px rgba(56, 189, 248, 0.35);">
+          <button id="live-empty-scan-btn" class="btn-primary" style="padding: 10px 24px; font-size: 14px; font-weight: 700;">
             🔍 Scan Hackathons Now
           </button>
         </div>
@@ -7147,13 +7147,13 @@ function renderLiveRadar() {
 
   const cardsHtml = liveDiscoveryCache.map(h => {
     const platformColors = {
-      devpost: '#00a8cc',
-      unstop: '#8b5cf6',
-      devfolio: '#3b82f6'
+      devpost: '#4f7df3',
+      unstop: '#6b93f8',
+      devfolio: '#22c55e'
     };
-    const pColor = platformColors[h.platform] || '#38bdf8';
+    const pColor = platformColors[h.platform] || '#4f7df3';
     const deadline = h.registrationDeadline ? new Date(h.registrationDeadline).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : 'Open';
-    const tags = (h.tags || []).slice(0, 3).map(t => `<span style="font-size:10px; font-weight:700; padding:3px 7px; border-radius:6px; background:rgba(56,189,248,0.12); color:#38bdf8;">#${escHtml(t)}</span>`).join(' ');
+    const tags = (h.tags || []).slice(0, 3).map(t => `<span style="font-size:10px; font-weight:700; padding:3px 7px; border-radius:6px; background:var(--accent-soft); color:var(--accent-dim);">#${escHtml(t)}</span>`).join(' ');
     
     // Clean any residual HTML from prize
     const cleanPrize = (h.prize || 'Prizes & Swags').replace(/<[^>]*>/g, '').trim();
@@ -7165,18 +7165,18 @@ function renderLiveRadar() {
     const seats = h.seatsStatus || 'Open';
 
     return `
-      <div class="hack-card" style="background:var(--surface); border:1px solid rgba(139, 92, 246, 0.25); border-radius:14px; padding:18px; margin-bottom:16px; box-shadow:0 4px 18px rgba(0,0,0,0.25);">
+      <div class="hack-card">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:8px; flex-wrap:wrap;">
           <div style="display:flex; align-items:center; gap:8px;">
             <span style="font-size:10px; font-weight:900; padding:3px 9px; border-radius:6px; background:${pColor}25; color:${pColor}; border:1px solid ${pColor}50; text-transform:uppercase; letter-spacing:0.5px;">${escHtml(h.platform || 'CSE')}</span>
-            <span style="font-size:10px; font-weight:800; padding:2px 8px; border-radius:6px; background:${isFree ? 'rgba(74, 222, 128, 0.15)' : 'rgba(245, 158, 11, 0.15)'}; color:${isFree ? '#4ade80' : '#f59e0b'}; border:1px solid ${isFree ? 'rgba(74,222,128,0.3)' : 'rgba(245,158,11,0.3)'};">
+            <span style="font-size:10px; font-weight:800; padding:2px 8px; border-radius:6px; background:${isFree ? 'rgba(var(--green-rgb), 0.14)' : 'rgba(var(--amber-rgb), 0.14)'}; color:${isFree ? 'var(--green)' : 'var(--amber)'}; border:1px solid ${isFree ? 'rgba(var(--green-rgb),0.3)' : 'rgba(var(--amber-rgb),0.3)'};">
               ${isFree ? '🟢 FREE ENTRY' : '💳 ' + escHtml(feeText.toUpperCase())}
             </span>
-            <span style="font-size:10px; font-weight:700; padding:2px 8px; border-radius:6px; background:${isOnline ? 'rgba(56, 189, 248, 0.12)' : 'rgba(168, 85, 247, 0.12)'}; color:${isOnline ? '#38bdf8' : '#c084fc'};">
+            <span style="font-size:10px; font-weight:700; padding:2px 8px; border-radius:6px; background:${isOnline ? 'var(--accent-soft)' : 'rgba(var(--amber-rgb), 0.12)'}; color:${isOnline ? 'var(--accent-dim)' : 'var(--amber)'};">
               ${isOnline ? '🌐 Online' : '📍 ' + escHtml(location)}
             </span>
           </div>
-          <span style="font-size:11px; font-weight:800; color:#f59e0b; background:rgba(245, 158, 11, 0.1); padding:2px 8px; border-radius:6px;">⏱ ${escHtml(deadline)}</span>
+          <span style="font-size:11px; font-weight:800; color:var(--amber); background:rgba(var(--amber-rgb), 0.1); padding:2px 8px; border-radius:6px;">⏱ ${escHtml(deadline)}</span>
         </div>
 
         <h3 style="font-size:17px; font-weight:900; color:var(--text); margin-bottom:8px; line-height:1.35;">${escHtml(h.title)}</h3>
@@ -7184,8 +7184,8 @@ function renderLiveRadar() {
 
         <!-- What to Build highlight block -->
         ${h.whatToBuild ? `
-        <div style="background:rgba(139, 92, 246, 0.08); border-left:3px solid #8b5cf6; border-radius:0 8px 8px 0; padding:10px 14px; margin-bottom:12px;">
-          <div style="font-size:11px; font-weight:800; color:#c084fc; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:4px; display:flex; align-items:center; gap:5px;">
+        <div style="background:rgba(var(--accent-rgb), 0.06); border-left:3px solid var(--accent); border-radius:0 8px 8px 0; padding:10px 14px; margin-bottom:12px;">
+          <div style="font-size:11px; font-weight:800; color:var(--accent-dim); text-transform:uppercase; letter-spacing:0.5px; margin-bottom:4px; display:flex; align-items:center; gap:5px;">
             <span>🛠️ What to Build</span>
           </div>
           <div style="font-size:12px; color:var(--text); line-height:1.5;">${escHtml(h.whatToBuild)}</div>
@@ -7214,9 +7214,9 @@ function renderLiveRadar() {
         <div style="display:flex; justify-content:space-between; align-items:center; padding-top:12px; border-top:1px solid rgba(255,255,255,0.06); flex-wrap:wrap; gap:10px;">
           <div style="font-weight:900; font-size:14px; color:#facc15;">💰 ${escHtml(cleanPrize)}</div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            ${h.link && sanitizeHref(h.link) !== '#' ? `<a href="${escHtml(sanitizeHref(h.link))}" target="_blank" rel="noopener noreferrer" class="btn-small" style="text-decoration:none; background:rgba(56,189,248,0.15); color:#38bdf8; border:1px solid rgba(56,189,248,0.3); font-weight:700;">🔗 Register</a>` : ''}
+            ${h.link && sanitizeHref(h.link) !== '#' ? `<a href="${escHtml(sanitizeHref(h.link))}" target="_blank" rel="noopener noreferrer" class="btn-small" style="text-decoration:none; background:var(--accent-soft); color:var(--accent-dim); border:1px solid rgba(var(--accent-rgb),0.3); font-weight:700;">🔗 Register</a>` : ''}
             <button class="btn-small btn-primary" data-live-save="${h.id}" title="Transfer to Hackathons Workspace" style="font-weight:700;">📌 Save to Workspace</button>
-            <button class="btn-small" data-live-del="${h.id}" style="background:rgba(244,63,94,0.15); color:#f43f5e; border:1px solid rgba(244,63,94,0.3);">✕ Dismiss</button>
+            <button class="btn-small" data-live-del="${h.id}" style="background:rgba(var(--red-rgb),0.12); color:var(--red); border:1px solid rgba(var(--red-rgb),0.3);">✕ Dismiss</button>
           </div>
         </div>
       </div>
@@ -7366,20 +7366,20 @@ async function loadKeys() {
 
     grid.innerHTML = `
       <!-- BLOCK 1: UNIFIED OPENROUTER KEY BAG (BOB + BUILDER) -->
-      <div class="key-block-section" style="background:rgba(59,130,246,0.04); border:1px solid rgba(59,130,246,0.2); border-radius:12px; padding:16px; margin-bottom:20px;">
-        <div class="keys-summary-bar" style="background:rgba(59,130,246,0.1); border:1px solid rgba(59,130,246,0.3);">
-          <span class="ks-label" style="color:#60a5fa; font-weight:700; font-size:14px;">🔑 BLOCK 1: UNIFIED OPENROUTER KEY BAG (BOB + BUILDER)</span>
+      <div class="key-block-section">
+        <div class="keys-summary-bar">
+          <span class="ks-label" style="color:var(--accent-dim); font-weight:700; font-size:14px;">🔑 BLOCK 1: UNIFIED OPENROUTER KEY BAG (BOB + BUILDER)</span>
           <span class="ks-label">Queue A (Active Working):</span><span class="ks-val ks-ok">${unified.queueACount || (unified.queueA||[]).length} keys</span>
           <span class="ks-label">Queue B (Cooldown/Rest):</span><span class="ks-val ks-bad">${unified.queueBCount || (unified.queueB||[]).length} keys</span>
           <span class="ks-label">Total in Bag:</span><span class="ks-val">${unified.totalKeys || 0}</span>
-          <span class="ks-label">Routing:</span><span class="ks-val ks-ok">Turn-by-Turn (Small) • Distributed (Heavy Batch)</span>
+          <span class="ks-label">Routing:</span><span class="ks-val ks-ok">Turn-by-Turn (Small) · Distributed (Heavy Batch)</span>
         </div>
-        <div class="keys-section-title" style="margin-top:12px; color:#93c5fd;">⚡ Queue A — Active Rotating &amp; Distributed Pool</div>
+        <div class="keys-section-title" style="margin-top:12px; color:var(--accent-dim);">⚡ Queue A - Active Rotating &amp; Distributed Pool</div>
         <div class="key-chips">
           ${(unified.queueA || []).map(k => queueKeyChip(k, 'ok')).join('') || '<div class="empty-msg">No active keys in Queue A</div>'}
         </div>
         ${(unified.queueB || []).length ? `
-          <div class="keys-section-title" style="margin-top:14px; color:#f87171;">⏳ Queue B — Cooldown &amp; Next-Day Rest Queue</div>
+          <div class="keys-section-title" style="margin-top:14px; color:var(--red);">⏳ Queue B - Cooldown &amp; Next-Day Rest Queue</div>
           <div class="key-chips">
             ${unified.queueB.map(k => queueKeyChip(k, 'rest')).join('')}
           </div>
@@ -7387,15 +7387,15 @@ async function loadKeys() {
       </div>
 
       <!-- BLOCK 2: GEMINI BURST BAG -->
-      <div class="key-block-section" style="background:rgba(168,85,247,0.04); border:1px solid rgba(168,85,247,0.2); border-radius:12px; padding:16px;">
-        <div class="keys-summary-bar" style="background:rgba(168,85,247,0.1); border:1px solid rgba(168,85,247,0.3);">
-          <span class="ks-label" style="color:#d8b4fe; font-weight:700; font-size:14px;">🟣 BLOCK 2: GEMINI BURST BAG</span>
+      <div class="key-block-section">
+        <div class="keys-summary-bar">
+          <span class="ks-label" style="color:var(--accent-dim); font-weight:700; font-size:14px;">⚡ BLOCK 2: GEMINI BURST BAG</span>
           <span class="ks-label">Active:</span><span class="ks-val ks-gemini">${gemini.activeCount || 0} / ${gemini.totalKeys || 11}</span>
-          <span class="ks-label">Requests Today:</span><span class="ks-val" style="color:#38bdf8;">${gemini.totalRequestsToday || 0}</span>
-          <span class="ks-label">Daily Capacity:</span><span class="ks-val" style="color:#fbbf24;">${(gemini.dailyCapacity || 11000).toLocaleString()} req/day</span>
-          <span class="ks-label">Workload:</span><span class="ks-val ks-ok">SEO, Research, Dossier, Radar & Memory</span>
+          <span class="ks-label">Requests Today:</span><span class="ks-val" style="color:var(--accent2);">${gemini.totalRequestsToday || 0}</span>
+          <span class="ks-label">Daily Capacity:</span><span class="ks-val" style="color:var(--amber);">${(gemini.dailyCapacity || 11000).toLocaleString()} req/day</span>
+          <span class="ks-label">Workload:</span><span class="ks-val ks-ok">SEO, Research, Dossier, Radar &amp; Memory</span>
         </div>
-        <div class="keys-section-title" style="margin-top:12px; color:#c084fc;">⚡ 11-Key Rotating Burst Pool</div>
+        <div class="keys-section-title" style="margin-top:12px; color:var(--accent-dim);">⚡ 11-Key Rotating Burst Pool</div>
         <div class="key-chips">
           ${(gemini.keys || []).map(gk => geminiKeyChip(gk)).join('')}
         </div>
@@ -7429,9 +7429,9 @@ function geminiKeyChip(gk) {
   const limit = gk.dailyLimit || 1000;
   return `<div class="key-chip ${cls}">
     <span class="key-last4">GEMINI #${gk.index}</span>
-    <span class="key-role" style="color:#c084fc;">…${gk.keySuffix || '****'}</span>
-    <span class="key-bal" style="color:#38bdf8;">${reqs}/${limit} reqs</span>
-    <span class="key-status" style="color:${isOk ? '#c084fc' : '#facc15'};">${(gk.status || 'ACTIVE').toUpperCase()}</span>
+    <span class="key-role" style="color:var(--accent-dim);">…${gk.keySuffix || '****'}</span>
+    <span class="key-bal" style="color:var(--text2);">${reqs}/${limit} reqs</span>
+    <span class="key-status" style="color:${isOk ? 'var(--green)' : 'var(--amber)'};">${(gk.status || 'ACTIVE').toUpperCase()}</span>
     <span class="key-pool">BURST POOL</span>
     <span class="key-time">${last}</span>
   </div>`;
@@ -8935,20 +8935,20 @@ async function deleteWebsiteTest(testId) {
 // ═══════════════════════════════════════════════════════════════════════════
 
 const RW_DYNAMIC_PALETTE = [
-  '#00f2fe', '#10b981', '#a855f7', '#f59e0b',
-  '#38bdf8', '#ec4899', '#f43f5e', '#14b8a6',
-  '#84cc16', '#f97316', '#818cf8', '#22d3ee',
+  '#4f7df3', '#22c55e', '#6b93f8', '#f59e0b',
+  '#93b4fa', '#ef4444', '#14b8a6', '#84cc16',
+  '#f97316', '#6366f1', '#60a5fa', '#34d399',
 ];
 
 const RW_DOMAIN_COLORS = {
-  'frontend': '#00f2fe',
-  'backend': '#10b981',
-  'ai-ml': '#a855f7',
-  'ai-agents': '#a855f7',
+  'frontend': '#4f7df3',
+  'backend': '#22c55e',
+  'ai-ml': '#6b93f8',
+  'ai-agents': '#93b4fa',
   'devops': '#f59e0b',
-  'mobile': '#38bdf8',
-  'design-ui': '#ec4899',
-  'security': '#f43f5e',
+  'mobile': '#60a5fa',
+  'design-ui': '#34d399',
+  'security': '#ef4444',
   'tools': '#14b8a6',
   'resume': '#f59e0b',
   'books': '#84cc16',
@@ -9901,16 +9901,16 @@ function drawOuterSpaceBackdrop(ctx, cw, ch) {
   ctx.fillStyle = '#010206';
   ctx.fillRect(0, 0, cw, ch);
 
-  // Subtle deep cosmic nebula wisps (very dark, keeps outer space pitch black)
+  // Subtle deep cosmic nebula wisps (Obsidian Slate & Steel Indigo)
   const neb1 = ctx.createRadialGradient(cw * 0.24, ch * 0.28, 10, cw * 0.24, ch * 0.28, Math.max(cw, ch) * 0.55);
-  neb1.addColorStop(0, 'rgba(0, 140, 210, 0.055)');
-  neb1.addColorStop(0.5, 'rgba(15, 23, 42, 0.03)');
+  neb1.addColorStop(0, 'rgba(79, 125, 243, 0.055)');
+  neb1.addColorStop(0.5, 'rgba(15, 18, 23, 0.03)');
   neb1.addColorStop(1, 'rgba(0, 0, 0, 0)');
   ctx.fillStyle = neb1;
   ctx.fillRect(0, 0, cw, ch);
 
   const neb2 = ctx.createRadialGradient(cw * 0.78, ch * 0.72, 10, cw * 0.78, ch * 0.72, Math.max(cw, ch) * 0.5);
-  neb2.addColorStop(0, 'rgba(139, 92, 246, 0.05)');
+  neb2.addColorStop(0, 'rgba(107, 147, 248, 0.045)');
   neb2.addColorStop(1, 'rgba(0, 0, 0, 0)');
   ctx.fillStyle = neb2;
   ctx.fillRect(0, 0, cw, ch);
@@ -9997,7 +9997,7 @@ function drawReelGraph() {
       grad.addColorStop(0, rwDomainColor(a.domain));
       grad.addColorStop(0.5, '#ffffff');
       grad.addColorStop(1, rwDomainColor(b.domain));
-      ctx.shadowColor = '#00f2fe';
+      ctx.shadowColor = '#4f7df3';
       ctx.shadowBlur = 10;
       ctx.strokeStyle = grad;
       ctx.lineWidth = Math.min(3.2, 1.5 + (e.weight || 1) * 0.3) / rwCam.scale;
@@ -11103,12 +11103,12 @@ function renderStudioOverview(data) {
     label.textContent = running
       ? `${loop.stepLabel || 'Loop running'}${loop.nextActionAt ? ` · Next: ${studioWhen(loop.nextActionAt)}` : ''}${tickPart}`
       : paused
-        ? `${loop.stepLabel || 'Loop paused'} — resume to continue from this exact point.`
+        ? `${loop.stepLabel || 'Loop paused'} - resume to continue from this exact point.`
         : completed
           ? (loop.cookiesExpired && readyCountVal > 0
             ? `Today's uploads done · ${readyCountVal} ready clips queued for tomorrow (clip making paused until cookies refreshed).`
             : 'All uploads for today are complete. The next cycle starts at 00:15 IST.')
-          : 'Loop is off — start it to collect, render and upload automatically.';
+          : 'Loop is off - start it to collect, render and upload automatically.';
   }
 
   const limit = Number(quota.dailyUploadLimit || settings.dailyUploadLimit || 6);

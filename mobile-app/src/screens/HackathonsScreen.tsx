@@ -32,25 +32,25 @@ import {
 import { getCached, setCache, clearCache, clearCachePrefix } from '../lib/cache';
 
 const PLATFORM_CONFIG: Record<string, { label: string; color: string }> = {
-  devpost:  { label: 'Devpost',  color: '#00a8cc' },
-  unstop:   { label: 'Unstop',   color: '#8b5cf6' },
-  devfolio: { label: 'Devfolio', color: '#3b82f6' },
+  devpost:  { label: 'Devpost',  color: '#6b93f8' },
+  unstop:   { label: 'Unstop',   color: '#4f7df3' },
+  devfolio: { label: 'Devfolio', color: '#93b4fa' },
 };
 
 const TAG_COLORS: Record<string, string> = {
   'AI/ML':       '#f59e0b',
-  'Web Dev':     '#06b6d4',
-  'DSA':         '#a78bfa',
-  'App Dev':     '#34d399',
-  'Automation':  '#f97316',
-  'Cloud':       '#38bdf8',
-  'Open Source': '#10b981',
-  'Fintech':     '#ec4899',
-  'Healthcare':  '#14b8a6',
+  'Web Dev':     '#6b93f8',
+  'DSA':         '#93b4fa',
+  'App Dev':     '#22c55e',
+  'Automation':  '#f59e0b',
+  'Cloud':       '#6b93f8',
+  'Open Source': '#22c55e',
+  'Fintech':     '#4f7df3',
+  'Healthcare':  '#22c55e',
 };
 
 function getTagColor(tag: string): string {
-  return TAG_COLORS[tag] || '#8b5cf6';
+  return TAG_COLORS[tag] || '#93b4fa';
 }
 
 function formatDeadline(ts: number | null | undefined) {
@@ -336,7 +336,7 @@ export default function HackathonsScreen() {
           style={styles.flexOne}
           contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 30 }]}
           refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadAllData(true); }} tintColor="#8b5cf6" />
+            <RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadAllData(true); }} tintColor="#4f7df3" />
           }
         >
           {/* Radar Hero Card */}
@@ -380,7 +380,7 @@ export default function HackathonsScreen() {
           {/* Discovery List */}
           {radarLoading ? (
             <View style={styles.centerBox}>
-              <ActivityIndicator color="#8b5cf6" size="large" />
+              <ActivityIndicator color="#4f7df3" size="large" />
               <Text style={styles.dimSubText}>Hydrating Hackathon Intelligence...</Text>
             </View>
           ) : discovered.length === 0 ? (
@@ -473,7 +473,7 @@ export default function HackathonsScreen() {
           <View style={styles.trackedStatsBar}>
             <View style={styles.trackedStatPill}>
               <Text style={styles.trackedStatLbl}>TRACKED EVENTS</Text>
-              <Text style={[styles.trackedStatVal, { color: '#38bdf8' }]}>{tracked.length}</Text>
+              <Text style={[styles.trackedStatVal, { color: '#93b4fa' }]}>{tracked.length}</Text>
             </View>
             <TouchableOpacity
               style={styles.addTrackedTriggerBtn}
@@ -526,7 +526,7 @@ export default function HackathonsScreen() {
             keyExtractor={(item) => item.id}
             contentContainerStyle={[styles.trackedListContent, { paddingBottom: insets.bottom + 40 }]}
             refreshControl={
-              <RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadAllData(true); }} tintColor="#38bdf8" />
+              <RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadAllData(true); }} tintColor="#4f7df3" />
             }
             ListEmptyComponent={
               <View style={styles.emptyCard}>
@@ -548,8 +548,8 @@ export default function HackathonsScreen() {
                         <Text style={styles.trackedItemPrize}>💰 {item.prize}</Text>
                       ) : null}
                     </View>
-                    <View style={[styles.activeStatusBadge, { backgroundColor: isActive ? 'rgba(56, 189, 248, 0.12)' : 'rgba(100, 116, 139, 0.1)' }]}>
-                      <Text style={[styles.activeStatusText, { color: isActive ? '#38bdf8' : '#64748b' }]}>
+                    <View style={[styles.activeStatusBadge, { backgroundColor: isActive ? 'rgba(79, 125, 243, 0.12)' : 'rgba(100, 116, 139, 0.1)' }]}>
+                      <Text style={[styles.activeStatusText, { color: isActive ? '#93b4fa' : '#71717a' }]}>
                         {isActive ? 'TRACKING' : 'ENDED'}
                       </Text>
                     </View>
@@ -714,18 +714,18 @@ export default function HackathonsScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#040508' },
+  container: { flex: 1, backgroundColor: '#0b0d10' },
   flexOne: { flex: 1 },
   scrollContent: { padding: 16 },
   centerBox: { padding: 40, alignItems: 'center', justifyContent: 'center' },
-  dimSubText: { color: '#94a3b8', fontSize: 13, marginTop: 10, fontWeight: '600' },
+  dimSubText: { color: '#a1a1aa', fontSize: 13, marginTop: 10, fontWeight: '600' },
 
   // Top Tab Navigation
   topTabBar: {
     flexDirection: 'row',
-    backgroundColor: '#080a10',
+    backgroundColor: '#0f1217',
     borderBottomWidth: 1,
-    borderBottomColor: '#131826',
+    borderBottomColor: '#222733',
     paddingHorizontal: 12,
     paddingVertical: 8,
     gap: 8,
@@ -735,31 +735,31 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
     borderRadius: 8,
     alignItems: 'center',
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#222733',
   },
   topTabBtnActive: {
-    backgroundColor: '#172033',
-    borderColor: '#38bdf8',
+    backgroundColor: '#1a1f29',
+    borderColor: '#4f7df3',
   },
   topTabBtnText: {
     fontSize: 12,
-    color: '#94a3b8',
+    color: '#a1a1aa',
     fontWeight: '700',
   },
   topTabBtnTextActive: {
-    color: '#f8fafc',
+    color: '#f3f4f6',
     fontWeight: '800',
   },
 
   // Radar Hero
   radarHero: {
-    backgroundColor: '#080c18',
+    backgroundColor: '#141820',
     borderRadius: 14,
     padding: 16,
     borderWidth: 1,
-    borderColor: 'rgba(139, 92, 246, 0.3)',
+    borderColor: '#222733',
     marginBottom: 4,
   },
   radarHeroTop: {
@@ -771,7 +771,7 @@ const styles = StyleSheet.create({
   liveRadarBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(139, 92, 246, 0.15)',
+    backgroundColor: 'rgba(79, 125, 243, 0.12)',
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 6,
@@ -781,47 +781,47 @@ const styles = StyleSheet.create({
     width: 7,
     height: 7,
     borderRadius: 4,
-    backgroundColor: '#10b981',
+    backgroundColor: '#22c55e',
   },
   liveRadarBadgeText: {
     fontSize: 10,
     fontWeight: '800',
-    color: '#c084fc',
+    color: '#93b4fa',
     letterSpacing: 0.5,
   },
   countdownBadge: {
-    backgroundColor: '#131929',
+    backgroundColor: '#1a1f29',
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 6,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#222733',
   },
   countdownBadgeText: {
     fontSize: 10,
-    color: '#38bdf8',
+    color: '#93b4fa',
     fontWeight: '700',
   },
   radarHeroTitle: {
     fontSize: 16,
     fontWeight: '800',
-    color: '#f8fafc',
+    color: '#f3f4f6',
     marginBottom: 4,
   },
   radarHeroDesc: {
     fontSize: 11.5,
-    color: '#94a3b8',
+    color: '#a1a1aa',
     lineHeight: 16,
   },
   radarScanBtn: {
-    backgroundColor: '#7c3aed',
+    backgroundColor: '#4f7df3',
     borderRadius: 10,
     paddingVertical: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
   radarScanBtnActive: {
-    backgroundColor: '#6d28d9',
+    backgroundColor: '#3f6be0',
   },
   radarScanBtnText: {
     color: '#ffffff',
@@ -843,11 +843,11 @@ const styles = StyleSheet.create({
 
   // Discovered Card
   discoveredCard: {
-    backgroundColor: '#080a10',
+    backgroundColor: '#141820',
     borderRadius: 12,
     padding: 14,
     borderWidth: 1,
-    borderColor: '#172033',
+    borderColor: '#222733',
   },
   cardHeaderRow: {
     flexDirection: 'row',
@@ -867,13 +867,13 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
   },
   deadlinePill: {
-    backgroundColor: '#131929',
+    backgroundColor: '#1a1f29',
     paddingHorizontal: 7,
     paddingVertical: 3,
     borderRadius: 5,
   },
   deadlinePillUrgent: {
-    backgroundColor: 'rgba(244, 63, 94, 0.15)',
+    backgroundColor: 'rgba(239, 68, 68, 0.12)',
   },
   deadlinePillText: {
     fontSize: 10,
@@ -883,14 +883,14 @@ const styles = StyleSheet.create({
   cardTitle: {
     fontSize: 14,
     fontWeight: '800',
-    color: '#f8fafc',
+    color: '#f3f4f6',
     marginBottom: 6,
     lineHeight: 19,
   },
   whatToBuildBox: {
-    backgroundColor: 'rgba(124, 58, 237, 0.08)',
+    backgroundColor: 'rgba(79, 125, 243, 0.08)',
     borderLeftWidth: 3,
-    borderLeftColor: '#8b5cf6',
+    borderLeftColor: '#4f7df3',
     borderRadius: 6,
     padding: 8,
     marginBottom: 8,
@@ -898,7 +898,7 @@ const styles = StyleSheet.create({
   whatToBuildLabel: {
     fontSize: 9.5,
     fontWeight: '800',
-    color: '#a78bfa',
+    color: '#93b4fa',
     marginBottom: 2,
     letterSpacing: 0.4,
   },
@@ -909,32 +909,32 @@ const styles = StyleSheet.create({
   },
   cardSummaryText: {
     fontSize: 11.5,
-    color: '#94a3b8',
+    color: '#a1a1aa',
     marginBottom: 8,
     lineHeight: 15,
   },
   factsRowStrip: {
     flexDirection: 'row',
-    backgroundColor: '#04060b',
+    backgroundColor: '#0f1217',
     borderRadius: 8,
     padding: 8,
     gap: 6,
     marginBottom: 10,
     borderWidth: 1,
-    borderColor: '#111827',
+    borderColor: '#222733',
   },
   factItem: {
     flex: 1,
   },
   factItemLabel: {
     fontSize: 8.5,
-    color: '#64748b',
+    color: '#71717a',
     fontWeight: '800',
     textTransform: 'uppercase',
   },
   factItemVal: {
     fontSize: 11,
-    color: '#f8fafc',
+    color: '#f3f4f6',
     fontWeight: '700',
     marginTop: 2,
   },
@@ -944,39 +944,39 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingTop: 8,
     borderTopWidth: 1,
-    borderTopColor: '#131826',
+    borderTopColor: '#222733',
   },
   cardPrizeText: {
     fontSize: 12,
-    color: '#facc15',
+    color: '#f59e0b',
     fontWeight: '800',
     flex: 1,
   },
   viewDetailsText: {
     fontSize: 11,
-    color: '#38bdf8',
+    color: '#93b4fa',
     fontWeight: '700',
   },
 
   // Empty state
   emptyCard: {
-    backgroundColor: '#080a10',
+    backgroundColor: '#141820',
     borderRadius: 14,
     padding: 24,
     alignItems: 'center',
     marginTop: 20,
     borderWidth: 1,
-    borderColor: '#172033',
+    borderColor: '#222733',
   },
   emptyTitle: {
     fontSize: 15,
     fontWeight: '800',
-    color: '#f8fafc',
+    color: '#f3f4f6',
     marginBottom: 4,
   },
   emptySub: {
     fontSize: 12,
-    color: '#94a3b8',
+    color: '#a1a1aa',
     textAlign: 'center',
     lineHeight: 17,
   },
@@ -988,21 +988,21 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 16,
     paddingVertical: 12,
-    backgroundColor: '#080a10',
+    backgroundColor: '#0f1217',
     borderBottomWidth: 1,
-    borderBottomColor: '#131826',
+    borderBottomColor: '#222733',
   },
   trackedStatPill: {
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#222733',
   },
   trackedStatLbl: {
     fontSize: 8.5,
-    color: '#64748b',
+    color: '#71717a',
     fontWeight: '800',
     letterSpacing: 0.5,
   },
@@ -1012,7 +1012,7 @@ const styles = StyleSheet.create({
     marginTop: 1,
   },
   addTrackedTriggerBtn: {
-    backgroundColor: '#0284c7',
+    backgroundColor: '#4f7df3',
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 8,
@@ -1023,39 +1023,39 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   addDrawerCard: {
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     margin: 14,
     borderRadius: 12,
     padding: 14,
     borderWidth: 1,
-    borderColor: '#0284c755',
+    borderColor: 'rgba(79, 125, 243, 0.25)',
     gap: 8,
   },
   addDrawerTitle: {
     fontSize: 13,
     fontWeight: '800',
-    color: '#f8fafc',
+    color: '#f3f4f6',
     marginBottom: 2,
   },
   drawerInput: {
-    backgroundColor: '#080a10',
+    backgroundColor: '#1a1f29',
     borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 8,
-    color: '#f8fafc',
+    color: '#f3f4f6',
     fontSize: 12,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#222733',
   },
   saveManualBtn: {
-    backgroundColor: '#38bdf8',
+    backgroundColor: '#4f7df3',
     borderRadius: 8,
     paddingVertical: 10,
     alignItems: 'center',
     marginTop: 4,
   },
   saveManualBtnText: {
-    color: '#040508',
+    color: '#ffffff',
     fontSize: 12,
     fontWeight: '800',
   },
@@ -1064,11 +1064,11 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   trackedItemCard: {
-    backgroundColor: '#080a10',
+    backgroundColor: '#141820',
     borderRadius: 12,
     padding: 14,
     borderWidth: 1,
-    borderColor: '#172033',
+    borderColor: '#222733',
   },
   trackedItemHeader: {
     flexDirection: 'row',
@@ -1079,12 +1079,12 @@ const styles = StyleSheet.create({
   trackedItemTitle: {
     fontSize: 14,
     fontWeight: '800',
-    color: '#f8fafc',
+    color: '#f3f4f6',
     marginBottom: 2,
   },
   trackedItemPrize: {
     fontSize: 12,
-    color: '#facc15',
+    color: '#f59e0b',
     fontWeight: '700',
   },
   activeStatusBadge: {
@@ -1098,7 +1098,7 @@ const styles = StyleSheet.create({
   },
   trackedItemDesc: {
     fontSize: 11.5,
-    color: '#94a3b8',
+    color: '#a1a1aa',
     lineHeight: 16,
     marginBottom: 8,
   },
@@ -1108,23 +1108,23 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingTop: 8,
     borderTopWidth: 1,
-    borderTopColor: '#131826',
+    borderTopColor: '#222733',
   },
   openPortalBtn: {
-    backgroundColor: '#0f172a',
+    backgroundColor: '#1a1f29',
     borderRadius: 6,
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderWidth: 1,
-    borderColor: '#38bdf844',
+    borderColor: 'rgba(79, 125, 243, 0.25)',
   },
   openPortalBtnText: {
-    color: '#38bdf8',
+    color: '#93b4fa',
     fontSize: 11,
     fontWeight: '700',
   },
   removeTrackedText: {
-    color: '#f43f5e',
+    color: '#ef4444',
     fontSize: 11,
     fontWeight: '700',
   },
@@ -1136,13 +1136,13 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   modalSheet: {
-    backgroundColor: '#080c18',
+    backgroundColor: '#141820',
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     maxHeight: '90%',
     padding: 18,
     borderTopWidth: 1,
-    borderColor: 'rgba(139, 92, 246, 0.3)',
+    borderColor: '#222733',
   },
   modalHeader: {
     flexDirection: 'row',
@@ -1153,12 +1153,12 @@ const styles = StyleSheet.create({
   modalMainTitle: {
     fontSize: 17,
     fontWeight: '800',
-    color: '#f8fafc',
+    color: '#f3f4f6',
     lineHeight: 22,
   },
   modalCloseIcon: {
     fontSize: 18,
-    color: '#64748b',
+    color: '#71717a',
     padding: 4,
   },
   modalScrollBody: {
@@ -1179,9 +1179,9 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   modalSectionCardHighlight: {
-    backgroundColor: 'rgba(124, 58, 237, 0.12)',
+    backgroundColor: 'rgba(79, 125, 243, 0.12)',
     borderLeftWidth: 4,
-    borderLeftColor: '#a78bfa',
+    borderLeftColor: '#4f7df3',
     borderRadius: 8,
     padding: 12,
     marginBottom: 12,
@@ -1189,17 +1189,17 @@ const styles = StyleSheet.create({
   modalSectionHighlightTitle: {
     fontSize: 10.5,
     fontWeight: '900',
-    color: '#c084fc',
+    color: '#93b4fa',
     marginBottom: 4,
     letterSpacing: 0.5,
   },
   modalSectionHighlightText: {
     fontSize: 12,
-    color: '#f8fafc',
+    color: '#f3f4f6',
     lineHeight: 18,
   },
   modalSectionCard: {
-    backgroundColor: '#0d111b',
+    backgroundColor: '#1a1f29',
     borderRadius: 8,
     padding: 12,
     marginBottom: 12,
@@ -1207,7 +1207,7 @@ const styles = StyleSheet.create({
   modalSectionTitle: {
     fontSize: 11,
     fontWeight: '800',
-    color: '#94a3b8',
+    color: '#a1a1aa',
     marginBottom: 4,
     textTransform: 'uppercase',
   },
@@ -1224,25 +1224,25 @@ const styles = StyleSheet.create({
   },
   modalFactBox: {
     width: '48%',
-    backgroundColor: '#0d111b',
+    backgroundColor: '#1a1f29',
     borderRadius: 8,
     padding: 10,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#222733',
   },
   modalFactBoxLbl: {
     fontSize: 8.5,
-    color: '#64748b',
+    color: '#71717a',
     fontWeight: '800',
   },
   modalFactBoxVal: {
     fontSize: 11.5,
-    color: '#f8fafc',
+    color: '#f3f4f6',
     fontWeight: '700',
     marginTop: 2,
   },
   modalJudgingBox: {
-    backgroundColor: '#0d111b',
+    backgroundColor: '#1a1f29',
     borderRadius: 8,
     padding: 12,
     marginBottom: 12,
@@ -1261,16 +1261,16 @@ const styles = StyleSheet.create({
     lineHeight: 16,
   },
   openExternalPortalBtn: {
-    backgroundColor: '#172033',
+    backgroundColor: '#1a1f29',
     borderRadius: 8,
     paddingVertical: 11,
     alignItems: 'center',
     marginBottom: 14,
     borderWidth: 1,
-    borderColor: '#38bdf844',
+    borderColor: 'rgba(79, 125, 243, 0.25)',
   },
   openExternalPortalText: {
-    color: '#38bdf8',
+    color: '#93b4fa',
     fontSize: 12,
     fontWeight: '800',
   },
@@ -1279,25 +1279,25 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingTop: 10,
     borderTopWidth: 1,
-    borderTopColor: '#1e293b',
+    borderTopColor: '#222733',
   },
   dismissActionBtn: {
     flex: 1,
-    backgroundColor: '#0f172a',
+    backgroundColor: '#1a1f29',
     borderRadius: 10,
     paddingVertical: 12,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: '#2d3444',
   },
   dismissActionBtnText: {
-    color: '#94a3b8',
+    color: '#a1a1aa',
     fontSize: 12,
     fontWeight: '700',
   },
   saveActionBtn: {
     flex: 2,
-    backgroundColor: '#0284c7',
+    backgroundColor: '#4f7df3',
     borderRadius: 10,
     paddingVertical: 12,
     alignItems: 'center',

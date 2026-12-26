@@ -208,20 +208,25 @@ export const YouTubeStudioPage: React.FC<YouTubeStudioPageProps> = ({
   if (!userEmail) {
     return (
       <div className="h-full flex items-center justify-center p-6">
-        <div
-          className="max-w-md w-full p-6 rounded-lg border text-center space-y-3"
-          style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
-        >
-          <Youtube size={24} className="mx-auto" style={{ color: 'var(--accent)' }} />
+        <div className="max-w-md w-full p-6 rounded-xl surface-card text-center space-y-3">
+          <div
+            className="w-10 h-10 rounded-lg border flex items-center justify-center mx-auto"
+            style={{
+              backgroundColor: 'var(--bg-elevated)',
+              borderColor: 'var(--border-strong)',
+              color: 'var(--accent)',
+            }}
+          >
+            <Youtube size={18} />
+          </div>
           <h2 className="text-base font-semibold">Connect Firebase for YouTube Studio</h2>
-          <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+          <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
             Sign in with your Bob account to access the 3-step Shorts pipeline, live audit views, and Brag video studio.
           </p>
           <button
             type="button"
             onClick={onOpenAuth}
-            className="px-4 py-2 rounded-md text-xs font-medium text-white"
-            style={{ backgroundColor: 'var(--accent)' }}
+            className="studio-btn-primary mx-auto"
           >
             Connect Firebase
           </button>
@@ -233,37 +238,51 @@ export const YouTubeStudioPage: React.FC<YouTubeStudioPageProps> = ({
   const stats = overview?.stats || {};
   const quota = overview?.quota || {};
   const loopEnabled = Boolean(overview?.loop?.enabled);
+  const uploadsToday = quota.uploadsToday ?? 0;
+  const dailyUploadLimit = quota.dailyUploadLimit ?? 6;
+  const quotaPct = Math.min(100, Math.round((uploadsToday / Math.max(1, dailyUploadLimit)) * 100));
 
   return (
     <div className="h-full overflow-y-auto p-6">
       <div className="max-w-6xl mx-auto space-y-5">
         {/* Top Studio Bar */}
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h1 className="text-lg font-semibold tracking-tight flex items-center gap-2">
-              <Youtube size={18} style={{ color: 'var(--accent)' }} />
-              <span>YouTube Automation &amp; Video Studio</span>
-            </h1>
-            <p className="text-xs mt-0.5 tabular-nums" style={{ color: 'var(--text-secondary)' }}>
-              {overview?.serverIstLabel ? `Server IST: ${overview.serverIstLabel}` : 'Synced Studio'}
-              {overview?.channel?.connected && overview.channel.channelTitle
-                ? ` · Channel: ${overview.channel.channelTitle}`
-                : ' · Channel not connected'}
-            </p>
+          <div className="flex items-center gap-3">
+            <div
+              className="w-9 h-9 rounded-lg border flex items-center justify-center shrink-0"
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                borderColor: 'var(--border-strong)',
+                color: 'var(--accent)',
+              }}
+            >
+              <Youtube size={18} />
+            </div>
+            <div>
+              <h1 className="text-lg font-semibold tracking-tight">
+                YouTube Automation &amp; Video Studio
+              </h1>
+              <p className="text-xs mt-0.5 tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+                {overview?.serverIstLabel ? `Server IST: ${overview.serverIstLabel}` : 'Synced Studio'}
+                {overview?.channel?.connected && overview.channel.channelTitle
+                  ? ` · Channel: ${overview.channel.channelTitle}`
+                  : ' · Channel not connected'}
+              </p>
+            </div>
           </div>
 
           <div className="flex items-center gap-2">
             <div
-              className="flex rounded-md border p-0.5"
+              className="inline-flex rounded-lg border p-0.5 gap-0.5"
               style={{ backgroundColor: 'var(--bg-rail)', borderColor: 'var(--border-subtle)' }}
             >
               <button
                 type="button"
                 onClick={() => setSubTab('automation')}
-                className="px-3 py-1 rounded text-xs font-medium"
+                className="px-3 py-1.5 rounded-md text-xs font-medium transition-colors duration-150"
                 style={{
-                  backgroundColor:
-                    subTab === 'automation' ? 'var(--bg-elevated)' : 'transparent',
+                  backgroundColor: subTab === 'automation' ? 'var(--bg-elevated)' : 'transparent',
+                  color: subTab === 'automation' ? 'var(--text-primary)' : 'var(--text-secondary)',
                 }}
               >
                 Automation &amp; Audit
@@ -271,10 +290,10 @@ export const YouTubeStudioPage: React.FC<YouTubeStudioPageProps> = ({
               <button
                 type="button"
                 onClick={() => setSubTab('videomaker')}
-                className="px-3 py-1 rounded text-xs font-medium"
+                className="px-3 py-1.5 rounded-md text-xs font-medium transition-colors duration-150"
                 style={{
-                  backgroundColor:
-                    subTab === 'videomaker' ? 'var(--bg-elevated)' : 'transparent',
+                  backgroundColor: subTab === 'videomaker' ? 'var(--bg-elevated)' : 'transparent',
+                  color: subTab === 'videomaker' ? 'var(--text-primary)' : 'var(--text-secondary)',
                 }}
               >
                 Video Maker
@@ -287,12 +306,14 @@ export const YouTubeStudioPage: React.FC<YouTubeStudioPageProps> = ({
                 void loadOverview();
                 void loadBragJobs();
               }}
-              className="p-1.5 rounded-md border"
+              className="p-2 rounded-lg border transition-colors duration-150 hover:border-[var(--border-strong)]"
               style={{
                 backgroundColor: 'var(--bg-surface)',
                 borderColor: 'var(--border-subtle)',
+                color: 'var(--text-secondary)',
               }}
               title="Refresh Studio"
+              aria-label="Refresh Studio"
             >
               <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
             </button>
@@ -301,7 +322,7 @@ export const YouTubeStudioPage: React.FC<YouTubeStudioPageProps> = ({
 
         {banner && (
           <div
-            className="px-3.5 py-2.5 rounded-lg border text-xs"
+            className="px-3.5 py-2.5 rounded-xl border text-xs"
             style={{
               backgroundColor:
                 banner.type === 'err' ? 'var(--status-err-soft)' : 'var(--status-ok-soft)',
@@ -316,15 +337,21 @@ export const YouTubeStudioPage: React.FC<YouTubeStudioPageProps> = ({
         {subTab === 'automation' ? (
           <>
             {/* The 3 Main Studio Action Buttons + Loop Control */}
-            <div
-              className="p-4 rounded-lg border space-y-4"
-              style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
-            >
+            <div className="surface-card p-5 rounded-xl space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2 text-xs">
                   <Activity size={14} style={{ color: loopEnabled ? 'var(--status-ok)' : 'var(--text-muted)' }} />
                   <span className="font-medium">
-                    Daily Loop: {loopEnabled ? 'ACTIVE' : 'PAUSED'}
+                    Daily Loop:{' '}
+                    <span
+                      className="font-mono px-1.5 py-0.5 rounded text-[11px]"
+                      style={{
+                        color: loopEnabled ? 'var(--status-ok)' : 'var(--text-muted)',
+                        backgroundColor: loopEnabled ? 'var(--status-ok-soft)' : 'var(--bg-elevated)',
+                      }}
+                    >
+                      {loopEnabled ? 'ACTIVE' : 'PAUSED'}
+                    </span>
                   </span>
                   <span style={{ color: 'var(--text-muted)' }}>
                     · {overview?.loop?.nextActionLabel || 'Manual trigger ready'}
@@ -340,11 +367,7 @@ export const YouTubeStudioPage: React.FC<YouTubeStudioPageProps> = ({
                       loopEnabled ? '/api/studio/loop/pause' : '/api/studio/loop/start',
                     )
                   }
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-xs font-medium"
-                  style={{
-                    backgroundColor: 'var(--bg-elevated)',
-                    borderColor: 'var(--border-strong)',
-                  }}
+                  className="studio-btn-secondary disabled:opacity-50"
                 >
                   {loopEnabled ? <Pause size={13} /> : <Play size={13} />}
                   <span>{loopEnabled ? 'Pause Daily Loop' : 'Start Daily Loop'}</span>
@@ -358,20 +381,22 @@ export const YouTubeStudioPage: React.FC<YouTubeStudioPageProps> = ({
                   onClick={() =>
                     void runStudioAction('collect', '/api/studio/collect', undefined, 'Links collected.')
                   }
-                  className="p-4 rounded-lg border text-left transition-colors duration-150 disabled:opacity-50"
+                  aria-label="Step 1: Collect Links"
+                  className="p-4 rounded-xl border text-left transition-colors duration-150 hover:border-[var(--border-strong)] disabled:opacity-50"
                   style={{
                     backgroundColor: 'var(--bg-elevated)',
                     borderColor: 'var(--border-subtle)',
+                    boxShadow: 'var(--surface-highlight)',
                   }}
                 >
                   <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-mono" style={{ color: 'var(--accent)' }}>
+                    <span className="text-[11px] font-mono" style={{ color: 'var(--accent-dim)' }}>
                       STEP 01
                     </span>
                     <Link2 size={15} style={{ color: 'var(--accent)' }} />
                   </div>
                   <div className="text-sm font-semibold">
-                    {busyAction === 'collect' ? 'Collecting Links…' : '1. Collect Links'}
+                    {busyAction === 'collect' ? 'Collecting Links...' : '1. Collect Links'}
                   </div>
                   <div className="text-xs mt-1 tabular-nums" style={{ color: 'var(--text-secondary)' }}>
                     {stats.videosCollected ?? 0} videos collected in queue
@@ -389,20 +414,22 @@ export const YouTubeStudioPage: React.FC<YouTubeStudioPageProps> = ({
                       'Clip generation started.',
                     )
                   }
-                  className="p-4 rounded-lg border text-left transition-colors duration-150 disabled:opacity-50"
+                  aria-label="Step 2: Generate Clips"
+                  className="p-4 rounded-xl border text-left transition-colors duration-150 hover:border-[var(--border-strong)] disabled:opacity-50"
                   style={{
                     backgroundColor: 'var(--bg-elevated)',
                     borderColor: 'var(--border-subtle)',
+                    boxShadow: 'var(--surface-highlight)',
                   }}
                 >
                   <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-mono" style={{ color: 'var(--accent)' }}>
+                    <span className="text-[11px] font-mono" style={{ color: 'var(--accent-dim)' }}>
                       STEP 02
                     </span>
                     <Scissors size={15} style={{ color: 'var(--accent)' }} />
                   </div>
                   <div className="text-sm font-semibold">
-                    {busyAction === 'generate' ? 'Generating Clips…' : '2. Generate Clips'}
+                    {busyAction === 'generate' ? 'Generating Clips...' : '2. Generate Clips'}
                   </div>
                   <div className="text-xs mt-1 tabular-nums" style={{ color: 'var(--text-secondary)' }}>
                     {stats.totalClips ?? 0} total clips tracked
@@ -420,54 +447,58 @@ export const YouTubeStudioPage: React.FC<YouTubeStudioPageProps> = ({
                       'Upload triggered.',
                     )
                   }
-                  className="p-4 rounded-lg border text-left transition-colors duration-150 disabled:opacity-50"
+                  aria-label="Step 3: Upload One Clip"
+                  className="p-4 rounded-xl border text-left transition-colors duration-150 hover:border-[var(--border-strong)] disabled:opacity-50"
                   style={{
                     backgroundColor: 'var(--bg-elevated)',
                     borderColor: 'var(--border-subtle)',
+                    boxShadow: 'var(--surface-highlight)',
                   }}
                 >
                   <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-mono" style={{ color: 'var(--accent)' }}>
+                    <span className="text-[11px] font-mono" style={{ color: 'var(--accent-dim)' }}>
                       STEP 03
                     </span>
                     <Upload size={15} style={{ color: 'var(--accent)' }} />
                   </div>
                   <div className="text-sm font-semibold">
-                    {busyAction === 'upload' ? 'Uploading Clip…' : '3. Upload One Clip'}
+                    {busyAction === 'upload' ? 'Uploading Clip...' : '3. Upload One Clip'}
                   </div>
                   <div className="text-xs mt-1 tabular-nums" style={{ color: 'var(--text-secondary)' }}>
-                    {stats.clipsReady ?? 0} ready · {quota.uploadsToday ?? 0}/
-                    {quota.dailyUploadLimit ?? 6} uploaded today
+                    {stats.clipsReady ?? 0} ready · {uploadsToday}/{dailyUploadLimit} uploaded today
                   </div>
                 </button>
               </div>
             </div>
 
             {/* 4 Audit & Performance KPI Cards */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-              <div
-                className="p-4 rounded-lg border"
-                style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
-              >
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+              <div className="surface-card p-4 rounded-xl">
                 <div className="flex items-center justify-between text-xs" style={{ color: 'var(--text-muted)' }}>
                   <span>Ready Reels / Clips</span>
-                  <Film size={14} />
+                  <Film size={14} style={{ color: 'var(--accent)' }} />
                 </div>
                 <div className="mt-2 text-2xl font-semibold tabular-nums">
                   {stats.clipsReady ?? 0}
                 </div>
                 <div className="text-[11px] mt-1 tabular-nums" style={{ color: 'var(--text-secondary)' }}>
-                  {quota.uploadsToday ?? 0} uploaded today · {stats.clipsFailed ?? 0} failed
+                  {uploadsToday}/{dailyUploadLimit} uploaded today · {stats.clipsFailed ?? 0} failed
+                </div>
+                <div className="mt-2 h-1.5 w-full rounded-full overflow-hidden" style={{ backgroundColor: 'var(--bg-elevated)' }}>
+                  <div
+                    className="h-full rounded-full"
+                    style={{
+                      width: `${quotaPct}%`,
+                      backgroundColor: quotaPct >= 90 ? 'var(--status-warn)' : 'var(--accent)',
+                    }}
+                  />
                 </div>
               </div>
 
-              <div
-                className="p-4 rounded-lg border"
-                style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
-              >
+              <div className="surface-card p-4 rounded-xl">
                 <div className="flex items-center justify-between text-xs" style={{ color: 'var(--text-muted)' }}>
                   <span>Total Views</span>
-                  <Eye size={14} />
+                  <Eye size={14} style={{ color: 'var(--accent)' }} />
                 </div>
                 <div className="mt-2 text-2xl font-semibold tabular-nums">
                   {(stats.views ?? 0).toLocaleString()}
@@ -477,13 +508,10 @@ export const YouTubeStudioPage: React.FC<YouTubeStudioPageProps> = ({
                 </div>
               </div>
 
-              <div
-                className="p-4 rounded-lg border"
-                style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
-              >
+              <div className="surface-card p-4 rounded-xl">
                 <div className="flex items-center justify-between text-xs" style={{ color: 'var(--text-muted)' }}>
                   <span>Engagement Rate</span>
-                  <Heart size={14} />
+                  <Heart size={14} style={{ color: 'var(--accent)' }} />
                 </div>
                 <div className="mt-2 text-2xl font-semibold tabular-nums">
                   {stats.engagement ?? 0}%
@@ -493,16 +521,13 @@ export const YouTubeStudioPage: React.FC<YouTubeStudioPageProps> = ({
                 </div>
               </div>
 
-              <div
-                className="p-4 rounded-lg border"
-                style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
-              >
+              <div className="surface-card p-4 rounded-xl">
                 <div className="flex items-center justify-between text-xs" style={{ color: 'var(--text-muted)' }}>
                   <span>Avg Audit Score</span>
-                  <TrendingUp size={14} />
+                  <TrendingUp size={14} style={{ color: 'var(--accent)' }} />
                 </div>
                 <div className="mt-2 text-2xl font-semibold tabular-nums">
-                  {stats.avgScore ?? '—'}
+                  {stats.avgScore ?? '-'}
                 </div>
                 <div className="text-[11px] mt-1" style={{ color: 'var(--text-secondary)' }}>
                   Niche optimization active
@@ -512,18 +537,15 @@ export const YouTubeStudioPage: React.FC<YouTubeStudioPageProps> = ({
 
             {/* Pipeline Summary */}
             {overview?.pipeline && (
-              <div
-                className="p-4 rounded-lg border"
-                style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
-              >
-                <h2 className="text-xs font-semibold uppercase tracking-wider mb-3" style={{ color: 'var(--text-muted)' }}>
+              <div className="surface-card p-4 rounded-xl">
+                <h2 className="text-xs font-semibold tracking-tight mb-3" style={{ color: 'var(--text-secondary)' }}>
                   Live System Pipeline
                 </h2>
-                <div className="grid grid-cols-5 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
                   {overview.pipeline.map((step) => (
                     <div
                       key={step.key}
-                      className="p-3 rounded border text-center"
+                      className="p-3 rounded-lg border text-center"
                       style={{
                         backgroundColor: 'var(--bg-canvas)',
                         borderColor: 'var(--border-subtle)',
@@ -541,10 +563,7 @@ export const YouTubeStudioPage: React.FC<YouTubeStudioPageProps> = ({
 
             {/* Video Queue & Active Clips */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              <div
-                className="p-4 rounded-lg border space-y-3"
-                style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
-              >
+              <div className="surface-card p-4 rounded-xl space-y-3">
                 <div className="flex items-center justify-between">
                   <h2 className="text-sm font-semibold">
                     Video Queue ({overview?.recentVideos?.length ?? 0})
@@ -559,12 +578,7 @@ export const YouTubeStudioPage: React.FC<YouTubeStudioPageProps> = ({
                         'Cleared error videos.',
                       )
                     }
-                    className="flex items-center gap-1 text-xs px-2 py-1 rounded border"
-                    style={{
-                      backgroundColor: 'var(--bg-elevated)',
-                      borderColor: 'var(--border-subtle)',
-                      color: 'var(--text-secondary)',
-                    }}
+                    className="studio-btn-secondary px-2.5 py-1 text-[11px]"
                   >
                     <Trash2 size={12} />
                     <span>Clear Errors</span>
@@ -575,7 +589,7 @@ export const YouTubeStudioPage: React.FC<YouTubeStudioPageProps> = ({
                   {(overview?.recentVideos || []).map((v) => (
                     <div
                       key={v.videoId}
-                      className="p-2.5 rounded border text-xs flex items-center justify-between gap-2"
+                      className="p-2.5 rounded-lg border text-xs flex items-center justify-between gap-2"
                       style={{
                         backgroundColor: 'var(--bg-canvas)',
                         borderColor: 'var(--border-subtle)',
@@ -587,21 +601,23 @@ export const YouTubeStudioPage: React.FC<YouTubeStudioPageProps> = ({
                           {v.channelTitle || 'YouTube'} · {v.clipCount ?? 0} clips
                         </div>
                       </div>
-                      <span className="font-mono text-[11px] shrink-0">{v.status || 'queued'}</span>
+                      <span
+                        className="font-mono text-[10px] px-1.5 py-0.5 rounded border shrink-0"
+                        style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+                      >
+                        {v.status || 'queued'}
+                      </span>
                     </div>
                   ))}
                   {(!overview?.recentVideos || overview.recentVideos.length === 0) && (
-                    <div className="text-xs py-4 text-center" style={{ color: 'var(--text-muted)' }}>
+                    <div className="text-xs py-6 text-center" style={{ color: 'var(--text-muted)' }}>
                       No videos in queue yet. Click Collect Links.
                     </div>
                   )}
                 </div>
               </div>
 
-              <div
-                className="p-4 rounded-lg border space-y-3"
-                style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
-              >
+              <div className="surface-card p-4 rounded-xl space-y-3">
                 <h2 className="text-sm font-semibold">
                   Ready &amp; Today Clips ({overview?.recentClips?.length ?? 0})
                 </h2>
@@ -610,45 +626,41 @@ export const YouTubeStudioPage: React.FC<YouTubeStudioPageProps> = ({
                   {(overview?.recentClips || []).map((c) => {
                     const clipViews = c.audit?.views ?? c.views;
                     return (
-                    <div
-                      key={c.jobId}
-                      className="p-2.5 rounded border text-xs flex items-center justify-between gap-2"
-                      style={{
-                        backgroundColor: 'var(--bg-canvas)',
-                        borderColor: 'var(--border-subtle)',
-                      }}
-                    >
-                      <div className="min-w-0">
-                        <div className="font-medium truncate">{c.title || c.jobId}</div>
-                        <div className="text-[11px] tabular-nums" style={{ color: 'var(--text-muted)' }}>
-                          Status: {c.status}
-                          {typeof clipViews === 'number' ? ` · ${clipViews} views` : ''}
+                      <div
+                        key={c.jobId}
+                        className="p-2.5 rounded-lg border text-xs flex items-center justify-between gap-2"
+                        style={{
+                          backgroundColor: 'var(--bg-canvas)',
+                          borderColor: 'var(--border-subtle)',
+                        }}
+                      >
+                        <div className="min-w-0">
+                          <div className="font-medium truncate">{c.title || c.jobId}</div>
+                          <div className="text-[11px] tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                            Status: {c.status}
+                            {typeof clipViews === 'number' ? ` · ${clipViews} views` : ''}
+                          </div>
                         </div>
-                      </div>
 
-                      {c.status === 'error' && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void runStudioAction(
-                              `retry-${c.jobId}`,
-                              `/api/studio/clips/${c.jobId}/retry`,
-                            )
-                          }
-                          className="px-2 py-1 rounded border text-[11px]"
-                          style={{
-                            backgroundColor: 'var(--bg-elevated)',
-                            borderColor: 'var(--border-subtle)',
-                          }}
-                        >
-                          Retry
-                        </button>
-                      )}
-                    </div>
+                        {c.status === 'error' && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void runStudioAction(
+                                `retry-${c.jobId}`,
+                                `/api/studio/clips/${c.jobId}/retry`,
+                              )
+                            }
+                            className="studio-btn-secondary px-2 py-1 text-[11px]"
+                          >
+                            Retry
+                          </button>
+                        )}
+                      </div>
                     );
                   })}
                   {(!overview?.recentClips || overview.recentClips.length === 0) && (
-                    <div className="text-xs py-4 text-center" style={{ color: 'var(--text-muted)' }}>
+                    <div className="text-xs py-6 text-center" style={{ color: 'var(--text-muted)' }}>
                       No clips queued yet.
                     </div>
                   )}
@@ -661,23 +673,25 @@ export const YouTubeStudioPage: React.FC<YouTubeStudioPageProps> = ({
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
             <form
               onSubmit={handleCreateVideo}
-              className="p-5 rounded-lg border space-y-4"
-              style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
+              className="surface-card p-5 rounded-xl space-y-4"
             >
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 border-b pb-3" style={{ borderColor: 'var(--border-subtle)' }}>
                 <Clapperboard size={16} style={{ color: 'var(--accent)' }} />
                 <h2 className="text-sm font-semibold">Create Launch / Promo Video</h2>
               </div>
 
               <div>
-                <label className="block text-xs font-medium mb-1">Target Website or Repo URL</label>
+                <label htmlFor="brag-target-url" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
+                  Target Website or Repo URL
+                </label>
                 <input
+                  id="brag-target-url"
                   type="url"
                   required
                   value={bragUrl}
                   onChange={(e) => setBragUrl(e.target.value)}
                   placeholder="https://your-project.com"
-                  className="w-full px-3 py-1.5 rounded border text-xs font-mono outline-none"
+                  className="w-full px-3 py-1.5 rounded-md border text-xs font-mono outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                   style={{
                     backgroundColor: 'var(--bg-canvas)',
                     borderColor: 'var(--border-subtle)',
@@ -686,13 +700,16 @@ export const YouTubeStudioPage: React.FC<YouTubeStudioPageProps> = ({
                 />
               </div>
 
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <div>
-                  <label className="block text-xs font-medium mb-1">Format</label>
+                  <label htmlFor="brag-format" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
+                    Format
+                  </label>
                   <select
+                    id="brag-format"
                     value={bragFormat}
                     onChange={(e) => setBragFormat(e.target.value as 'landscape' | 'portrait')}
-                    className="w-full px-2 py-1.5 rounded border text-xs outline-none"
+                    className="w-full px-2.5 py-1.5 rounded-md border text-xs outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                     style={{
                       backgroundColor: 'var(--bg-canvas)',
                       borderColor: 'var(--border-subtle)',
@@ -705,11 +722,14 @@ export const YouTubeStudioPage: React.FC<YouTubeStudioPageProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium mb-1">Tone</label>
+                  <label htmlFor="brag-tone" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
+                    Tone
+                  </label>
                   <select
+                    id="brag-tone"
                     value={bragTone}
                     onChange={(e) => setBragTone(e.target.value)}
-                    className="w-full px-2 py-1.5 rounded border text-xs outline-none"
+                    className="w-full px-2.5 py-1.5 rounded-md border text-xs outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                     style={{
                       backgroundColor: 'var(--bg-canvas)',
                       borderColor: 'var(--border-subtle)',
@@ -727,14 +747,17 @@ export const YouTubeStudioPage: React.FC<YouTubeStudioPageProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium mb-1">Duration (sec)</label>
+                  <label htmlFor="brag-duration" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
+                    Duration (sec)
+                  </label>
                   <input
+                    id="brag-duration"
                     type="number"
                     min={15}
                     max={60}
                     value={bragDuration}
                     onChange={(e) => setBragDuration(Number(e.target.value))}
-                    className="w-full px-2 py-1.5 rounded border text-xs font-mono outline-none"
+                    className="w-full px-2.5 py-1.5 rounded-md border text-xs font-mono outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                     style={{
                       backgroundColor: 'var(--bg-canvas)',
                       borderColor: 'var(--border-subtle)',
@@ -745,20 +768,22 @@ export const YouTubeStudioPage: React.FC<YouTubeStudioPageProps> = ({
               </div>
 
               <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="text-xs font-medium">Director Brief (optional)</label>
-                  <div className="flex gap-2">
+                <div className="flex items-center justify-between mb-1.5">
+                  <label htmlFor="brag-brief" className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+                    Director Brief (optional)
+                  </label>
+                  <div className="flex gap-1.5">
                     <button
                       type="button"
                       disabled={bragBusy}
                       onClick={handleGenerateBrief}
-                      className="flex items-center gap-1 text-[11px] px-2 py-0.5 rounded border"
+                      className="flex items-center gap-1 text-[11px] px-2 py-0.5 rounded border transition-colors duration-150 hover:border-[var(--border-strong)]"
                       style={{
                         backgroundColor: 'var(--bg-elevated)',
                         borderColor: 'var(--border-subtle)',
                       }}
                     >
-                      <Sparkles size={11} />
+                      <Sparkles size={11} style={{ color: 'var(--accent)' }} />
                       <span>Auto-Brief</span>
                     </button>
                     <button
@@ -769,23 +794,24 @@ export const YouTubeStudioPage: React.FC<YouTubeStudioPageProps> = ({
                           defaultWorkspace,
                         )
                       }
-                      className="flex items-center gap-1 text-[11px] px-2 py-0.5 rounded border"
+                      className="flex items-center gap-1 text-[11px] px-2 py-0.5 rounded border transition-colors duration-150 hover:border-[var(--border-strong)]"
                       style={{
                         backgroundColor: 'var(--bg-elevated)',
                         borderColor: 'var(--border-subtle)',
                       }}
                     >
-                      <Bot size={11} />
+                      <Bot size={11} style={{ color: 'var(--accent)' }} />
                       <span>Draft in AGY</span>
                     </button>
                   </div>
                 </div>
                 <textarea
+                  id="brag-brief"
                   rows={5}
                   value={bragBrief}
                   onChange={(e) => setBragBrief(e.target.value)}
-                  placeholder="Describe scenes, key product highlights, or paste AGY storyboard…"
-                  className="w-full px-3 py-2 rounded border text-xs outline-none resize-none"
+                  placeholder="Describe scenes, key product highlights, or paste AGY storyboard..."
+                  className="w-full px-3 py-2 rounded-md border text-xs outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] resize-none"
                   style={{
                     backgroundColor: 'var(--bg-canvas)',
                     borderColor: 'var(--border-subtle)',
@@ -797,55 +823,58 @@ export const YouTubeStudioPage: React.FC<YouTubeStudioPageProps> = ({
               <button
                 type="submit"
                 disabled={bragBusy}
-                className="w-full py-2 rounded-md text-xs font-medium text-white"
-                style={{ backgroundColor: 'var(--accent)' }}
+                className="w-full studio-btn-primary py-2 disabled:opacity-50"
               >
-                {bragBusy ? 'Queueing Render…' : 'Render Launch Video'}
+                {bragBusy ? 'Queueing Render...' : 'Render Launch Video'}
               </button>
             </form>
 
-            <div
-              className="p-5 rounded-lg border space-y-3"
-              style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
-            >
-              <h2 className="text-sm font-semibold">Recent Video Renders ({bragJobs.length})</h2>
+            <div className="surface-card p-5 rounded-xl space-y-3">
+              <h2 className="text-sm font-semibold border-b pb-3" style={{ borderColor: 'var(--border-subtle)' }}>
+                Recent Video Renders ({bragJobs.length})
+              </h2>
               <div className="space-y-2 max-h-[420px] overflow-y-auto">
                 {bragJobs.map((job, idx) => {
                   const jid = job.jobId || job.id || job.url || String(idx);
                   return (
-                  <div
-                    key={jid}
-                    className="p-3 rounded border text-xs space-y-1"
-                    style={{
-                      backgroundColor: 'var(--bg-canvas)',
-                      borderColor: 'var(--border-subtle)',
-                    }}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono truncate">{job.url || jid}</span>
-                      <span className="font-mono text-[11px]">{job.status || 'pending'}</span>
-                    </div>
-                    {job.videoUrl && (
-                      <a
-                        href={job.videoUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="underline text-[11px] inline-block"
-                        style={{ color: 'var(--accent)' }}
-                      >
-                        Open Rendered Video
-                      </a>
-                    )}
-                    {job.error && (
-                      <div className="text-[11px]" style={{ color: 'var(--status-err)' }}>
-                        {job.error}
+                    <div
+                      key={jid}
+                      className="p-3 rounded-lg border text-xs space-y-1.5"
+                      style={{
+                        backgroundColor: 'var(--bg-canvas)',
+                        borderColor: 'var(--border-subtle)',
+                      }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono truncate">{job.url || jid}</span>
+                        <span
+                          className="font-mono text-[10px] px-1.5 py-0.5 rounded border shrink-0"
+                          style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+                        >
+                          {job.status || 'pending'}
+                        </span>
                       </div>
-                    )}
-                  </div>
+                      {job.videoUrl && (
+                        <a
+                          href={job.videoUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="underline text-[11px] inline-block"
+                          style={{ color: 'var(--accent-2)' }}
+                        >
+                          Open Rendered Video
+                        </a>
+                      )}
+                      {job.error && (
+                        <div className="text-[11px]" style={{ color: 'var(--status-err)' }}>
+                          {job.error}
+                        </div>
+                      )}
+                    </div>
                   );
                 })}
                 {bragJobs.length === 0 && (
-                  <div className="text-xs py-6 text-center" style={{ color: 'var(--text-muted)' }}>
+                  <div className="text-xs py-8 text-center" style={{ color: 'var(--text-muted)' }}>
                     No rendered launch videos yet.
                   </div>
                 )}

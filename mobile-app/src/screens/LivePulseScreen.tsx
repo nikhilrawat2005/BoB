@@ -32,19 +32,19 @@ import { getCached, setCache, clearCache, clearCachePrefix } from '../lib/cache'
 
 // ── Platform badge config ────────────────────────────────
 const PLATFORM_CONFIG: Record<string, { label: string; color: string }> = {
-  devpost:  { label: 'Devpost',  color: '#00a8cc' },
-  unstop:   { label: 'Unstop',   color: '#8b5cf6' },
-  devfolio: { label: 'Devfolio', color: '#3b82f6' },
+  devpost:  { label: 'Devpost',  color: '#6b93f8' },
+  unstop:   { label: 'Unstop',   color: '#4f7df3' },
+  devfolio: { label: 'Devfolio', color: '#93b4fa' },
 };
 
 const TAG_COLORS: Record<string, string> = {
   'AI/ML':       '#f59e0b',
-  'Web Dev':     '#06b6d4',
-  'DSA':         '#a78bfa',
-  'App Dev':     '#34d399',
-  'Automation':  '#f97316',
-  'Cloud':       '#38bdf8',
-  'Open Source': '#4ade80',
+  'Web Dev':     '#6b93f8',
+  'DSA':         '#93b4fa',
+  'App Dev':     '#22c55e',
+  'Automation':  '#f59e0b',
+  'Cloud':       '#6b93f8',
+  'Open Source': '#22c55e',
 };
 
 function getTagColor(tag: string) {
@@ -306,7 +306,7 @@ export default function LivePulseScreen() {
   if (loading && !hackathons.length) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color="#8b5cf6" />
+        <ActivityIndicator size="large" color="#4f7df3" />
         <Text style={styles.loadingText}>Loading Hackathon Radar...</Text>
       </View>
     );
@@ -330,7 +330,7 @@ export default function LivePulseScreen() {
           <RefreshControl
             refreshing={refreshing}
             onRefresh={() => { setRefreshing(true); loadData(true); }}
-            tintColor="#8b5cf6"
+            tintColor="#4f7df3"
           />
         }
       >
@@ -356,7 +356,7 @@ export default function LivePulseScreen() {
         {/* ── CTA Actions Row (Mobile-First) ───────────────────────────── */}
         {scanning ? (
           <View style={styles.scanningCard}>
-            <ActivityIndicator size="small" color="#8b5cf6" style={{ marginBottom: 12 }} />
+            <ActivityIndicator size="small" color="#4f7df3" style={{ marginBottom: 12 }} />
             <Text style={styles.scanningTitle}>Searching Hackathons...</Text>
             <Text style={styles.scanningTip}>{SCAN_TIPS[scanTipIndex]}</Text>
             <Text style={styles.scanningEta}>This usually takes about 2–3 minutes</Text>
@@ -747,7 +747,7 @@ export default function LivePulseScreen() {
                   activeOpacity={0.8}
                 >
                   {parsingRaw ? (
-                    <ActivityIndicator size="small" color="#8b5cf6" />
+                    <ActivityIndicator size="small" color="#4f7df3" />
                   ) : (
                     <Text style={styles.aiParseBtnText}>🤖 Auto-Extract Fields</Text>
                   )}
@@ -811,10 +811,10 @@ export default function LivePulseScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#040508' },
+  container: { flex: 1, backgroundColor: '#0b0d10' },
   content: { paddingTop: 20 },
-  center: { flex: 1, backgroundColor: '#040508', justifyContent: 'center', alignItems: 'center' },
-  loadingText: { color: '#8b5cf6', marginTop: 14, fontSize: 13, fontWeight: '600' },
+  center: { flex: 1, backgroundColor: '#0b0d10', justifyContent: 'center', alignItems: 'center' },
+  loadingText: { color: '#93b4fa', marginTop: 14, fontSize: 13, fontWeight: '600' },
 
   // ── Hero ────────────────────────────────────────────────
   heroSection: {
@@ -824,7 +824,7 @@ const styles = StyleSheet.create({
   heroBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(139, 92, 246, 0.12)',
+    backgroundColor: 'rgba(79, 125, 243, 0.12)',
     borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 4,
@@ -835,34 +835,34 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: '#8b5cf6',
+    backgroundColor: '#4f7df3',
   },
-  heroBadgeText: { fontSize: 10, fontWeight: '800', color: '#8b5cf6', letterSpacing: 0.8 },
+  heroBadgeText: { fontSize: 10, fontWeight: '800', color: '#93b4fa', letterSpacing: 0.8 },
   cycleBadge: {
-    backgroundColor: 'rgba(250, 204, 21, 0.1)',
+    backgroundColor: 'rgba(245, 158, 11, 0.12)',
     borderWidth: 1,
-    borderColor: 'rgba(250, 204, 21, 0.25)',
+    borderColor: 'rgba(245, 158, 11, 0.25)',
     borderRadius: 8,
     paddingHorizontal: 9,
     paddingVertical: 3,
   },
-  cycleBadgeText: { fontSize: 10, fontWeight: '800', color: '#facc15' },
+  cycleBadgeText: { fontSize: 10, fontWeight: '800', color: '#f59e0b' },
   heroTitle: {
     fontSize: 28,
     fontWeight: '900',
-    color: '#f8fafc',
+    color: '#f3f4f6',
     lineHeight: 34,
     marginBottom: 8,
   },
   heroSub: {
     fontSize: 13,
-    color: '#64748b',
+    color: '#71717a',
     lineHeight: 19,
   },
 
   // ── CTA Button ─────────────────────────────────────────
   findBtn: {
-    backgroundColor: '#8b5cf6',
+    backgroundColor: '#4f7df3',
     borderRadius: 18,
     paddingVertical: 18,
     alignItems: 'center',
@@ -870,28 +870,23 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 10,
     marginBottom: 16,
-    shadowColor: '#8b5cf6',
-    shadowOpacity: 0.45,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 12,
   },
   findBtnIcon: { fontSize: 20 },
-  findBtnText: { fontSize: 17, fontWeight: '900', color: '#fff', letterSpacing: 0.3 },
+  findBtnText: { fontSize: 17, fontWeight: '900', color: '#ffffff', letterSpacing: 0.3 },
 
   // ── Scanning state ─────────────────────────────────────
   scanningCard: {
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     borderRadius: 18,
     padding: 24,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(139, 92, 246, 0.3)',
+    borderColor: 'rgba(79, 125, 243, 0.25)',
     marginBottom: 16,
   },
-  scanningTitle: { fontSize: 16, fontWeight: '800', color: '#f8fafc', marginBottom: 8 },
-  scanningTip: { fontSize: 13, color: '#8b5cf6', fontWeight: '600', textAlign: 'center', marginBottom: 6 },
-  scanningEta: { fontSize: 11, color: '#475569', fontWeight: '500' },
+  scanningTitle: { fontSize: 16, fontWeight: '800', color: '#f3f4f6', marginBottom: 8 },
+  scanningTip: { fontSize: 13, color: '#93b4fa', fontWeight: '600', textAlign: 'center', marginBottom: 6 },
+  scanningEta: { fontSize: 11, color: '#71717a', fontWeight: '500' },
 
   // ── Platform chips ─────────────────────────────────────
   platformRow: {
@@ -919,8 +914,8 @@ const styles = StyleSheet.create({
     gap: 10,
     marginBottom: 14,
   },
-  resultCount: { fontSize: 12, color: '#64748b', fontWeight: '600' },
-  resultDivider: { flex: 1, height: 1, backgroundColor: '#131826' },
+  resultCount: { fontSize: 12, color: '#71717a', fontWeight: '600' },
+  resultDivider: { flex: 1, height: 1, backgroundColor: '#222733' },
 
   // ── Empty state ────────────────────────────────────────
   emptyState: {
@@ -929,17 +924,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
   },
   emptyEmoji: { fontSize: 48, marginBottom: 12 },
-  emptyTitle: { fontSize: 18, fontWeight: '800', color: '#f8fafc', marginBottom: 6 },
-  emptySub: { fontSize: 13, color: '#64748b', textAlign: 'center', lineHeight: 19 },
+  emptyTitle: { fontSize: 18, fontWeight: '800', color: '#f3f4f6', marginBottom: 6 },
+  emptySub: { fontSize: 13, color: '#71717a', textAlign: 'center', lineHeight: 19 },
 
   // ── Cards ──────────────────────────────────────────────
   cardsList: { gap: 12 },
   hackCard: {
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     borderRadius: 16,
     padding: 16,
     borderWidth: 1,
-    borderColor: 'rgba(139, 92, 246, 0.15)',
+    borderColor: '#222733',
   },
   cardTopRow: {
     flexDirection: 'row',
@@ -961,46 +956,46 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   feeBadgeFree: {
-    backgroundColor: 'rgba(74, 222, 128, 0.15)',
-    borderColor: 'rgba(74, 222, 128, 0.3)',
+    backgroundColor: 'rgba(34, 197, 94, 0.12)',
+    borderColor: 'rgba(34, 197, 94, 0.25)',
   },
   feeBadgePaid: {
-    backgroundColor: 'rgba(245, 158, 11, 0.15)',
-    borderColor: 'rgba(245, 158, 11, 0.3)',
+    backgroundColor: 'rgba(245, 158, 11, 0.12)',
+    borderColor: 'rgba(245, 158, 11, 0.25)',
   },
   feeBadgeText: { fontSize: 9, fontWeight: '800', letterSpacing: 0.4 },
   deadlinePill: {
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,
-    backgroundColor: 'rgba(245, 158, 11, 0.1)',
+    backgroundColor: 'rgba(245, 158, 11, 0.12)',
   },
-  deadlinePillUrgent: { backgroundColor: 'rgba(244, 63, 94, 0.1)' },
+  deadlinePillUrgent: { backgroundColor: 'rgba(239, 68, 68, 0.12)' },
   deadlineText: { fontSize: 10, fontWeight: '700', color: '#f59e0b' },
-  cardTitle: { fontSize: 15, fontWeight: '800', color: '#f8fafc', lineHeight: 21, marginBottom: 5 },
-  cardSummary: { fontSize: 12, color: '#94a3b8', lineHeight: 17, marginBottom: 8 },
+  cardTitle: { fontSize: 15, fontWeight: '800', color: '#f3f4f6', lineHeight: 21, marginBottom: 5 },
+  cardSummary: { fontSize: 12, color: '#a1a1aa', lineHeight: 17, marginBottom: 8 },
 
   // What to Build Block in Card
   cardBuildBlock: {
-    backgroundColor: 'rgba(139, 92, 246, 0.09)',
+    backgroundColor: 'rgba(79, 125, 243, 0.1)',
     borderLeftWidth: 3,
-    borderLeftColor: '#8b5cf6',
+    borderLeftColor: '#4f7df3',
     borderRadius: 6,
     paddingHorizontal: 10,
     paddingVertical: 7,
     marginBottom: 10,
   },
-  cardBuildLabel: { fontSize: 9, fontWeight: '900', color: '#c084fc', letterSpacing: 0.6, marginBottom: 2 },
-  cardBuildText: { fontSize: 12, color: '#f8fafc', lineHeight: 16 },
+  cardBuildLabel: { fontSize: 9, fontWeight: '900', color: '#93b4fa', letterSpacing: 0.6, marginBottom: 2 },
+  cardBuildText: { fontSize: 12, color: '#f3f4f6', lineHeight: 16 },
 
   // Quick Facts Strip in Card
   cardFactsStrip: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: 'rgba(0, 0, 0, 0.35)',
+    backgroundColor: '#0f1217',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.05)',
+    borderColor: '#222733',
     borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 6,
@@ -1008,8 +1003,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   factStripItem: { flex: 1 },
-  factStripLabel: { fontSize: 8, fontWeight: '800', color: '#64748b', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 1 },
-  factStripVal: { fontSize: 11, fontWeight: '700', color: '#f8fafc' },
+  factStripLabel: { fontSize: 8, fontWeight: '800', color: '#71717a', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 1 },
+  factStripVal: { fontSize: 11, fontWeight: '700', color: '#f3f4f6' },
 
   tagsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginBottom: 12 },
   tag: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 5 },
@@ -1019,21 +1014,21 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     borderTopWidth: 1,
-    borderTopColor: '#131826',
+    borderTopColor: '#222733',
     paddingTop: 10,
   },
-  cardPrize: { fontSize: 13, color: '#facc15', fontWeight: '800' },
-  cardMode: { fontSize: 11, color: '#38bdf8', fontWeight: '600' },
-  viewDetails: { fontSize: 11, color: '#8b5cf6', fontWeight: '700' },
+  cardPrize: { fontSize: 13, color: '#f59e0b', fontWeight: '800' },
+  cardMode: { fontSize: 11, color: '#93b4fa', fontWeight: '600' },
+  viewDetails: { fontSize: 11, color: '#93b4fa', fontWeight: '700' },
 
   // ── Modal ──────────────────────────────────────────────
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.75)', justifyContent: 'flex-end' },
   modalSheet: {
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     borderTopWidth: 1,
-    borderColor: 'rgba(139, 92, 246, 0.3)',
+    borderColor: '#222733',
     maxHeight: '92%',
     paddingTop: 20,
     paddingHorizontal: 20,
@@ -1044,92 +1039,92 @@ const styles = StyleSheet.create({
     gap: 12,
     marginBottom: 16,
   },
-  modalTitle: { fontSize: 18, fontWeight: '900', color: '#f8fafc', lineHeight: 25, flex: 1 },
-  modalClose: { fontSize: 18, color: '#475569', fontWeight: '700', paddingTop: 2 },
+  modalTitle: { fontSize: 18, fontWeight: '900', color: '#f3f4f6', lineHeight: 25, flex: 1 },
+  modalClose: { fontSize: 18, color: '#71717a', fontWeight: '700', paddingTop: 2 },
   modalBody: { maxHeight: 400 },
   modalSection: { marginBottom: 16 },
-  modalSectionTitle: { fontSize: 11, fontWeight: '800', color: '#8b5cf6', marginBottom: 6, letterSpacing: 0.6 },
+  modalSectionTitle: { fontSize: 11, fontWeight: '800', color: '#93b4fa', marginBottom: 6, letterSpacing: 0.6 },
   modalSectionText: { fontSize: 13, color: '#cbd5e1', lineHeight: 20 },
 
   modalBuildSection: {
-    backgroundColor: 'rgba(139, 92, 246, 0.1)',
+    backgroundColor: 'rgba(79, 125, 243, 0.1)',
     borderLeftWidth: 3,
-    borderLeftColor: '#8b5cf6',
+    borderLeftColor: '#4f7df3',
     borderRadius: 8,
     padding: 12,
     marginBottom: 16,
   },
-  modalBuildSectionTitle: { fontSize: 12, fontWeight: '900', color: '#c084fc', marginBottom: 4, letterSpacing: 0.5 },
-  modalBuildSectionText: { fontSize: 13, color: '#f8fafc', lineHeight: 19 },
+  modalBuildSectionTitle: { fontSize: 12, fontWeight: '900', color: '#93b4fa', marginBottom: 4, letterSpacing: 0.5 },
+  modalBuildSectionText: { fontSize: 13, color: '#f3f4f6', lineHeight: 19 },
 
   modalJudgingSection: {
-    backgroundColor: 'rgba(250, 204, 21, 0.06)',
+    backgroundColor: 'rgba(245, 158, 11, 0.08)',
     borderWidth: 1,
-    borderColor: 'rgba(250, 204, 21, 0.2)',
+    borderColor: 'rgba(245, 158, 11, 0.22)',
     borderRadius: 8,
     padding: 12,
     marginBottom: 16,
   },
-  modalJudgingTitle: { fontSize: 12, fontWeight: '900', color: '#facc15', marginBottom: 4 },
+  modalJudgingTitle: { fontSize: 12, fontWeight: '900', color: '#f59e0b', marginBottom: 4 },
   modalJudgingText: { fontSize: 13, color: '#e2e8f0', lineHeight: 19 },
   factsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 },
   factPill: {
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#222733',
     minWidth: '45%',
   },
-  factLabel: { fontSize: 9, color: '#64748b', fontWeight: '800', letterSpacing: 0.5, marginBottom: 2 },
-  factValue: { fontSize: 13, fontWeight: '700', color: '#f8fafc' },
+  factLabel: { fontSize: 9, color: '#71717a', fontWeight: '800', letterSpacing: 0.5, marginBottom: 2 },
+  factValue: { fontSize: 13, fontWeight: '700', color: '#f3f4f6' },
   officialLinkBtn: {
-    backgroundColor: 'rgba(139, 92, 246, 0.08)',
+    backgroundColor: 'rgba(79, 125, 243, 0.12)',
     borderRadius: 12,
     paddingVertical: 13,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(139, 92, 246, 0.25)',
+    borderColor: 'rgba(79, 125, 243, 0.25)',
     marginBottom: 16,
   },
-  officialLinkText: { color: '#8b5cf6', fontWeight: '700', fontSize: 13 },
+  officialLinkText: { color: '#93b4fa', fontWeight: '700', fontSize: 13 },
   modalActions: {
     flexDirection: 'row',
     gap: 8,
     marginTop: 8,
     borderTopWidth: 1,
-    borderTopColor: '#131826',
+    borderTopColor: '#222733',
     paddingTop: 14,
   },
   dismissBtn: {
     flex: 1,
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     borderRadius: 12,
     paddingVertical: 12,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#222733',
   },
-  dismissBtnText: { color: '#64748b', fontWeight: '700', fontSize: 12 },
+  dismissBtnText: { color: '#a1a1aa', fontWeight: '700', fontSize: 12 },
   saveBtn: {
     flex: 1.3,
-    backgroundColor: '#1e293b',
+    backgroundColor: '#1a1f29',
     borderRadius: 12,
     paddingVertical: 12,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#8b5cf6',
+    borderColor: '#4f7df3',
   },
-  saveBtnText: { color: '#8b5cf6', fontWeight: '800', fontSize: 12 },
+  saveBtnText: { color: '#93b4fa', fontWeight: '800', fontSize: 12 },
   registerBtn: {
     flex: 1.5,
-    backgroundColor: '#8b5cf6',
+    backgroundColor: '#4f7df3',
     borderRadius: 12,
     paddingVertical: 12,
     alignItems: 'center',
   },
-  registerBtnText: { color: '#fff', fontWeight: '800', fontSize: 12 },
+  registerBtnText: { color: '#ffffff', fontWeight: '800', fontSize: 12 },
 
   // ── Quick Add Actions & Modal ────────────────────────────
   actionButtonsRow: {
@@ -1138,64 +1133,64 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   quickAddBtn: {
-    backgroundColor: 'rgba(139, 92, 246, 0.12)',
+    backgroundColor: 'rgba(79, 125, 243, 0.12)',
     paddingVertical: 15,
     paddingHorizontal: 16,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#8b5cf6',
+    borderColor: 'rgba(79, 125, 243, 0.25)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  quickAddBtnText: { color: '#c084fc', fontWeight: '800', fontSize: 13 },
+  quickAddBtnText: { color: '#93b4fa', fontWeight: '800', fontSize: 13 },
   pasteBoxCard: {
-    backgroundColor: 'rgba(139, 92, 246, 0.08)',
+    backgroundColor: 'rgba(79, 125, 243, 0.08)',
     borderRadius: 12,
     padding: 12,
     borderWidth: 1,
-    borderColor: 'rgba(139, 92, 246, 0.25)',
+    borderColor: 'rgba(79, 125, 243, 0.25)',
     marginBottom: 16,
   },
-  pasteBoxLabel: { color: '#c084fc', fontSize: 11, fontWeight: '800', marginBottom: 6 },
+  pasteBoxLabel: { color: '#93b4fa', fontSize: 11, fontWeight: '800', marginBottom: 6 },
   pasteInput: {
-    backgroundColor: '#0d111b',
+    backgroundColor: '#1a1f29',
     borderRadius: 10,
     padding: 10,
-    color: '#f8fafc',
+    color: '#f3f4f6',
     fontSize: 12,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#222733',
     minHeight: 70,
     textAlignVertical: 'top',
   },
   aiParseBtn: {
-    backgroundColor: 'rgba(139, 92, 246, 0.2)',
+    backgroundColor: 'rgba(79, 125, 243, 0.14)',
     borderRadius: 8,
     paddingVertical: 8,
     alignItems: 'center',
     marginTop: 8,
     borderWidth: 1,
-    borderColor: '#8b5cf6',
+    borderColor: 'rgba(79, 125, 243, 0.25)',
   },
-  aiParseBtnText: { color: '#c084fc', fontSize: 11, fontWeight: '700' },
+  aiParseBtnText: { color: '#93b4fa', fontSize: 11, fontWeight: '700' },
   inputGroup: { marginBottom: 14 },
-  fieldLabel: { color: '#94a3b8', fontSize: 11, fontWeight: '700', marginBottom: 6 },
+  fieldLabel: { color: '#a1a1aa', fontSize: 11, fontWeight: '700', marginBottom: 6 },
   fieldInput: {
-    backgroundColor: '#0d111b',
+    backgroundColor: '#1a1f29',
     borderRadius: 10,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    color: '#f8fafc',
+    color: '#f3f4f6',
     fontSize: 13,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#222733',
   },
   submitManualBtn: {
-    backgroundColor: '#8b5cf6',
+    backgroundColor: '#4f7df3',
     borderRadius: 12,
     paddingVertical: 14,
     alignItems: 'center',
     marginTop: 8,
   },
-  submitManualBtnText: { color: '#fff', fontSize: 14, fontWeight: '800' },
+  submitManualBtnText: { color: '#ffffff', fontSize: 14, fontWeight: '800' },
 });

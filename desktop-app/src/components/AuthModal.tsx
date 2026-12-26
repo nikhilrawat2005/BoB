@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X, Lock } from 'lucide-react';
 import { sendPasswordResetDesktopUser, signInDesktopUser } from '../lib/firebaseClient';
 
@@ -19,6 +19,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -49,33 +57,64 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <button
+        type="button"
+        aria-label="Close modal"
+        onClick={onClose}
+        className="fixed inset-0 bg-black/60 cursor-default"
+      />
       <div
-        className="w-full max-w-sm rounded-lg border p-5 space-y-4"
-        style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-strong)' }}
+        role="dialog"
+        aria-modal="true"
+        aria-label={mode === 'signin' ? 'Connect Bob Firebase Account' : 'Reset Account Password'}
+        className="relative z-10 w-full max-w-sm rounded-xl border p-5 space-y-4"
+        style={{
+          backgroundColor: 'var(--bg-surface)',
+          borderColor: 'var(--border-strong)',
+          boxShadow: 'var(--shadow-elevated)',
+        }}
       >
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Lock size={15} style={{ color: 'var(--accent)' }} />
+            <div
+              className="w-7 h-7 rounded-md border flex items-center justify-center"
+              style={{
+                backgroundColor: 'var(--bg-elevated)',
+                borderColor: 'var(--border-subtle)',
+                color: 'var(--accent)',
+              }}
+            >
+              <Lock size={14} />
+            </div>
             <h2 className="text-sm font-semibold">
               {mode === 'signin' ? 'Connect Bob Firebase Account' : 'Reset / Link Account Password'}
             </h2>
           </div>
-          <button type="button" onClick={onClose} className="p-1 rounded" aria-label="Close">
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1 rounded-md transition-colors duration-150 hover:bg-[var(--bg-elevated)]"
+            style={{ color: 'var(--text-secondary)' }}
+            aria-label="Close authentication modal"
+          >
             <X size={15} />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-3">
           <div>
-            <label className="block text-xs font-medium mb-1">Email</label>
+            <label htmlFor="auth-email" className="block text-xs font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
+              Email
+            </label>
             <input
+              id="auth-email"
               type="email"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="nikhil2005114@gmail.com"
-              className="w-full px-3 py-1.5 rounded border text-xs outline-none"
+              className="w-full px-3 py-1.5 rounded-md border text-xs outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
               style={{
                 backgroundColor: 'var(--bg-canvas)',
                 borderColor: 'var(--border-subtle)',
@@ -86,14 +125,17 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
           {mode === 'signin' && (
             <div>
-              <label className="block text-xs font-medium mb-1">Password</label>
+              <label htmlFor="auth-password" className="block text-xs font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
+                Password
+              </label>
               <input
+                id="auth-password"
                 type="password"
                 required
                 minLength={6}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full px-3 py-1.5 rounded border text-xs outline-none"
+                className="w-full px-3 py-1.5 rounded-md border text-xs outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                 style={{
                   backgroundColor: 'var(--bg-canvas)',
                   borderColor: 'var(--border-subtle)',
@@ -104,13 +146,27 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           )}
 
           {error && (
-            <div className="text-xs leading-relaxed" style={{ color: 'var(--status-err)' }}>
+            <div
+              className="p-2.5 rounded-md border text-xs leading-relaxed"
+              style={{
+                backgroundColor: 'var(--status-err-soft)',
+                borderColor: 'var(--status-err)',
+                color: 'var(--status-err)',
+              }}
+            >
               {error}
             </div>
           )}
 
           {notice && (
-            <div className="text-xs leading-relaxed" style={{ color: 'var(--status-ok)' }}>
+            <div
+              className="p-2.5 rounded-md border text-xs leading-relaxed"
+              style={{
+                backgroundColor: 'var(--status-ok-soft)',
+                borderColor: 'var(--status-ok)',
+                color: 'var(--status-ok)',
+              }}
+            >
               {notice}
             </div>
           )}
@@ -118,20 +174,19 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           <button
             type="submit"
             disabled={busy}
-            className="w-full py-2 rounded-md text-xs font-medium text-white"
-            style={{ backgroundColor: 'var(--accent)' }}
+            className="w-full studio-btn-primary py-2 disabled:opacity-50"
           >
             {busy
               ? mode === 'signin'
-                ? 'Signing in…'
-                : 'Sending reset link…'
+                ? 'Signing in...'
+                : 'Sending reset link...'
               : mode === 'signin'
                 ? 'Sign In'
                 : 'Send Password Reset Email'}
           </button>
         </form>
 
-        <div className="pt-2 border-t text-center" style={{ borderColor: 'var(--border-subtle)' }}>
+        <div className="pt-2.5 border-t text-center" style={{ borderColor: 'var(--border-subtle)' }}>
           <button
             type="button"
             onClick={() => {
@@ -139,7 +194,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               setNotice(null);
               setMode((m) => (m === 'signin' ? 'reset-password' : 'signin'));
             }}
-            className="text-xs underline"
+            className="text-xs underline transition-colors duration-150 hover:opacity-80"
             style={{ color: 'var(--text-secondary)' }}
           >
             {mode === 'signin'

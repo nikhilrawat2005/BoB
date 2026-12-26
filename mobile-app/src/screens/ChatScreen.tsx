@@ -161,7 +161,7 @@ export default function ChatScreen({ route, navigation }: any) {
       {/* 2. Messages Stream */}
       {loading ? (
         <View style={styles.center}>
-          <ActivityIndicator size="large" color="#00f2fe" />
+          <ActivityIndicator size="large" color="#4f7df3" />
           <Text style={styles.loadingText}>Syncing conversation...</Text>
         </View>
       ) : (
@@ -256,7 +256,7 @@ export default function ChatScreen({ route, navigation }: any) {
             activeOpacity={0.8}
           >
             {sending ? (
-              <ActivityIndicator color="#040508" size="small" />
+              <ActivityIndicator color="#ffffff" size="small" />
             ) : (
               <Text style={styles.sendIcon}>🚀</Text>
             )}
@@ -295,7 +295,7 @@ export default function ChatScreen({ route, navigation }: any) {
                     }}
                   >
                     <View style={{ flex: 1 }}>
-                      <Text style={[styles.modelOptionLabel, isSelected && { color: '#00f2fe' }]}>
+                      <Text style={[styles.modelOptionLabel, isSelected && { color: '#93b4fa' }]}>
                         {m.label}
                       </Text>
                       <Text style={styles.modelOptionDesc}>{m.desc}</Text>
@@ -313,41 +313,41 @@ export default function ChatScreen({ route, navigation }: any) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#040508' },
+  container: { flex: 1, backgroundColor: '#0b0d10' },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  loadingText: { color: '#38bdf8', marginTop: 12, fontSize: 13 },
+  loadingText: { color: '#93b4fa', marginTop: 12, fontSize: 13 },
   topControlBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
     paddingVertical: 8,
-    backgroundColor: '#080a10',
+    backgroundColor: '#0f1217',
     borderBottomWidth: 1,
-    borderBottomColor: '#131826',
+    borderBottomColor: '#222733',
   },
   modelSelectPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.25)',
+    borderColor: '#2d3444',
     gap: 6,
   },
-  modelSelectText: { color: '#38bdf8', fontSize: 11, fontWeight: '700', maxWidth: 180 },
-  dropdownArrow: { color: '#38bdf8', fontSize: 10 },
+  modelSelectText: { color: '#93b4fa', fontSize: 11, fontWeight: '700', maxWidth: 180 },
+  dropdownArrow: { color: '#93b4fa', fontSize: 10 },
   personaBadge: {
-    backgroundColor: 'rgba(0, 242, 254, 0.1)',
+    backgroundColor: 'rgba(79, 125, 243, 0.12)',
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 6,
     borderWidth: 1,
-    borderColor: 'rgba(0, 242, 254, 0.25)',
+    borderColor: 'rgba(79, 125, 243, 0.25)',
   },
-  personaBadgeText: { color: '#00f2fe', fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
+  personaBadgeText: { color: '#93b4fa', fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
   messagesList: {
     paddingHorizontal: 14,
     paddingTop: 14,
@@ -365,7 +365,7 @@ const styles = StyleSheet.create({
     height: 30,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: 'rgba(0, 242, 254, 0.35)',
+    borderColor: '#2d3444',
     marginTop: 2,
     overflow: 'hidden',
   },
@@ -376,38 +376,38 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   userBubble: {
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     borderWidth: 1,
-    borderColor: 'rgba(0, 242, 254, 0.35)',
+    borderColor: 'rgba(79, 125, 243, 0.25)',
     borderBottomRightRadius: 4,
   },
   assistantBubble: {
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.12)',
+    borderColor: '#222733',
     borderBottomLeftRadius: 4,
   },
   msgText: { fontSize: 14, lineHeight: 20 },
-  userMsgText: { color: '#f8fafc' },
+  userMsgText: { color: '#f3f4f6' },
   assistantMsgText: { color: '#e2e8f0' },
   inputContainer: {
-    backgroundColor: '#040508',
+    backgroundColor: '#0b0d10',
     paddingTop: 6,
   },
   inputWrapper: {
     flexDirection: 'row',
     alignItems: 'flex-end',
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     borderRadius: 24,
     borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.25)',
+    borderColor: '#222733',
     paddingHorizontal: 14,
     paddingVertical: 6,
     gap: 8,
   },
   textInput: {
     flex: 1,
-    color: '#f8fafc',
+    color: '#f3f4f6',
     fontSize: 14,
     maxHeight: 100,
     paddingTop: 8,
@@ -417,17 +417,13 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#00f2fe',
+    backgroundColor: '#4f7df3',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 2,
-    shadowColor: '#00f2fe',
-    shadowOpacity: 0.4,
-    shadowRadius: 8,
   },
   sendBtnDisabled: {
-    backgroundColor: '#1e293b',
-    shadowOpacity: 0,
+    backgroundColor: '#1a1f29',
   },
   sendIcon: { fontSize: 16 },
   emptyContainer: {
@@ -439,58 +435,54 @@ const styles = StyleSheet.create({
     width: 80,
     height: 80,
     borderRadius: 24,
-    borderWidth: 1.5,
-    borderColor: '#00f2fe',
+    borderWidth: 1,
+    borderColor: '#2d3444',
     marginBottom: 14,
     overflow: 'hidden',
-    shadowColor: '#00f2fe',
-    shadowOpacity: 0.4,
-    shadowRadius: 20,
-    elevation: 10,
   },
   emptyOrbEmoji: { fontSize: 28 },
-  emptyTitle: { fontSize: 18, fontWeight: '900', color: '#f8fafc', marginBottom: 4 },
-  emptySubtitle: { fontSize: 12, color: '#64748b', textAlign: 'center', lineHeight: 16, marginBottom: 24 },
+  emptyTitle: { fontSize: 18, fontWeight: '900', color: '#f3f4f6', marginBottom: 4 },
+  emptySubtitle: { fontSize: 12, color: '#71717a', textAlign: 'center', lineHeight: 16, marginBottom: 24 },
   quickPromptsWrap: { gap: 8, width: '100%' },
   quickChip: {
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.14)',
+    borderColor: '#222733',
   },
-  quickChipText: { color: '#38bdf8', fontSize: 12, fontWeight: '600' },
+  quickChipText: { color: '#93b4fa', fontSize: 12, fontWeight: '600' },
   modalBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(0, 0, 0, 0.75)',
     justifyContent: 'flex-end',
   },
   modelPickerCard: {
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     padding: 20,
     borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.25)',
+    borderColor: '#222733',
   },
-  modelPickerTitle: { fontSize: 17, fontWeight: '800', color: '#f8fafc', marginBottom: 2 },
-  modelPickerSub: { fontSize: 11, color: '#64748b', marginBottom: 16 },
+  modelPickerTitle: { fontSize: 17, fontWeight: '800', color: '#f3f4f6', marginBottom: 2 },
+  modelPickerSub: { fontSize: 11, color: '#71717a', marginBottom: 16 },
   modelsList: { gap: 8 },
   modelOption: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     padding: 12,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#222733',
   },
   modelOptionSelected: {
-    borderColor: '#00f2fe',
-    backgroundColor: 'rgba(0, 242, 254, 0.08)',
+    borderColor: '#4f7df3',
+    backgroundColor: 'rgba(79, 125, 243, 0.12)',
   },
-  modelOptionLabel: { fontSize: 13, fontWeight: '700', color: '#f8fafc', marginBottom: 2 },
-  modelOptionDesc: { fontSize: 11, color: '#64748b' },
-  checkmark: { color: '#00f2fe', fontSize: 16, fontWeight: '900' },
+  modelOptionLabel: { fontSize: 13, fontWeight: '700', color: '#f3f4f6', marginBottom: 2 },
+  modelOptionDesc: { fontSize: 11, color: '#71717a' },
+  checkmark: { color: '#93b4fa', fontSize: 16, fontWeight: '900' },
 });

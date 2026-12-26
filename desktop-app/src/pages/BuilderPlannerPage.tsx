@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { RefreshCw, FolderGit2, Layers } from 'lucide-react';
+import { RefreshCw, FolderGit2, Layers, Cloud } from 'lucide-react';
 import { AgyChatPane } from '../components/AgyChatPane';
 import { apiCall } from '../lib/api';
 
@@ -65,7 +65,7 @@ export const BuilderPlannerPage: React.FC<BuilderPlannerPageProps> = ({
 
       {/* Right Synced Cloud Builder Drawer */}
       <aside
-        className="w-68 border-l flex flex-col shrink-0 hidden lg:flex"
+        className="w-72 border-l flex-col shrink-0 hidden lg:flex"
         style={{
           backgroundColor: 'var(--bg-subtle)',
           borderColor: 'var(--border-subtle)',
@@ -75,53 +75,80 @@ export const BuilderPlannerPage: React.FC<BuilderPlannerPageProps> = ({
           className="p-3 border-b flex items-center justify-between"
           style={{ borderColor: 'var(--border-subtle)' }}
         >
-          <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-            Synced Web Projects
-          </span>
+          <div className="flex items-center gap-1.5">
+            <Cloud size={13} style={{ color: 'var(--accent)' }} />
+            <span className="text-xs font-semibold tracking-tight" style={{ color: 'var(--text-secondary)' }}>
+              Synced Web Projects
+            </span>
+          </div>
           <button
             type="button"
             onClick={loadCloudData}
-            className="p-1 rounded hover:opacity-80"
-            style={{ color: 'var(--text-secondary)' }}
+            className="p-1 rounded-md border transition-colors duration-150 hover:border-[var(--border-strong)]"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-subtle)',
+              color: 'var(--text-secondary)',
+            }}
             title="Refresh synced projects"
             aria-label="Refresh synced projects"
           >
-            <RefreshCw size={13} className={loadingCloud ? 'animate-spin' : ''} />
+            <RefreshCw size={12} className={loadingCloud ? 'animate-spin' : ''} />
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-3 space-y-4">
+        <div className="flex-1 overflow-y-auto p-3 space-y-5">
           {!userEmail ? (
-            <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              Connect Firebase to view saved Builder projects &amp; sessions from Web App.
+            <div
+              className="p-3.5 rounded-lg border text-xs leading-relaxed"
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                borderColor: 'var(--border-subtle)',
+                color: 'var(--text-muted)',
+              }}
+            >
+              Connect Firebase to view saved Builder projects &amp; sessions from the Web App.
             </div>
           ) : (
             <>
               <div>
-                <div className="flex items-center gap-1.5 text-[11px] font-medium mb-2" style={{ color: 'var(--text-secondary)' }}>
-                  <FolderGit2 size={12} />
-                  <span>Saved Builds ({cloudProjects.length})</span>
+                <div className="flex items-center justify-between text-[11px] font-medium mb-2" style={{ color: 'var(--text-secondary)' }}>
+                  <span className="flex items-center gap-1.5">
+                    <FolderGit2 size={12} style={{ color: 'var(--accent)' }} />
+                    <span>Saved Builds</span>
+                  </span>
+                  <span className="font-mono tabular-nums text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                    {cloudProjects.length}
+                  </span>
                 </div>
                 <div className="space-y-1.5">
                   {cloudProjects.slice(0, 8).map((p) => (
                     <div
                       key={p.id}
-                      className="p-2 rounded border text-xs"
+                      className="p-2.5 rounded-lg border text-xs transition-colors duration-150 hover:border-[var(--border-strong)]"
                       style={{
                         backgroundColor: 'var(--bg-surface)',
                         borderColor: 'var(--border-subtle)',
+                        boxShadow: 'var(--surface-highlight)',
                       }}
                     >
                       <div className="font-medium truncate">{p.name}</div>
                       {p.type && (
-                        <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                        <div className="text-[10px] font-mono mt-0.5" style={{ color: 'var(--text-muted)' }}>
                           {p.type}
                         </div>
                       )}
                     </div>
                   ))}
                   {cloudProjects.length === 0 && (
-                    <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                    <div
+                      className="p-3 rounded-lg border text-xs text-center"
+                      style={{
+                        backgroundColor: 'var(--bg-surface)',
+                        borderColor: 'var(--border-subtle)',
+                        color: 'var(--text-muted)',
+                      }}
+                    >
                       No synced project builds yet.
                     </div>
                   )}
@@ -129,15 +156,20 @@ export const BuilderPlannerPage: React.FC<BuilderPlannerPageProps> = ({
               </div>
 
               <div>
-                <div className="flex items-center gap-1.5 text-[11px] font-medium mb-2" style={{ color: 'var(--text-secondary)' }}>
-                  <Layers size={12} />
-                  <span>Web Sessions ({cloudSessions.length})</span>
+                <div className="flex items-center justify-between text-[11px] font-medium mb-2" style={{ color: 'var(--text-secondary)' }}>
+                  <span className="flex items-center gap-1.5">
+                    <Layers size={12} style={{ color: 'var(--accent)' }} />
+                    <span>Web Sessions</span>
+                  </span>
+                  <span className="font-mono tabular-nums text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                    {cloudSessions.length}
+                  </span>
                 </div>
                 <div className="space-y-1">
                   {cloudSessions.slice(0, 10).map((s) => (
                     <div
                       key={s.id}
-                      className="px-2 py-1.5 rounded text-xs truncate border"
+                      className="px-2.5 py-2 rounded-lg text-xs truncate border"
                       style={{
                         backgroundColor: 'var(--bg-surface)',
                         borderColor: 'var(--border-subtle)',
@@ -147,6 +179,18 @@ export const BuilderPlannerPage: React.FC<BuilderPlannerPageProps> = ({
                       {s.title}
                     </div>
                   ))}
+                  {cloudSessions.length === 0 && (
+                    <div
+                      className="p-3 rounded-lg border text-xs text-center"
+                      style={{
+                        backgroundColor: 'var(--bg-surface)',
+                        borderColor: 'var(--border-subtle)',
+                        color: 'var(--text-muted)',
+                      }}
+                    >
+                      No synced web sessions yet.
+                    </div>
+                  )}
                 </div>
               </div>
             </>

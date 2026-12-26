@@ -365,7 +365,7 @@ export default function SeoScreen() {
   if (loading && !sites.length) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color="#00f2fe" />
+        <ActivityIndicator size="large" color="#4f7df3" />
         <Text style={styles.loadingText}>Initializing SEO Studio...</Text>
       </View>
     );
@@ -659,7 +659,7 @@ export default function SeoScreen() {
                   activeOpacity={0.8}
                 >
                   {auditing ? (
-                    <ActivityIndicator size="small" color="#38bdf8" />
+                    <ActivityIndicator size="small" color="#93b4fa" />
                   ) : (
                     <Text style={styles.reAuditBtnText}>🔄 Re-Audit</Text>
                   )}
@@ -733,7 +733,7 @@ export default function SeoScreen() {
 
             {loadingDetails ? (
               <View style={styles.detailsLoading}>
-                <ActivityIndicator size="small" color="#00f2fe" />
+                <ActivityIndicator size="small" color="#4f7df3" />
                 <Text style={styles.detailsLoadingText}>Hydrating SEO Diagnostics & Signals...</Text>
               </View>
             ) : (
@@ -747,7 +747,7 @@ export default function SeoScreen() {
                       setRefreshing(true);
                       loadData();
                     }}
-                    tintColor="#00f2fe"
+                    tintColor="#4f7df3"
                   />
                 }
               >
@@ -781,28 +781,28 @@ export default function SeoScreen() {
                           <Text style={styles.pillarVal}>{audit?.breakdown?.technical ?? 0}%</Text>
                           <Text style={styles.pillarLbl}>Technical</Text>
                           <View style={styles.pillarBar}>
-                            <View style={[styles.pillarBarFill, { width: `${audit?.breakdown?.technical ?? 0}%`, backgroundColor: '#00f2fe' }]} />
+                            <View style={[styles.pillarBarFill, { width: `${audit?.breakdown?.technical ?? 0}%`, backgroundColor: '#4f7df3' }]} />
                           </View>
                         </View>
                         <View style={styles.pillarItem}>
                           <Text style={styles.pillarVal}>{audit?.breakdown?.onpage ?? 0}%</Text>
                           <Text style={styles.pillarLbl}>On-Page</Text>
                           <View style={styles.pillarBar}>
-                            <View style={[styles.pillarBarFill, { width: `${audit?.breakdown?.onpage ?? 0}%`, backgroundColor: '#38bdf8' }]} />
+                            <View style={[styles.pillarBarFill, { width: `${audit?.breakdown?.onpage ?? 0}%`, backgroundColor: '#6b93f8' }]} />
                           </View>
                         </View>
                         <View style={styles.pillarItem}>
                           <Text style={styles.pillarVal}>{audit?.breakdown?.content ?? 0}%</Text>
                           <Text style={styles.pillarLbl}>Content</Text>
                           <View style={styles.pillarBar}>
-                            <View style={[styles.pillarBarFill, { width: `${audit?.breakdown?.content ?? 0}%`, backgroundColor: '#a855f7' }]} />
+                            <View style={[styles.pillarBarFill, { width: `${audit?.breakdown?.content ?? 0}%`, backgroundColor: '#93b4fa' }]} />
                           </View>
                         </View>
                         <View style={styles.pillarItem}>
                           <Text style={styles.pillarVal}>{audit?.breakdown?.links ?? 0}%</Text>
                           <Text style={styles.pillarLbl}>Links</Text>
                           <View style={styles.pillarBar}>
-                            <View style={[styles.pillarBarFill, { width: `${audit?.breakdown?.links ?? 0}%`, backgroundColor: '#10b981' }]} />
+                            <View style={[styles.pillarBarFill, { width: `${audit?.breakdown?.links ?? 0}%`, backgroundColor: '#22c55e' }]} />
                           </View>
                         </View>
                       </View>
@@ -1050,7 +1050,7 @@ export default function SeoScreen() {
                         .map((prob, pIdx) => {
                           const sev = prob.severity.toUpperCase();
                           const bColor =
-                            sev === 'CRITICAL' ? '#ef4444' : sev === 'HIGH' ? '#f97316' : sev === 'MEDIUM' ? '#f59e0b' : '#38bdf8';
+                            sev === 'CRITICAL' ? '#ef4444' : sev === 'HIGH' ? '#f97316' : sev === 'MEDIUM' ? '#f59e0b' : '#6b93f8';
                           return (
                             <View key={prob.id} style={[styles.problemCard, { borderLeftColor: bColor }]}>
                               {/* Top Badges */}
@@ -1269,7 +1269,7 @@ export default function SeoScreen() {
                         activeOpacity={0.8}
                       >
                         {refreshingRankings ? (
-                          <ActivityIndicator size="small" color="#00f2fe" />
+                          <ActivityIndicator size="small" color="#4f7df3" />
                         ) : (
                           <Text style={styles.kwRefreshBtnText}>↻ Refresh Rankings</Text>
                         )}
@@ -1278,7 +1278,7 @@ export default function SeoScreen() {
 
                     {loadingKwResearch && (
                       <View style={styles.kwLoadingBox}>
-                        <ActivityIndicator size="small" color="#00f2fe" />
+                        <ActivityIndicator size="small" color="#4f7df3" />
                         <Text style={styles.kwLoadingText}>Loading keyword data...</Text>
                       </View>
                     )}
@@ -1340,7 +1340,7 @@ export default function SeoScreen() {
                           ) : (
                             (keywordResearchData.keywords || []).map((kw: any, i: number) => {
                               const pos = kw.position;
-                              const posColor = !pos ? '#475569' : pos <= 3 ? '#10b981' : pos <= 10 ? '#38bdf8' : pos <= 30 ? '#f59e0b' : '#ef4444';
+                              const posColor = !pos ? '#71717a' : pos <= 3 ? '#22c55e' : pos <= 10 ? '#6b93f8' : pos <= 30 ? '#f59e0b' : '#ef4444';
                               const diff = kw.difficulty;
                               const diffColor = !diff ? '#475569' : diff <= 30 ? '#10b981' : diff <= 60 ? '#f59e0b' : '#ef4444';
                               return (
@@ -1419,15 +1419,15 @@ export default function SeoScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#040508' },
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#040508' },
-  loadingText: { color: '#38bdf8', marginTop: 14, fontSize: 13, fontWeight: '600' },
+  container: { flex: 1, backgroundColor: '#0b0d10' },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#0b0d10' },
+  loadingText: { color: '#93b4fa', marginTop: 14, fontSize: 13, fontWeight: '600' },
   inputCard: {
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     borderRadius: 16,
     padding: 16,
     borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.15)',
+    borderColor: '#222733',
     marginBottom: 14,
   },
   inputCardHeader: { flexDirection: 'row', gap: 12, alignItems: 'center', marginBottom: 12 },
@@ -1435,52 +1435,52 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 12,
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.2)',
+    borderColor: '#222733',
   },
-  inputCardTitle: { fontSize: 15, fontWeight: '800', color: '#f8fafc', marginBottom: 2 },
-  inputCardSub: { fontSize: 11, color: '#64748b', lineHeight: 15 },
+  inputCardTitle: { fontSize: 15, fontWeight: '800', color: '#f3f4f6', marginBottom: 2 },
+  inputCardSub: { fontSize: 11, color: '#71717a', lineHeight: 15 },
   inputRow: { flexDirection: 'row', gap: 8 },
   urlInput: {
     flex: 1,
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    color: '#f8fafc',
+    color: '#f3f4f6',
     fontSize: 13,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#222733',
   },
   auditBtn: {
-    backgroundColor: '#00f2fe',
+    backgroundColor: '#4f7df3',
     borderRadius: 12,
     paddingHorizontal: 16,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  auditBtnText: { color: '#040508', fontWeight: '900', fontSize: 13 },
+  auditBtnText: { color: '#ffffff', fontWeight: '800', fontSize: 13 },
   sitesSwitcherWrap: { marginBottom: 14 },
   sitesScroll: { gap: 8 },
   siteTab: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#1a2236',
+    borderColor: '#222733',
     gap: 8,
   },
   siteTabSelected: {
-    borderColor: 'rgba(0, 242, 254, 0.4)',
-    backgroundColor: '#131826',
+    borderColor: 'rgba(79, 125, 243, 0.35)',
+    backgroundColor: '#1a1f29',
   },
-  siteDomain: { color: '#64748b', fontSize: 13, fontWeight: '600', maxWidth: 140 },
+  siteDomain: { color: '#71717a', fontSize: 13, fontWeight: '600', maxWidth: 140 },
   miniScoreBadge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 },
   miniScoreText: { fontSize: 11, fontWeight: '800' },
   workspaceContainer: { gap: 12 },
@@ -1488,27 +1488,27 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     borderRadius: 14,
     padding: 14,
     borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.12)',
+    borderColor: '#222733',
   },
-  siteHeading: { fontSize: 17, fontWeight: '900', color: '#f8fafc' },
+  siteHeading: { fontSize: 17, fontWeight: '900', color: '#f3f4f6' },
   liveDot: { width: 6, height: 6, borderRadius: 3 },
-  siteSubUrl: { fontSize: 11, color: '#64748b', marginTop: 2 },
+  siteSubUrl: { fontSize: 11, color: '#71717a', marginTop: 2 },
   siteActionButtons: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   reAuditBtn: {
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.25)',
+    borderColor: '#2d3444',
   },
-  reAuditBtnText: { color: '#38bdf8', fontSize: 11, fontWeight: '800' },
+  reAuditBtnText: { color: '#93b4fa', fontSize: 11, fontWeight: '800' },
   deleteSiteBtn: {
-    backgroundColor: 'rgba(239, 68, 68, 0.15)',
+    backgroundColor: 'rgba(239, 68, 68, 0.12)',
     paddingHorizontal: 8,
     paddingVertical: 6,
     borderRadius: 8,
@@ -1516,10 +1516,10 @@ const styles = StyleSheet.create({
   deleteSiteBtnText: { color: '#ef4444', fontSize: 12, fontWeight: '800' },
   tabBar: {
     height: 50,
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#1a2236',
+    borderColor: '#222733',
     flexGrow: 0,
   },
   tabBarContent: {
@@ -1537,14 +1537,14 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   tabBtnActive: {
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     borderWidth: 1,
-    borderColor: 'rgba(0, 242, 254, 0.3)',
+    borderColor: 'rgba(79, 125, 243, 0.25)',
   },
-  tabBtnText: { color: '#64748b', fontSize: 12.5, fontWeight: '700' },
-  tabBtnTextActive: { color: '#00f2fe', fontWeight: '900' },
+  tabBtnText: { color: '#71717a', fontSize: 12.5, fontWeight: '700' },
+  tabBtnTextActive: { color: '#93b4fa', fontWeight: '900' },
   tabCountBadge: {
-    backgroundColor: 'rgba(239, 68, 68, 0.18)',
+    backgroundColor: 'rgba(239, 68, 68, 0.15)',
     borderRadius: 8,
     minWidth: 16,
     height: 16,
@@ -1552,28 +1552,28 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  tabCountBadgeText: { color: '#f87171', fontSize: 9.5, fontWeight: '800' },
+  tabCountBadgeText: { color: '#ef4444', fontSize: 9.5, fontWeight: '800' },
   detailsLoading: {
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 30,
     gap: 8,
   },
-  detailsLoadingText: { color: '#38bdf8', fontSize: 12, fontWeight: '600' },
+  detailsLoadingText: { color: '#93b4fa', fontSize: 12, fontWeight: '600' },
   tabContent: { gap: 12 },
   scoreHeroCard: {
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     borderRadius: 16,
     padding: 16,
     borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.15)',
+    borderColor: '#222733',
     gap: 16,
   },
   scoreHeroLeft: {},
-  scoreHeroLabel: { fontSize: 9, fontWeight: '800', color: '#64748b', letterSpacing: 0.5 },
+  scoreHeroLabel: { fontSize: 9, fontWeight: '800', color: '#71717a', letterSpacing: 0.5 },
   scoreNumberRow: { flexDirection: 'row', alignItems: 'baseline', marginTop: 2 },
   scoreHeroNumber: { fontSize: 44, fontWeight: '900' },
-  scoreHeroMax: { fontSize: 14, color: '#475569', marginLeft: 4, fontWeight: '700' },
+  scoreHeroMax: { fontSize: 14, color: '#71717a', marginLeft: 4, fontWeight: '700' },
   statusBadgePill: {
     paddingHorizontal: 8,
     paddingVertical: 3,
@@ -1582,32 +1582,32 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   statusBadgeText: { fontSize: 10, fontWeight: '800' },
-  auditedAtText: { fontSize: 10, color: '#475569', marginTop: 6 },
+  auditedAtText: { fontSize: 10, color: '#71717a', marginTop: 6 },
   pillarsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   pillarItem: {
     width: '48%',
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     borderRadius: 10,
     padding: 10,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#222733',
   },
-  pillarVal: { fontSize: 16, fontWeight: '800', color: '#f8fafc' },
-  pillarLbl: { fontSize: 11, color: '#64748b', marginTop: 1 },
+  pillarVal: { fontSize: 16, fontWeight: '800', color: '#f3f4f6' },
+  pillarLbl: { fontSize: 11, color: '#71717a', marginTop: 1 },
   pillarBar: {
     height: 4,
-    backgroundColor: '#040508',
+    backgroundColor: '#0b0d10',
     borderRadius: 2,
     marginTop: 6,
     overflow: 'hidden',
   },
   pillarBarFill: { height: '100%', borderRadius: 2 },
   serpCard: {
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     borderRadius: 16,
     padding: 16,
     borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.12)',
+    borderColor: '#222733',
   },
   sectionHeaderRow: {
     flexDirection: 'row',
@@ -1615,8 +1615,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 10,
   },
-  sectionHeading: { fontSize: 13, fontWeight: '800', color: '#f8fafc' },
-  sectionSubBadge: { fontSize: 10, color: '#64748b', fontWeight: '700' },
+  sectionHeading: { fontSize: 13, fontWeight: '800', color: '#f3f4f6' },
+  sectionSubBadge: { fontSize: 10, color: '#71717a', fontWeight: '700' },
   serpBox: {
     backgroundColor: '#ffffff',
     borderRadius: 12,
@@ -1638,101 +1638,101 @@ const styles = StyleSheet.create({
   serpTitleText: { fontSize: 15, color: '#1a0dab', fontWeight: '700', lineHeight: 18, marginBottom: 3 },
   serpSnippetText: { fontSize: 12, color: '#4d5156', lineHeight: 16 },
   signalsCard: {
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     borderRadius: 16,
     padding: 16,
     borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.12)',
+    borderColor: '#222733',
   },
   cwvGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
   cwvPill: {
     width: '31%',
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     borderRadius: 10,
     padding: 8,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#222733',
   },
-  cwvVal: { fontSize: 13, fontWeight: '800', color: '#f8fafc' },
-  cwvLbl: { fontSize: 9.5, color: '#64748b', marginTop: 2 },
+  cwvVal: { fontSize: 13, fontWeight: '800', color: '#f3f4f6' },
+  cwvLbl: { fontSize: 9.5, color: '#71717a', marginTop: 2 },
   signalsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
   signalPill: {
     width: '31%',
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     borderRadius: 10,
     padding: 8,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#222733',
   },
-  signalVal: { fontSize: 12, fontWeight: '800', color: '#f8fafc' },
-  signalLbl: { fontSize: 9.5, color: '#64748b', marginTop: 2, textAlign: 'center' },
+  signalVal: { fontSize: 12, fontWeight: '800', color: '#f3f4f6' },
+  signalLbl: { fontSize: 9.5, color: '#71717a', marginTop: 2, textAlign: 'center' },
   settingsCard: {
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     borderRadius: 16,
     padding: 16,
     borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.12)',
+    borderColor: '#222733',
   },
-  settingsSub: { fontSize: 11, color: '#64748b', lineHeight: 15, marginTop: 2, marginBottom: 10 },
+  settingsSub: { fontSize: 11, color: '#71717a', lineHeight: 15, marginTop: 2, marginBottom: 10 },
   freqRow: { flexDirection: 'row', gap: 8 },
   freqChip: {
     flex: 1,
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     paddingVertical: 8,
     borderRadius: 8,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#222733',
   },
-  freqChipActive: { backgroundColor: 'rgba(0, 242, 254, 0.12)', borderColor: '#00f2fe' },
-  freqChipText: { fontSize: 11, color: '#64748b', fontWeight: '700' },
-  freqChipTextActive: { color: '#00f2fe', fontWeight: '800' },
+  freqChipActive: { backgroundColor: 'rgba(79, 125, 243, 0.12)', borderColor: '#4f7df3' },
+  freqChipText: { fontSize: 11, color: '#71717a', fontWeight: '700' },
+  freqChipTextActive: { color: '#93b4fa', fontWeight: '800' },
   filterSection: { marginBottom: 6 },
-  filterTitle: { fontSize: 11, fontWeight: '800', color: '#64748b', marginBottom: 4 },
+  filterTitle: { fontSize: 11, fontWeight: '800', color: '#71717a', marginBottom: 4 },
   filterChipsRow: { gap: 6 },
   filterChip: {
     paddingHorizontal: 9,
     paddingVertical: 5,
     borderRadius: 7,
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     borderWidth: 1,
-    borderColor: '#1a2236',
+    borderColor: '#222733',
   },
-  filterChipActive: { backgroundColor: 'rgba(0, 242, 254, 0.15)', borderColor: '#00f2fe' },
-  filterChipText: { color: '#64748b', fontSize: 10.5, fontWeight: '700' },
-  filterChipTextActive: { color: '#00f2fe', fontWeight: '800' },
+  filterChipActive: { backgroundColor: 'rgba(79, 125, 243, 0.14)', borderColor: '#4f7df3' },
+  filterChipText: { color: '#71717a', fontSize: 10.5, fontWeight: '700' },
+  filterChipTextActive: { color: '#93b4fa', fontWeight: '800' },
   issuesList: { gap: 8, marginTop: 6 },
   issueItem: {
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     borderRadius: 12,
     padding: 12,
     borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.1)',
+    borderColor: '#222733',
     borderLeftWidth: 3.5,
   },
   issueTop: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 },
   severityBadge: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
   severityText: { fontSize: 9, fontWeight: '800' },
-  issueCategory: { fontSize: 10, color: '#64748b', fontWeight: '700' },
+  issueCategory: { fontSize: 10, color: '#71717a', fontWeight: '700' },
   issueText: { color: '#e2e8f0', fontSize: 12, lineHeight: 16 },
   fixBox: {
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     borderRadius: 8,
     padding: 8,
     marginTop: 8,
     borderWidth: 1,
-    borderColor: 'rgba(0, 242, 254, 0.15)',
+    borderColor: '#222733',
   },
-  fixLabel: { fontSize: 10, fontWeight: '800', color: '#00f2fe', marginBottom: 2 },
-  fixText: { fontSize: 11, color: '#94a3b8', lineHeight: 15 },
+  fixLabel: { fontSize: 10, fontWeight: '800', color: '#93b4fa', marginBottom: 2 },
+  fixText: { fontSize: 11, color: '#a1a1aa', lineHeight: 15 },
   noIssuesBox: { alignItems: 'center', paddingVertical: 30 },
-  noIssuesText: { color: '#10b981', fontSize: 13, fontWeight: '700' },
+  noIssuesText: { color: '#22c55e', fontSize: 13, fontWeight: '700' },
 
   // ── Problems Collector Tab Styles ──
   problemsHeroCard: {
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     borderRadius: 16,
     padding: 16,
     borderWidth: 1,
@@ -1740,9 +1740,9 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   actionPillBtn: {
-    backgroundColor: 'rgba(56, 189, 248, 0.15)',
+    backgroundColor: 'rgba(79, 125, 243, 0.14)',
     borderWidth: 1,
-    borderColor: '#38bdf8',
+    borderColor: 'rgba(79, 125, 243, 0.25)',
     paddingHorizontal: 9,
     paddingVertical: 5,
     borderRadius: 7,
@@ -1750,24 +1750,24 @@ const styles = StyleSheet.create({
   actionPillBtnText: {
     fontSize: 10.5,
     fontWeight: '800',
-    color: '#38bdf8',
+    color: '#93b4fa',
   },
-  problemsHeroTitle: { fontSize: 15, fontWeight: '900', color: '#f8fafc' },
+  problemsHeroTitle: { fontSize: 15, fontWeight: '900', color: '#f3f4f6' },
   problemsCountPill: {
-    backgroundColor: 'rgba(239, 68, 68, 0.15)',
+    backgroundColor: 'rgba(239, 68, 68, 0.12)',
     borderWidth: 1,
-    borderColor: 'rgba(239, 68, 68, 0.35)',
+    borderColor: 'rgba(239, 68, 68, 0.25)',
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: 8,
   },
   problemsCountPillText: { fontSize: 10, fontWeight: '800', color: '#ef4444' },
-  problemsHeroSub: { fontSize: 11.5, color: '#94a3b8', lineHeight: 16, marginBottom: 10 },
+  problemsHeroSub: { fontSize: 11.5, color: '#a1a1aa', lineHeight: 16, marginBottom: 10 },
   problemsSourceRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   problemsSourceChip: {
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderColor: '#222733',
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,
@@ -1775,52 +1775,52 @@ const styles = StyleSheet.create({
   problemsSourceChipText: { fontSize: 9.5, fontWeight: '700', color: '#cbd5e1' },
 
   problemCard: {
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     borderRadius: 14,
     padding: 14,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.06)',
+    borderColor: '#222733',
     borderLeftWidth: 4,
     marginBottom: 2,
   },
   problemCardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
   problemSourceBadge: {
-    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    backgroundColor: '#1a1f29',
     paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: 5,
   },
-  problemSourceBadgeText: { fontSize: 9, fontWeight: '800', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: 0.5 },
-  problemTitleText: { fontSize: 13.5, fontWeight: '800', color: '#f8fafc', lineHeight: 18, marginBottom: 4 },
-  problemDescText: { fontSize: 12, color: '#94a3b8', lineHeight: 17, marginBottom: 10 },
+  problemSourceBadgeText: { fontSize: 9, fontWeight: '800', color: '#a1a1aa', textTransform: 'uppercase', letterSpacing: 0.5 },
+  problemTitleText: { fontSize: 13.5, fontWeight: '800', color: '#f3f4f6', lineHeight: 18, marginBottom: 4 },
+  problemDescText: { fontSize: 12, color: '#a1a1aa', lineHeight: 17, marginBottom: 10 },
 
   problemImpactBox: {
-    backgroundColor: 'rgba(239, 68, 68, 0.06)',
+    backgroundColor: 'rgba(239, 68, 68, 0.08)',
     borderWidth: 1,
-    borderColor: 'rgba(239, 68, 68, 0.18)',
+    borderColor: 'rgba(239, 68, 68, 0.2)',
     borderRadius: 8,
     padding: 9,
     marginBottom: 8,
   },
-  problemImpactLabel: { fontSize: 10, fontWeight: '800', color: '#f87171', marginBottom: 2 },
+  problemImpactLabel: { fontSize: 10, fontWeight: '800', color: '#ef4444', marginBottom: 2 },
   problemImpactText: { fontSize: 11.5, color: '#fecaca', lineHeight: 16 },
 
   problemFixBox: {
-    backgroundColor: 'rgba(16, 185, 129, 0.06)',
+    backgroundColor: 'rgba(34, 197, 94, 0.08)',
     borderWidth: 1,
-    borderColor: 'rgba(16, 185, 129, 0.2)',
+    borderColor: 'rgba(34, 197, 94, 0.2)',
     borderRadius: 8,
     padding: 9,
   },
-  problemFixLabel: { fontSize: 10, fontWeight: '800', color: '#34d399', marginBottom: 2 },
+  problemFixLabel: { fontSize: 10, fontWeight: '800', color: '#22c55e', marginBottom: 2 },
   problemFixText: { fontSize: 11.5, color: '#a7f3d0', lineHeight: 16 },
 
   actionPlanCard: {
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     borderRadius: 16,
     padding: 16,
     borderWidth: 1,
-    borderColor: 'rgba(168, 85, 247, 0.25)',
+    borderColor: '#222733',
   },
   actionPlanHeader: {
     flexDirection: 'row',
@@ -1829,37 +1829,37 @@ const styles = StyleSheet.create({
     gap: 10,
     marginBottom: 12,
   },
-  actionPlanTitle: { fontSize: 15, fontWeight: '800', color: '#f8fafc' },
-  actionPlanSub: { fontSize: 11, color: '#64748b', marginTop: 2, lineHeight: 15 },
+  actionPlanTitle: { fontSize: 15, fontWeight: '800', color: '#f3f4f6' },
+  actionPlanSub: { fontSize: 11, color: '#71717a', marginTop: 2, lineHeight: 15 },
   planGenBtn: {
-    backgroundColor: '#00f2fe',
+    backgroundColor: '#4f7df3',
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: 8,
   },
-  planGenBtnText: { color: '#040508', fontSize: 11, fontWeight: '900' },
+  planGenBtnText: { color: '#ffffff', fontSize: 11, fontWeight: '800' },
   planContentBox: {
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     borderRadius: 12,
     padding: 14,
     borderWidth: 1,
-    borderColor: 'rgba(168, 85, 247, 0.2)',
+    borderColor: '#222733',
   },
-  planText: { color: '#f1f5f9', fontSize: 12.5, lineHeight: 19 },
+  planText: { color: '#f3f4f6', fontSize: 12.5, lineHeight: 19 },
   planEmptyState: { alignItems: 'center', paddingVertical: 36 },
-  planEmptyTitle: { fontSize: 15, fontWeight: '800', color: '#f8fafc', marginBottom: 4 },
-  planEmptySub: { fontSize: 12, color: '#64748b', textAlign: 'center', maxWidth: 260, lineHeight: 16 },
+  planEmptyTitle: { fontSize: 15, fontWeight: '800', color: '#f3f4f6', marginBottom: 4 },
+  planEmptySub: { fontSize: 12, color: '#71717a', textAlign: 'center', maxWidth: 260, lineHeight: 16 },
   chatHeader: {
     padding: 14,
     borderBottomWidth: 1,
-    borderBottomColor: '#131826',
-    backgroundColor: '#090d16',
+    borderBottomColor: '#222733',
+    backgroundColor: '#0f1217',
   },
-  chatHeaderTitle: { fontSize: 14, fontWeight: '800', color: '#f8fafc' },
-  liveIndicator: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#10b981' },
-  chatHeaderSub: { fontSize: 11, color: '#64748b', marginTop: 2 },
+  chatHeaderTitle: { fontSize: 14, fontWeight: '800', color: '#f3f4f6' },
+  liveIndicator: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#22c55e' },
+  chatHeaderSub: { fontSize: 11, color: '#71717a', marginTop: 2 },
   chatEmpty: { alignItems: 'center', justifyContent: 'center', paddingVertical: 40 },
-  chatEmptyText: { color: '#64748b', fontSize: 12, textAlign: 'center', maxWidth: 220 },
+  chatEmptyText: { color: '#71717a', fontSize: 12, textAlign: 'center', maxWidth: 220 },
   chatBubble: {
     maxWidth: '85%',
     borderRadius: 12,
@@ -1867,168 +1867,168 @@ const styles = StyleSheet.create({
   },
   userBubble: {
     alignSelf: 'flex-end',
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     borderWidth: 1,
-    borderColor: 'rgba(0, 242, 254, 0.3)',
+    borderColor: 'rgba(79, 125, 243, 0.25)',
   },
   assistantBubble: {
     alignSelf: 'flex-start',
-    backgroundColor: '#090d16',
+    backgroundColor: '#141820',
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#222733',
   },
-  bubbleRole: { fontSize: 10, fontWeight: '800', color: '#64748b', marginBottom: 2 },
-  bubbleText: { fontSize: 12, color: '#f8fafc', lineHeight: 17 },
-  quickPromptsRow: { paddingHorizontal: 12, paddingVertical: 8, gap: 6, backgroundColor: '#090d16' },
+  bubbleRole: { fontSize: 10, fontWeight: '800', color: '#71717a', marginBottom: 2 },
+  bubbleText: { fontSize: 12, color: '#f3f4f6', lineHeight: 17 },
+  quickPromptsRow: { paddingHorizontal: 12, paddingVertical: 8, gap: 6, backgroundColor: '#0f1217' },
   quickPromptPill: {
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#222733',
   },
-  quickPromptText: { color: '#38bdf8', fontSize: 11, fontWeight: '700' },
+  quickPromptText: { color: '#93b4fa', fontSize: 11, fontWeight: '700' },
   chatInputRow: {
     flexDirection: 'row',
     padding: 10,
     borderTopWidth: 1,
-    borderTopColor: '#131826',
+    borderTopColor: '#222733',
     gap: 8,
     alignItems: 'center',
-    backgroundColor: '#090d16',
+    backgroundColor: '#0f1217',
   },
   chatInput: {
     flex: 1,
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 8,
-    color: '#f8fafc',
+    color: '#f3f4f6',
     fontSize: 12,
     maxHeight: 70,
   },
   chatSendBtn: {
-    backgroundColor: '#00f2fe',
+    backgroundColor: '#4f7df3',
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 8,
   },
-  chatSendBtnText: { color: '#040508', fontWeight: '800', fontSize: 12 },
+  chatSendBtnText: { color: '#ffffff', fontWeight: '800', fontSize: 12 },
   keywordsCard: {
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     borderRadius: 16,
     padding: 16,
     borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.12)',
+    borderColor: '#222733',
   },
   addKeywordRow: { flexDirection: 'row', gap: 8, marginVertical: 10 },
   keywordInput: {
     flex: 1,
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 8,
-    color: '#f8fafc',
+    color: '#f3f4f6',
     fontSize: 12,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#222733',
   },
   addKwBtn: {
-    backgroundColor: '#00f2fe',
+    backgroundColor: '#4f7df3',
     paddingHorizontal: 14,
     borderRadius: 10,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  addKwBtnText: { color: '#040508', fontWeight: '800', fontSize: 12 },
+  addKwBtnText: { color: '#ffffff', fontWeight: '800', fontSize: 12 },
   keywordsList: { gap: 6 },
   keywordItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     borderRadius: 10,
     padding: 10,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#222733',
   },
-  keywordText: { color: '#f8fafc', fontSize: 13, fontWeight: '700' },
+  keywordText: { color: '#f3f4f6', fontSize: 13, fontWeight: '700' },
   keywordStatus: { fontSize: 10, fontWeight: '700', marginTop: 1 },
   kwDeleteBtn: { padding: 6 },
-  noKeywordsText: { color: '#64748b', fontSize: 11, textAlign: 'center', paddingVertical: 10 },
+  noKeywordsText: { color: '#71717a', fontSize: 11, textAlign: 'center', paddingVertical: 10 },
   pagesCard: {
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     borderRadius: 16,
     padding: 16,
     borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.12)',
+    borderColor: '#222733',
   },
   pagesList: { gap: 8, marginTop: 10 },
   pageItem: {
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     borderRadius: 10,
     padding: 10,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#222733',
   },
   pageItemHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 2 },
   statusPill: { paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4 },
   statusPillText: { fontSize: 9.5, fontWeight: '800' },
-  pagePath: { color: '#00f2fe', fontSize: 12, fontWeight: '700', flex: 1 },
-  pageTitle: { color: '#94a3b8', fontSize: 11, marginBottom: 4 },
+  pagePath: { color: '#93b4fa', fontSize: 12, fontWeight: '700', flex: 1 },
+  pageTitle: { color: '#a1a1aa', fontSize: 11, marginBottom: 4 },
   pageMetaRow: { flexDirection: 'row', gap: 8 },
-  pageMetaText: { color: '#475569', fontSize: 10 },
-  noPagesText: { color: '#64748b', fontSize: 11, textAlign: 'center', paddingVertical: 10 },
+  pageMetaText: { color: '#71717a', fontSize: 10 },
+  noPagesText: { color: '#71717a', fontSize: 11, textAlign: 'center', paddingVertical: 10 },
   badgePill: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 5 },
   badgeText: { fontSize: 9.5, fontWeight: '800' },
   emptyState: { alignItems: 'center', paddingVertical: 60 },
   emptyEmoji: { fontSize: 44, marginBottom: 10 },
-  emptyTitle: { fontSize: 17, fontWeight: '800', color: '#f8fafc' },
-  emptySub: { fontSize: 12, color: '#64748b', textAlign: 'center', marginTop: 6, maxWidth: 260, lineHeight: 16 },
+  emptyTitle: { fontSize: 17, fontWeight: '800', color: '#f3f4f6' },
+  emptySub: { fontSize: 12, color: '#71717a', textAlign: 'center', marginTop: 6, maxWidth: 260, lineHeight: 16 },
 
   // ── Keyword Research Tab ──
   kwResearchActionRow: { flexDirection: 'row', gap: 10, marginBottom: 12 },
   kwResearchBtn: {
-    backgroundColor: '#00f2fe',
+    backgroundColor: '#4f7df3',
     paddingVertical: 11,
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  kwResearchBtnText: { color: '#040508', fontWeight: '900', fontSize: 13 },
+  kwResearchBtnText: { color: '#ffffff', fontWeight: '800', fontSize: 13 },
   kwRefreshBtn: {
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     paddingVertical: 11,
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(0, 242, 254, 0.3)',
+    borderColor: '#2d3444',
   },
-  kwRefreshBtnText: { color: '#00f2fe', fontWeight: '800', fontSize: 13 },
+  kwRefreshBtnText: { color: '#93b4fa', fontWeight: '800', fontSize: 13 },
   kwLoadingBox: { alignItems: 'center', paddingVertical: 24, gap: 8 },
-  kwLoadingText: { color: '#38bdf8', fontSize: 12, fontWeight: '600' },
+  kwLoadingText: { color: '#93b4fa', fontSize: 12, fontWeight: '600' },
   kwEmptyBox: { alignItems: 'center', paddingVertical: 40 },
-  kwEmptyTitle: { fontSize: 15, fontWeight: '800', color: '#f8fafc', marginBottom: 6 },
-  kwEmptySub: { fontSize: 12, color: '#64748b', textAlign: 'center', maxWidth: 260, lineHeight: 16 },
+  kwEmptyTitle: { fontSize: 15, fontWeight: '800', color: '#f3f4f6', marginBottom: 6 },
+  kwEmptySub: { fontSize: 12, color: '#71717a', textAlign: 'center', maxWidth: 260, lineHeight: 16 },
   kwMetaCard: {
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     borderRadius: 14,
     padding: 14,
     borderWidth: 1,
-    borderColor: 'rgba(0, 242, 254, 0.12)',
+    borderColor: '#222733',
     marginBottom: 4,
   },
   kwMetaRow: { flexDirection: 'row', justifyContent: 'space-between' },
   kwMetaPill: { alignItems: 'center', flex: 1 },
-  kwMetaVal: { fontSize: 18, fontWeight: '900', color: '#f8fafc' },
-  kwMetaLbl: { fontSize: 9.5, color: '#64748b', fontWeight: '700', marginTop: 2 },
+  kwMetaVal: { fontSize: 18, fontWeight: '900', color: '#f3f4f6' },
+  kwMetaLbl: { fontSize: 9.5, color: '#71717a', fontWeight: '700', marginTop: 2 },
   kwListCard: {
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     borderRadius: 14,
     padding: 14,
     borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.1)',
+    borderColor: '#222733',
     gap: 8,
   },
   kwListHeader: {
@@ -2036,10 +2036,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingBottom: 8,
     borderBottomWidth: 1,
-    borderBottomColor: '#1a2236',
+    borderBottomColor: '#222733',
     marginBottom: 4,
   },
-  kwColText: { fontSize: 10, fontWeight: '800', color: '#475569' },
+  kwColText: { fontSize: 10, fontWeight: '800', color: '#71717a' },
   kwRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -2048,8 +2048,8 @@ const styles = StyleSheet.create({
     borderBottomColor: 'rgba(255,255,255,0.04)',
     gap: 6,
   },
-  kwRowKeyword: { fontSize: 12.5, fontWeight: '700', color: '#f8fafc' },
-  kwRowVolume: { fontSize: 9.5, color: '#64748b', marginTop: 1 },
+  kwRowKeyword: { fontSize: 12.5, fontWeight: '700', color: '#f3f4f6' },
+  kwRowVolume: { fontSize: 9.5, color: '#71717a', marginTop: 1 },
   kwPosBadge: {
     borderRadius: 7,
     paddingVertical: 4,
@@ -2066,17 +2066,17 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: 'rgba(255,255,255,0.04)',
   },
-  kwCompDomain: { flex: 1, fontSize: 12, color: '#38bdf8', fontWeight: '600' },
-  kwCompScore: { fontSize: 11, color: '#64748b', fontWeight: '700' },
+  kwCompDomain: { flex: 1, fontSize: 12, color: '#93b4fa', fontWeight: '600' },
+  kwCompScore: { fontSize: 11, color: '#71717a', fontWeight: '700' },
   kwIdeaWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 4 },
   kwIdeaPill: {
-    backgroundColor: 'rgba(56, 189, 248, 0.1)',
+    backgroundColor: 'rgba(79, 125, 243, 0.12)',
     borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.2)',
+    borderColor: 'rgba(79, 125, 243, 0.25)',
   },
-  kwIdeaText: { fontSize: 11.5, color: '#38bdf8', fontWeight: '600' },
+  kwIdeaText: { fontSize: 11.5, color: '#93b4fa', fontWeight: '600' },
 });
 

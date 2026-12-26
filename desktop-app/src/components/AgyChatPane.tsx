@@ -9,6 +9,7 @@ import {
   Trash2,
   Wrench,
   Terminal,
+  MessageSquare,
 } from 'lucide-react';
 import type {
   AgyEffort,
@@ -277,7 +278,7 @@ export const AgyChatPane: React.FC<AgyChatPaneProps> = ({
           prompt: externalPromptRequest.prompt,
           workspaceDir: externalPromptRequest.workspaceDir,
         });
-        setQueueNotice('AGY is currently running — your new prompt is queued and will run next.');
+        setQueueNotice('AGY is currently running - your new prompt is queued and will run next.');
         return;
       }
       if (externalPromptRequest.workspaceDir) {
@@ -330,7 +331,7 @@ export const AgyChatPane: React.FC<AgyChatPaneProps> = ({
   return (
     <div className="flex h-full overflow-hidden">
       {/* Left History Rail */}
-      <div
+      <aside
         className="w-60 border-r flex flex-col shrink-0"
         style={{
           backgroundColor: 'var(--bg-subtle)',
@@ -341,28 +342,46 @@ export const AgyChatPane: React.FC<AgyChatPaneProps> = ({
           className="p-3 border-b flex items-center justify-between"
           style={{ borderColor: 'var(--border-subtle)' }}
         >
-          <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-            Sessions
-          </span>
+          <div className="flex items-center gap-1.5">
+            <span className="text-xs font-semibold tracking-tight" style={{ color: 'var(--text-secondary)' }}>
+              Sessions
+            </span>
+            <span
+              className="text-[10px] font-mono px-1.5 py-0.5 rounded tabular-nums"
+              style={{
+                backgroundColor: 'var(--bg-elevated)',
+                color: 'var(--text-muted)',
+              }}
+            >
+              {sessions.length}
+            </span>
+          </div>
           <button
             type="button"
             onClick={handleNewSession}
-            className="flex items-center gap-1 px-2 py-1 rounded text-xs font-medium border transition-colors duration-150"
+            aria-label="New session"
+            className="flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium border transition-colors duration-150 hover:border-[var(--border-strong)]"
             style={{
               backgroundColor: 'var(--bg-surface)',
               borderColor: 'var(--border-subtle)',
               color: 'var(--text-primary)',
             }}
           >
-            <Plus size={13} />
+            <Plus size={12} />
             <span>New</span>
           </button>
         </div>
 
         <div className="flex-1 overflow-y-auto p-2 space-y-1">
           {sessions.length === 0 ? (
-            <div className="p-3 text-xs" style={{ color: 'var(--text-muted)' }}>
-              No sessions yet. Start typing below to run AGY CLI.
+            <div className="p-3 rounded-lg border text-xs space-y-1.5" style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}>
+              <div className="flex items-center gap-1.5 font-medium" style={{ color: 'var(--text-secondary)' }}>
+                <MessageSquare size={12} style={{ color: 'var(--accent)' }} />
+                <span>No sessions yet</span>
+              </div>
+              <p className="text-[11px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                Start typing below to stream a new AGY CLI session.
+              </p>
             </div>
           ) : (
             sessions.map((s) => {
@@ -370,32 +389,39 @@ export const AgyChatPane: React.FC<AgyChatPaneProps> = ({
               return (
                 <div
                   key={s.id}
-                  onClick={() => {
-                    setActiveId(s.id);
-                    if (s.workspaceDir) setWorkspaceDir(s.workspaceDir);
-                  }}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => e.key === 'Enter' && setActiveId(s.id)}
-                  className="group flex items-center justify-between gap-2 px-2.5 py-2 rounded-md text-xs transition-colors duration-150"
+                  className="group relative flex items-center justify-between gap-1 rounded-md border transition-colors duration-150 hover:bg-[var(--bg-elevated)]"
                   style={{
                     backgroundColor: selected ? 'var(--bg-elevated)' : 'transparent',
-                    color: selected ? 'var(--text-primary)' : 'var(--text-secondary)',
-                    border: selected
-                      ? '1px solid var(--border-subtle)'
-                      : '1px solid transparent',
+                    borderColor: selected ? 'var(--border-subtle)' : 'transparent',
+                    boxShadow: selected ? 'var(--surface-highlight)' : 'none',
                   }}
                 >
-                  <span className="truncate">{s.title}</span>
+                  {selected && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute left-0 top-1.5 bottom-1.5 w-[2px] rounded-r"
+                      style={{ backgroundColor: 'var(--accent)' }}
+                    />
+                  )}
                   <button
                     type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      void handleDeleteSession(s.id);
+                    onClick={() => {
+                      setActiveId(s.id);
+                      if (s.workspaceDir) setWorkspaceDir(s.workspaceDir);
                     }}
-                    className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:text-red-400"
+                    className="flex-1 min-w-0 text-left px-2.5 py-2 text-xs truncate"
+                    style={{
+                      color: selected ? 'var(--text-primary)' : 'var(--text-secondary)',
+                    }}
+                  >
+                    {s.title}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleDeleteSession(s.id)}
+                    className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 p-1.5 mr-1 rounded transition-opacity duration-150 hover:text-red-400 shrink-0"
                     title="Delete session"
-                    aria-label="Delete session"
+                    aria-label={`Delete session ${s.title}`}
                   >
                     <Trash2 size={12} />
                   </button>
@@ -404,31 +430,33 @@ export const AgyChatPane: React.FC<AgyChatPaneProps> = ({
             })
           )}
         </div>
-      </div>
+      </aside>
 
       {/* Main Conversation Stream */}
       <div className="flex-1 flex flex-col min-w-0">
         <div
-          className="px-5 py-3 border-b flex items-center justify-between"
-          style={{ borderColor: 'var(--border-subtle)' }}
+          className="px-5 py-3 border-b flex flex-wrap items-center justify-between gap-3"
+          style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-canvas)' }}
         >
-          <div>
+          <div className="min-w-0">
             <h1 className="text-base font-semibold tracking-tight">{title}</h1>
-            <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+            <p className="text-xs truncate" style={{ color: 'var(--text-secondary)' }}>
               {subtitle}
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={handlePickFolder}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-xs font-mono max-w-[260px]"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-xs font-mono max-w-[260px] transition-colors duration-150 hover:border-[var(--border-strong)]"
               style={{
                 backgroundColor: 'var(--bg-surface)',
                 borderColor: 'var(--border-subtle)',
                 color: 'var(--text-secondary)',
+                boxShadow: 'var(--surface-highlight)',
               }}
               title={`Workspace folder: ${workspaceDir}`}
+              aria-label="Change AGY workspace folder"
             >
               <FolderOpen size={13} style={{ color: 'var(--accent)' }} className="shrink-0" />
               <span className="truncate">{workspaceDir}</span>
@@ -439,27 +467,44 @@ export const AgyChatPane: React.FC<AgyChatPaneProps> = ({
         {/* Message List */}
         <div ref={scrollRef} className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
           {(!activeSession || activeSession.messages.length === 0) && (
-            <div className="max-w-2xl mx-auto mt-10 p-6 rounded-lg border" style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}>
-              <div className="flex items-center gap-2 mb-2">
-                <Terminal size={16} style={{ color: 'var(--accent)' }} />
-                <h2 className="font-semibold text-sm">Connected directly to local AGY CLI</h2>
+            <div className="max-w-2xl mx-auto mt-10 p-6 rounded-xl surface-card space-y-3">
+              <div className="flex items-center gap-2.5">
+                <div
+                  className="w-8 h-8 rounded-lg border flex items-center justify-center"
+                  style={{
+                    backgroundColor: 'var(--bg-elevated)',
+                    borderColor: 'var(--border-strong)',
+                    color: 'var(--accent)',
+                  }}
+                >
+                  <Terminal size={15} />
+                </div>
+                <div>
+                  <h2 className="font-semibold text-sm">Connected directly to local AGY CLI</h2>
+                  <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    Native workspace execution with persistent session continuity
+                  </p>
+                </div>
               </div>
               <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                Prompts execute natively on your laptop with workspace awareness (<code className="font-mono">--add-dir</code>) and persistent conversation continuity. Choose <strong>Plan</strong> mode for architecture-only specs or <strong>Edit</strong> mode to inspect and update files directly.
+                Prompts execute natively on your laptop with repository context (<code className="font-mono">--add-dir</code>) and multi-turn conversation continuity. Choose <strong>Plan</strong> mode for architecture-only specs or <strong>Accept Edits</strong> to inspect and update files directly.
               </p>
             </div>
           )}
 
           {activeSession?.messages.map((msg) => (
-            <div
-              key={msg.id}
-              className="max-w-3xl mx-auto"
-            >
+            <div key={msg.id} className="max-w-3xl mx-auto">
               <div className="flex items-center gap-2 mb-1.5 text-xs">
-                <span className="font-semibold">
+                <span
+                  className="px-1.5 py-0.5 rounded text-[11px] font-semibold"
+                  style={{
+                    backgroundColor: msg.role === 'user' ? 'var(--bg-elevated)' : 'var(--accent-soft)',
+                    color: msg.role === 'user' ? 'var(--text-primary)' : 'var(--accent-dim)',
+                  }}
+                >
                   {msg.role === 'user' ? 'You' : 'AGY'}
                 </span>
-                <span className="font-mono" style={{ color: 'var(--text-muted)' }}>
+                <span className="font-mono text-[11px] tabular-nums" style={{ color: 'var(--text-muted)' }}>
                   {new Date(msg.timestamp).toLocaleTimeString([], {
                     hour: '2-digit',
                     minute: '2-digit',
@@ -480,15 +525,16 @@ export const AgyChatPane: React.FC<AgyChatPaneProps> = ({
               </div>
 
               <div
-                className="rounded-lg border px-4 py-3 text-[13.5px]"
+                className="rounded-xl border px-4 py-3 text-[13.5px]"
                 style={{
                   backgroundColor:
                     msg.role === 'user' ? 'var(--bg-elevated)' : 'var(--bg-surface)',
                   borderColor: msg.error ? 'var(--status-err)' : 'var(--border-subtle)',
+                  boxShadow: 'var(--surface-highlight)',
                 }}
               >
                 {msg.toolEvents && msg.toolEvents.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5 mb-2">
+                  <div className="flex flex-wrap gap-1.5 mb-2.5">
                     {msg.toolEvents.map((tool) => (
                       <span
                         key={tool}
@@ -499,7 +545,7 @@ export const AgyChatPane: React.FC<AgyChatPaneProps> = ({
                           color: 'var(--text-secondary)',
                         }}
                       >
-                        <Wrench size={10} />
+                        <Wrench size={10} style={{ color: 'var(--accent)' }} />
                         {tool}
                       </span>
                     ))}
@@ -513,7 +559,7 @@ export const AgyChatPane: React.FC<AgyChatPaneProps> = ({
                     </div>
                   ) : (
                     <span className="text-xs font-mono" style={{ color: 'var(--text-muted)' }}>
-                      Thinking…
+                      Thinking...
                     </span>
                   )
                 ) : (
@@ -534,7 +580,7 @@ export const AgyChatPane: React.FC<AgyChatPaneProps> = ({
         >
           {queueNotice && (
             <div
-              className="max-w-3xl mx-auto mb-2 px-3 py-2 rounded-md border text-xs flex items-center justify-between gap-2"
+              className="max-w-3xl mx-auto mb-2 px-3 py-2 rounded-lg border text-xs flex items-center justify-between gap-2"
               style={{
                 backgroundColor: 'var(--bg-surface)',
                 borderColor: 'var(--accent)',
@@ -555,10 +601,11 @@ export const AgyChatPane: React.FC<AgyChatPaneProps> = ({
             </div>
           )}
           <div
-            className="max-w-3xl mx-auto rounded-lg border p-3"
+            className="max-w-3xl mx-auto rounded-xl border p-3"
             style={{
               backgroundColor: 'var(--bg-surface)',
               borderColor: 'var(--border-strong)',
+              boxShadow: 'var(--shadow-card)',
             }}
           >
             <textarea
@@ -571,21 +618,22 @@ export const AgyChatPane: React.FC<AgyChatPaneProps> = ({
                 }
               }}
               rows={2}
+              aria-label="AGY prompt input"
               placeholder={
                 kind === 'builder'
-                  ? 'Describe the feature, architecture plan, or local build task for AGY…'
-                  : 'Ask AGY anything about your projects, code, or automations…'
+                  ? 'Describe the feature, architecture plan, or local build task for AGY...'
+                  : 'Ask AGY anything about your projects, code, or automations...'
               }
-              className="w-full resize-none bg-transparent outline-none text-[13.5px]"
+              className="w-full resize-none bg-transparent rounded-md p-1 text-[13.5px] outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
               style={{ color: 'var(--text-primary)' }}
             />
 
-            <div className="flex items-center justify-between pt-2 mt-2 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
-              <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 mt-2 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+              <div className="flex flex-wrap items-center gap-2">
                 <select
                   value={mode}
                   onChange={(e) => setMode(e.target.value as AgyExecutionMode)}
-                  className="px-2 py-1 rounded border text-xs font-medium outline-none"
+                  className="px-2 py-1 rounded-md border text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                   style={{
                     backgroundColor: 'var(--bg-elevated)',
                     borderColor: 'var(--border-subtle)',
@@ -601,7 +649,7 @@ export const AgyChatPane: React.FC<AgyChatPaneProps> = ({
                 <select
                   value={effort}
                   onChange={(e) => setEffort(e.target.value as AgyEffort)}
-                  className="px-2 py-1 rounded border text-xs font-medium outline-none"
+                  className="px-2 py-1 rounded-md border text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                   style={{
                     backgroundColor: 'var(--bg-elevated)',
                     borderColor: 'var(--border-subtle)',
@@ -615,7 +663,14 @@ export const AgyChatPane: React.FC<AgyChatPaneProps> = ({
                 </select>
 
                 {liveTools.length > 0 && (
-                  <span className="text-[11px] font-mono" style={{ color: 'var(--text-muted)' }}>
+                  <span
+                    className="text-[11px] font-mono px-2 py-0.5 rounded border"
+                    style={{
+                      backgroundColor: 'var(--bg-canvas)',
+                      borderColor: 'var(--border-subtle)',
+                      color: 'var(--text-muted)',
+                    }}
+                  >
                     Running: {liveTools[liveTools.length - 1]}
                   </span>
                 )}
@@ -632,8 +687,9 @@ export const AgyChatPane: React.FC<AgyChatPaneProps> = ({
                     setLiveTools([]);
                     void window.bobDesktop.abortAgyRun(id);
                   }}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium text-white"
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-white transition-opacity duration-150 hover:opacity-90"
                   style={{ backgroundColor: 'var(--status-err)' }}
+                  aria-label="Stop AGY run"
                 >
                   <Square size={12} />
                   <span>Stop</span>
@@ -643,8 +699,8 @@ export const AgyChatPane: React.FC<AgyChatPaneProps> = ({
                   type="button"
                   disabled={!input.trim()}
                   onClick={() => void sendPrompt(input)}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium text-white disabled:opacity-40 transition-colors duration-150"
-                  style={{ backgroundColor: 'var(--accent)' }}
+                  className="studio-btn-primary disabled:opacity-40"
+                  aria-label="Run AGY"
                 >
                   <ArrowUp size={13} />
                   <span>Run AGY</span>

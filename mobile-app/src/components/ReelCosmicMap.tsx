@@ -358,19 +358,19 @@ export default function ReelCosmicMap({
       <Svg width={size.width} height={size.height} style={StyleSheet.absoluteFill}>
         <Defs>
           <RadialGradient id="nebulaA" cx="25%" cy="28%" r="55%">
-            <Stop offset="0%" stopColor="#008cd2" stopOpacity={0.11} />
-            <Stop offset="100%" stopColor="#02040a" stopOpacity={0} />
+            <Stop offset="0%" stopColor="#4f7df3" stopOpacity={0.08} />
+            <Stop offset="100%" stopColor="#0b0d10" stopOpacity={0} />
           </RadialGradient>
           <RadialGradient id="nebulaB" cx="78%" cy="74%" r="50%">
-            <Stop offset="0%" stopColor="#8b5cf6" stopOpacity={0.1} />
-            <Stop offset="100%" stopColor="#02040a" stopOpacity={0} />
+            <Stop offset="0%" stopColor="#64748b" stopOpacity={0.08} />
+            <Stop offset="100%" stopColor="#0b0d10" stopOpacity={0} />
           </RadialGradient>
           {nodes.map((n) => (
             <RadialGradient key={`grad_${n.id}`} id={`planet_${n.id}`} cx="34%" cy="34%" r="68%">
-              <Stop offset="0%" stopColor="#ffffff" stopOpacity={0.95} />
+              <Stop offset="0%" stopColor="#f3f4f6" stopOpacity={0.9} />
               <Stop offset="32%" stopColor={n.color} stopOpacity={1} />
               <Stop offset="85%" stopColor={n.color} stopOpacity={0.9} />
-              <Stop offset="100%" stopColor="#04060c" stopOpacity={1} />
+              <Stop offset="100%" stopColor="#0b0d10" stopOpacity={1} />
             </RadialGradient>
           ))}
         </Defs>
@@ -467,7 +467,7 @@ export default function ReelCosmicMap({
                     y1={a.y}
                     x2={b.x}
                     y2={b.y}
-                    stroke="#00f2fe"
+                    stroke="#4f7df3"
                     strokeWidth={4 / cam.scale}
                     strokeOpacity={0.22}
                   />
@@ -477,7 +477,7 @@ export default function ReelCosmicMap({
                   y1={a.y}
                   x2={b.x}
                   y2={b.y}
-                  stroke={isFocused ? '#7dd3fc' : dimmed ? '#64748b' : a.color}
+                  stroke={isFocused ? '#93b4fa' : dimmed ? '#64748b' : a.color}
                   strokeWidth={(isFocused ? 2.4 : dimmed ? 0.9 : 1.5) / cam.scale}
                   strokeOpacity={isFocused ? 0.95 : dimmed ? 0.14 : 0.45}
                 />
@@ -541,8 +541,8 @@ export default function ReelCosmicMap({
                       y={n.y + n.radius + 14 / Math.max(0.85, cam.scale) + li * (fontSize * 1.2)}
                       fontSize={fontSize}
                       fontWeight={n.hub || isSelected ? '700' : '500'}
-                      fill={isSelected ? '#ffffff' : '#e2e8f0'}
-                      stroke="#02040a"
+                      fill={isSelected ? '#f3f4f6' : '#e2e8f0'}
+                      stroke="#0b0d10"
                       strokeWidth={2.5 / Math.max(0.85, cam.scale)}
                       textAnchor="middle"
                     >
@@ -645,10 +645,10 @@ export default function ReelCosmicMap({
 const styles = StyleSheet.create({
   stage: {
     height: 440,
-    backgroundColor: '#02040a',
+    backgroundColor: '#0b0d10',
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#151b2a',
+    borderColor: '#222733',
     overflow: 'hidden',
     position: 'relative',
   },
@@ -659,14 +659,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 28,
   },
   emptyTitle: {
-    color: '#f8fafc',
+    color: '#f3f4f6',
     fontSize: 15,
     fontWeight: '800',
     marginBottom: 6,
     textAlign: 'center',
   },
   emptySub: {
-    color: '#64748b',
+    color: '#71717a',
     fontSize: 12.5,
     lineHeight: 18,
     textAlign: 'center',
@@ -681,20 +681,20 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 10,
-    backgroundColor: 'rgba(13, 17, 27, 0.88)',
+    backgroundColor: 'rgba(15, 18, 23, 0.9)',
     borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.28)',
+    borderColor: '#222733',
     alignItems: 'center',
     justifyContent: 'center',
   },
   ctrlBtnText: {
-    color: '#f8fafc',
+    color: '#f3f4f6',
     fontSize: 18,
     fontWeight: '700',
     lineHeight: 20,
   },
   ctrlBtnSmall: {
-    color: '#38bdf8',
+    color: '#93b4fa',
     fontSize: 11,
     fontWeight: '800',
   },
@@ -703,10 +703,10 @@ const styles = StyleSheet.create({
     left: 10,
     right: 10,
     bottom: 10,
-    backgroundColor: 'rgba(13, 17, 27, 0.96)',
+    backgroundColor: 'rgba(20, 24, 32, 0.96)',
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: 'rgba(0, 242, 254, 0.35)',
+    borderColor: 'rgba(79, 125, 243, 0.25)',
     paddingHorizontal: 12,
     paddingVertical: 10,
     flexDirection: 'row',
@@ -723,43 +723,43 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   previewTitle: {
-    color: '#f8fafc',
+    color: '#f3f4f6',
     fontSize: 13.5,
     fontWeight: '800',
     flexShrink: 1,
   },
   previewDomainPill: {
-    backgroundColor: 'rgba(56, 189, 248, 0.14)',
+    backgroundColor: 'rgba(79, 125, 243, 0.12)',
     paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: 6,
   },
   previewDomainText: {
-    color: '#38bdf8',
+    color: '#93b4fa',
     fontSize: 10,
     fontWeight: '700',
   },
   previewMeta: {
-    color: '#94a3b8',
+    color: '#a1a1aa',
     fontSize: 11,
   },
   previewOpenBtn: {
-    backgroundColor: '#00f2fe',
+    backgroundColor: '#4f7df3',
     borderRadius: 9,
     paddingHorizontal: 10,
     paddingVertical: 8,
   },
   previewOpenText: {
-    color: '#040508',
+    color: '#ffffff',
     fontSize: 11.5,
-    fontWeight: '900',
+    fontWeight: '800',
   },
   previewCloseBtn: {
     paddingHorizontal: 4,
     paddingVertical: 4,
   },
   previewCloseText: {
-    color: '#64748b',
+    color: '#71717a',
     fontSize: 14,
     fontWeight: '700',
   },

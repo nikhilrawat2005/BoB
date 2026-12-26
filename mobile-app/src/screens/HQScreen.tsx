@@ -63,7 +63,7 @@ export default function HQScreen({ route, navigation }: any) {
   if (loading && !data) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color="#00f2fe" />
+        <ActivityIndicator size="large" color="#4f7df3" />
         <Text style={styles.loadingText}>Initializing Command Center...</Text>
       </View>
     );
@@ -97,7 +97,7 @@ export default function HQScreen({ route, navigation }: any) {
             setRefreshing(true);
             loadData(true); // force-bypass cache on manual pull-to-refresh
           }}
-          tintColor="#00f2fe"
+          tintColor="#4f7df3"
         />
       }
     >
@@ -158,16 +158,16 @@ export default function HQScreen({ route, navigation }: any) {
         <View style={styles.grid}>
           {/* 1. Hackathons Radar */}
           <TouchableOpacity
-            style={[styles.card, { borderColor: 'rgba(139, 92, 246, 0.3)' }]}
+            style={[styles.card, { borderColor: '#222733' }]}
             activeOpacity={0.8}
             onPress={() => navigation.navigate('LivePulse')}
           >
             <View style={styles.cardHeader}>
-              <View style={[styles.cardIconWrap, { backgroundColor: 'rgba(139, 92, 246, 0.15)' }]}>
+              <View style={[styles.cardIconWrap, { backgroundColor: 'rgba(79, 125, 243, 0.12)' }]}>
                 <Text style={styles.cardIcon}>⚡</Text>
               </View>
-              <View style={[styles.badgePill, { backgroundColor: 'rgba(139, 92, 246, 0.15)' }]}>
-                <Text style={[styles.badgeText, { color: '#c084fc' }]}>
+              <View style={[styles.badgePill, { backgroundColor: 'rgba(79, 125, 243, 0.12)' }]}>
+                <Text style={[styles.badgeText, { color: '#93b4fa' }]}>
                   AI Radar
                 </Text>
               </View>
@@ -177,13 +177,13 @@ export default function HQScreen({ route, navigation }: any) {
               Autonomous CSE discovery across Devpost, Unstop & Devfolio, plus instant Smart-Paste & tracking.
             </Text>
             <View style={styles.cardFooter}>
-              <Text style={[styles.cardActionText, { color: '#c084fc' }]}>Launch Radar →</Text>
+              <Text style={[styles.cardActionText, { color: '#93b4fa' }]}>Launch Radar →</Text>
             </View>
           </TouchableOpacity>
 
           {/* 2. Developer Dossier & Radar */}
           <TouchableOpacity
-            style={[styles.card, { borderColor: 'rgba(168, 85, 247, 0.25)' }]}
+            style={[styles.card, { borderColor: '#222733' }]}
             activeOpacity={0.8}
             onPress={() => navigation.navigate('Stalker')}
           >
@@ -191,8 +191,8 @@ export default function HQScreen({ route, navigation }: any) {
               <View style={styles.cardIconWrap}>
                 <Text style={styles.cardIcon}>🕵️</Text>
               </View>
-              <View style={[styles.badgePill, { backgroundColor: 'rgba(168, 85, 247, 0.12)' }]}>
-                <Text style={[styles.badgeText, { color: '#c084fc' }]}>
+              <View style={[styles.badgePill, { backgroundColor: 'rgba(79, 125, 243, 0.12)' }]}>
+                <Text style={[styles.badgeText, { color: '#93b4fa' }]}>
                   {stalking.ready} Profiles
                 </Text>
               </View>
@@ -202,13 +202,13 @@ export default function HQScreen({ route, navigation }: any) {
               Technical developer radar, GitHub commit velocity & professional intelligence.
             </Text>
             <View style={styles.cardFooter}>
-              <Text style={[styles.cardActionText, { color: '#c084fc' }]}>Inspect Profiles →</Text>
+              <Text style={[styles.cardActionText, { color: '#93b4fa' }]}>Inspect Profiles →</Text>
             </View>
           </TouchableOpacity>
 
           {/* 3. Deep Web Research */}
           <TouchableOpacity
-            style={[styles.card, { borderColor: 'rgba(56, 189, 248, 0.25)' }]}
+            style={[styles.card, { borderColor: '#222733' }]}
             activeOpacity={0.8}
             onPress={() => navigation.navigate('Research')}
           >
@@ -216,8 +216,8 @@ export default function HQScreen({ route, navigation }: any) {
               <View style={styles.cardIconWrap}>
                 <Text style={styles.cardIcon}>🔬</Text>
               </View>
-              <View style={[styles.badgePill, { backgroundColor: 'rgba(56, 189, 248, 0.12)' }]}>
-                <Text style={[styles.badgeText, { color: '#38bdf8' }]}>Gemini AI</Text>
+              <View style={[styles.badgePill, { backgroundColor: 'rgba(79, 125, 243, 0.12)' }]}>
+                <Text style={[styles.badgeText, { color: '#93b4fa' }]}>Gemini AI</Text>
               </View>
             </View>
             <Text style={styles.cardTitle}>Deep Research & Study</Text>
@@ -225,14 +225,14 @@ export default function HQScreen({ route, navigation }: any) {
               Web page deep crawling, tech stack extraction & high-yield study cheat-sheets.
             </Text>
             <View style={styles.cardFooter}>
-              <Text style={[styles.cardActionText, { color: '#38bdf8' }]}>Run Research →</Text>
+              <Text style={[styles.cardActionText, { color: '#93b4fa' }]}>Run Research →</Text>
             </View>
           </TouchableOpacity>
 
 
           {/* 5. Resume Builder */}
           <TouchableOpacity
-            style={[styles.card, { borderColor: 'rgba(56, 189, 248, 0.25)' }]}
+            style={[styles.card, { borderColor: '#222733' }]}
             activeOpacity={0.8}
             onPress={() => navigation.navigate('Resume')}
           >
@@ -240,8 +240,8 @@ export default function HQScreen({ route, navigation }: any) {
               <View style={styles.cardIconWrap}>
                 <Text style={styles.cardIcon}>📄</Text>
               </View>
-              <View style={[styles.badgePill, { backgroundColor: 'rgba(56, 189, 248, 0.12)' }]}>
-                <Text style={[styles.badgeText, { color: '#38bdf8' }]}>AI Architect</Text>
+              <View style={[styles.badgePill, { backgroundColor: 'rgba(79, 125, 243, 0.12)' }]}>
+                <Text style={[styles.badgeText, { color: '#93b4fa' }]}>AI Architect</Text>
               </View>
             </View>
             <Text style={styles.cardTitle}>Resume Builder</Text>
@@ -249,7 +249,7 @@ export default function HQScreen({ route, navigation }: any) {
               AI Resume Architect & ATS Scanner — optimize technical resumes, sync GitHub repos & track ATS scores.
             </Text>
             <View style={styles.cardFooter}>
-              <Text style={[styles.cardActionText, { color: '#38bdf8' }]}>Open Workspace →</Text>
+              <Text style={[styles.cardActionText, { color: '#93b4fa' }]}>Open Workspace →</Text>
             </View>
           </TouchableOpacity>
         </View>
@@ -258,13 +258,13 @@ export default function HQScreen({ route, navigation }: any) {
         <View style={styles.grid}>
           {/* 1. Reel Knowledge Web */}
           <TouchableOpacity
-            style={[styles.card, { borderColor: 'rgba(0, 242, 254, 0.35)' }]}
+            style={[styles.card, { borderColor: 'rgba(79, 125, 243, 0.25)' }]}
             activeOpacity={0.8}
             onPress={() => navigation.navigate('ReelWeb')}
           >
             <View style={styles.cardHeader}>
-              <View style={[styles.cardIconWrap, { backgroundColor: 'rgba(0, 242, 254, 0.12)' }]}>
-                <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#00f2fe" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+              <View style={[styles.cardIconWrap, { backgroundColor: 'rgba(79, 125, 243, 0.12)' }]}>
+                <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#6b93f8" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
                   <Circle cx="12" cy="12" r="3" />
                   <Circle cx="4" cy="6" r="2" />
                   <Circle cx="20" cy="6" r="2" />
@@ -280,13 +280,13 @@ export default function HQScreen({ route, navigation }: any) {
                 {Number(reelWeb.processingCount) > 0 ? (
                   <View style={[styles.badgePill, styles.processingBadgePill]}>
                     <View style={styles.processingDot} />
-                    <Text style={[styles.badgeText, { color: '#00f2fe' }]}>
+                    <Text style={[styles.badgeText, { color: '#93b4fa' }]}>
                       {reelWeb.processingCount} Processing
                     </Text>
                   </View>
                 ) : (
-                  <View style={[styles.badgePill, { backgroundColor: 'rgba(56, 189, 248, 0.14)' }]}>
-                    <Text style={[styles.badgeText, { color: '#38bdf8' }]}>
+                  <View style={[styles.badgePill, { backgroundColor: 'rgba(79, 125, 243, 0.12)' }]}>
+                    <Text style={[styles.badgeText, { color: '#93b4fa' }]}>
                       Mind Map
                     </Text>
                   </View>
@@ -309,7 +309,7 @@ export default function HQScreen({ route, navigation }: any) {
               </View>
             </View>
             <View style={styles.cardFooter}>
-              <Text style={[styles.cardActionText, { color: '#00f2fe' }]}>Open Reel Web →</Text>
+              <Text style={[styles.cardActionText, { color: '#93b4fa' }]}>Open Reel Web →</Text>
             </View>
           </TouchableOpacity>
 
@@ -342,23 +342,23 @@ export default function HQScreen({ route, navigation }: any) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#040508' },
+  container: { flex: 1, backgroundColor: '#0b0d10' },
   content: { paddingTop: 14 },
   center: {
     flex: 1,
-    backgroundColor: '#040508',
+    backgroundColor: '#0b0d10',
     justifyContent: 'center',
     alignItems: 'center',
   },
-  loadingText: { color: '#38bdf8', marginTop: 14, fontSize: 13, fontWeight: '600' },
+  loadingText: { color: '#93b4fa', marginTop: 14, fontSize: 13, fontWeight: '600' },
   personaSwitchRow: {
     flexDirection: 'row',
     marginBottom: 14,
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     borderRadius: 12,
     padding: 3,
     borderWidth: 1,
-    borderColor: '#1a2236',
+    borderColor: '#222733',
   },
   switchTab: {
     flex: 1,
@@ -370,27 +370,23 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   switchTabActive: {
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.3)',
+    borderColor: 'rgba(79, 125, 243, 0.25)',
   },
   switchIcon: { fontSize: 13 },
-  switchLabel: { color: '#64748b', fontSize: 12, fontWeight: '600' },
-  switchLabelActive: { color: '#00f2fe', fontWeight: '800' },
+  switchLabel: { color: '#71717a', fontSize: 12, fontWeight: '600' },
+  switchLabelActive: { color: '#93b4fa', fontWeight: '800' },
   banner: {
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     borderRadius: 18,
     padding: 18,
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: 'rgba(0, 242, 254, 0.2)',
-    shadowColor: '#00f2fe',
-    shadowOpacity: 0.15,
-    shadowRadius: 12,
+    borderColor: '#222733',
   },
   bannerBuilder: {
     borderColor: 'rgba(245, 158, 11, 0.25)',
-    shadowColor: '#f59e0b',
   },
   bannerHeaderRow: {
     flexDirection: 'row',
@@ -402,19 +398,15 @@ const styles = StyleSheet.create({
     width: 54,
     height: 54,
     borderRadius: 16,
-    borderWidth: 1.5,
-    borderColor: '#00f2fe',
+    borderWidth: 1,
+    borderColor: '#2d3444',
     overflow: 'hidden',
-    shadowColor: '#00f2fe',
-    shadowOpacity: 0.4,
-    shadowRadius: 12,
-    elevation: 8,
     flexShrink: 0,
   },
   bannerBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(0, 242, 254, 0.1)',
+    backgroundColor: 'rgba(79, 125, 243, 0.12)',
     paddingHorizontal: 9,
     paddingVertical: 3,
     borderRadius: 6,
@@ -423,24 +415,24 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   bannerBadgeBuilder: {
-    backgroundColor: 'rgba(245, 158, 11, 0.1)',
+    backgroundColor: 'rgba(245, 158, 11, 0.12)',
   },
   bannerPulse: {
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: '#00f2fe',
+    backgroundColor: '#4f7df3',
   },
-  bannerBadgeText: { color: '#00f2fe', fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
-  bannerTitle: { fontSize: 20, fontWeight: '900', color: '#f8fafc', marginBottom: 3 },
-  bannerSubtitle: { fontSize: 12, color: '#64748b', lineHeight: 16 },
+  bannerBadgeText: { color: '#93b4fa', fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
+  bannerTitle: { fontSize: 20, fontWeight: '900', color: '#f3f4f6', marginBottom: 3 },
+  bannerSubtitle: { fontSize: 12, color: '#a1a1aa', lineHeight: 16 },
   grid: { gap: 12 },
   card: {
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     borderRadius: 16,
     padding: 16,
     borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.12)',
+    borderColor: '#222733',
   },
   cardHeader: {
     flexDirection: 'row',
@@ -452,7 +444,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 10,
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -471,15 +463,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: 'rgba(0, 242, 254, 0.16)',
+    backgroundColor: 'rgba(79, 125, 243, 0.14)',
     borderWidth: 1,
-    borderColor: 'rgba(0, 242, 254, 0.45)',
+    borderColor: 'rgba(79, 125, 243, 0.25)',
   },
   processingDot: {
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: '#00f2fe',
+    backgroundColor: '#4f7df3',
   },
   reelStatsRow: {
     flexDirection: 'row',
@@ -488,27 +480,27 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   reelStatPill: {
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#222733',
     borderRadius: 8,
     paddingHorizontal: 9,
     paddingVertical: 4,
   },
   reelStatText: {
-    color: '#94a3b8',
+    color: '#a1a1aa',
     fontSize: 11,
     fontWeight: '700',
   },
   badgeText: { fontSize: 10, fontWeight: '800' },
-  cardTitle: { fontSize: 16, fontWeight: '800', color: '#f8fafc', marginBottom: 3 },
-  cardDescription: { fontSize: 12, color: '#64748b', lineHeight: 16, marginBottom: 12 },
+  cardTitle: { fontSize: 16, fontWeight: '800', color: '#f3f4f6', marginBottom: 3 },
+  cardDescription: { fontSize: 12, color: '#a1a1aa', lineHeight: 16, marginBottom: 12 },
   cardFooter: {
     borderTopWidth: 1,
-    borderTopColor: '#131826',
+    borderTopColor: '#222733',
     paddingTop: 10,
     flexDirection: 'row',
     justifyContent: 'flex-end',
   },
-  cardActionText: { color: '#38bdf8', fontSize: 12, fontWeight: '700' },
+  cardActionText: { color: '#93b4fa', fontSize: 12, fontWeight: '700' },
 });

@@ -1,32 +1,27 @@
 import type { ReelWebEdge, ReelWebJob, ReelWebNode } from './api';
 
 export const RW_DYNAMIC_PALETTE = [
-  '#00f2fe',
-  '#10b981',
-  '#a855f7',
+  '#4f7df3',
+  '#22c55e',
   '#f59e0b',
-  '#38bdf8',
-  '#ec4899',
-  '#f43f5e',
-  '#14b8a6',
-  '#84cc16',
-  '#f97316',
-  '#818cf8',
-  '#22d3ee',
+  '#64748b',
+  '#ef4444',
+  '#6b93f8',
+  '#93b4fa',
 ];
 
 export const RW_DOMAIN_COLORS: Record<string, string> = {
-  frontend: '#00f2fe',
-  backend: '#10b981',
-  'ai-ml': '#a855f7',
-  'ai-agents': '#a855f7',
+  frontend: '#4f7df3',
+  backend: '#22c55e',
+  'ai-ml': '#6b93f8',
+  'ai-agents': '#6b93f8',
   devops: '#f59e0b',
-  mobile: '#38bdf8',
-  'design-ui': '#ec4899',
-  security: '#f43f5e',
-  tools: '#14b8a6',
+  mobile: '#93b4fa',
+  'design-ui': '#64748b',
+  security: '#ef4444',
+  tools: '#22c55e',
   resume: '#f59e0b',
-  books: '#84cc16',
+  books: '#64748b',
 };
 
 export function getDomainColor(domain?: string): string {
@@ -257,7 +252,7 @@ export function generateStarfield(count = 72): StarSpec[] {
       ry: nextRand(),
       r: bright ? 1.5 + nextRand() * 0.8 : 0.55 + nextRand() * 0.9,
       opacity: bright ? 0.65 + nextRand() * 0.35 : 0.18 + nextRand() * 0.45,
-      tint: i % 5 === 0 ? '#bae6fd' : '#ffffff',
+      tint: i % 5 === 0 ? '#93b4fa' : '#ffffff',
       sparkle: bright,
     });
   }

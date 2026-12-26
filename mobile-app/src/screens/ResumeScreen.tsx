@@ -430,7 +430,7 @@ export default function ResumeScreen() {
   if (loading) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color="#00f2fe" />
+        <ActivityIndicator size="large" color="#4f7df3" />
         <Text style={styles.loadingText}>Loading Resume Studio...</Text>
       </View>
     );
@@ -461,7 +461,7 @@ export default function ResumeScreen() {
               setRefreshing(true);
               loadAll();
             }}
-            tintColor="#00f2fe"
+            tintColor="#4f7df3"
           />
         }
         keyboardShouldPersistTaps="handled"
@@ -469,7 +469,7 @@ export default function ResumeScreen() {
         {/* Header */}
         <View style={styles.headerCard}>
           <View style={styles.headerIconBox}>
-            <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="#00f2fe" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+            <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="#6b93f8" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
               <Path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
               <Polyline points="14 2 14 8 20 8" />
             </Svg>
@@ -631,7 +631,7 @@ export default function ResumeScreen() {
                   activeOpacity={0.85}
                 >
                   {syncingGh ? (
-                    <ActivityIndicator size="small" color="#00f2fe" />
+                    <ActivityIndicator size="small" color="#4f7df3" />
                   ) : (
                     <Text style={styles.microBtnText}>Fetch Repos</Text>
                   )}
@@ -680,7 +680,7 @@ export default function ResumeScreen() {
                   disabled={savingLinks}
                 >
                   {savingLinks ? (
-                    <ActivityIndicator size="small" color="#00f2fe" />
+                    <ActivityIndicator size="small" color="#4f7df3" />
                   ) : (
                     <Text style={styles.microBtnText}>Save Links</Text>
                   )}
@@ -737,7 +737,7 @@ export default function ResumeScreen() {
                   disabled={uploadingDocs}
                 >
                   {uploadingDocs ? (
-                    <ActivityIndicator size="small" color="#00f2fe" />
+                    <ActivityIndicator size="small" color="#4f7df3" />
                   ) : (
                     <Text style={styles.microBtnText}>+ Upload Doc(s)</Text>
                   )}
@@ -833,7 +833,7 @@ export default function ResumeScreen() {
                 activeOpacity={0.85}
               >
                 {building ? (
-                  <ActivityIndicator size="small" color="#040508" />
+                  <ActivityIndicator size="small" color="#ffffff" />
                 ) : (
                   <Text style={styles.primaryBtnText}>Generate & Verify 1-Page ATS PDF</Text>
                 )}
@@ -842,7 +842,7 @@ export default function ResumeScreen() {
 
             {building && (
               <View style={styles.loadingCard}>
-                <ActivityIndicator size="large" color="#00f2fe" />
+                <ActivityIndicator size="large" color="#4f7df3" />
                 <Text style={styles.loadingCardText}>
                   Ingesting GitHub repos, verifying marksheets & certs, compiling strict 1-page PDF...
                 </Text>
@@ -887,7 +887,7 @@ export default function ResumeScreen() {
                     activeOpacity={0.85}
                   >
                     {sharingPdf ? (
-                      <ActivityIndicator size="small" color="#040508" />
+                      <ActivityIndicator size="small" color="#ffffff" />
                     ) : (
                       <Text style={styles.primaryBtnText}>Save / Share PDF</Text>
                     )}
@@ -985,7 +985,7 @@ export default function ResumeScreen() {
                 activeOpacity={0.85}
               >
                 {auditingFile ? (
-                  <ActivityIndicator size="small" color="#040508" />
+                  <ActivityIndicator size="small" color="#ffffff" />
                 ) : (
                   <Text style={styles.primaryBtnText}>Choose PDF / DOCX & Audit</Text>
                 )}
@@ -1017,7 +1017,7 @@ export default function ResumeScreen() {
                     disabled={auditingText || !rawAuditText.trim()}
                   >
                     {auditingText ? (
-                      <ActivityIndicator size="small" color="#00f2fe" />
+                      <ActivityIndicator size="small" color="#4f7df3" />
                     ) : (
                       <Text style={styles.secondaryBtnText}>Run Deterministic Text Check</Text>
                     )}
@@ -1041,7 +1041,7 @@ export default function ResumeScreen() {
 
             {auditingFile && (
               <View style={styles.loadingCard}>
-                <ActivityIndicator size="large" color="#00f2fe" />
+                <ActivityIndicator size="large" color="#4f7df3" />
                 <Text style={styles.loadingCardText}>
                   Extracting layout & auditing across 6 institutional categories...
                 </Text>
@@ -1061,33 +1061,33 @@ export default function ResumeScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#040508' },
+  container: { flex: 1, backgroundColor: '#0b0d10' },
   content: { paddingTop: 14, gap: 12 },
   center: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#040508',
+    backgroundColor: '#0b0d10',
   },
-  loadingText: { color: '#38bdf8', marginTop: 12, fontSize: 13, fontWeight: '600' },
+  loadingText: { color: '#93b4fa', marginTop: 12, fontSize: 13, fontWeight: '600' },
 
   headerCard: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     borderRadius: 16,
     padding: 14,
     borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.2)',
+    borderColor: '#222733',
   },
   headerIconBox: {
     width: 46,
     height: 46,
     borderRadius: 14,
-    backgroundColor: 'rgba(0, 242, 254, 0.12)',
+    backgroundColor: 'rgba(79, 125, 243, 0.12)',
     borderWidth: 1,
-    borderColor: 'rgba(0, 242, 254, 0.28)',
+    borderColor: 'rgba(79, 125, 243, 0.25)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1096,24 +1096,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 5,
     alignSelf: 'flex-start',
-    backgroundColor: 'rgba(0, 242, 254, 0.1)',
+    backgroundColor: 'rgba(79, 125, 243, 0.12)',
     borderRadius: 6,
     paddingHorizontal: 7,
     paddingVertical: 2,
     marginBottom: 4,
   },
-  statusDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#00f2fe' },
-  statusBadgeText: { color: '#00f2fe', fontSize: 9.5, fontWeight: '800', letterSpacing: 0.4 },
-  headerTitle: { color: '#f8fafc', fontSize: 17, fontWeight: '900' },
-  headerSub: { color: '#64748b', fontSize: 11.5, marginTop: 2 },
+  statusDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#4f7df3' },
+  statusBadgeText: { color: '#93b4fa', fontSize: 9.5, fontWeight: '800', letterSpacing: 0.4 },
+  headerTitle: { color: '#f3f4f6', fontSize: 17, fontWeight: '900' },
+  headerSub: { color: '#71717a', fontSize: 11.5, marginTop: 2 },
 
   tabBar: {
     flexDirection: 'row',
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     borderRadius: 12,
     padding: 3,
     borderWidth: 1,
-    borderColor: '#1a2236',
+    borderColor: '#222733',
     gap: 4,
   },
   tabBtn: {
@@ -1124,20 +1124,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   tabBtnActive: {
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     borderWidth: 1,
-    borderColor: 'rgba(0, 242, 254, 0.35)',
+    borderColor: 'rgba(79, 125, 243, 0.25)',
   },
-  tabText: { color: '#64748b', fontSize: 11.5, fontWeight: '700' },
-  tabTextActive: { color: '#00f2fe', fontWeight: '900' },
+  tabText: { color: '#71717a', fontSize: 11.5, fontWeight: '700' },
+  tabTextActive: { color: '#93b4fa', fontWeight: '900' },
 
   sectionStack: { gap: 12 },
   card: {
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     borderRadius: 16,
     padding: 15,
     borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.14)',
+    borderColor: '#222733',
     gap: 10,
   },
   cardRowBetween: {
@@ -1146,20 +1146,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
-  cardTitle: { color: '#f8fafc', fontSize: 14, fontWeight: '800' },
-  cardSub: { color: '#64748b', fontSize: 11.5, lineHeight: 16 },
-  linkAction: { color: '#38bdf8', fontSize: 12, fontWeight: '700' },
+  cardTitle: { color: '#f3f4f6', fontSize: 14, fontWeight: '800' },
+  cardSub: { color: '#71717a', fontSize: 11.5, lineHeight: 16 },
+  linkAction: { color: '#93b4fa', fontSize: 12, fontWeight: '700' },
 
   fieldGroup: { gap: 4 },
-  fieldLabel: { color: '#64748b', fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
+  fieldLabel: { color: '#71717a', fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
   twoCol: { flexDirection: 'row', gap: 8 },
   inlineRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
   input: {
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#1e293b',
-    color: '#f8fafc',
+    borderColor: '#222733',
+    color: '#f3f4f6',
     fontSize: 13,
     paddingHorizontal: 11,
     paddingVertical: 9,
@@ -1167,7 +1167,7 @@ const styles = StyleSheet.create({
   textArea: { minHeight: 90, paddingTop: 9 },
 
   primaryBtn: {
-    backgroundColor: '#00f2fe',
+    backgroundColor: '#4f7df3',
     borderRadius: 11,
     paddingVertical: 12,
     paddingHorizontal: 14,
@@ -1175,38 +1175,38 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginTop: 2,
   },
-  primaryBtnText: { color: '#040508', fontSize: 13, fontWeight: '900' },
+  primaryBtnText: { color: '#ffffff', fontSize: 13, fontWeight: '800' },
   secondaryBtn: {
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     borderWidth: 1,
-    borderColor: 'rgba(0, 242, 254, 0.28)',
+    borderColor: 'rgba(79, 125, 243, 0.25)',
     borderRadius: 11,
     paddingVertical: 11,
     paddingHorizontal: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  secondaryBtnText: { color: '#00f2fe', fontSize: 12.5, fontWeight: '800' },
+  secondaryBtnText: { color: '#93b4fa', fontSize: 12.5, fontWeight: '800' },
   microBtn: {
-    backgroundColor: 'rgba(0, 242, 254, 0.12)',
+    backgroundColor: 'rgba(79, 125, 243, 0.12)',
     borderWidth: 1,
-    borderColor: 'rgba(0, 242, 254, 0.3)',
+    borderColor: 'rgba(79, 125, 243, 0.25)',
     borderRadius: 9,
     paddingHorizontal: 12,
     paddingVertical: 9,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  microBtnText: { color: '#00f2fe', fontSize: 11.5, fontWeight: '800' },
+  microBtnText: { color: '#93b4fa', fontSize: 11.5, fontWeight: '800' },
 
   chipsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
   repoChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.32)',
+    borderColor: '#2d3444',
     borderRadius: 10,
     paddingHorizontal: 10,
     paddingVertical: 6,
@@ -1214,123 +1214,123 @@ const styles = StyleSheet.create({
   },
   repoChipExcluded: {
     opacity: 0.5,
-    borderColor: '#1e293b',
+    borderColor: '#222733',
   },
-  repoChipName: { color: '#f8fafc', fontSize: 12, fontWeight: '700', maxWidth: 180 },
-  repoChipNameExcluded: { textDecorationLine: 'line-through', color: '#94a3b8' },
+  repoChipName: { color: '#f3f4f6', fontSize: 12, fontWeight: '700', maxWidth: 180 },
+  repoChipNameExcluded: { textDecorationLine: 'line-through', color: '#a1a1aa' },
   repoStars: { color: '#f59e0b', fontSize: 11, fontWeight: '700' },
 
   linkChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     borderWidth: 1,
-    borderColor: 'rgba(0, 242, 254, 0.28)',
+    borderColor: 'rgba(79, 125, 243, 0.25)',
     borderRadius: 14,
     paddingHorizontal: 11,
     paddingVertical: 6,
   },
-  linkChipLabel: { color: '#38bdf8', fontSize: 12, fontWeight: '700' },
-  linkChipDel: { color: '#f43f5e', fontSize: 12, fontWeight: '900' },
+  linkChipLabel: { color: '#93b4fa', fontSize: 12, fontWeight: '700' },
+  linkChipDel: { color: '#ef4444', fontSize: 12, fontWeight: '900' },
 
-  emptyMuted: { color: '#64748b', fontSize: 12, lineHeight: 17 },
+  emptyMuted: { color: '#71717a', fontSize: 12, lineHeight: 17 },
   docRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     borderRadius: 10,
     padding: 10,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#222733',
   },
-  docTitle: { color: '#f8fafc', fontSize: 13, fontWeight: '700' },
-  docMeta: { color: '#64748b', fontSize: 11, marginTop: 2 },
+  docTitle: { color: '#f3f4f6', fontSize: 13, fontWeight: '700' },
+  docMeta: { color: '#71717a', fontSize: 11, marginTop: 2 },
   docViewBtn: {
-    backgroundColor: 'rgba(56, 189, 248, 0.14)',
+    backgroundColor: 'rgba(79, 125, 243, 0.14)',
     borderRadius: 7,
     paddingHorizontal: 9,
     paddingVertical: 5,
   },
-  docViewText: { color: '#38bdf8', fontSize: 11.5, fontWeight: '700' },
+  docViewText: { color: '#93b4fa', fontSize: 11.5, fontWeight: '700' },
   docDelBtn: {
-    backgroundColor: 'rgba(244, 63, 94, 0.12)',
+    backgroundColor: 'rgba(239, 68, 68, 0.12)',
     borderRadius: 7,
     paddingHorizontal: 9,
     paddingVertical: 5,
   },
-  docDelText: { color: '#f43f5e', fontSize: 11.5, fontWeight: '700' },
+  docDelText: { color: '#ef4444', fontSize: 11.5, fontWeight: '700' },
 
   evidenceSummaryBox: {
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     borderRadius: 10,
     padding: 11,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#222733',
     gap: 4,
   },
-  evidenceLine: { color: '#94a3b8', fontSize: 12 },
-  evidenceVal: { color: '#f8fafc', fontWeight: '700' },
+  evidenceLine: { color: '#a1a1aa', fontSize: 12 },
+  evidenceVal: { color: '#f3f4f6', fontWeight: '700' },
 
   loadingCard: {
-    backgroundColor: '#0d111b',
+    backgroundColor: '#141820',
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: 'rgba(0, 242, 254, 0.2)',
+    borderColor: '#222733',
     alignItems: 'center',
     paddingVertical: 28,
     paddingHorizontal: 20,
     gap: 12,
   },
-  loadingCardText: { color: '#38bdf8', fontSize: 12.5, textAlign: 'center', lineHeight: 18 },
+  loadingCardText: { color: '#93b4fa', fontSize: 12.5, textAlign: 'center', lineHeight: 18 },
 
   buildHeroRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  buildHeroTitle: { color: '#10b981', fontSize: 15, fontWeight: '900' },
-  buildHeroSub: { color: '#94a3b8', fontSize: 12, marginTop: 2 },
+  buildHeroTitle: { color: '#22c55e', fontSize: 15, fontWeight: '900' },
+  buildHeroSub: { color: '#a1a1aa', fontSize: 12, marginTop: 2 },
   buildDeltaText: { fontSize: 11.5, fontWeight: '800', marginTop: 4 },
   buildActionsRow: { flexDirection: 'row', gap: 8 },
 
   specWrap: {
     borderTopWidth: 1,
-    borderTopColor: '#1e293b',
+    borderTopColor: '#222733',
     paddingTop: 12,
     gap: 12,
   },
   specHeaderBox: {
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     borderRadius: 10,
     padding: 12,
     alignItems: 'center',
     gap: 4,
   },
-  specName: { color: '#f8fafc', fontSize: 17, fontWeight: '900' },
-  specContact: { color: '#94a3b8', fontSize: 11.5, textAlign: 'center' },
+  specName: { color: '#f3f4f6', fontSize: 17, fontWeight: '900' },
+  specContact: { color: '#a1a1aa', fontSize: 11.5, textAlign: 'center' },
   specSection: { gap: 6 },
-  specLabel: { color: '#38bdf8', fontSize: 10.5, fontWeight: '900', letterSpacing: 0.7 },
+  specLabel: { color: '#93b4fa', fontSize: 10.5, fontWeight: '900', letterSpacing: 0.7 },
   specBody: { color: '#cbd5e1', fontSize: 12.5, lineHeight: 18 },
   specProjectCard: {
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     borderRadius: 10,
     padding: 10,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#222733',
     gap: 4,
   },
-  specProjectTitle: { color: '#f8fafc', fontSize: 13, fontWeight: '800', flex: 1 },
-  specProjectTime: { color: '#64748b', fontSize: 11 },
-  specStack: { color: '#38bdf8', fontSize: 11, fontWeight: '700' },
+  specProjectTitle: { color: '#f3f4f6', fontSize: 13, fontWeight: '800', flex: 1 },
+  specProjectTime: { color: '#71717a', fontSize: 11 },
+  specStack: { color: '#93b4fa', fontSize: 11, fontWeight: '700' },
   specBullet: { color: '#cbd5e1', fontSize: 12, lineHeight: 17 },
 
   toggleTextAudit: { alignSelf: 'flex-start', paddingVertical: 2 },
   textCheckBox: {
-    backgroundColor: '#131826',
+    backgroundColor: '#1a1f29',
     borderRadius: 10,
     padding: 10,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#222733',
     gap: 5,
   },
-  textCheckScore: { color: '#00f2fe', fontSize: 13, fontWeight: '900' },
+  textCheckScore: { color: '#93b4fa', fontSize: 13, fontWeight: '900' },
   textCheckIssue: { color: '#fca5a5', fontSize: 12, lineHeight: 17 },
 });

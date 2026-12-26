@@ -63,10 +63,10 @@ export const App: React.FC = () => {
   if (!settings) {
     return (
       <div
-        className="h-screen w-screen flex items-center justify-center text-xs font-mono"
+        className="h-[100dvh] w-full flex items-center justify-center text-xs font-mono"
         style={{ backgroundColor: 'var(--bg-canvas)', color: 'var(--text-muted)' }}
       >
-        Initializing Bob Studio…
+        Initializing Bob Studio...
       </div>
     );
   }
