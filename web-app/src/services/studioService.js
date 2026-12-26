@@ -756,22 +756,50 @@ async function generateClips(userId, baseUrl, opts = {}) {
   };
 }
 
+function jobEffectivePublishTs(job) {
+  return job?.scheduledPublishAt || job?.uploadedAt || null;
+}
+
+function isJobForDateKey(job, dateKey) {
+  if (!(job?.youtubeVideoId || job?.status === 'uploaded')) return false;
+  const ts = jobEffectivePublishTs(job);
+  return Boolean(ts && istDateKey(new Date(ts)) === dateKey);
+}
+
 function uploadsTodayFor(jobs, dateKey) {
-  return jobs.filter((j) => j.uploadedAt && istDateKey(new Date(j.uploadedAt)) === dateKey).length;
+  return jobs.filter((j) => isJobForDateKey(j, dateKey)).length;
+}
+
+function getLastLiveUploadMs(todayUploadedJobs = [], fallbackLastUploadAt = null) {
+  let latest = 0;
+  for (const job of (todayUploadedJobs || [])) {
+    // Pre-scheduled YouTube publishAt jobs were uploaded early for a future slot;
+    // they publish hours apart on YouTube and must not block consecutive pre-scheduling or catch-up spacing.
+    const upMs = toMs(job.uploadedAt);
+    const schedMs = toMs(job.scheduledPublishAt);
+    if (schedMs && upMs && schedMs - upMs > 4 * MINUTE_MS) continue;
+    if (upMs > latest) latest = upMs;
+  }
+  if (!latest && fallbackLastUploadAt) {
+    const fb = toMs(fallbackLastUploadAt);
+    if (fb) latest = fb;
+  }
+  return latest;
 }
 
 function mapUploadedSlots(settings, uploadsToday, start, gapMs, todayUploadedJobs = [], lastUploadAt = null) {
   const limit = settings.dailyUploadLimit;
   const uploadedSlotSet = new Set();
   const uploadedSlotTimes = new Map();
+  const scheduledSlotSet = new Set();
   const sortedUploads = (todayUploadedJobs || [])
     .slice()
-    .sort((a, b) => toMs(a.uploadedAt) - toMs(b.uploadedAt));
+    .sort((a, b) => toMs(jobEffectivePublishTs(a)) - toMs(jobEffectivePublishTs(b)));
 
   for (const job of sortedUploads) {
-    const upMs = toMs(job.uploadedAt);
-    if (!upMs) continue;
-    let idx = Math.floor((upMs - start) / gapMs);
+    const slotTargetMs = toMs(jobEffectivePublishTs(job));
+    if (!slotTargetMs) continue;
+    let idx = Math.floor((slotTargetMs - start) / gapMs);
     idx = Math.max(0, Math.min(limit - 1, idx));
     if (uploadedSlotSet.has(idx)) {
       let free = -1;
@@ -782,7 +810,10 @@ function mapUploadedSlots(settings, uploadsToday, start, gapMs, todayUploadedJob
       if (free !== -1) idx = free;
     }
     uploadedSlotSet.add(idx);
-    uploadedSlotTimes.set(idx, upMs);
+    uploadedSlotTimes.set(idx, slotTargetMs);
+    if (job.scheduledPublishAt && toMs(job.scheduledPublishAt) > Date.now()) {
+      scheduledSlotSet.add(idx);
+    }
   }
 
   if (sortedUploads.length === 0 && uploadsToday > 0) {
@@ -797,7 +828,7 @@ function mapUploadedSlots(settings, uploadsToday, start, gapMs, todayUploadedJob
     }
   }
 
-  return { uploadedSlotSet, uploadedSlotTimes };
+  return { uploadedSlotSet, uploadedSlotTimes, scheduledSlotSet };
 }
 
 function computeNextUploadAt(now, settings, uploadsToday, lastUploadAt, todayUploadedJobs = []) {
@@ -809,14 +840,15 @@ function computeNextUploadAt(now, settings, uploadsToday, lastUploadAt, todayUpl
     const tomorrow = nextIstDayStart(now, settings.uploadStartHourIst, 0);
     return {
       at: tomorrow,
+      slotAt: tomorrow,
       slotIndex: -1,
+      preSchedule: false,
       label: `Tomorrow at ${formatIstTime(tomorrow)} IST`,
     };
   }
   const { uploadedSlotSet } = mapUploadedSlots(settings, uploadsToday, start, gapMs, todayUploadedJobs, lastUploadAt);
 
-  // Pick the earliest un-uploaded slot of the day so delayed crons / cold starts
-  // automatically catch up missed slots instead of skipping them until night.
+  // Pick the earliest un-filled slot of the day.
   let nextSlotIdx = -1;
   for (let i = 0; i < limit; i += 1) {
     if (!uploadedSlotSet.has(i)) {
@@ -825,22 +857,38 @@ function computeNextUploadAt(now, settings, uploadsToday, lastUploadAt, todayUpl
     }
   }
   const slotAt = nextSlotIdx >= 0 ? (start + nextSlotIdx * gapMs) : nextIstDayStart(now, settings.uploadStartHourIst, 0);
-  const lastUpMs = toMs(lastUploadAt);
-  const sameDayLastUp = lastUpMs > 0 && istDateKey(new Date(lastUpMs)) === istDateKey(new Date(refMs));
-  const catchUpSpacingMs = Math.min(gapMs, 8 * MINUTE_MS);
+  const slotLabel = `${formatIstTime(slotAt)} IST`;
 
-  if (slotAt <= refMs) {
-    if (sameDayLastUp && (refMs - lastUpMs) < catchUpSpacingMs) {
-      const nextCatchUpAt = lastUpMs + catchUpSpacingMs;
-      return {
-        at: nextCatchUpAt,
-        slotIndex: nextSlotIdx,
-        label: `Catch-up at ${formatIstTime(nextCatchUpAt)} IST`,
-      };
-    }
-    return { at: slotAt, slotIndex: nextSlotIdx, label: 'Ready now' };
+  // Future slot (>= 4 min ahead): can pre-upload directly to YouTube with native publishAt
+  // so YouTube publishes at the exact scheduled second even when laptop & crons are asleep!
+  if (slotAt > refMs + 4 * MINUTE_MS) {
+    return {
+      at: slotAt,
+      slotAt,
+      slotIndex: nextSlotIdx,
+      preSchedule: true,
+      slotLabel,
+      label: `YT Schedule ${formatIstDateTime(slotAt)}`,
+    };
   }
-  return { at: slotAt, slotIndex: nextSlotIdx, label: `Scheduled ${formatIstDateTime(slotAt)}` };
+
+  // Due / overdue catch-up slot: space live immediate uploads cleanly so two never fire at once.
+  const lastLiveMs = getLastLiveUploadMs(todayUploadedJobs, lastUploadAt);
+  const sameDayLastLive = lastLiveMs > 0 && istDateKey(new Date(lastLiveMs)) === istDateKey(new Date(refMs));
+  const catchUpSpacingMs = Math.min(gapMs, 20 * MINUTE_MS);
+
+  if (sameDayLastLive && (refMs - lastLiveMs) < catchUpSpacingMs) {
+    const nextCatchUpAt = lastLiveMs + catchUpSpacingMs;
+    return {
+      at: nextCatchUpAt,
+      slotAt,
+      slotIndex: nextSlotIdx,
+      preSchedule: false,
+      slotLabel,
+      label: `Catch-up at ${formatIstTime(nextCatchUpAt)} IST`,
+    };
+  }
+  return { at: refMs, slotAt, slotIndex: nextSlotIdx, preSchedule: false, slotLabel, label: 'Ready now' };
 }
 
 function buildUploadSlots(settings, uploadsToday, now = new Date(), state = {}, todayUploadedJobs = []) {
@@ -849,7 +897,7 @@ function buildUploadSlots(settings, uploadsToday, now = new Date(), state = {}, 
   const gapMs = settings.uploadGapMinutes * MINUTE_MS;
   const limit = settings.dailyUploadLimit;
 
-  const { uploadedSlotSet, uploadedSlotTimes } = mapUploadedSlots(
+  const { uploadedSlotSet, uploadedSlotTimes, scheduledSlotSet } = mapUploadedSlots(
     settings,
     uploadsToday,
     start,
@@ -865,10 +913,16 @@ function buildUploadSlots(settings, uploadsToday, now = new Date(), state = {}, 
     const at = start + i * gapMs;
     const slotEnd = at + gapMs;
     let status = 'open';
+    let slotStateNote = uploadedSlotTimes.get(i) ? formatIstTime(uploadedSlotTimes.get(i)) : null;
     if (uploadedSlotSet.has(i)) {
-      status = 'uploaded';
+      if (scheduledSlotSet.has(i)) {
+        status = 'scheduled';
+        slotStateNote = `YT ${formatIstTime(uploadedSlotTimes.get(i))}`;
+      } else {
+        status = 'uploaded';
+      }
     } else if (i === nextSlotIdx) {
-      status = state.enabled && nextUpload.at <= nowMs ? 'next' : 'scheduled';
+      status = state.enabled && (nextUpload.preSchedule || nextUpload.at <= nowMs) ? 'next' : 'scheduled';
     } else if (slotEnd <= nowMs && (nextSlotIdx === -1 || i < nextSlotIdx)) {
       status = 'missed';
     }
@@ -877,88 +931,120 @@ function buildUploadSlots(settings, uploadsToday, now = new Date(), state = {}, 
       at,
       atIso: new Date(at).toISOString(),
       label: formatIstTime(at),
-      uploadedAt: uploadedSlotTimes.get(i) ? formatIstTime(uploadedSlotTimes.get(i)) : null,
+      uploadedAt: slotStateNote,
       status,
     });
   }
   return slots;
 }
 
-async function uploadNext(userId, baseUrl) {
+async function uploadNext(userId, baseUrl, opts = {}) {
   invalidateOverviewCache(userId);
-  const settings = await getStudioSettings(userId);
-  let state = ensureRunState(await getLoopState(userId), istDateKey());
-  const dateKey = istDateKey();
-  const jobs = await clipService.listClipJobs(userId, 300);
-  const uploadsToday = uploadsTodayFor(jobs, dateKey);
-
-  if (uploadsToday >= settings.dailyUploadLimit) {
-    return { skipped: true, reason: 'Daily upload limit reached.', uploadsToday, limit: settings.dailyUploadLimit };
-  }
-
-  const ready = jobs
-    .filter((j) => j.status === 'rendered' && j.clipVideoUrl && !j.youtubeVideoId)
-    .sort((a, b) => toMs(a.createdAt || a.startedAt) - toMs(b.createdAt || b.startedAt));
-  if (ready.length === 0) {
-    return { skipped: true, reason: 'No rendered clips are ready to upload.', uploadsToday };
-  }
-
-  const job = ready[0];
-  let updated;
-  try {
-    updated = await clipService.uploadClipJob(userId, job.jobId);
-  } catch (err) {
-    const msg = String(err.message || '');
-    const isQuotaOrLimit = err?.code === 'YOUTUBE_UPLOAD_LIMIT'
-      || err?.code === 'YOUTUBE_QUOTA_EXCEEDED'
-      || /quotaExceeded|uploadLimitExceeded|exceeded the number of videos/i.test(msg);
-    if (isQuotaOrLimit) {
-      const blockedUntil = Number(err?.retryAfterMs) || computeUploadLimitCooldownUntil(Date.now(), msg);
-      state = {
-        ...state,
-        status: 'completed_today',
-        step: 'completed_today',
-        uploadBlockedUntil: blockedUntil,
-        uploadBlockedReason: msg,
-        lastError: msg,
-        stepLabel: `YouTube 24h upload limit reached — ${ready.length} clip(s) saved; resuming ${formatIstDateTime(blockedUntil)}`,
-        nextActionAt: blockedUntil,
-        nextActionLabel: `Resuming ${formatIstDateTime(blockedUntil)}`,
-      };
-      await saveLoopState(state);
+  let ownLock = false;
+  if (!opts.alreadyLocked) {
+    ownLock = await acquireLoopLock(userId);
+    if (!ownLock) {
+      return { skipped: true, reason: 'Another upload or loop tick is already running — try again in a few seconds.' };
     }
-    throw err;
   }
-  const now = new Date();
-  const nowIso = now.toISOString();
-  const todayUploadedJobs = [
-    ...jobs.filter((j) => j.uploadedAt && istDateKey(new Date(j.uploadedAt)) === dateKey),
-    { ...updated, uploadedAt: updated.uploadedAt || nowIso },
-  ];
-  const next = computeNextUploadAt(now, settings, uploadsToday + 1, nowIso, todayUploadedJobs);
-  state = {
-    ...state,
-    uploadedCount: uploadsToday + 1,
-    lastUploadAt: nowIso,
-    uploadBlockedUntil: null,
-    uploadBlockedReason: null,
-    nextActionAt: next.at,
-    nextActionLabel: next.label,
-    lastError: null,
-  };
-  await saveLoopState(state);
-  await upsertRun(userId, state, {
-    uploadsToday: uploadsToday + 1,
-    lastUploadedJobId: job.jobId,
-  });
-  return {
-    uploaded: true,
-    job: updated,
-    uploadsToday: uploadsToday + 1,
-    limit: settings.dailyUploadLimit,
-    nextActionAt: next.at,
-    nextActionLabel: next.label,
-  };
+  try {
+    const settings = await getStudioSettings(userId);
+    let state = ensureRunState(await getLoopState(userId), istDateKey());
+    const now = new Date();
+    const nowMs = now.getTime();
+    const dateKey = istDateKey(now);
+    const jobs = await clipService.listClipJobs(userId, 300);
+    const todayUploadedJobs = jobs.filter((j) => isJobForDateKey(j, dateKey));
+    const uploadsToday = todayUploadedJobs.length;
+
+    if (uploadsToday >= settings.dailyUploadLimit) {
+      return { skipped: true, reason: 'Daily upload limit reached.', uploadsToday, limit: settings.dailyUploadLimit };
+    }
+
+    const ready = jobs
+      .filter((j) => j.status === 'rendered' && j.clipVideoUrl && !j.youtubeVideoId)
+      .sort((a, b) => toMs(a.createdAt || a.startedAt) - toMs(b.createdAt || b.startedAt));
+    if (ready.length === 0) {
+      return { skipped: true, reason: 'No rendered clips are ready to upload.', uploadsToday };
+    }
+
+    const nextSlot = computeNextUploadAt(now, settings, uploadsToday, state.lastUploadAt, todayUploadedJobs);
+    if (!opts.manual && !nextSlot.preSchedule && nowMs < nextSlot.at) {
+      return {
+        skipped: true,
+        reason: `Next upload spaced until ${formatIstTime(nextSlot.at)} IST to avoid back-to-back duplicates.`,
+        uploadsToday,
+        nextActionAt: nextSlot.at,
+      };
+    }
+
+    const publishAtIso = nextSlot.preSchedule && nextSlot.slotAt > nowMs + 4 * MINUTE_MS
+      ? new Date(nextSlot.slotAt).toISOString()
+      : null;
+
+    const job = ready[0];
+    let updated;
+    try {
+      updated = await clipService.uploadClipJob(userId, job.jobId, {
+        publishAt: publishAtIso,
+        scheduleSlotLabel: publishAtIso ? nextSlot.slotLabel : null,
+      });
+    } catch (err) {
+      const msg = String(err.message || '');
+      const isQuotaOrLimit = err?.code === 'YOUTUBE_UPLOAD_LIMIT'
+        || err?.code === 'YOUTUBE_QUOTA_EXCEEDED'
+        || /quotaExceeded|uploadLimitExceeded|exceeded the number of videos/i.test(msg);
+      if (isQuotaOrLimit) {
+        const blockedUntil = Number(err?.retryAfterMs) || computeUploadLimitCooldownUntil(Date.now(), msg);
+        state = {
+          ...state,
+          status: 'completed_today',
+          step: 'completed_today',
+          uploadBlockedUntil: blockedUntil,
+          uploadBlockedReason: msg,
+          lastError: msg,
+          stepLabel: `YouTube 24h upload limit reached — ${ready.length} clip(s) saved; resuming ${formatIstDateTime(blockedUntil)}`,
+          nextActionAt: blockedUntil,
+          nextActionLabel: `Resuming ${formatIstDateTime(blockedUntil)}`,
+        };
+        await saveLoopState(state);
+      }
+      throw err;
+    }
+    const afterNow = new Date();
+    const afterNowIso = afterNow.toISOString();
+    const nextTodayUploadedJobs = [
+      ...todayUploadedJobs,
+      { ...updated, uploadedAt: updated.uploadedAt || afterNowIso },
+    ];
+    const next = computeNextUploadAt(afterNow, settings, uploadsToday + 1, afterNowIso, nextTodayUploadedJobs);
+    state = {
+      ...state,
+      uploadedCount: uploadsToday + 1,
+      lastUploadAt: afterNowIso,
+      uploadBlockedUntil: null,
+      uploadBlockedReason: null,
+      nextActionAt: next.preSchedule && ready.length > 1 ? afterNow.getTime() + 5000 : next.at,
+      nextActionLabel: next.label,
+      lastError: null,
+    };
+    await saveLoopState(state);
+    await upsertRun(userId, state, {
+      uploadsToday: uploadsToday + 1,
+      lastUploadedJobId: job.jobId,
+    });
+    return {
+      uploaded: true,
+      preScheduled: Boolean(publishAtIso),
+      job: updated,
+      uploadsToday: uploadsToday + 1,
+      limit: settings.dailyUploadLimit,
+      nextActionAt: next.at,
+      nextActionLabel: next.label,
+    };
+  } finally {
+    if (ownLock) await releaseLoopLock(userId);
+  }
 }
 
 function stepForStatus(status) {
@@ -1007,9 +1093,8 @@ async function runLoopTick(userId, baseUrl, opts = {}) {
     const currentSlotIdx = nowMs < startMs ? -1 : Math.min(settings.dailyUploadLimit - 1, Math.floor((nowMs - startMs) / gapMs));
     const expectedDoneByNow = currentSlotIdx >= 0 ? (currentSlotIdx + 1) : 0;
     const maybeUploadDue = !uploadBlockedActive
-      && nowMs >= startMs
-      && Number(state.uploadedCount || 0) < Math.min(settings.dailyUploadLimit, expectedDoneByNow)
-      && (!sameDayLastUp || (nowMs - lastUpMs) >= catchUpSpacingMs);
+      && Number(state.uploadedCount || 0) < settings.dailyUploadLimit
+      && (nowMs < startMs || Number(state.uploadedCount || 0) < expectedDoneByNow || !sameDayLastUp || (nowMs - lastUpMs) >= catchUpSpacingMs);
 
     if (sameDay) {
       if (state.status === 'completed_today' && (state.cookiesExpired || uploadBlockedActive)) {
@@ -1040,7 +1125,7 @@ async function runLoopTick(userId, baseUrl, opts = {}) {
       list.map((j) => j.videoId || j.sourceVideoId).filter(Boolean)
     );
     let jobVideoIds = jobVideoIdsFor(jobs);
-    let todayUploadedJobs = jobs.filter((j) => j.uploadedAt && istDateKey(new Date(j.uploadedAt)) === dateKey);
+    let todayUploadedJobs = jobs.filter((j) => isJobForDateKey(j, dateKey));
     let uploadsToday = todayUploadedJobs.length;
     // FIFO oldest-first so any leftover 2 clips always stay at the front of the queue
     let ready = jobs
@@ -1088,23 +1173,22 @@ async function runLoopTick(userId, baseUrl, opts = {}) {
     }
 
     // Never let video collection or clip generation block an upload slot that is
-    // already due when rendered clips are waiting in the queue.
+    // already due OR can be pre-scheduled natively via YouTube publishAt.
     const nextUploadCheck = computeNextUploadAt(now, settings, uploadsToday, state.lastUploadAt, todayUploadedJobs);
     const uploadDueNow = !isUploadBlocked(state, nowMs)
       && uploadsToday < settings.dailyUploadLimit
       && ready.length > 0
-      && nowMs >= startMs
-      && nowMs >= nextUploadCheck.at;
+      && (nextUploadCheck.preSchedule || nowMs >= nextUploadCheck.at);
 
     if (uploadDueNow) {
       const stillCollecting = videos.length < settings.dailyVideoLimit && Number(state.collectAttempts || 0) < 3;
       const stillPendingGen = videos.some((v) => ['collected', 'clipping'].includes(v.status) && !jobVideoIds.has(v.videoId));
       try {
-        detail = await withTimeout(uploadNext(userId, baseUrl), remainingTickMs(2500), 'uploadNext');
+        detail = await withTimeout(uploadNext(userId, baseUrl, { alreadyLocked: true }), remainingTickMs(2500), 'uploadNext');
         action = detail.uploaded ? 'upload' : 'wait';
         jobs = await clipService.listClipJobs(userId, 300);
         jobVideoIds = jobVideoIdsFor(jobs);
-        todayUploadedJobs = jobs.filter((j) => j.uploadedAt && istDateKey(new Date(j.uploadedAt)) === dateKey);
+        todayUploadedJobs = jobs.filter((j) => isJobForDateKey(j, dateKey));
         uploadsToday = todayUploadedJobs.length;
         ready = jobs
           .filter((j) => j.status === 'rendered' && j.clipVideoUrl && !j.youtubeVideoId)
@@ -1164,10 +1248,15 @@ async function runLoopTick(userId, baseUrl, opts = {}) {
         } else {
           state.status = 'uploading';
           state.step = 'uploading';
+          const hasMoreReadyForPreSchedule = after.preSchedule && ready.length > 0;
           state.stepLabel = detail.uploaded
-            ? `Uploaded ${uploadsToday}/${settings.dailyUploadLimit} — next at ${formatIstTime(after.at)} IST`
+            ? (detail.preScheduled
+              ? `Scheduled ${uploadsToday}/${settings.dailyUploadLimit} on YouTube (${detail.job?.scheduleSlotLabel || ''})`
+              : `Uploaded ${uploadsToday}/${settings.dailyUploadLimit} — next at ${formatIstTime(after.at)} IST`)
             : (detail.reason || 'Upload skipped — checking again shortly');
-          state.nextActionAt = detail.uploaded ? after.at : (Date.now() + 5 * MINUTE_MS);
+          state.nextActionAt = detail.uploaded
+            ? (hasMoreReadyForPreSchedule ? Date.now() + 5000 : after.at)
+            : (Date.now() + 5 * MINUTE_MS);
           state.nextActionLabel = detail.uploaded ? after.label : 'Checking upload queue';
         }
         state.lastError = null;
@@ -1515,18 +1604,7 @@ async function runLoopTick(userId, baseUrl, opts = {}) {
         return { action: 'wait', state };
       }
 
-      if (nowMs < startMs) {
-        state.status = 'waiting';
-        state.step = 'waiting';
-        state.stepLabel = `Clips ready — uploads start at ${formatIstTime(startMs)} IST`;
-        state.nextActionAt = startMs;
-        state.nextActionLabel = `Uploads start at ${formatIstTime(startMs)} IST`;
-        await saveAndSync();
-        return { action: 'wait', state };
-      }
-
-      const next = computeNextUploadAt(now, settings, uploadsToday, state.lastUploadAt, todayUploadedJobs);
-      if (nowMs < next.at) {
+      if (!next.preSchedule && nowMs < next.at) {
         state.status = 'uploading';
         state.step = 'uploading';
         state.stepLabel = `Next upload at ${formatIstTime(next.at)} IST (${uploadsToday}/${settings.dailyUploadLimit} done)`;
@@ -1537,10 +1615,10 @@ async function runLoopTick(userId, baseUrl, opts = {}) {
       }
 
       try {
-        detail = await withTimeout(uploadNext(userId, baseUrl), remainingTickMs(2500), 'uploadNext');
+        detail = await withTimeout(uploadNext(userId, baseUrl, { alreadyLocked: true }), remainingTickMs(2500), 'uploadNext');
         action = detail.uploaded ? 'upload' : 'wait';
         jobs = await clipService.listClipJobs(userId, 300);
-        todayUploadedJobs = jobs.filter((j) => j.uploadedAt && istDateKey(new Date(j.uploadedAt)) === dateKey);
+        todayUploadedJobs = jobs.filter((j) => isJobForDateKey(j, dateKey));
         uploadsToday = todayUploadedJobs.length;
         if (detail.uploaded) {
           state.lastUploadAt = detail.job?.uploadedAt || new Date().toISOString();
@@ -1553,10 +1631,16 @@ async function runLoopTick(userId, baseUrl, opts = {}) {
           state.nextActionAt = nowMs + 5 * MINUTE_MS;
           state.nextActionLabel = 'Checking upload queue';
         } else {
+          const remainingReady = jobs.filter((j) => j.status === 'rendered' && j.clipVideoUrl && !j.youtubeVideoId).length;
+          const canScheduleMore = after.preSchedule && remainingReady > 0 && uploadsToday < settings.dailyUploadLimit;
           state.stepLabel = uploadsToday >= settings.dailyUploadLimit
-            ? `All ${settings.dailyUploadLimit} uploads done — next cycle tomorrow`
-            : `Uploaded ${uploadsToday}/${settings.dailyUploadLimit} — next at ${formatIstTime(after.at)} IST`;
-          state.nextActionAt = uploadsToday >= settings.dailyUploadLimit ? nextIstDayStart(now, 0, 15) : after.at;
+            ? `All ${settings.dailyUploadLimit} slots scheduled/uploaded — next cycle tomorrow`
+            : detail.preScheduled
+              ? `Scheduled ${uploadsToday}/${settings.dailyUploadLimit} on YouTube (${detail.job?.scheduleSlotLabel || ''})`
+              : `Uploaded ${uploadsToday}/${settings.dailyUploadLimit} — next at ${formatIstTime(after.at)} IST`;
+          state.nextActionAt = uploadsToday >= settings.dailyUploadLimit
+            ? nextIstDayStart(now, 0, 15)
+            : (canScheduleMore ? Date.now() + 5000 : after.at);
           state.nextActionLabel = uploadsToday >= settings.dailyUploadLimit
             ? `Next cycle ${formatIstDateTime(state.nextActionAt)}`
             : after.label;
@@ -1741,7 +1825,7 @@ async function getOverview(userId, opts = {}) {
   const jobs = await clipService.listClipJobs(userId, 250);
   await recoverStaleClipJobs(userId, jobs);
   const todayJobs = jobs.filter((j) => j.runId === state.runId);
-  const todayUploadedJobs = jobs.filter((j) => j.uploadedAt && istDateKey(new Date(j.uploadedAt)) === dateKey);
+  const todayUploadedJobs = jobs.filter((j) => isJobForDateKey(j, dateKey));
   const uploadsToday = todayUploadedJobs.length;
   const ready = jobs.filter((j) => j.status === 'rendered' && j.clipVideoUrl && !j.youtubeVideoId);
   const queuedJobs = jobs.filter((j) => j.status === 'queued');
@@ -1779,10 +1863,10 @@ async function getOverview(userId, opts = {}) {
     : { at: null, label: 'Loop is paused' };
   const startMs = istStartOfDay(now, settings.uploadStartHourIst, 0);
   const effectiveNextUploadAt = state.enabled && uploadsToday < settings.dailyUploadLimit
-    ? Math.max(startMs, next.at || startMs)
+    ? (next.preSchedule ? next.slotAt : Math.max(startMs, next.at || startMs))
     : next.at;
-  const effectiveNextUploadLabel = state.enabled && uploadsToday < settings.dailyUploadLimit && now.getTime() < startMs
-    ? `Scheduled ${formatIstDateTime(startMs)}`
+  const effectiveNextUploadLabel = state.enabled && uploadsToday < settings.dailyUploadLimit
+    ? (next.preSchedule && ready.length > 0 ? next.label : (now.getTime() < startMs ? `Scheduled ${formatIstDateTime(startMs)}` : next.label))
     : next.label;
 
   state = {

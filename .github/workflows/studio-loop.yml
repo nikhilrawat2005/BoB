@@ -2,8 +2,11 @@ name: Studio Loop Tick
 
 on:
   schedule:
-    # Every 10 minutes so background uploads and 10-link clip batches run even when all browser tabs are closed.
-    - cron: '*/10 * * * *'
+    # Explicit IST morning + slot checkpoints (reliable on GitHub Actions) + 30-min safety sweep
+    # 00:30 UTC = 06:00 AM IST (pre-schedules all 6 daily Shorts directly on YouTube with publishAt!)
+    - cron: '30 0 * * *'
+    - cron: '15 6,8,10,12,14,16 * * *'
+    - cron: '*/30 * * * *'
   workflow_dispatch:
 
 jobs:
@@ -22,7 +25,7 @@ jobs:
             -H "Content-Type: application/json" \
             -d '{}')
           echo "$RESP"
-          for i in 2 3 4 5; do
+          for i in 2 3 4 5 6; do
             if echo "$RESP" | grep -qE '"action":"(collect|generate|upload|replenish)"'; then
               sleep 6
               echo "Triggering follow-up Studio Loop tick #$i"

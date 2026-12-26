@@ -358,52 +358,88 @@ async function createPlannedClipJob(userId, payload = {}, baseUrl = '') {
 
 /**
  * Uploads one rendered clip from the ready queue to the configured channel.
- * Uses public privacy and no scheduled publishAt so the Studio controls timing.
+ * Supports YouTube native scheduled `publishAt` when pre-scheduling future slots.
  */
-async function uploadClipJob(userId, jobId) {
-  const job = await getClipJob(userId, jobId);
+async function uploadClipJob(userId, jobId, opts = {}) {
+  let job;
+  if (db && userId && jobId) {
+    job = await db.runTransaction(async (tx) => {
+      const ref = db.collection('users').doc(userId).collection('clipJobs').doc(jobId);
+      const snap = await tx.get(ref);
+      if (!snap.exists) return null;
+      const data = snap.data();
+      if (data.youtubeVideoId) return { ...data, __alreadyUploaded: true };
+      if (data.status === 'uploading') throw new Error('Upload already in progress for this clip.');
+      if (!data.clipVideoUrl) throw new Error('Clip video is not rendered yet.');
+      tx.set(ref, { status: 'uploading', updatedAt: new Date().toISOString() }, { merge: true });
+      return data;
+    });
+  } else {
+    job = await getClipJob(userId, jobId);
+  }
   if (!job) throw new Error('Clip job not found');
-  if (job.youtubeVideoId) return { ...job, alreadyUploaded: true };
+  if (job.__alreadyUploaded || job.youtubeVideoId) {
+    const { __alreadyUploaded, ...cleanJob } = job;
+    return { ...cleanJob, alreadyUploaded: true };
+  }
   if (!job.clipVideoUrl) throw new Error('Clip video is not rendered yet.');
 
-  const conn = await youtubeUpload.getConnectionStatus(userId);
-  if (!conn.connected) throw new Error('YouTube channel is not connected.');
+  try {
+    const conn = await youtubeUpload.getConnectionStatus(userId);
+    if (!conn.connected) throw new Error('YouTube channel is not connected.');
 
-  const vidRes = await fetchWithTimeout(job.clipVideoUrl, {}, 25000);
-  if (!vidRes.ok) throw new Error(`Failed to fetch rendered clip (${vidRes.status})`);
-  const videoBuffer = Buffer.from(await vidRes.arrayBuffer());
+    const vidRes = await fetchWithTimeout(job.clipVideoUrl, {}, 25000);
+    if (!vidRes.ok) throw new Error(`Failed to fetch rendered clip (${vidRes.status})`);
+    const videoBuffer = Buffer.from(await vidRes.arrayBuffer());
 
-  const hashtagsStr = Array.isArray(job.hashtags) ? job.hashtags.join(' ') : '#Shorts';
-  const fullDescription = `${job.caption || ''}\n\n${hashtagsStr}\n\nSource: ${job.sourceUrl || ''}`.trim();
-  const uploadResult = await youtubeUpload.uploadShortToYouTube({
-    userId,
-    videoBuffer,
-    title: job.clipTitle || job.sourceTitle,
-    description: fullDescription,
-    tags: job.hashtags || ['Shorts'],
-    privacyStatus: job.privacyStatus || 'public',
-    publishAt: null,
-  });
+    const hashtagsStr = Array.isArray(job.hashtags) ? job.hashtags.join(' ') : '#Shorts';
+    const fullDescription = `${job.caption || ''}\n\n${hashtagsStr}\n\nSource: ${job.sourceUrl || ''}`.trim();
+    const uploadResult = await youtubeUpload.uploadShortToYouTube({
+      userId,
+      videoBuffer,
+      title: job.clipTitle || job.sourceTitle,
+      description: fullDescription,
+      tags: job.hashtags || ['Shorts'],
+      privacyStatus: job.privacyStatus || 'public',
+      publishAt: opts.publishAt || null,
+    });
 
-  const now = new Date().toISOString();
-  const cleaned = job.clipVideoUrl
-    ? await deleteClipAssetsFromSupabase([job.clipVideoUrl]).catch(() => false)
-    : false;
-  const updated = {
-    ...job,
-    status: 'uploaded',
-    youtubeVideoId: uploadResult.youtubeVideoId,
-    youtubeUrl: uploadResult.youtubeUrl,
-    privacyStatus: uploadResult.privacyStatus,
-    scheduledPublishAt: null,
-    clipVideoUrl: cleaned ? null : job.clipVideoUrl,
-    storageCleaned: Boolean(cleaned),
-    uploadedAt: now,
-    finishedAt: now,
-    progress: { phase: 5, label: 'Uploaded to YouTube', done: 5, total: 5 },
-  };
-  await saveClipJob(updated);
-  return updated;
+    const now = new Date().toISOString();
+    const cleaned = job.clipVideoUrl
+      ? await deleteClipAssetsFromSupabase([job.clipVideoUrl]).catch(() => false)
+      : false;
+    const isScheduled = Boolean(uploadResult.scheduledPublishAt);
+    const updated = {
+      ...job,
+      status: 'uploaded',
+      youtubeVideoId: uploadResult.youtubeVideoId,
+      youtubeUrl: uploadResult.youtubeUrl,
+      privacyStatus: uploadResult.privacyStatus,
+      scheduledPublishAt: uploadResult.scheduledPublishAt || null,
+      scheduleSlotLabel: isScheduled ? (opts.scheduleSlotLabel || null) : null,
+      clipVideoUrl: cleaned ? null : job.clipVideoUrl,
+      storageCleaned: Boolean(cleaned),
+      uploadedAt: now,
+      finishedAt: now,
+      progress: {
+        phase: 5,
+        label: isScheduled
+          ? `Scheduled on YouTube (${opts.scheduleSlotLabel || uploadResult.scheduledPublishAt})`
+          : 'Uploaded to YouTube',
+        done: 5,
+        total: 5,
+      },
+    };
+    await saveClipJob(updated);
+    return updated;
+  } catch (err) {
+    await saveClipJob({
+      ...job,
+      status: 'rendered',
+      updatedAt: new Date().toISOString(),
+    }).catch(() => {});
+    throw err;
+  }
 }
 
 async function deleteClipJob(userId, jobId) {

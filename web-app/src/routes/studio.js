@@ -118,7 +118,7 @@ router.post('/generate-clips', async (req, res) => {
 
 router.post('/upload-next', async (req, res) => {
   try {
-    const result = await studioService.uploadNext(req.userId, getRequestBaseUrl(req));
+    const result = await studioService.uploadNext(req.userId, getRequestBaseUrl(req), { manual: true });
     return res.json({ ok: true, ...result });
   } catch (err) {
     return fail(res, err);
