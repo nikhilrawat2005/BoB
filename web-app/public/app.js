@@ -4187,20 +4187,52 @@ document.getElementById('stalk-panel-toggle')?.addEventListener('click', () => {
 
 function fmtDate(ms) { return ms ? new Date(ms).toLocaleDateString([], { day: '2-digit', month: 'short', year: 'numeric' }) : '—'; }
 
+const HQ_ICON_MAP = {
+  'yt-automate': 'YT',
+  'reel-web': 'REL',
+  'cookies-b64': 'CKY',
+  keys: 'KEY',
+  hackathons: 'HCK',
+  stalking: 'RAD',
+  routines: 'RTN',
+  memory: 'MEM',
+  files: 'FIL',
+  live: 'LVE',
+};
+
+const HQ_VARIANT_MAP = {
+  'yt-automate': 'white',
+  'reel-web': 'cobalt',
+  'cookies-b64': 'amber',
+  keys: 'amber',
+  hackathons: 'white',
+  stalking: 'cobalt',
+  routines: 'violet',
+  memory: 'emerald',
+  files: 'slate',
+  live: 'rose',
+};
+
 function hqCard(o) {
+  const glyph = (o.icon && String(o.icon).trim()) || HQ_ICON_MAP[o.id] || 'MOD';
+  const variant = o.variant || HQ_VARIANT_MAP[o.id] || 'cobalt';
   const items = (o.items || []).map(i => `
     <div class="hq-item"><span class="status-dot ${i.dot || 'grey'}"></span><div class="hq-item-text"><span class="hq-item-title">${escHtml(i.text)}</span><span class="hq-item-sub">${escHtml(i.sub || '')}</span></div></div>
   `).join('');
   return `
-    <div class="card hq-card ${o.color ? 'card-' + o.color : ''}" data-open="${escHtml(o.id)}">
+    <button type="button" class="card hq-card hq-box-${variant} ${o.color ? 'card-' + o.color : ''}" data-open="${escHtml(o.id)}">
       <div class="card-top">
-        <div class="card-icon">${o.icon}</div>
-        <span class="card-badge">${escHtml(o.badge || '')}</span>
+        <div class="card-icon card-glyph">${escHtml(glyph)}</div>
+        <span class="card-badge">${escHtml(o.badge || 'MODULE')}</span>
       </div>
-    <div class="card-title">${escHtml(o.title)}</div>
+      <div class="card-title">${escHtml(o.title)}</div>
       <div class="card-meta">${escHtml(o.meta || '')}</div>
       ${items ? `<div class="card-items">${items}</div>` : ''}
-    </div>
+      <div class="hq-card-action-bar">
+        <span>${escHtml(o.action || 'Open Module')}</span>
+        <span class="hq-card-arrow">-></span>
+      </div>
+    </button>
   `;
 } 
 

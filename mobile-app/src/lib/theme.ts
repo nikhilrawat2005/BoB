@@ -1,60 +1,66 @@
 export const Theme = {
   colors: {
-    // Obsidian Slate Canvas & Surfaces (DESIGN.md)
-    bgVoid: '#0b0d10',
-    bgBase: '#0f1217',
-    bgSurface: '#141820',
-    bgSurface2: '#1a1f29',
-    bgSurface3: '#222733',
+    // Pitch-Black Starfield Canvas & High-Contrast Surfaces
+    bgVoid: '#000000',
+    bgBase: '#050608',
+    bgSurface: '#0a0b0f',
+    bgSurface2: '#11131a',
+    bgSurface3: '#181b24',
 
-    // Restrained Steel Indigo Accents (DESIGN.md)
-    accent: '#4f7df3',
-    accent2: '#6b93f8',
-    accentSoft: 'rgba(79, 125, 243, 0.12)',
-    accentMuted: '#93b4fa',
+    // Signature White Box & Ink Tokens
+    whiteBox: '#ffffff',
+    whiteBoxEdge: '#94a3b8',
+    whiteBoxText: '#000000',
+    whiteBoxSub: '#475569',
 
-    flameCyan: '#4f7df3',
-    flameSky: '#6b93f8',
-    flameBlue: '#4f7df3',
-    flameCobalt: '#3f6be0',
-    flameIndigo: '#4f7df3',
-    flameViolet: '#6b93f8',
+    // Cobalt / Violet / Emerald / Amber Box Accents
+    accent: '#5b8cff',
+    accent2: '#7da5ff',
+    accentSoft: 'rgba(91, 140, 255, 0.14)',
+    accentMuted: '#93c5fd',
+
+    flameCyan: '#5b8cff',
+    flameSky: '#7da5ff',
+    flameBlue: '#5b8cff',
+    flameCobalt: '#3b66df',
+    flameIndigo: '#5b8cff',
+    flameViolet: '#a78bfa',
 
     // Semantic Status
-    neonGreen: '#22c55e',
-    neonGreenGlow: 'rgba(34, 197, 94, 0.12)',
+    neonGreen: '#10b981',
+    neonGreenGlow: 'rgba(16, 185, 129, 0.14)',
     neonAmber: '#f59e0b',
-    neonAmberGlow: 'rgba(245, 158, 11, 0.12)',
-    neonRed: '#ef4444',
-    neonRedGlow: 'rgba(239, 68, 68, 0.12)',
+    neonAmberGlow: 'rgba(245, 158, 11, 0.14)',
+    neonRed: '#f43f5e',
+    neonRedGlow: 'rgba(244, 63, 94, 0.14)',
 
-    // Hairline Borders
-    borderSubtle: '#222733',
-    borderStrong: '#2d3444',
-    borderGlass: '#2d3444',
-    borderGlow: 'rgba(79, 125, 243, 0.25)',
-    borderActive: '#4f7df3',
+    // Crisp Hairline & Box Borders
+    borderSubtle: '#1d212d',
+    borderStrong: '#2c3345',
+    borderGlass: '#2c3345',
+    borderGlow: 'rgba(91, 140, 255, 0.35)',
+    borderActive: '#ffffff',
 
-    // Typography
-    textPrimary: '#f3f4f6',
-    textSecondary: '#a1a1aa',
-    textMuted: '#71717a',
-    textFlame: '#93b4fa',
+    // High-Contrast Typography
+    textPrimary: '#f8fafc',
+    textSecondary: '#a1a8b8',
+    textMuted: '#7e8798',
+    textFlame: '#93c5fd',
   },
   shadows: {
     flameGlow: {
       shadowColor: '#000',
-      shadowOffset: { width: 0, height: 1 },
-      shadowOpacity: 0.15,
-      shadowRadius: 3,
-      elevation: 1,
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.35,
+      shadowRadius: 4,
+      elevation: 2,
     },
     cardElevation: {
       shadowColor: '#000',
-      shadowOffset: { width: 0, height: 2 },
-      shadowOpacity: 0.22,
-      shadowRadius: 4,
-      elevation: 2,
+      shadowOffset: { width: 0, height: 3 },
+      shadowOpacity: 0.45,
+      shadowRadius: 6,
+      elevation: 3,
     },
   },
   radius: {

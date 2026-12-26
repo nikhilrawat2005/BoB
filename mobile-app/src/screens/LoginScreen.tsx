@@ -14,6 +14,7 @@ import {
 import * as WebBrowser from 'expo-web-browser';
 import * as Google from 'expo-auth-session/providers/google';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { StarDotsBg } from '../components/StarDotsBg';
 import {
   signInWithGoogleIdToken,
   signInWithCustomToken,
@@ -159,6 +160,7 @@ export default function LoginScreen() {
       style={styles.keyboardContainer}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
+      <StarDotsBg />
       <ScrollView
         contentContainerStyle={[
           styles.scrollContent,
@@ -288,7 +290,7 @@ End-to-End Synced with Vercel Production & Firebase Engine.
 const styles = StyleSheet.create({
   keyboardContainer: {
     flex: 1,
-    backgroundColor: '#0b0d10',
+    backgroundColor: '#000000',
   },
   scrollContent: {
     flexGrow: 1,
@@ -303,8 +305,8 @@ const styles = StyleSheet.create({
     height: 80,
     borderRadius: 24,
     marginBottom: 12,
-    borderWidth: 1,
-    borderColor: '#2d3444',
+    borderWidth: 1.5,
+    borderColor: '#ffffff',
   },
   brandTitleRow: {
     flexDirection: 'row',
@@ -315,40 +317,41 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 28,
     fontWeight: '900',
-    color: '#f3f4f6',
+    color: '#ffffff',
     letterSpacing: 1,
   },
   flameBadge: {
-    backgroundColor: 'rgba(79, 125, 243, 0.12)',
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,
     borderWidth: 1,
-    borderColor: 'rgba(79, 125, 243, 0.25)',
+    borderColor: '#ffffff',
   },
   flameBadgeText: {
-    color: '#93b4fa',
+    color: '#60a5fa',
     fontSize: 10,
     fontWeight: '800',
-    letterSpacing: 0.5,
+    fontFamily: 'monospace',
+    letterSpacing: 0.6,
   },
   subtitle: {
     fontSize: 12,
-    color: '#71717a',
+    color: '#cbd5e1',
     textAlign: 'center',
     letterSpacing: 0.2,
   },
   card: {
-    backgroundColor: '#141820',
+    backgroundColor: 'rgba(4, 5, 9, 0.86)',
     borderRadius: 20,
     padding: 20,
-    borderWidth: 1,
-    borderColor: '#222733',
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 255, 255, 0.56)',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.22,
-    shadowRadius: 4,
-    elevation: 2,
+    shadowOpacity: 0.35,
+    shadowRadius: 6,
+    elevation: 3,
   },
   cardHeaderTitle: {
     fontSize: 18,
@@ -422,18 +425,22 @@ const styles = StyleSheet.create({
     borderColor: '#222733',
   },
   primaryButton: {
-    backgroundColor: '#4f7df3',
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
     borderRadius: 12,
     paddingVertical: 14,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 4,
+    borderWidth: 1.5,
+    borderColor: '#ffffff',
+    borderBottomWidth: 3,
+    borderBottomColor: 'rgba(255, 255, 255, 0.45)',
   },
   primaryButtonText: {
     color: '#ffffff',
-    fontWeight: '800',
+    fontWeight: '900',
     fontSize: 14,
-    letterSpacing: 0.5,
+    letterSpacing: 0.4,
   },
   dividerRow: {
     flexDirection: 'row',
