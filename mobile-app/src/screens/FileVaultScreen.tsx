@@ -111,7 +111,7 @@ export default function FileVaultScreen() {
       <View style={styles.searchContainer}>
         <TextInput
           style={styles.searchInput}
-          placeholder="🔍 Filter documents and assets..."
+          placeholder="Filter documents and assets..."
           placeholderTextColor="#475569"
           value={search}
           onChangeText={setSearch}
@@ -125,7 +125,7 @@ export default function FileVaultScreen() {
         contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + 40 }]}
         ListEmptyComponent={
           <View style={styles.emptyWrap}>
-            <Text style={styles.emptyEmoji}>📁</Text>
+            <Text style={styles.emptyEmoji}></Text>
             <Text style={styles.emptyTitle}>Vault Storage Empty</Text>
             <Text style={styles.emptySub}>Uploaded assets & documents will appear here.</Text>
           </View>
@@ -134,7 +134,7 @@ export default function FileVaultScreen() {
           <View style={styles.fileCard}>
             <View style={styles.fileHeader}>
               <View style={styles.fileIconWrap}>
-                <Text style={styles.fileIcon}>📄</Text>
+                <Text style={styles.fileIcon}></Text>
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.fileName} numberOfLines={1}>

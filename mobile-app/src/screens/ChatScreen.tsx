@@ -18,7 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getMessages, sendMessage, Message } from '../lib/api';
 
 const MODELS = [
-  { id: '', label: '⚡ Auto (Smart Routing)', desc: 'Autonomous LLM switching' },
+  { id: '', label: 'Auto (Smart Routing)', desc: 'Autonomous LLM switching' },
   { id: 'google/gemini-2.5-flash-lite', label: 'Gemini Flash Lite', desc: 'Fast & Vision capable' },
   { id: 'google/gemini-2.5-flash', label: 'Gemini 2.5 Flash', desc: 'High-speed reasoning' },
   { id: 'deepseek/deepseek-chat-v3', label: 'DeepSeek v3', desc: 'Code & architecture specialist' },
@@ -27,17 +27,17 @@ const MODELS = [
 ];
 
 const BOB_QUICK_PROMPTS = [
-  '🔍 Run deep SEO audit on a website',
-  '🧠 Show my habits & memory profile',
-  '🏆 Inspect active hackathons and prizes',
-  '🔬 Deep research on a tech topic',
+  'Run deep SEO audit on a website',
+  'Show my habits & memory profile',
+  'Inspect active hackathons and prizes',
+  'Deep research on a tech topic',
 ];
 
 const BUILDER_QUICK_PROMPTS = [
-  '🎨 E-commerce app ke liye best color palette & stack suggest karo',
-  '⚡ Next.js vs Vite/React architecture & DB design discuss karo',
-  '🏗️ Full-stack SaaS dashboard ka schema & auth flow plan karo',
-  '🚀 Code generate karo — production ready files likho',
+  'E-commerce app ke liye best color palette & stack suggest karo',
+  'Next.js vs Vite/React architecture & DB design discuss karo',
+  'Full-stack SaaS dashboard ka schema & auth flow plan karo',
+  'Code generate karo — production ready files likho',
 ];
 
 export default function ChatScreen({ route, navigation }: any) {
@@ -122,7 +122,7 @@ export default function ChatScreen({ route, navigation }: any) {
     } catch (e: any) {
       setMessages((prev) => [
         ...prev,
-        { role: 'assistant', content: `⚠️ Error: ${e.message || 'Failed to send message.'}` },
+        { role: 'assistant', content: `Error: ${e.message || 'Failed to send message.'}` },
       ]);
     } finally {
       setSending(false);
@@ -130,7 +130,7 @@ export default function ChatScreen({ route, navigation }: any) {
     }
   }
 
-  const activeModelLabel = MODELS.find((m) => m.id === selectedModel)?.label || '⚡ Auto (Smart Routing)';
+  const activeModelLabel = MODELS.find((m) => m.id === selectedModel)?.label || 'Auto (Smart Routing)';
 
   return (
     <KeyboardAvoidingView
@@ -153,7 +153,7 @@ export default function ChatScreen({ route, navigation }: any) {
 
         <View style={styles.personaBadge}>
           <Text style={styles.personaBadgeText}>
-            {persona === 'builder' ? '🛠️ BUILDER' : '⚡ AUTONOMOUS'}
+            {persona === 'builder' ? 'BUILDER' : 'AUTONOMOUS'}
           </Text>
         </View>
       </View>
@@ -258,7 +258,7 @@ export default function ChatScreen({ route, navigation }: any) {
             {sending ? (
               <ActivityIndicator color="#ffffff" size="small" />
             ) : (
-              <Text style={styles.sendIcon}>🚀</Text>
+              <Text style={styles.sendIcon}></Text>
             )}
           </TouchableOpacity>
         </View>

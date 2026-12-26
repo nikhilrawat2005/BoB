@@ -11,7 +11,7 @@ async function getAuthTokenSafe() {
    Firebase Auth (client) + Backend API calls
 ═══════════════════════════════════════════════════════
 
-   🔒 SECURITY: Firebase config is loaded from the backend
+SECURITY: Firebase config is loaded from the backend
    (/api/config) at runtime — no API keys are hardcoded here.
    All secrets live in the server's .env file only.
 ═══════════════════════════════════════════════════════ */
@@ -380,8 +380,8 @@ function renderSessions(sessions) {
       <div class="session-item ${currentSession?.id === s.id ? 'active' : ''} ${isAutoActive ? 'auto-active' : ''}"
            data-id="${s.id}" data-title="${escHtml(s.title || 'Chat')}">
         <span class="session-title">${escHtml(s.title || 'Chat')}</span>
-        <button class="btn-rename-session" data-id="${s.id}" data-title="${escHtml(s.title || 'Chat')}" title="Rename chat">✏️</button>
-        <button class="btn-delete-session" data-id="${s.id}" title="Delete chat">🗑️</button>
+        <button class="btn-rename-session" data-id="${s.id}" data-title="${escHtml(s.title || 'Chat')}" title="Rename chat"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
+        <button class="btn-delete-session" data-id="${s.id}" title="Delete chat">×</button>
       </div>
     `;
   }).join('');
@@ -566,14 +566,14 @@ function renderProjectHeaderCard(sessionId, project) {
 
   card.innerHTML = `
     <div style="display: flex; align-items: center; gap: 12px;">
-      <span style="font-size: 24px;">🏗️</span>
+      <span style="font-family:var(--font-mono);font-size:12px;color:var(--accent2);font-weight:700;">ZIP</span>
       <div>
         <div style="font-weight: 700; color: var(--text-main, #f3f4f6); font-size: 15px;">${titleText}</div>
         <div style="font-size: 12px; color: var(--text-sub, #9ca3af); font-weight: 500;">${fileCount} Codebase Files Generated</div>
       </div>
     </div>
     <button class="download-zip-btn" style="background: #f59e0b; color: #000; border: none; font-weight: 700; padding: 9px 18px; border-radius: 8px; cursor: pointer; display: flex; align-items: center; gap: 8px; font-size: 13px; transition: all 0.2s ease;">
-      📦 Download Full Codebase (.zip)
+Download Full Codebase (.zip)
     </button>
   `;
 
@@ -587,42 +587,42 @@ function renderProjectHeaderCard(sessionId, project) {
 // ── File type metadata ──────────────────────────────
 const FILE_TYPE_META = {
   // Spreadsheets
-  csv:        { icon: '📊', label: 'CSV Spreadsheet',   ext: 'csv',  mime: 'text/csv' },
-  tsv:        { icon: '📊', label: 'TSV Data',          ext: 'tsv',  mime: 'text/tab-separated-values' },
+  csv:        { icon: 'CSV', label: 'CSV Spreadsheet',   ext: 'csv',  mime: 'text/csv' },
+  tsv:        { icon: 'TSV', label: 'TSV Data',          ext: 'tsv',  mime: 'text/tab-separated-values' },
   // Documents
-  markdown:   { icon: '📝', label: 'Markdown Document', ext: 'md',   mime: 'text/markdown' },
-  md:         { icon: '📝', label: 'Markdown Document', ext: 'md',   mime: 'text/markdown' },
-  text:       { icon: '📄', label: 'Text File',         ext: 'txt',  mime: 'text/plain' },
-  txt:        { icon: '📄', label: 'Text File',         ext: 'txt',  mime: 'text/plain' },
-  html:       { icon: '🌐', label: 'HTML Page',         ext: 'html', mime: 'text/html' },
+  markdown:   { icon: 'MD', label: 'Markdown Document', ext: 'md',   mime: 'text/markdown' },
+  md:         { icon: 'MD', label: 'Markdown Document', ext: 'md',   mime: 'text/markdown' },
+  text:       { icon: 'TXT', label: 'Text File',         ext: 'txt',  mime: 'text/plain' },
+  txt:        { icon: 'TXT', label: 'Text File',         ext: 'txt',  mime: 'text/plain' },
+  html:       { icon: 'HTML', label: 'HTML Page',         ext: 'html', mime: 'text/html' },
   // Data / Config
-  json:       { icon: '🔧', label: 'JSON Data',         ext: 'json', mime: 'application/json' },
-  yaml:       { icon: '⚙️', label: 'YAML Config',       ext: 'yaml', mime: 'text/yaml' },
-  yml:        { icon: '⚙️', label: 'YAML Config',       ext: 'yml',  mime: 'text/yaml' },
-  xml:        { icon: '📋', label: 'XML Data',          ext: 'xml',  mime: 'application/xml' },
-  toml:       { icon: '⚙️', label: 'TOML Config',       ext: 'toml', mime: 'text/plain' },
-  env:        { icon: '🔐', label: 'Env Config',        ext: 'env',  mime: 'text/plain' },
+  json:       { icon: 'JSON', label: 'JSON Data',         ext: 'json', mime: 'application/json' },
+  yaml:       { icon: 'YAML', label: 'YAML Config',       ext: 'yaml', mime: 'text/yaml' },
+  yml:        { icon: 'YML', label: 'YAML Config',       ext: 'yml',  mime: 'text/yaml' },
+  xml:        { icon: 'XML', label: 'XML Data',          ext: 'xml',  mime: 'application/xml' },
+  toml:       { icon: 'TOML', label: 'TOML Config',       ext: 'toml', mime: 'text/plain' },
+  env:        { icon: 'ENV', label: 'Env Config',        ext: 'env',  mime: 'text/plain' },
   // Code
-  python:     { icon: '🐍', label: 'Python Script',     ext: 'py',   mime: 'text/x-python' },
-  py:         { icon: '🐍', label: 'Python Script',     ext: 'py',   mime: 'text/x-python' },
-  javascript: { icon: '🟨', label: 'JavaScript',        ext: 'js',   mime: 'text/javascript' },
-  js:         { icon: '🟨', label: 'JavaScript',        ext: 'js',   mime: 'text/javascript' },
-  typescript: { icon: '🔷', label: 'TypeScript',        ext: 'ts',   mime: 'text/typescript' },
-  ts:         { icon: '🔷', label: 'TypeScript',        ext: 'ts',   mime: 'text/typescript' },
-  sql:        { icon: '🗃️', label: 'SQL Query',         ext: 'sql',  mime: 'text/plain' },
-  bash:       { icon: '💻', label: 'Shell Script',      ext: 'sh',   mime: 'text/x-shellscript' },
-  sh:         { icon: '💻', label: 'Shell Script',      ext: 'sh',   mime: 'text/x-shellscript' },
-  cpp:        { icon: '⚡', label: 'C++ Program',       ext: 'cpp',  mime: 'text/x-c++src' },
-  c:          { icon: '⚡', label: 'C Program',         ext: 'c',    mime: 'text/x-csrc' },
-  java:       { icon: '☕', label: 'Java Program',      ext: 'java', mime: 'text/x-java-source' },
-  css:        { icon: '🎨', label: 'CSS Stylesheet',    ext: 'css',  mime: 'text/css' },
-  dockerfile: { icon: '🐳', label: 'Dockerfile',        ext: '',     mime: 'text/plain' },
-  makefile:   { icon: '🔨', label: 'Makefile',          ext: '',     mime: 'text/plain' },
-  rust:       { icon: '🦀', label: 'Rust Program',      ext: 'rs',   mime: 'text/plain' },
-  go:         { icon: '🐹', label: 'Go Program',        ext: 'go',   mime: 'text/plain' },
-  php:        { icon: '🐘', label: 'PHP Script',        ext: 'php',  mime: 'application/x-php' },
-  kotlin:     { icon: '🟣', label: 'Kotlin Program',    ext: 'kt',   mime: 'text/plain' },
-  swift:      { icon: '🍊', label: 'Swift Program',     ext: 'swift',mime: 'text/plain' },
+  python:     { icon: 'PY', label: 'Python Script',     ext: 'py',   mime: 'text/x-python' },
+  py:         { icon: 'PY', label: 'Python Script',     ext: 'py',   mime: 'text/x-python' },
+  javascript: { icon: 'JS', label: 'JavaScript',        ext: 'js',   mime: 'text/javascript' },
+  js:         { icon: 'JS', label: 'JavaScript',        ext: 'js',   mime: 'text/javascript' },
+  typescript: { icon: 'TS', label: 'TypeScript',        ext: 'ts',   mime: 'text/typescript' },
+  ts:         { icon: 'TS', label: 'TypeScript',        ext: 'ts',   mime: 'text/typescript' },
+  sql:        { icon: 'SQL', label: 'SQL Query',         ext: 'sql',  mime: 'text/plain' },
+  bash:       { icon: 'SH', label: 'Shell Script',      ext: 'sh',   mime: 'text/x-shellscript' },
+  sh:         { icon: 'SH', label: 'Shell Script',      ext: 'sh',   mime: 'text/x-shellscript' },
+  cpp:        { icon: 'CPP', label: 'C++ Program',       ext: 'cpp',  mime: 'text/x-c++src' },
+  c:          { icon: 'C', label: 'C Program',         ext: 'c',    mime: 'text/x-csrc' },
+  java:       { icon: 'JAVA', label: 'Java Program',      ext: 'java', mime: 'text/x-java-source' },
+  css:        { icon: 'CSS', label: 'CSS Stylesheet',    ext: 'css',  mime: 'text/css' },
+  dockerfile: { icon: 'DKR', label: 'Dockerfile',        ext: '',     mime: 'text/plain' },
+  makefile:   { icon: 'MAKE', label: 'Makefile',          ext: '',     mime: 'text/plain' },
+  rust:       { icon: 'RS', label: 'Rust Program',      ext: 'rs',   mime: 'text/plain' },
+  go:         { icon: 'GO', label: 'Go Program',        ext: 'go',   mime: 'text/plain' },
+  php:        { icon: 'PHP', label: 'PHP Script',        ext: 'php',  mime: 'application/x-php' },
+  kotlin:     { icon: 'KT', label: 'Kotlin Program',    ext: 'kt',   mime: 'text/plain' },
+  swift:      { icon: 'SWF', label: 'Swift Program',     ext: 'swift',mime: 'text/plain' },
 };
 
 // ── Background Polling Timer ─────────────────────────
@@ -756,14 +756,14 @@ function parseFileBlocks(text) {
 // real Cloudinary URL. The download button downloads THAT URL's bytes —
 // nothing here ever turns the spec JSON directly into a Blob.
 const FILESPEC_META = {
-  xlsx: { icon: '📊', label: 'Excel Workbook' },
-  docx: { icon: '📝', label: 'Word Document' },
-  pdf:  { icon: '📕', label: 'PDF Document' },
-  pptx: { icon: '📽️', label: 'PowerPoint Presentation' },
+  xlsx: { icon: '', label: 'Excel Workbook' },
+  docx: { icon: '', label: 'Word Document' },
+  pdf:  { icon: '', label: 'PDF Document' },
+  pptx: { icon: '', label: 'PowerPoint Presentation' },
 };
 
 function createFilespecCard(spec) {
-  const meta = FILESPEC_META[spec.format] || { icon: '📁', label: (spec.format || 'FILE').toUpperCase() };
+  const meta = FILESPEC_META[spec.format] || { icon: '', label: (spec.format || 'FILE').toUpperCase() };
   const filename = spec.filename && spec.filename.includes('.')
     ? spec.filename
     : `${spec.filename || 'download'}.${spec.format}`;
@@ -791,7 +791,7 @@ function createFilespecCard(spec) {
     if (btn.dataset.busy) return;
     btn.dataset.busy = '1';
     const originalHtml = btn.innerHTML;
-    btn.innerHTML = '⏳ Building real file…';
+    btn.innerHTML = 'Building real file…';
 
     try {
       // 1. Ask the backend to build the real binary and store it.
@@ -803,14 +803,14 @@ function createFilespecCard(spec) {
 
       // 2. Fetch the actual bytes from the returned Cloudinary URL and
       //    trigger a normal browser download — no text-Blob involved.
-      btn.innerHTML = '⏳ Downloading…';
+      btn.innerHTML = 'Downloading…';
       const fileRes = await fetch(file.url);
       if (!fileRes.ok) throw new Error(`Could not fetch generated file (HTTP ${fileRes.status})`);
       const blob = await fileRes.blob();
       const url = URL.createObjectURL(blob);
       triggerDownload(url, file.originalName || filename, 2000);
 
-      btn.innerHTML = '✅ Downloaded!';
+      btn.innerHTML = 'Downloaded!';
       btn.style.background = 'rgba(34, 197, 94, 0.2)';
       btn.style.borderColor = '#22c55e';
       setTimeout(() => {
@@ -821,7 +821,7 @@ function createFilespecCard(spec) {
       }, 2500);
     } catch (err) {
       console.error('[filespec] generation/download failed:', err);
-      btn.innerHTML = '❌ Failed — retry';
+      btn.innerHTML = 'Failed — retry';
       btn.style.background = 'rgba(var(--red-rgb), 0.2)';
       btn.style.borderColor = 'var(--red)';
       setTimeout(() => {
@@ -847,10 +847,10 @@ function createScheduleCard(data) {
 
   card.innerHTML = `
     <div class="file-gen-header">
-      <div class="file-gen-icon">⏰</div>
+      <div class="file-gen-icon"></div>
       <div class="file-gen-info">
         <div class="file-gen-name">Scheduled: ${escHtml(data.title || 'Bob Task')}</div>
-        <div class="file-gen-meta">📅 ${escHtml(formattedTime)} ${data.repeat && data.repeat !== 'none' ? `&bull; Repeat: ${data.repeat}` : ''}</div>
+        <div class="file-gen-meta">${escHtml(formattedTime)} ${data.repeat && data.repeat !== 'none' ? `&bull; Repeat: ${data.repeat}` : ''}</div>
       </div>
     </div>
     <div class="file-gen-actions">
@@ -873,24 +873,24 @@ function createHackathonDetectedCard(data) {
 
   card.innerHTML = `
     <div class="hack-detected-header">
-      <div class="hack-detected-badge">🏆 HACKATHON DETECTED</div>
+      <div class="hack-detected-badge">HACKATHON DETECTED</div>
       <div class="hack-detected-title">${escHtml(title)}</div>
     </div>
     <div class="hack-detected-body">
-      ${prize ? `<div class="hack-detected-meta">💰 <strong>Prize:</strong> ${escHtml(prize)}</div>` : ''}
-      ${data.mode ? `<div class="hack-detected-meta">🏛 <strong>Mode:</strong> ${escHtml(data.mode)}</div>` : ''}
+      ${prize ? `<div class="hack-detected-meta"><strong>Prize:</strong> ${escHtml(prize)}</div>` : ''}
+      ${data.mode ? `<div class="hack-detected-meta"><strong>Mode:</strong> ${escHtml(data.mode)}</div>` : ''}
       ${desc ? `<div class="hack-detected-desc">${escHtml(desc)}</div>` : ''}
     </div>
     <div class="hack-detected-actions">
-      <button class="btn-primary add-to-workspace-btn">➕ Add to Hackathon Workspace</button>
-      ${link && sanitizeHref(link) !== '#' ? `<a href="${escHtml(sanitizeHref(link))}" target="_blank" rel="noopener noreferrer" class="btn-secondary link-btn">🔗 Official Link</a>` : ''}
+      <button class="btn-primary add-to-workspace-btn">Add to Hackathon Workspace</button>
+      ${link && sanitizeHref(link) !== '#' ? `<a href="${escHtml(sanitizeHref(link))}" target="_blank" rel="noopener noreferrer" class="btn-secondary link-btn">Official Link</a>` : ''}
     </div>
   `;
 
   const btn = card.querySelector('.add-to-workspace-btn');
   btn.addEventListener('click', async () => {
     btn.disabled = true;
-    btn.textContent = '⏳ Adding to Workspace…';
+    btn.textContent = 'Adding to Workspace…';
     try {
       await apiFetch('/api/hackathons', {
         method: 'POST',
@@ -908,14 +908,14 @@ function createHackathonDetectedCard(data) {
           tracking: true
         })
       });
-      btn.textContent = '✅ Added to Workspace!';
+      btn.textContent = 'Added to Workspace!';
       btn.style.background = 'var(--green)';
       btn.style.color = '#000';
       await loadHackathons();
     } catch (err) {
       alert('Error adding hackathon: ' + err.message);
       btn.disabled = false;
-      btn.textContent = '➕ Add to Hackathon Workspace';
+      btn.textContent = 'Add to Hackathon Workspace';
     }
   });
 
@@ -931,11 +931,11 @@ function createChartCard(chartData) {
   const datasets = (chartData.data && Array.isArray(chartData.data.datasets)) ? chartData.data.datasets : [];
 
   if (typeof Chart === 'undefined') {
-    card.innerHTML = '<div class="chart-fallback">📊 Chart.js load nahi hua — internet connection check karo.</div>';
+    card.innerHTML = '<div class="chart-fallback">Chart.js load nahi hua — internet connection check karo.</div>';
     return card;
   }
   if (!datasets.length) {
-    card.innerHTML = '<div class="chart-fallback">⚠️ Chart data invalid — Bob ka chart format galat hai.</div>';
+    card.innerHTML = '<div class="chart-fallback">Chart data invalid — Bob ka chart format galat hai.</div>';
     return card;
   }
 
@@ -944,11 +944,11 @@ function createChartCard(chartData) {
   toolbar.className = 'chart-title-row';
   const title = document.createElement('span');
   title.className = 'chart-title';
-  title.textContent = chartData.title || '📊 Chart';
+  title.textContent = chartData.title || 'Chart';
   toolbar.appendChild(title);
   const pngBtn = document.createElement('button');
   pngBtn.className = 'file-gen-download-btn';
-  pngBtn.textContent = '⬇ PNG';
+  pngBtn.textContent = 'PNG';
   pngBtn.title = 'Download chart as image';
   toolbar.appendChild(pngBtn);
   card.appendChild(toolbar);
@@ -972,14 +972,14 @@ function createChartCard(chartData) {
     try {
       new Chart(canvas.getContext('2d'), chartConfig(chartData));
     } catch (err) {
-      card.innerHTML = '<div class="chart-fallback">⚠️ Chart render error: ' + escHtml(err.message) + '</div>';
+      card.innerHTML = '<div class="chart-fallback">Chart render error: ' + escHtml(err.message) + '</div>';
     }
   });
 
   pngBtn.addEventListener('click', () => {
     try {
-      triggerDownload(canvas.toDataURL('image/png'), (chartData.title || 'chart').replace(/\s+/g, '_') + '.png');      pngBtn.textContent = '✅ Saved!';
-      setTimeout(() => { pngBtn.textContent = '⬇ PNG'; }, 1800);
+      triggerDownload(canvas.toDataURL('image/png'), (chartData.title || 'chart').replace(/\s+/g, '_') + '.png');      pngBtn.textContent = 'Saved!';
+      setTimeout(() => { pngBtn.textContent = 'PNG'; }, 1800);
     } catch (e) { /* ignore */ }
   });
 
@@ -993,11 +993,11 @@ function createMermaidCard(source) {
   const src = (source || '').trim();
 
   if (typeof mermaid === 'undefined') {
-    card.innerHTML = '<div class="chart-fallback">🧭 Mermaid load nahi hua — internet connection check karo.</div>';
+    card.innerHTML = '<div class="chart-fallback">Mermaid load nahi hua — internet connection check karo.</div>';
     return card;
   }
   if (!src) {
-    card.innerHTML = '<div class="chart-fallback">⚠️ Diagram source empty.</div>';
+    card.innerHTML = '<div class="chart-fallback">Diagram source empty.</div>';
     return card;
   }
 
@@ -1005,18 +1005,18 @@ function createMermaidCard(source) {
   toolbar.className = 'chart-title-row';
   const title = document.createElement('span');
   title.className = 'chart-title';
-  title.textContent = '🧭 Diagram / Roadmap';
+  title.textContent = 'Diagram / Roadmap';
   toolbar.appendChild(title);
   const pngBtn = document.createElement('button');
   pngBtn.className = 'file-gen-download-btn';
-  pngBtn.textContent = '⬇ PNG';
+  pngBtn.textContent = 'PNG';
   pngBtn.title = 'Download diagram as image';
   toolbar.appendChild(pngBtn);
   card.appendChild(toolbar);
 
   const wrap = document.createElement('div');
   wrap.className = 'mermaid-wrap';
-  wrap.textContent = '⏳ Rendering diagram…';
+  wrap.textContent = 'Rendering diagram…';
   card.appendChild(wrap);
 
   const uid = 'mmd' + Date.now() + '_' + Math.floor(Math.random() * 99999);
@@ -1028,7 +1028,7 @@ function createMermaidCard(source) {
       pngBtn.addEventListener('click', () => downloadSvgAsPng(svg, 'diagram'));
     })
     .catch(err => {
-      wrap.innerHTML = `<div class="chart-fallback">⚠️ Diagram render error: ${escHtml(err.message)}</div><pre class="plain-code"><code>${escHtml(src)}</code></pre>`;
+      wrap.innerHTML = `<div class="chart-fallback">Diagram render error: ${escHtml(err.message)}</div><pre class="plain-code"><code>${escHtml(src)}</code></pre>`;
     });
 
   return card;
@@ -1090,12 +1090,12 @@ function computeQuickStats(dataset) {
   const mid = Math.floor(sorted.length / 2);
   const median = sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
   const fmt = n => Math.round(n * 100) / 100;
-  return `📈 ${dataset.label ? dataset.label + ': ' : ''}n=${nums.length} · total=${fmt(sum)} · avg=${fmt(mean)} · min=${fmt(sorted[0])} · max=${fmt(sorted[sorted.length - 1])} · median=${fmt(median)}`;
+  return `${dataset.label ? dataset.label + ': ' : ''}n=${nums.length} · total=${fmt(sum)} · avg=${fmt(mean)} · min=${fmt(sorted[0])} · max=${fmt(sorted[sorted.length - 1])} · median=${fmt(median)}`;
 }
 
 // ── Create a download card element ───────────────────
 function createFileCard(lang, filename, content) {
-  const meta = FILE_TYPE_META[lang] || { icon: '📁', label: lang.toUpperCase() + ' File', ext: lang, mime: 'text/plain' };
+  const meta = FILE_TYPE_META[lang] || { icon: '', label: lang.toUpperCase() + ' File', ext: lang, mime: 'text/plain' };
   // Determine final filename
   let finalName = filename;
   if (meta.ext && !filename.includes('.')) {
@@ -1118,7 +1118,7 @@ function createFileCard(lang, filename, content) {
         <div class="file-gen-name">${escHtml(finalName)}</div>
         <div class="file-gen-meta">${escHtml(meta.label)} &bull; ${lineCount} lines &bull; ${formatBytes(byteSize)}</div>
       </div>
-      <button class="file-gen-preview-btn" title="Toggle preview">🙈</button>
+      <button class="file-gen-preview-btn" title="Toggle preview"></button>
     </div>
     <div class="file-gen-preview">
       ${buildFilePreview(lang, content)}
@@ -1143,7 +1143,7 @@ function createFileCard(lang, filename, content) {
   card.querySelector('.file-gen-preview-btn').addEventListener('click', () => {
     const prev = card.querySelector('.file-gen-preview');
     prev.classList.toggle('hidden');
-    card.querySelector('.file-gen-preview-btn').textContent = prev.classList.contains('hidden') ? '👁' : '🙈';
+    card.querySelector('.file-gen-preview-btn').textContent = prev.classList.contains('hidden') ? '' : '';
   });
 
   // Download
@@ -1153,7 +1153,7 @@ function createFileCard(lang, filename, content) {
     triggerDownload(url, finalName, 2000);
     // Animate button
     const btn = card.querySelector('.file-gen-download-btn');
-    btn.textContent = '✅ Downloaded!';
+    btn.textContent = 'Downloaded!';
     btn.style.background = 'rgba(34, 197, 94, 0.2)';
     btn.style.borderColor = '#22c55e';
     setTimeout(() => {
@@ -1168,7 +1168,7 @@ function createFileCard(lang, filename, content) {
     try {
       await navigator.clipboard.writeText(content);
       const btn = card.querySelector('.file-gen-copy-btn');
-      btn.textContent = '✅ Copied!';
+      btn.textContent = 'Copied!';
       setTimeout(() => {
         btn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg> Copy`;
       }, 1800);
@@ -1180,10 +1180,10 @@ function createFileCard(lang, filename, content) {
     const btn = card.querySelector('.file-gen-save-btn');
     if (btn.dataset.busy) return;
     btn.dataset.busy = '1';
-    btn.textContent = '⏳ Saving…';
+    btn.textContent = 'Saving…';
     const ok = await saveGeneratedFile(finalName, content, meta.mime);
     delete btn.dataset.busy;
-    btn.textContent = ok ? '✅ Saved to My Files' : '⚠️ Save failed';
+    btn.textContent = ok ? 'Saved to My Files' : 'Save failed';
     if (ok) setTimeout(() => { btn.textContent = 'Save to My Files'; }, 3000);
   });
 
@@ -1386,14 +1386,14 @@ function appendMessage(role, content, animate = true, sender = null, timeStr = n
     if (hasFileBlocks && blocks.filter(b => b.type === 'text' && b.content.trim()).length === 0) {
       const label = document.createElement('div');
       label.className = 'file-gen-label';
-      label.textContent = '📁 File generated — ready to download:';
+      label.textContent = 'File generated — ready to download:';
       bubble.insertBefore(label, bubble.firstChild);
     }
     // Add Speak Audio Button for Bob's responses
     const speakBtn = document.createElement('button');
     speakBtn.className = 'bubble-speak-btn';
     speakBtn.title = 'Listen to Bob (Hinglish)';
-    speakBtn.innerHTML = '🔊 Listen';
+    speakBtn.innerHTML = 'Listen';
     speakBtn.addEventListener('click', () => speakHinglishText(content, speakBtn));
     bubble.appendChild(speakBtn);
 
@@ -1453,13 +1453,13 @@ function createBuilderDelegationCard(data) {
   card.className = 'builder-delegation-card';
   card.innerHTML = `
     <div class="file-gen-header">
-      <div class="file-gen-icon">🏗️</div>
+      <div class="file-gen-icon"></div>
       <div class="file-gen-info">
         <div class="file-gen-name">Bob the Builder — ${escHtml(data.title || 'Project')}</div>
         <div class="file-gen-meta">Bob Builder ko de raha hai…</div>
       </div>
     </div>
-    <div class="builder-delegation-body">⏳ Builder se baat ho rahi hai — jawab ka wait karo…</div>
+    <div class="builder-delegation-body">Builder se baat ho rahi hai — jawab ka wait karo…</div>
   `;
   delegateToBuilder(data, card);
   return card;
@@ -1470,13 +1470,13 @@ function createBuilderInvalidCard(block) {
   card.className = 'builder-delegation-card builder-invalid';
   card.innerHTML = `
     <div class="file-gen-header">
-      <div class="file-gen-icon">⚠️</div>
+      <div class="file-gen-icon"></div>
       <div class="file-gen-info">
         <div class="file-gen-name">Builder delegation incomplete</div>
         <div class="file-gen-meta">Bob ka builder block adhoora tha</div>
       </div>
     </div>
-    <div class="builder-delegation-body">❌ ${escHtml(block.error || 'invalid builder block')}. Builder ko kuch nahi bheja gaya. Bob se dobara kahna ki pura 'instruction' ke saath builder block bheje.</div>
+    <div class="builder-delegation-body">${escHtml(block.error || 'invalid builder block')}. Builder ko kuch nahi bheja gaya. Bob se dobara kahna ki pura 'instruction' ke saath builder block bheje.</div>
   `;
   return card;
 }
@@ -1497,7 +1497,7 @@ async function delegateToBuilder(data, card) {
     const body = card.querySelector('.builder-delegation-body');
     const meta = card.querySelector('.file-gen-meta');
 
-    meta.textContent = '✅ Builder ne jawab de diya';
+    meta.textContent = 'Builder ne jawab de diya';
     body.innerHTML = '';
     const replyDiv = document.createElement('div');
     replyDiv.className = 'msg-text-content';
@@ -1510,17 +1510,17 @@ async function delegateToBuilder(data, card) {
       let expanded = false;
       const expandBtn = document.createElement('button');
       expandBtn.className = 'builder-open-btn';
-      expandBtn.textContent = '📄 Show Full Output';
+      expandBtn.textContent = 'Show Full Output';
       expandBtn.addEventListener('click', () => {
         expanded = !expanded;
         replyDiv.innerHTML = renderTextContent(expanded ? out.reply : preview);
-        expandBtn.textContent = expanded ? '🔼 Collapse Output' : '📄 Show Full Output';
+        expandBtn.textContent = expanded ? 'Collapse Output' : 'Show Full Output';
       });
       body.appendChild(expandBtn);
     }
   } catch (err) {
     const body = card.querySelector('.builder-delegation-body');
-    body.textContent = '⚠️ Builder delegation failed: ' + err.message;
+    body.textContent = 'Builder delegation failed: ' + err.message;
   }
 }
 
@@ -1541,7 +1541,7 @@ if (ttsBtn) {
     if (!isTTSEnabled && window.speechSynthesis) {
       window.speechSynthesis.cancel();
     }
-    ttsIcon.textContent  = isTTSEnabled ? '🔊' : '🔇';
+    ttsIcon.textContent  = isTTSEnabled ? '' : '';
     ttsLabel.textContent = isTTSEnabled ? 'Voice ON' : 'Voice OFF';
     ttsBtn.style.opacity = isTTSEnabled ? '1' : '0.6';
   });
@@ -1570,7 +1570,7 @@ function speakHinglishText(text, btnElement = null) {
     window.speechSynthesis.cancel();
     currentSpeechBtn = null;
     currentUtterance = null;
-    btnElement.innerHTML = '🔊 Listen';
+    btnElement.innerHTML = 'Listen';
     return;
   }
 
@@ -1605,9 +1605,9 @@ function speakHinglishText(text, btnElement = null) {
   }
 
   if (btnElement) {
-    btnElement.innerHTML = '⏹️ Stop';
-    utterance.onend = () => { btnElement.innerHTML = '🔊 Listen'; if (currentSpeechBtn === btnElement) currentSpeechBtn = null; };
-    utterance.onerror = () => { btnElement.innerHTML = '🔊 Listen'; if (currentSpeechBtn === btnElement) currentSpeechBtn = null; };
+    btnElement.innerHTML = 'Stop';
+    utterance.onend = () => { btnElement.innerHTML = 'Listen'; if (currentSpeechBtn === btnElement) currentSpeechBtn = null; };
+    utterance.onerror = () => { btnElement.innerHTML = 'Listen'; if (currentSpeechBtn === btnElement) currentSpeechBtn = null; };
   }
 
   window.speechSynthesis.speak(utterance);
@@ -1739,7 +1739,7 @@ function setupPasteImageSupport(textareaId, previewId, setPendingFn, clearFn) {
             <div class="paste-img-preview">
               <img src="${ev.target.result}" alt="Screenshot preview" class="paste-thumb" />
               <div class="paste-img-info">
-                <span class="file-type-badge">🖼️</span>
+                <span class="file-type-badge"></span>
                 <span>Screenshot pasted <span style="color:var(--text3)">(${formatBytes(file.size)})</span></span>
               </div>
               <button class="remove-file">✕</button>
@@ -1773,11 +1773,11 @@ sendBtn.addEventListener('click', sendMessage);
 
 // ── Welcome screen suggestion chips ───────────────────
 const WELCOME_SUGGESTIONS = [
-  { icon: '📈', label: 'Aaj ka market batao' },
-  { icon: '🌦️', label: 'Mumbai ka weather' },
-  { icon: '🧠', label: 'Meri memory kya hai' },
-  { icon: '🗓️', label: 'DSA roadmap banao' },
-  { icon: '📊', label: 'Ek data chart banao' },
+  { icon: '', label: 'Aaj ka market batao' },
+  { icon: '', label: 'Mumbai ka weather' },
+  { icon: '', label: 'Meri memory kya hai' },
+  { icon: '', label: 'DSA roadmap banao' },
+  { icon: '', label: 'Ek data chart banao' },
 ];
 function renderWelcomeSuggestions() {
   const wrap = document.getElementById('welcome-suggestions');
@@ -1931,15 +1931,15 @@ async function sendMessage() {
     // Show user message (with image/doc indicators if applicable)
     let prefix = '';
     if (imageUrls.length > 0 && documents.length > 0) {
-      prefix = `🖼️📄 [${imageUrls.length} image(s), ${documents.length} document(s) attached]\n`;
+      prefix = `[${imageUrls.length} image(s), ${documents.length} document(s) attached]\n`;
     } else if (imageUrls.length > 1) {
-      prefix = `🖼️ [${imageUrls.length} images attached]\n`;
+      prefix = `[${imageUrls.length} images attached]\n`;
     } else if (imageUrls.length === 1) {
-      prefix = `🖼️ [Screenshot attached]\n`;
+      prefix = `[Screenshot attached]\n`;
     } else if (documents.length > 1) {
-      prefix = `📄 [${documents.length} documents attached]\n`;
+      prefix = `[${documents.length} documents attached]\n`;
     } else if (documents.length === 1) {
-      prefix = `📄 [Document attached: ${documents[0].name}]\n`;
+      prefix = `[Document attached: ${documents[0].name}]\n`;
     }
 
     const displayText = prefix ? `${prefix}${text || 'Yeh dekho aur samjhao'}` : text;
@@ -1993,7 +1993,7 @@ async function sendMessage() {
     }
   } catch (err) {
     removeTypingIndicator();
-    appendMessage('assistant', `⚠️ Error: ${err.message}`);
+    appendMessage('assistant', `Error: ${err.message}`);
   } finally {
     isSending = false;
     updateSendBtnState();
@@ -2010,14 +2010,14 @@ function setupFileInputHandlers(inputId, previewId, clearFn) {
   inputEl.addEventListener('change', (e) => {
     const file = e.target.files[0];
     if (!file) return;
-    let icon = '📄';
+    let icon = '';
     const type = file.type || '', name = file.name.toLowerCase();
-    if (type.startsWith('image/')) icon = '🖼️';
-    else if (type.startsWith('audio/')) icon = '🎵';
-    else if (type.startsWith('video/')) icon = '🎬';
-    else if (type.includes('pdf')) icon = '📕';
-    else if (name.endsWith('.csv') || name.endsWith('.tsv') || name.endsWith('.xlsx') || name.endsWith('.xls')) icon = '📊';
-    else if (name.endsWith('.json') || name.endsWith('.py') || name.endsWith('.js') || name.endsWith('.ts')) icon = '💻';
+    if (type.startsWith('image/')) icon = '';
+    else if (type.startsWith('audio/')) icon = '';
+    else if (type.startsWith('video/')) icon = '';
+    else if (type.includes('pdf')) icon = '';
+    else if (name.endsWith('.csv') || name.endsWith('.tsv') || name.endsWith('.xlsx') || name.endsWith('.xls')) icon = '';
+    else if (name.endsWith('.json') || name.endsWith('.py') || name.endsWith('.js') || name.endsWith('.ts')) icon = '';
 
     const preview = document.getElementById(previewId);
     preview.classList.remove('hidden');
@@ -2037,20 +2037,20 @@ let pendingStorageFile = null;
 function getAttachedFileIcon(file) {
   const type = file.type || '';
   const name = (file.name || '').toLowerCase();
-  if (type.startsWith('image/')) return '🖼️';
-  if (type.startsWith('audio/')) return '🎵';
-  if (type.startsWith('video/')) return '🎬';
-  if (type.includes('pdf')) return '📕';
-  if (name.endsWith('.csv') || name.endsWith('.tsv') || name.endsWith('.xlsx') || name.endsWith('.xls')) return '📊';
-  if (name.endsWith('.json')) return '🔧';
-  if (name.endsWith('.py')) return '🐍';
-  if (name.endsWith('.js') || name.endsWith('.ts')) return '🟨';
-  if (name.endsWith('.html') || name.endsWith('.htm')) return '🌐';
-  if (name.endsWith('.md')) return '📝';
-  if (name.endsWith('.sql')) return '🗃️';
-  if (name.endsWith('.cpp') || name.endsWith('.c') || name.endsWith('.java')) return '⚡';
-  if (name.endsWith('.sh') || name.endsWith('.bash')) return '💻';
-  return '📄';
+  if (type.startsWith('image/')) return '';
+  if (type.startsWith('audio/')) return '';
+  if (type.startsWith('video/')) return '';
+  if (type.includes('pdf')) return '';
+  if (name.endsWith('.csv') || name.endsWith('.tsv') || name.endsWith('.xlsx') || name.endsWith('.xls')) return '';
+  if (name.endsWith('.json')) return '';
+  if (name.endsWith('.py')) return '';
+  if (name.endsWith('.js') || name.endsWith('.ts')) return '';
+  if (name.endsWith('.html') || name.endsWith('.htm')) return '';
+  if (name.endsWith('.md')) return '';
+  if (name.endsWith('.sql')) return '';
+  if (name.endsWith('.cpp') || name.endsWith('.c') || name.endsWith('.java')) return '';
+  if (name.endsWith('.sh') || name.endsWith('.bash')) return '';
+  return '';
 }
 
 function renderAllPreviews() {
@@ -2090,7 +2090,7 @@ function renderAllPreviews() {
     const item = document.createElement('div');
     item.className = 'file-preview-item';
     item.innerHTML = `
-      <span class="file-type-badge">🖼️</span>
+      <span class="file-type-badge"></span>
       <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Pasted #${index + 1} <span style="color:var(--text3)">(${formatBytes(file.size)})</span></span>
       <button type="button" class="remove-file" data-paste-idx="${index}">✕</button>
     `;
@@ -2201,7 +2201,7 @@ function renderStoragePickerList() {
   if (!files.length) {
     listEl.innerHTML = `
       <div style="text-align:center; padding:30px 10px; color:var(--text3);">
-        <div style="font-size:32px; margin-bottom:8px;">📁</div>
+        <div style="font-size:32px; margin-bottom:8px;"></div>
         <p style="margin:0; font-size:13px;">${allUploadedFiles.length === 0 ? 'No files stored in Vault yet. Upload a file once first!' : 'No matching files found.'}</p>
       </div>
     `;
@@ -2215,7 +2215,7 @@ function renderStoragePickerList() {
         const name = f.originalName || f.publicId || 'Untitled File';
         const icon = getFileIcon(name, f.resourceType);
         const size = formatBytes(f.sizeBytes || 0);
-        const status = f.textExtracted ? '🤖 AI-Readable Document' : '📦 Asset / Media';
+        const status = f.textExtracted ? 'AI-Readable Document' : 'Asset / Media';
         return `
           <div class="storage-picker-card" data-picker-id="${escHtml(String(fileId))}">
             <div class="storage-picker-card-left">
@@ -2281,7 +2281,7 @@ document.getElementById('hack-file-upload-input')?.addEventListener('change', (e
   const file = e.target.files[0];
   if (!file) return;
   pendingHackFile = file;
-  let icon = file.type.startsWith('image/') ? '🖼️' : '📄';
+  let icon = file.type.startsWith('image/') ? '' : '';
   const preview = document.getElementById('hack-file-preview');
   preview.classList.remove('hidden');
   preview.innerHTML = `
@@ -2296,7 +2296,7 @@ document.getElementById('stalk-file-upload-input')?.addEventListener('change', (
   const file = e.target.files[0];
   if (!file) return;
   pendingStalkFile = file;
-  let icon = file.type.startsWith('image/') ? '🖼️' : '📄';
+  let icon = file.type.startsWith('image/') ? '' : '';
   const preview = document.getElementById('stalk-file-preview');
   preview.classList.remove('hidden');
   preview.innerHTML = `
@@ -2347,7 +2347,7 @@ async function uploadFileRecord(file) {
     });
     return data.file || null;
   } catch (err) {
-    appendMessage('assistant', `⚠️ File upload failed: ${err.message}`, true);
+    appendMessage('assistant', `File upload failed: ${err.message}`, true);
     return null;
   }
 }
@@ -2498,7 +2498,7 @@ async function loadMonthlyFiles() {
           <div class="weekly-file-name">${escHtml(f.filename || ('Bob-Memory-' + f.id + '.md'))}</div>
           <div class="weekly-file-meta">${escHtml(f.id)} · ${new Date(f.createdAt).toLocaleDateString()}</div>
         </div>
-        <button class="weekly-file-dl" data-id="${escHtml(f.id)}">⬇ Download</button>
+        <button class="weekly-file-dl" data-id="${escHtml(f.id)}">Download</button>
       </div>
     `).join('');
     list.querySelectorAll('.weekly-file-dl').forEach(btn => {
@@ -2532,7 +2532,7 @@ const MEMORY_CATEGORIES = {
     key: 'habits',
     title: 'Habits & Preferences',
     tag: '[Habit/Preference]',
-    icon: '🎯',
+    icon: '',
     desc: 'Working habits, communication tone, coding preferences & active personal goals',
     emptyMsg: 'No habits or preferences recorded yet.',
   },
@@ -2540,7 +2540,7 @@ const MEMORY_CATEGORIES = {
     key: 'main',
     title: 'Main Memory',
     tag: '[Main]',
-    icon: '🧠',
+    icon: '',
     desc: 'Core profile facts, resume, life context & verified personal background',
     emptyMsg: 'No core memory facts recorded yet.',
   },
@@ -2548,7 +2548,7 @@ const MEMORY_CATEGORIES = {
     key: 'hackathons',
     title: 'Hackathons',
     tag: '[Hackathons]',
-    icon: '🏆',
+    icon: '',
     desc: 'Competitions, problem statements, teams, rules & pitches',
     emptyMsg: 'No hackathon knowledge recorded yet.',
   },
@@ -2556,7 +2556,7 @@ const MEMORY_CATEGORIES = {
     key: 'stalker',
     title: 'Deep Research',
     tag: '[Research]',
-    icon: '🔎',
+    icon: '',
     desc: 'Target research — social handles (IG, LinkedIn, GitHub) aur crawled profiles',
     emptyMsg: 'Koi researched profile abhi save nahi hua.',
   },
@@ -2564,7 +2564,7 @@ const MEMORY_CATEGORIES = {
     key: 'builder',
     title: 'Builder & Codebase',
     tag: '[Builder]',
-    icon: '🛠️',
+    icon: '',
     desc: 'Vibecoding setups, architecture notes, tech stacks & DSA progress',
     emptyMsg: 'No builder or codebase knowledge recorded yet.',
   },
@@ -2589,18 +2589,18 @@ const memoryConsolidateBtn = document.getElementById('memory-consolidate-btn');
 if (memoryConsolidateBtn) {
   memoryConsolidateBtn.addEventListener('click', async () => {
     memoryConsolidateBtn.disabled = true;
-    memoryConsolidateBtn.textContent = '⏳ Combining all stored memories…';
+    memoryConsolidateBtn.textContent = 'Combining all stored memories…';
     try {
       const res = await apiFetch('/api/memory/consolidate', { method: 'POST' });
       await loadFacts();
-      memoryConsolidateBtn.textContent = `✅ Combined! (${res.newlyImported || 0} imported)`;
+      memoryConsolidateBtn.textContent = `Combined! (${res.newlyImported || 0} imported)`;
       setTimeout(() => {
-        memoryConsolidateBtn.textContent = '📦 Combine & Import';
+        memoryConsolidateBtn.textContent = 'Combine & Import';
         memoryConsolidateBtn.disabled = false;
       }, 3000);
     } catch (err) {
       memoryConsolidateBtn.disabled = false;
-      memoryConsolidateBtn.textContent = '📦 Combine & Import';
+      memoryConsolidateBtn.textContent = 'Combine & Import';
       alert('Failed: ' + err.message);
     }
   });
@@ -2648,7 +2648,7 @@ async function loadFacts() {
     }
 
     const sessRes = await apiFetch('/api/sessions').catch(() => ({ sessions: [] }));
-    cachedSessions = (sessRes.sessions || []).filter(s => !s.title?.startsWith('🏆') && !s.title?.startsWith('🕵️') && !s.title?.startsWith('🔎') && !s.title?.startsWith('🔍'));
+    cachedSessions = (sessRes.sessions || []).filter(s => !s.title?.startsWith('') && !s.title?.startsWith('') && !s.title?.startsWith('') && !s.title?.startsWith(''));
 
     let totalPoints = allMemoryFacts.length;
     cachedStalkerProfiles.forEach(p => {
@@ -2690,8 +2690,8 @@ function renderMemoryCardsGrid(filterQuery = '') {
       let stalkerInsights = [];
       cachedStalkerProfiles.forEach(p => {
         const pd = p.profileData || {};
-        if (p.name) stalkerInsights.push(`🎯 Target: ${p.name}${pd.headline ? ` — ${pd.headline}` : ''}`);
-        (pd.summary || []).slice(0, 1).forEach(s => stalkerInsights.push(`💡 ${s}`));
+        if (p.name) stalkerInsights.push(`Target: ${p.name}${pd.headline ? ` — ${pd.headline}` : ''}`);
+        (pd.summary || []).slice(0, 1).forEach(s => stalkerInsights.push(`${s}`));
       });
       if (filterQuery) {
         catFacts = catFacts.filter(f => (f.text || '').toLowerCase().includes(filterQuery));
@@ -2702,8 +2702,8 @@ function renderMemoryCardsGrid(filterQuery = '') {
     } else if (key === 'hackathons') {
       let hackPointers = [];
       cachedHackathons.forEach(h => {
-        hackPointers.push(`🏆 ${h.title || 'Hackathon'}${h.prize ? ` (Prize: ${h.prize})` : ''}`);
-        (h.rules || []).slice(0, 1).forEach(r => hackPointers.push(`📜 Rule: ${r}`));
+        hackPointers.push(`${h.title || 'Hackathon'}${h.prize ? ` (Prize: ${h.prize})` : ''}`);
+        (h.rules || []).slice(0, 1).forEach(r => hackPointers.push(`Rule: ${r}`));
       });
       if (filterQuery) {
         catFacts = catFacts.filter(f => (f.text || '').toLowerCase().includes(filterQuery));
@@ -2740,9 +2740,9 @@ function renderMemoryCardsGrid(filterQuery = '') {
           </div>
         </div>
         <div class="memory-card-actions">
-          <button class="memory-card-btn-open" data-open-cat="${key}">📂 Open Card</button>
-          <button class="memory-card-btn-icon" data-doc-cat="${key}" title="Edit as Document Page">📝 Edit Page</button>
-          <button class="memory-card-btn-icon" data-copy-cat="${key}" title="Copy Card Content">📋 Copy</button>
+          <button class="memory-card-btn-open" data-open-cat="${key}">Open Card</button>
+          <button class="memory-card-btn-icon" data-doc-cat="${key}" title="Edit as Document Page">Edit Page</button>
+          <button class="memory-card-btn-icon" data-copy-cat="${key}" title="Copy Card Content">Copy</button>
         </div>
       </div>
     `;
@@ -2785,7 +2785,7 @@ function openCategoryView(catKey) {
 
   const cat = MEMORY_CATEGORIES[activeMemoryCat] || {
     title: 'All Memory Points',
-    icon: '📝',
+    icon: '',
   };
 
   const titleEl = document.getElementById('cat-view-title');
@@ -2807,12 +2807,12 @@ function openCategoryView(catKey) {
 let activeDocEditPage = null;
 
 function getPageIcon(type, category) {
-  if (type === 'stalker' || category === 'stalker') return '🔎';
-  if (type === 'hackathon' || category === 'hackathons') return '🏆';
-  if (type === 'chat') return '💬';
-  if (category === 'habits') return '🎯';
-  if (category === 'builder') return '🛠️';
-  return '🧠';
+  if (type === 'stalker' || category === 'stalker') return '';
+  if (type === 'hackathon' || category === 'hackathons') return '';
+  if (type === 'chat') return '';
+  if (category === 'habits') return '';
+  if (category === 'builder') return '';
+  return '';
 }
 
 function renderCategoryFactsList() {
@@ -2860,7 +2860,7 @@ function renderCategoryFactsList() {
             <div class="memory-entity-card" id="stalker-mem-card-${p.id}">
               <div class="memory-entity-header">
                 <div class="memory-entity-identity">
-                  <div class="memory-entity-avatar">🔎</div>
+                  <div class="memory-entity-avatar"></div>
                   <div>
                     <div class="memory-entity-title">
                       ${escHtml(p.name)}
@@ -2868,13 +2868,13 @@ function renderCategoryFactsList() {
                     </div>
                     ${pd.headline ? `<div class="memory-entity-headline">${escHtml(pd.headline)}</div>` : ''}
                     <div class="memory-entity-meta">
-                      ${pd.location && pd.location !== 'unknown' ? `<span>📍 ${escHtml(pd.location)}</span>` : ''}
-                      ${pd.githubHandle ? `<span>🐙 GitHub: @${escHtml(pd.githubHandle)}</span>` : ''}
+                      ${pd.location && pd.location !== 'unknown' ? `<span>${escHtml(pd.location)}</span>` : ''}
+                      ${pd.githubHandle ? `<span>GitHub: @${escHtml(pd.githubHandle)}</span>` : ''}
                     </div>
                   </div>
                 </div>
                 <div class="memory-page-actions">
-                  <button class="btn-small btn-open-stalker-ws" data-prof-id="${p.id}" style="background:rgba(var(--cyan-rgb),0.15); border:1px solid rgba(var(--cyan-rgb),0.3); color:var(--cyan);">💬 Deep Research</button>
+                  <button class="btn-small btn-open-stalker-ws" data-prof-id="${p.id}" style="background:rgba(var(--cyan-rgb),0.15); border:1px solid rgba(var(--cyan-rgb),0.3); color:var(--cyan);">Deep Research</button>
                   <button class="btn-small btn-add-target-fact" data-prof-id="${p.id}" data-target-name="${escHtml(p.name)}" style="background:var(--surface2); border:1px solid var(--border2); color:var(--text);">＋ Add Insight</button>
                 </div>
               </div>
@@ -2889,7 +2889,7 @@ function renderCategoryFactsList() {
               <!-- Deep Research Insights List with Individual Delete/Prune -->
               <div class="memory-entity-insights">
                 <div class="memory-entity-section-title">
-                  <span>🧠 Deep Research Insights (${insights.length})</span>
+                  <span>Deep Research Insights (${insights.length})</span>
                 </div>
                 ${insights.length ? insights.map((ins) => `
                   <div class="memory-insight-item">
@@ -2905,15 +2905,15 @@ function renderCategoryFactsList() {
               ${targetFacts.length ? `
                 <div style="margin-top:4px;">
                   <div class="memory-entity-section-title" style="margin-bottom:6px;">
-                    <span>💬 Chat Strategy Points & Notes (${targetFacts.length})</span>
+                    <span>Chat Strategy Points & Notes (${targetFacts.length})</span>
                   </div>
                   <div class="memory-page-facts-list">
                     ${targetFacts.map(f => `
                       <div class="fact-item" id="fact-item-${f.id}">
-                        <span class="fact-cat-badge">🔎</span>
+                        <span class="fact-cat-badge"></span>
                         <span class="fact-text" id="fact-text-${f.id}">${escHtml(f.text)}</span>
                         <div class="fact-item-actions" id="fact-actions-${f.id}">
-                          <button class="fact-edit-btn" data-id="${f.id}" title="Edit this point">✏️</button>
+                          <button class="fact-edit-btn" data-id="${f.id}" title="Edit this point"></button>
                           <button class="fact-delete" data-id="${f.id}" title="Delete this point">✕</button>
                         </div>
                       </div>
@@ -3017,22 +3017,22 @@ function renderCategoryFactsList() {
             <div class="memory-entity-card" id="hack-mem-card-${h.id}">
               <div class="memory-entity-header">
                 <div class="memory-entity-identity">
-                  <div class="memory-entity-avatar">🏆</div>
+                  <div class="memory-entity-avatar"></div>
                   <div>
                     <div class="memory-entity-title">
                       ${escHtml(h.title)}
                       <span class="${badgeClass}">${escHtml(status.toUpperCase())}</span>
                       ${h.link && sanitizeHref(h.link) !== '#' ? `<a href="${escHtml(sanitizeHref(h.link))}" target="_blank" rel="noopener noreferrer" class="memory-entity-link" title="Open Link">↗ ${escHtml(h.link)}</a>` : ''}
                     </div>
-                    ${h.prize ? `<div style="font-size:12px; color:#34d399; font-weight:600; margin-top:2px;">💰 Prize: ${escHtml(h.prize)}</div>` : ''}
+                    ${h.prize ? `<div style="font-size:12px; color:#34d399; font-weight:600; margin-top:2px;">Prize: ${escHtml(h.prize)}</div>` : ''}
                     <div class="memory-entity-meta">
-                      ${startStr || endStr ? `<span>📅 ${startStr || 'Now'} – ${endStr || 'TBD'}</span>` : ''}
-                      ${h.mode ? `<span>🌐 Mode: ${escHtml(h.mode)}</span>` : ''}
+                      ${startStr || endStr ? `<span>${startStr || 'Now'} – ${endStr || 'TBD'}</span>` : ''}
+                      ${h.mode ? `<span>Mode: ${escHtml(h.mode)}</span>` : ''}
                     </div>
                   </div>
                 </div>
                 <div class="memory-page-actions">
-                  <button class="btn-small btn-open-hack-chat" data-hack-id="${h.id}" style="background:rgba(245,158,11,0.15); border:1px solid rgba(245,158,11,0.3); color:#fbbf24;">💬 Hackathon Chat</button>
+                  <button class="btn-small btn-open-hack-chat" data-hack-id="${h.id}" style="background:rgba(245,158,11,0.15); border:1px solid rgba(245,158,11,0.3); color:#fbbf24;">Hackathon Chat</button>
                   <button class="btn-small btn-add-hack-rule" data-hack-id="${h.id}" data-hack-title="${escHtml(h.title)}" style="background:var(--surface2); border:1px solid var(--border2); color:var(--text);">＋ Add Rule/Note</button>
                 </div>
               </div>
@@ -3046,7 +3046,7 @@ function renderCategoryFactsList() {
               <!-- Rules & Constraints List with Individual Delete/Prune -->
               <div class="memory-entity-insights">
                 <div class="memory-entity-section-title">
-                  <span>📜 Rules & Requirements (${rules.length})</span>
+                  <span>Rules & Requirements (${rules.length})</span>
                 </div>
                 ${rules.length ? rules.map((r) => `
                   <div class="memory-insight-item">
@@ -3062,15 +3062,15 @@ function renderCategoryFactsList() {
               ${hackFacts.length ? `
                 <div style="margin-top:4px;">
                   <div class="memory-entity-section-title" style="margin-bottom:6px;">
-                    <span>💬 Strategy & Discussion Points (${hackFacts.length})</span>
+                    <span>Strategy & Discussion Points (${hackFacts.length})</span>
                   </div>
                   <div class="memory-page-facts-list">
                     ${hackFacts.map(f => `
                       <div class="fact-item" id="fact-item-${f.id}">
-                        <span class="fact-cat-badge">🏆</span>
+                        <span class="fact-cat-badge"></span>
                         <span class="fact-text" id="fact-text-${f.id}">${escHtml(f.text)}</span>
                         <div class="fact-item-actions" id="fact-actions-${f.id}">
-                          <button class="fact-edit-btn" data-id="${f.id}" title="Edit this point">✏️</button>
+                          <button class="fact-edit-btn" data-id="${f.id}" title="Edit this point"></button>
                           <button class="fact-delete" data-id="${f.id}" title="Delete this point">✕</button>
                         </div>
                       </div>
@@ -3240,16 +3240,16 @@ function renderCategoryFactsList() {
                 <span class="cat-count-pill">${page.facts.length} point${page.facts.length === 1 ? '' : 's'}</span>
               </div>
               <div class="memory-page-actions">
-                <button class="btn-small btn-edit-page" data-cat="${activeMemoryCat}" data-page="${escHtml(page.title)}" title="Edit page as document">📝 Edit Page</button>
+                <button class="btn-small btn-edit-page" data-cat="${activeMemoryCat}" data-page="${escHtml(page.title)}" title="Edit page as document">Edit Page</button>
                 <button class="btn-small btn-add-to-page" data-cat="${activeMemoryCat}" data-page="${escHtml(page.title)}" data-session-id="${page.sessionId || ''}" title="Add point to this page" style="background:var(--surface2); border:1px solid var(--border2); color:var(--text);">＋ Add</button>
-                <button class="btn-small btn-copy-page" data-page="${escHtml(page.title)}" title="Copy page content" style="background:var(--surface2); border:1px solid var(--border2); color:var(--text);">📋 Copy</button>
+                <button class="btn-small btn-copy-page" data-page="${escHtml(page.title)}" title="Copy page content" style="background:var(--surface2); border:1px solid var(--border2); color:var(--text);">Copy</button>
               </div>
             </div>
             <div class="memory-page-facts-list">
               ${hasFacts
                 ? page.facts.map(f => {
                     const fCat = f.category || 'main';
-                    const catMeta = MEMORY_CATEGORIES[fCat] || { icon: '📝', title: 'Main' };
+                    const catMeta = MEMORY_CATEGORIES[fCat] || { icon: '', title: 'Main' };
                     return `
                       <div class="fact-item" id="fact-item-${f.id}">
                         <span class="fact-cat-badge" title="Category: ${catMeta.title}">${catMeta.icon}</span>
@@ -3260,7 +3260,7 @@ function renderCategoryFactsList() {
                               <option value="${k}" ${k === fCat ? 'selected' : ''}>${MEMORY_CATEGORIES[k].icon} ${MEMORY_CATEGORIES[k].title}</option>
                             `).join('')}
                           </select>
-                          <button class="fact-edit-btn" data-id="${f.id}" title="Edit this point">✏️</button>
+                          <button class="fact-edit-btn" data-id="${f.id}" title="Edit this point"></button>
                           <button class="fact-delete" data-id="${f.id}" title="Delete this point">✕</button>
                         </div>
                       </div>
@@ -3320,8 +3320,8 @@ function renderCategoryFactsList() {
       const pageFacts = allMemoryFacts.filter(f => (f.sourceTitle || '').toLowerCase() === pageTitle.toLowerCase());
       const text = pageFacts.map(f => f.text).join('\n');
       navigator.clipboard.writeText(text).then(() => {
-        btn.textContent = '✅ Copied';
-        setTimeout(() => { btn.textContent = '📋 Copy'; }, 2000);
+        btn.textContent = 'Copied';
+        setTimeout(() => { btn.textContent = 'Copy'; }, 2000);
       });
     });
   });
@@ -3506,15 +3506,15 @@ function openDocumentEditor(targetCat, pageTitle = null) {
   let catTitle = 'All Memory Database';
 
   if (activeDocEditPage) {
-    catTitle = `📄 Page: ${activeDocEditPage}`;
+    catTitle = `Page: ${activeDocEditPage}`;
     targetFacts = allMemoryFacts.filter(f => (f.sourceTitle || '').toLowerCase() === activeDocEditPage.toLowerCase());
   } else if (activeDocEditCat !== 'all') {
-    const cat = MEMORY_CATEGORIES[activeDocEditCat] || { title: activeDocEditCat, icon: '📝' };
+    const cat = MEMORY_CATEGORIES[activeDocEditCat] || { title: activeDocEditCat, icon: '' };
     catTitle = `${cat.icon} ${cat.title}`;
     targetFacts = allMemoryFacts.filter(f => (f.category || 'main') === activeDocEditCat);
   }
 
-  if (titleEl) titleEl.textContent = `📝 Document Editor: ${catTitle}`;
+  if (titleEl) titleEl.textContent = `Document Editor: ${catTitle}`;
 
   // Populate textarea with plain lines
   const lines = targetFacts.map(f => f.text || '').filter(Boolean);
@@ -3596,7 +3596,7 @@ if (docSaveBtn) {
     if (!textarea) return;
 
     docSaveBtn.disabled = true;
-    docSaveBtn.textContent = '⏳ Saving All Points…';
+    docSaveBtn.textContent = 'Saving All Points…';
 
     const points = textarea.value
       .split(/\r?\n/)
@@ -3650,11 +3650,11 @@ if (docSaveBtn) {
       }
 
       await loadFacts();
-      docSaveBtn.textContent = '✅ Saved Successfully!';
+      docSaveBtn.textContent = 'Saved Successfully!';
 
       setTimeout(() => {
         docSaveBtn.disabled = false;
-        docSaveBtn.textContent = '💾 Save All Changes';
+        docSaveBtn.textContent = 'Save All Changes';
         if (activeDocEditCat === 'all' && !activeDocEditPage) {
           showMemorySubview('dashboard');
         } else {
@@ -3663,7 +3663,7 @@ if (docSaveBtn) {
       }, 1000);
     } catch (err) {
       docSaveBtn.disabled = false;
-      docSaveBtn.textContent = '💾 Save All Changes';
+      docSaveBtn.textContent = 'Save All Changes';
       alert('Save failed: ' + err.message);
     }
   });
@@ -3693,7 +3693,7 @@ function copyCategoryFacts(catKey, triggerBtn) {
   navigator.clipboard.writeText(text).then(() => {
     const orig = triggerBtn ? triggerBtn.textContent : '';
     if (triggerBtn) {
-      triggerBtn.textContent = '✅ Copied!';
+      triggerBtn.textContent = 'Copied!';
       setTimeout(() => { triggerBtn.textContent = orig; }, 2000);
     }
   }).catch(err => {
@@ -3716,16 +3716,16 @@ function getFileExtension(filename) {
 
 function getFileIcon(filename, resourceType) {
   const ext = getFileExtension(filename);
-  if (['pdf'].includes(ext)) return '📄';
-  if (['doc', 'docx'].includes(ext)) return '📝';
-  if (['xls', 'xlsx', 'csv', 'tsv'].includes(ext)) return '📊';
-  if (['ppt', 'pptx'].includes(ext)) return '📑';
-  if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'ico'].includes(ext) || resourceType === 'image') return '🖼️';
-  if (['mp3', 'wav', 'ogg', 'm4a', 'aac'].includes(ext)) return '🎵';
-  if (['mp4', 'webm', 'mov', 'mkv'].includes(ext) || resourceType === 'video') return '🎬';
-  if (['js', 'ts', 'jsx', 'tsx', 'py', 'cpp', 'c', 'java', 'cs', 'go', 'rs', 'php', 'swift', 'kt', 'sql', 'sh', 'bash', 'css', 'html', 'json', 'xml', 'yaml', 'yml'].includes(ext)) return '💻';
-  if (['txt', 'md', 'toml'].includes(ext)) return '📋';
-  return '📁';
+  if (['pdf'].includes(ext)) return '';
+  if (['doc', 'docx'].includes(ext)) return '';
+  if (['xls', 'xlsx', 'csv', 'tsv'].includes(ext)) return '';
+  if (['ppt', 'pptx'].includes(ext)) return '';
+  if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'ico'].includes(ext) || resourceType === 'image') return '';
+  if (['mp3', 'wav', 'ogg', 'm4a', 'aac'].includes(ext)) return '';
+  if (['mp4', 'webm', 'mov', 'mkv'].includes(ext) || resourceType === 'video') return '';
+  if (['js', 'ts', 'jsx', 'tsx', 'py', 'cpp', 'c', 'java', 'cs', 'go', 'rs', 'php', 'swift', 'kt', 'sql', 'sh', 'bash', 'css', 'html', 'json', 'xml', 'yaml', 'yml'].includes(ext)) return '';
+  if (['txt', 'md', 'toml'].includes(ext)) return '';
+  return '';
 }
 
 function getFileCategory(filename, resourceType) {
@@ -3802,8 +3802,8 @@ function renderFilesGrid() {
     const snippet = f.extractedText ? f.extractedText.slice(0, 120).trim() : '';
 
     const usefulBadge = f.textExtracted
-      ? `<span class="file-card-badge file-card-badge--useful">🤖 AI-Readable</span>`
-      : `<span class="file-card-badge file-card-badge--media">📦 Asset</span>`;
+      ? `<span class="file-card-badge file-card-badge--useful">AI-Readable</span>`
+      : `<span class="file-card-badge file-card-badge--media">Asset</span>`;
     const extBadge = ext ? `<span class="file-card-ext-badge">.${ext.toUpperCase()}</span>` : '';
 
     return `
@@ -3826,13 +3826,13 @@ function renderFilesGrid() {
         </div>
         <div class="file-card-actions">
           <button class="file-action-btn file-action-btn--open" data-open-id="${f.id}" title="Open file in browser">
-            <span class="file-action-icon">🌐</span><span class="file-action-label">Open</span>
+            <span class="file-action-icon"></span><span class="file-action-label">Open</span>
           </button>
           <button class="file-action-btn file-action-btn--download" data-download-id="${f.id}" title="Download file">
-            <span class="file-action-icon">⬇️</span><span class="file-action-label">Download</span>
+            <span class="file-action-icon"></span><span class="file-action-label">Download</span>
           </button>
           <button class="file-action-btn file-action-btn--delete" data-delete-id="${f.id}" title="Delete permanently">
-            <span class="file-action-icon">🗑️</span><span class="file-action-label">Delete</span>
+            <span class="file-action-icon"></span><span class="file-action-label">Delete</span>
           </button>
         </div>
       </div>
@@ -3945,10 +3945,10 @@ function openFilePreviewModal(file) {
 
   if (statusEl) {
     if (file.textExtracted) {
-      statusEl.textContent = `✅ Text content extracted & accessible in Bob's AI memory`;
+      statusEl.textContent = `Text content extracted & accessible in Bob's AI memory`;
       statusEl.style.color = 'var(--green)';
     } else {
-      statusEl.textContent = `ℹ️ Binary / Media asset`;
+      statusEl.textContent = `Binary / Media asset`;
       statusEl.style.color = 'var(--text3)';
     }
   }
@@ -3980,8 +3980,8 @@ function openFilePreviewModal(file) {
       // real total rather than implying the snippet is the whole file.
       const totalChars = typeof file.extractedTextLength === 'number' ? file.extractedTextLength : shownChars;
       const note = file.extractedTextTruncated
-        ? `📄 Extracted content — showing first ${shownChars.toLocaleString()} of ${totalChars.toLocaleString()} characters`
-        : `📄 Extracted Document Content (${totalChars.toLocaleString()} characters)`;
+        ? `Extracted content — showing first ${shownChars.toLocaleString()} of ${totalChars.toLocaleString()} characters`
+        : `Extracted Document Content (${totalChars.toLocaleString()} characters)`;
       bodyEl.innerHTML = `
         <div style="margin-bottom:8px; font-size:12px; color:var(--text3);">${escHtml(note)}</div>
         <div class="file-preview-text-block">${escHtml(file.extractedText)}</div>
@@ -3995,7 +3995,7 @@ function openFilePreviewModal(file) {
           <div style="font-size:48px; margin-bottom:12px;">${icon}</div>
           <div style="font-size:15px; font-weight:600; margin-bottom:6px;">${escHtml(name)}</div>
           <p style="font-size:13px; color:var(--text3); max-width:400px; margin:0 auto 16px;">${reason}</p>
-          <button type="button" class="btn-small btn-accent" id="modal-body-open-btn">🌐 Open in Browser</button>
+          <button type="button" class="btn-small btn-accent" id="modal-body-open-btn">Open in Browser</button>
         </div>
       `;
       const bodyOpenBtn = document.getElementById('modal-body-open-btn');
@@ -4212,7 +4212,7 @@ async function loadHQSummary() {
 
   // ── Automate HQ: YouTube Automation, Reels & Cookies Manager ──
   if (currentHqSection === 'automate') {
-    if (titleEl) titleEl.textContent = '⚡ Automate HQ';
+    if (titleEl) titleEl.textContent = 'Automate HQ';
     if (subEl) subEl.textContent = 'YouTube Automation, Reel Knowledge Web & Cookies Manager.';
 
     let ytClips = {};
@@ -4234,7 +4234,7 @@ async function loadHQSummary() {
     const automateCards = [
       hqCard({
         id: 'yt-automate',
-        icon: '📺',
+        icon: '',
         title: 'YouTube Automate Studio',
         color: ytClips.youtubeConnected ? ((ytClips.running || 0) > 0 ? 'amber' : 'green') : 'amber',
         badge: ytClips.youtubeConnected ? 'Connected' : 'Not Configured',
@@ -4251,7 +4251,7 @@ async function loadHQSummary() {
       }),
       hqCard({
         id: 'reel-web',
-        icon: '🕸️',
+        icon: '',
         title: 'Reel Knowledge Web',
         color: (reelWeb.processingCount || 0) > 0 ? 'amber' : 'green',
         badge: 'Obsidian Map',
@@ -4268,7 +4268,7 @@ async function loadHQSummary() {
       }),
       hqCard({
         id: 'cookies-b64',
-        icon: '🍪',
+        icon: '',
         title: 'YT Cookies → Base64',
         color: 'amber',
         badge: 'YT_COOKIES_B64',
@@ -4288,7 +4288,7 @@ async function loadHQSummary() {
     return;
   }
 
-  if (titleEl) titleEl.textContent = '🏠 Bob HQ';
+  if (titleEl) titleEl.textContent = 'Bob HQ';
   if (subEl) subEl.textContent = 'Interconnected headquarters: saare modules ek nazar me, har ek ka apna alag mind.';
 
   grid.innerHTML = '<div class="empty-msg">Loading HQ…</div>';
@@ -4315,13 +4315,13 @@ function renderHQ(data) {
   const discMeta = disc.enabled === false ? 'auto-scan: paused' : `auto-scan: ${nextScanText} · 4-day cycle`;
 
   const cards = [
-    hqCard({ id: 'keys', icon: '🔑', title: 'Keys Limit', color: 'amber', badge: 'OpenRouter', meta: 'key health · auto-refresh', items: [], action: 'Open Keys Management' }),
-    hqCard({ id: 'hackathons', icon: '🏆', title: 'Hackathons', color: (hacks.active || 0) > 0 ? 'green' : 'amber', badge: `${hacks.count || 0}`, meta: `active ${hacks.active || 0} · tracking ${hacks.tracking || 0} · 🟢 ${hacks.participating || 0}`, items: (hacks.items || []).slice(0, 3).map(h => ({ text: h.title, sub: `${h.status} · ${fmtDate(h.endDate)}`, dot: h.statusColor })), action: 'Open Hackathon Workspace' }),
-    hqCard({ id: 'stalking', icon: '🕵️', title: 'Developer Radar', color: (stalks.researching || 0) > 0 ? 'amber' : 'green', badge: `${stalks.count || 0}`, meta: `ready ${stalks.ready || 0} · researching ${stalks.researching || 0}`, items: (stalks.items || []).slice(0, 3).map(s => ({ text: s.name, sub: s.status, dot: s.status === 'ready' ? 'green' : (s.status === 'researching' ? 'amber' : 'grey') })), action: 'Open Developer Radar' }),
-    hqCard({ id: 'routines', icon: '⏰', title: 'Routines', color: (routs.dueSoon || 0) > 0 ? 'green' : 'amber', badge: `${routs.active || 0} active`, meta: `total ${routs.count || 0} · due soon ${routs.dueSoon || 0}`, items: (routs.items || []).slice(0, 3).map(r => ({ text: r.title, sub: `${r.workspace || ''} · every ${r.intervalHours}h`, dot: r.active ? 'green' : 'grey' })), action: 'Open Routines Engine' }),
-    hqCard({ id: 'memory', icon: '🧠', title: 'Memory', color: 'green', badge: `${facts.length} facts`, meta: `months ${months.length}`, items: facts.slice(0, 3).map(f => ({ text: f.text, sub: '', dot: 'green' })), action: 'Open Memory Workspace' }),
-    hqCard({ id: 'files', icon: '📁', title: 'Files', color: 'grey', badge: `${files.length}`, meta: 'uploaded files', items: files.slice(0, 3).map(f => ({ text: f.filename || f.id, sub: '', dot: 'grey' })), action: 'Open Files Workspace' }),
-    hqCard({ id: 'live', icon: '⚡', title: 'Hackathon Radar', color: disc.enabled === false ? 'amber' : 'green', badge: `${disc.count || 0} discovered`, meta: discMeta, items: (disc.items || []).map(d => ({ text: d.title, sub: `${d.platform} · ${d.prize || 'open'}`, dot: 'green' })), action: 'Open Hackathon Radar' }),
+    hqCard({ id: 'keys', icon: '', title: 'Keys Limit', color: 'amber', badge: 'OpenRouter', meta: 'key health · auto-refresh', items: [], action: 'Open Keys Management' }),
+    hqCard({ id: 'hackathons', icon: '', title: 'Hackathons', color: (hacks.active || 0) > 0 ? 'green' : 'amber', badge: `${hacks.count || 0}`, meta: `active ${hacks.active || 0} · tracking ${hacks.tracking || 0} · ${hacks.participating || 0}`, items: (hacks.items || []).slice(0, 3).map(h => ({ text: h.title, sub: `${h.status} · ${fmtDate(h.endDate)}`, dot: h.statusColor })), action: 'Open Hackathon Workspace' }),
+    hqCard({ id: 'stalking', icon: '', title: 'Developer Radar', color: (stalks.researching || 0) > 0 ? 'amber' : 'green', badge: `${stalks.count || 0}`, meta: `ready ${stalks.ready || 0} · researching ${stalks.researching || 0}`, items: (stalks.items || []).slice(0, 3).map(s => ({ text: s.name, sub: s.status, dot: s.status === 'ready' ? 'green' : (s.status === 'researching' ? 'amber' : 'grey') })), action: 'Open Developer Radar' }),
+    hqCard({ id: 'routines', icon: '', title: 'Routines', color: (routs.dueSoon || 0) > 0 ? 'green' : 'amber', badge: `${routs.active || 0} active`, meta: `total ${routs.count || 0} · due soon ${routs.dueSoon || 0}`, items: (routs.items || []).slice(0, 3).map(r => ({ text: r.title, sub: `${r.workspace || ''} · every ${r.intervalHours}h`, dot: r.active ? 'green' : 'grey' })), action: 'Open Routines Engine' }),
+    hqCard({ id: 'memory', icon: '', title: 'Memory', color: 'green', badge: `${facts.length} facts`, meta: `months ${months.length}`, items: facts.slice(0, 3).map(f => ({ text: f.text, sub: '', dot: 'green' })), action: 'Open Memory Workspace' }),
+    hqCard({ id: 'files', icon: '', title: 'Files', color: 'grey', badge: `${files.length}`, meta: 'uploaded files', items: files.slice(0, 3).map(f => ({ text: f.filename || f.id, sub: '', dot: 'grey' })), action: 'Open Files Workspace' }),
+    hqCard({ id: 'live', icon: '', title: 'Hackathon Radar', color: disc.enabled === false ? 'amber' : 'green', badge: `${disc.count || 0} discovered`, meta: discMeta, items: (disc.items || []).map(d => ({ text: d.title, sub: `${d.platform} · ${d.prize || 'open'}`, dot: 'green' })), action: 'Open Hackathon Radar' }),
   ];
 
   grid.innerHTML = `<div class="hq-grid-inner">${cards.join('')}</div>`;
@@ -4387,9 +4387,9 @@ async function loadHackathons() {
 function getCountdownBadge(h) {
   const now = Date.now();
   if (h.status === 'ended' || (h.endDate && h.endDate < now)) {
-    if (!h.endDate) return `<span class="hack-countdown ended">🏁 Ended</span>`;
+    if (!h.endDate) return `<span class="hack-countdown ended">Ended</span>`;
     const daysAgo = Math.floor((now - h.endDate) / (1000 * 60 * 60 * 24));
-    return `<span class="hack-countdown ended">🏁 Ended ${daysAgo > 0 ? daysAgo + 'd ago' : 'today'}</span>`;
+    return `<span class="hack-countdown ended">Ended ${daysAgo > 0 ? daysAgo + 'd ago' : 'today'}</span>`;
   }
 
   // Live hackathon
@@ -4397,7 +4397,7 @@ function getCountdownBadge(h) {
     const msLeft = h.endDate - now;
     const days = Math.floor(msLeft / (1000 * 60 * 60 * 24));
     const hrs = Math.floor((msLeft % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
-    return `<span class="hack-countdown live">🟢 Live! Ends in ${days > 0 ? days + 'd ' : ''}${hrs}h</span>`;
+    return `<span class="hack-countdown live">Live! Ends in ${days > 0 ? days + 'd ' : ''}${hrs}h</span>`;
   }
 
   // Upcoming hackathon
@@ -4405,16 +4405,16 @@ function getCountdownBadge(h) {
     const msToStart = h.startDate - now;
     const days = Math.floor(msToStart / (1000 * 60 * 60 * 24));
     const hrs = Math.floor((msToStart % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
-    return `<span class="hack-countdown upcoming">⏳ Starts in ${days > 0 ? days + 'd ' : ''}${hrs}h</span>`;
+    return `<span class="hack-countdown upcoming">Starts in ${days > 0 ? days + 'd ' : ''}${hrs}h</span>`;
   }
 
   if (h.endDate) {
     const msLeft = h.endDate - now;
     const days = Math.floor(msLeft / (1000 * 60 * 60 * 24));
-    return `<span class="hack-countdown active">🗓 ${days}d left</span>`;
+    return `<span class="hack-countdown active">${days}d left</span>`;
   }
 
-  return `<span class="hack-countdown active">🟢 Active</span>`;
+  return `<span class="hack-countdown active">Active</span>`;
 }
 
 function renderHackList() {
@@ -4424,7 +4424,7 @@ function renderHackList() {
   if (!hackathonsCache.length) {
     list.innerHTML = `
       <div class="empty-msg">
-        <p>🏆 No hackathons yet.</p>
+        <p>No hackathons yet.</p>
         <p style="font-size:12px; opacity:0.8; margin-top:4px;">Main Bob chat me hackathon details paste karo ya "＋ Add Hackathon" button use karo!</p>
       </div>`;
     return;
@@ -4460,16 +4460,16 @@ function renderHackList() {
         </div>
         <div class="ws-item-meta-row">
           ${countdown}
-          <span class="ws-item-sub">${escHtml(h.source || 'manual')}${h.prize ? ' · 💰 ' + escHtml(h.prize) : ''}</span>
+          <span class="ws-item-sub">${escHtml(h.source || 'manual')}${h.prize ? ' ·' + escHtml(h.prize) : ''}</span>
         </div>
         <div class="ws-item-actions">
           <label class="ws-toggle" title="Participating → Bob AI Chat Context">
-            <input type="checkbox" ${h.participating ? 'checked' : ''} data-act="participating" /> <span>🟢 Participate</span>
+            <input type="checkbox" ${h.participating ? 'checked' : ''} data-act="participating" /> <span>Participate</span>
           </label>
           <label class="ws-toggle" title="Auto-track routine">
-            <input type="checkbox" ${h.tracking ? 'checked' : ''} data-act="tracking" /> <span>🔁 Track</span>
+            <input type="checkbox" ${h.tracking ? 'checked' : ''} data-act="tracking" /> <span>Track</span>
           </label>
-          <button class="ws-del" data-id="${h.id}" title="Delete">🗑</button>
+          <button class="ws-del" data-id="${h.id}" title="Delete"></button>
         </div>
       </div>`;
   };
@@ -4479,7 +4479,7 @@ function renderHackList() {
   if (endedHacks.length) {
     html += `
       <div class="ws-section-divider">
-        <span>🏁 Attempted / Past Hackathons (${endedHacks.length})</span>
+        <span>Attempted / Past Hackathons (${endedHacks.length})</span>
       </div>
       ${endedHacks.map(renderItem).join('')}
     `;
@@ -4535,7 +4535,7 @@ async function selectHack(id) {
 
 function resetHackChat() {
   document.getElementById('hack-chat-header').innerHTML = '<span>Select a hackathon or describe a new one below</span>';
-  document.getElementById('hack-chat-messages').innerHTML = '<div class="empty-msg">💬 Koi hackathon describe karo — Bob list me add kar dega. Ya left me se select karo.</div>';
+  document.getElementById('hack-chat-messages').innerHTML = '<div class="empty-msg">Koi hackathon describe karo — Bob list me add kar dega. Ya left me se select karo.</div>';
   document.getElementById('hack-chat-input').disabled = false;
   document.getElementById('hack-chat-input').placeholder = 'Hackathon describe karo ya left me se select karo…';
   document.getElementById('hack-send-btn').disabled = false;
@@ -4544,13 +4544,13 @@ function resetHackChat() {
   document.getElementById('hack-knowledge').innerHTML = '<div class="empty-msg">Right side me hackathon ka knowledge panel khulega.</div>';
 }
 
-// 📋 Paste complete hackathon info / announcement button handler
+// Paste complete hackathon info / announcement button handler
 document.getElementById('paste-hack-btn')?.addEventListener('click', () => {
-  openModal('📋 Paste Hackathon Announcement / Info', `
+  openModal('Paste Hackathon Announcement / Info', `
     <div class="modal-form">
       <p style="font-size:12px; color:var(--text2); margin:0;">WhatsApp, LinkedIn ya website se poora hackathon text paste karo — Bob khud dates, prizes, rules parse kar lega!</p>
-      <textarea id="paste-hack-text" rows="8" placeholder="Example:\n🚀 ViCodathon 2026 – India's AI-First Vibe Coding Hackathon\n🏆 Prize Pool up to ₹20,000\n📅 Deadline: 6 August 2026\n🔗 Register Now: https://www.abtalks.in/..."></textarea>
-      <button id="paste-hack-submit" class="btn-primary" style="width:100%;">⚡ Auto-Parse & Add Hackathon</button>
+      <textarea id="paste-hack-text" rows="8" placeholder="Example:\n ViCodathon 2026 – India's AI-First Vibe Coding Hackathon\n Prize Pool up to ₹20,000\n Deadline: 6 August 2026\n Register Now: https://www.abtalks.in/..."></textarea>
+      <button id="paste-hack-submit" class="btn-primary" style="width:100%;">Auto-Parse & Add Hackathon</button>
     </div>
   `);
 
@@ -4559,7 +4559,7 @@ document.getElementById('paste-hack-btn')?.addEventListener('click', () => {
     if (!rawText) { alert('Please paste hackathon details text first.'); return; }
     const submitBtn = document.getElementById('paste-hack-submit');
     submitBtn.disabled = true;
-    submitBtn.textContent = '⏳ Parsing with AI…';
+    submitBtn.textContent = 'Parsing with AI…';
     try {
       const { parsed } = await apiFetch('/api/hackathons/parse', {
         method: 'POST',
@@ -4580,7 +4580,7 @@ document.getElementById('paste-hack-btn')?.addEventListener('click', () => {
     } catch (err) {
       alert('Parse failed: ' + err.message);
       submitBtn.disabled = false;
-      submitBtn.textContent = '⚡ Auto-Parse & Add Hackathon';
+      submitBtn.textContent = 'Auto-Parse & Add Hackathon';
     }
   });
 });
@@ -4589,29 +4589,29 @@ function renderHackKnowledge(h) {
   const el = document.getElementById('hack-knowledge');
   const k = h.knowledge || {};
   el.innerHTML = `
-    <div class="ws-kb-block"><div class="ws-kb-label">📝 Problem Statement</div><div>${escHtml(k.summary || h.description || '—')}</div></div>
-    <div class="ws-kb-block"><div class="ws-kb-label">🗓 Dates</div><div>${escHtml((k.dates || []).join(' · ') || (fmtDate(h.startDate) + ' → ' + fmtDate(h.endDate)))}</div></div>
-    <div class="ws-kb-block"><div class="ws-kb-label">💰 Prize</div><div>${escHtml((k.prizes || []).join(' · ') || h.prize || '—')}</div></div>
-    <div class="ws-kb-block"><div class="ws-kb-label">🏛 Mode</div><div>${escHtml(k.mode || h.mode || 'unknown')}</div></div>
-    ${(k.rules || []).length ? `<div class="ws-kb-block"><div class="ws-kb-label">📜 Rules</div><div>${k.rules.map(r => escHtml(r)).join('<br/>')}</div></div>` : ''}
-    ${k.eligibility && String(k.eligibility).trim() ? `<div class="ws-kb-block"><div class="ws-kb-label">🎓 Eligibility</div><div>${escHtml(Array.isArray(k.eligibility) ? k.eligibility.join(', ') : k.eligibility)}</div></div>` : ''}
-    ${k.teamSize ? `<div class="ws-kb-block"><div class="ws-kb-label">👥 Team Size</div><div>${escHtml(k.teamSize)}</div></div>` : ''}
-    ${k.winners && String(k.winners).trim() ? `<div class="ws-kb-block"><div class="ws-kb-label">🏅 Past Winners</div><div>${escHtml(Array.isArray(k.winners) ? k.winners.join(', ') : k.winners)}</div></div>` : ''}
-    ${(k.links || []).length ? `<div class="ws-kb-block"><div class="ws-kb-label">🔗 Sources</div><div>${k.links.map(l => `<a href="${escHtml(sanitizeHref(l))}" target="_blank" rel="noopener noreferrer">${escHtml(l)}</a>`).join('<br/>')}</div></div>` : ''}
-    ${k.fromText ? `<div style="font-size:11px;color:var(--text3);margin-top:4px;">📋 Updated from pasted text</div>` : ''}
-    ${k.scrapedAt ? `<div style="font-size:11px;color:var(--text3);">🕐 Last updated: ${new Date(k.scrapedAt).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})}</div>` : ''}
-    <button class="btn-small" id="re-scrape-hack" style="width:100%;margin-top:8px;">🔄 Re-scrape Knowledge</button>
-    <button class="btn-small" id="paste-knowledge-btn" style="width:100%;margin-top:4px;opacity:0.85;">📋 Paste Announcement → Update</button>
+    <div class="ws-kb-block"><div class="ws-kb-label">Problem Statement</div><div>${escHtml(k.summary || h.description || '—')}</div></div>
+    <div class="ws-kb-block"><div class="ws-kb-label">Dates</div><div>${escHtml((k.dates || []).join(' · ') || (fmtDate(h.startDate) + ' → ' + fmtDate(h.endDate)))}</div></div>
+    <div class="ws-kb-block"><div class="ws-kb-label">Prize</div><div>${escHtml((k.prizes || []).join(' · ') || h.prize || '—')}</div></div>
+    <div class="ws-kb-block"><div class="ws-kb-label">Mode</div><div>${escHtml(k.mode || h.mode || 'unknown')}</div></div>
+    ${(k.rules || []).length ? `<div class="ws-kb-block"><div class="ws-kb-label">Rules</div><div>${k.rules.map(r => escHtml(r)).join('<br/>')}</div></div>` : ''}
+    ${k.eligibility && String(k.eligibility).trim() ? `<div class="ws-kb-block"><div class="ws-kb-label">Eligibility</div><div>${escHtml(Array.isArray(k.eligibility) ? k.eligibility.join(', ') : k.eligibility)}</div></div>` : ''}
+    ${k.teamSize ? `<div class="ws-kb-block"><div class="ws-kb-label">Team Size</div><div>${escHtml(k.teamSize)}</div></div>` : ''}
+    ${k.winners && String(k.winners).trim() ? `<div class="ws-kb-block"><div class="ws-kb-label">Past Winners</div><div>${escHtml(Array.isArray(k.winners) ? k.winners.join(', ') : k.winners)}</div></div>` : ''}
+    ${(k.links || []).length ? `<div class="ws-kb-block"><div class="ws-kb-label">Sources</div><div>${k.links.map(l => `<a href="${escHtml(sanitizeHref(l))}" target="_blank" rel="noopener noreferrer">${escHtml(l)}</a>`).join('<br/>')}</div></div>` : ''}
+    ${k.fromText ? `<div style="font-size:11px;color:var(--text3);margin-top:4px;">Updated from pasted text</div>` : ''}
+    ${k.scrapedAt ? `<div style="font-size:11px;color:var(--text3);">Last updated: ${new Date(k.scrapedAt).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})}</div>` : ''}
+    <button class="btn-small" id="re-scrape-hack" style="width:100%;margin-top:8px;">Re-scrape Knowledge</button>
+    <button class="btn-small" id="paste-knowledge-btn" style="width:100%;margin-top:4px;opacity:0.85;">Paste Announcement → Update</button>
   `;
 
   // ── Re-scrape button ──────────────────────────────────────────
   const rs = document.getElementById('re-scrape-hack');
   if (rs) rs.addEventListener('click', async () => {
     const hackId = h.id;
-    rs.disabled = true; rs.textContent = '⏳ Scraping…';
+    rs.disabled = true; rs.textContent = 'Scraping…';
     const safetyTimer = setTimeout(() => {
       const btn = document.getElementById('re-scrape-hack');
-      if (btn) { btn.disabled = false; btn.textContent = '🔄 Re-scrape Knowledge'; }
+      if (btn) { btn.disabled = false; btn.textContent = 'Re-scrape Knowledge'; }
     }, 30000);
     try {
       // Use the response directly — no need to reload everything
@@ -4626,7 +4626,7 @@ function renderHackKnowledge(h) {
       clearTimeout(safetyTimer);
       alert('Scrape failed: ' + err.message);
       const btn = document.getElementById('re-scrape-hack');
-      if (btn) { btn.disabled = false; btn.textContent = '🔄 Re-scrape Knowledge'; }
+      if (btn) { btn.disabled = false; btn.textContent = 'Re-scrape Knowledge'; }
     }
   });
 
@@ -4634,18 +4634,18 @@ function renderHackKnowledge(h) {
   const pb = document.getElementById('paste-knowledge-btn');
   if (pb) pb.addEventListener('click', () => {
     const hackId = h.id;
-    openModal('📋 Paste Announcement → Update Knowledge', `
+    openModal('Paste Announcement → Update Knowledge', `
       <div class="modal-form">
         <p style="font-size:12px;color:var(--text2);margin:0 0 8px;">WhatsApp / LinkedIn / website se hackathon announcement paste karo — Bob knowledge panel update kar dega bina scraping ke!</p>
-        <textarea id="paste-kb-text" rows="8" placeholder="🚀 ViCodathon 2026...&#10;Prize ₹20,000&#10;Aug 7-9 2026..."></textarea>
-        <button id="paste-kb-submit" class="btn-primary" style="width:100%;">⚡ Update Knowledge</button>
+        <textarea id="paste-kb-text" rows="8" placeholder="ViCodathon 2026...&#10;Prize ₹20,000&#10;Aug 7-9 2026..."></textarea>
+        <button id="paste-kb-submit" class="btn-primary" style="width:100%;">Update Knowledge</button>
       </div>
     `);
     document.getElementById('paste-kb-submit').addEventListener('click', async () => {
       const rawText = document.getElementById('paste-kb-text').value.trim();
       if (!rawText) { alert('Kuch paste karo pehle!'); return; }
       const btn = document.getElementById('paste-kb-submit');
-      btn.disabled = true; btn.textContent = '⏳ Parsing…';
+      btn.disabled = true; btn.textContent = 'Parsing…';
       try {
         const { hackathon: updated } = await apiFetch(`/api/hackathons/${hackId}/knowledge-from-text`, {
           method: 'POST',
@@ -4659,7 +4659,7 @@ function renderHackKnowledge(h) {
         renderHackKnowledge(updated);
       } catch (err) {
         alert('Failed: ' + err.message);
-        btn.disabled = false; btn.textContent = '⚡ Update Knowledge';
+        btn.disabled = false; btn.textContent = 'Update Knowledge';
       }
     });
   });
@@ -4688,7 +4688,7 @@ async function sendHackMessage() {
       const fileName = uploadedRecord.originalName || fileToUpload.name || 'file';
       const fileUrl = uploadedRecord.url || '';
       const extracted = uploadedRecord.extractedText ? `\n\n[File Content: ${uploadedRecord.extractedText.slice(0, 3000)}]` : '';
-      text = text ? `📄 Attached File: ${fileName} (${fileUrl})\n${text}${extracted}` : `📄 Attached File: ${fileName} (${fileUrl})${extracted}`;
+      text = text ? `Attached File: ${fileName} (${fileUrl})\n${text}${extracted}` : `Attached File: ${fileName} (${fileUrl})${extracted}`;
     }
     clearPendingHackFile();
     clearPastedHackImage();
@@ -4702,7 +4702,7 @@ async function sendHackMessage() {
     // No hackathon selected → parse text with AI, then create in DB, then select
     const loadingMsg = document.createElement('div');
     loadingMsg.className = 'ws-msg assistant';
-    loadingMsg.innerHTML = '<div class="ws-msg-role">Bob 🏆</div><div class="ws-msg-text">⏳ Hackathon details parse kar raha hu…</div>';
+    loadingMsg.innerHTML = '<div class="ws-msg-role">Bob</div><div class="ws-msg-text">Hackathon details parse kar raha hu…</div>';
     el.appendChild(loadingMsg); el.scrollTop = el.scrollHeight;
     try {
       // Step 1: AI extracts structured fields from raw text
@@ -4728,10 +4728,10 @@ async function sendHackMessage() {
       el.removeChild(loadingMsg);
       await loadHackathons();
       await selectHack(String(hackathon.id));
-      appendWsMsg(el, 'assistant', 'Bob 🏆', `✅ "${hackathon.title}" list me add ho gaya! Ab tum directly iske baare me chat kar sakte ho. Left me dikhe ga.\n\n📅 Dates: ${hackathon.startDate ? new Date(hackathon.startDate).toLocaleDateString() : '?'} → ${hackathon.endDate ? new Date(hackathon.endDate).toLocaleDateString() : '?'}\n💰 Prize: ${hackathon.prize || '—'}`);
+      appendWsMsg(el, 'assistant', 'Bob', `"${hackathon.title}" list me add ho gaya! Ab tum directly iske baare me chat kar sakte ho. Left me dikhe ga.\n\n Dates: ${hackathon.startDate ? new Date(hackathon.startDate).toLocaleDateString() : '?'} → ${hackathon.endDate ? new Date(hackathon.endDate).toLocaleDateString() : '?'}\n Prize: ${hackathon.prize || '—'}`);
     } catch (err) {
       try { el.removeChild(loadingMsg); } catch(_) {}
-      appendWsMsg(el, 'assistant', 'Bob 🏆', '⚠️ ' + err.message);
+      appendWsMsg(el, 'assistant', 'Bob', '' + err.message);
     }
     input.disabled = false; input.focus();
     return;
@@ -4740,13 +4740,13 @@ async function sendHackMessage() {
   // Hackathon selected → normal workspace chat
   const loadingMsg = document.createElement('div');
   loadingMsg.className = 'ws-msg assistant';
-  loadingMsg.innerHTML = '<div class="ws-msg-role">Bob 🏆</div><div class="ws-msg-text">⏳ Thinking…</div>';
+  loadingMsg.innerHTML = '<div class="ws-msg-role">Bob</div><div class="ws-msg-text">Thinking…</div>';
   el.appendChild(loadingMsg); el.scrollTop = el.scrollHeight;
 
   try {
     const data = await apiFetch(`/api/hackathons/${currentHack.id}/chat`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: text }) });
     try { el.removeChild(loadingMsg); } catch(_) {}
-    appendWsMsg(el, 'assistant', 'Bob 🏆', data.reply);
+    appendWsMsg(el, 'assistant', 'Bob', data.reply);
 
     // ── Knowledge auto-updated from pasted announcement ──────────────
     if (data.knowledgeUpdated) {
@@ -4754,7 +4754,7 @@ async function sendHackMessage() {
       if (lastMsg) {
         const badge = document.createElement('div');
         badge.style.cssText = 'margin-top:8px;padding:4px 10px;background:rgba(74,222,128,0.15);border:1px solid rgba(74,222,128,0.4);border-radius:6px;font-size:11px;color:#4ade80;display:inline-block;';
-        badge.textContent = '📚 Knowledge panel updated from your paste!';
+        badge.textContent = 'Knowledge panel updated from your paste!';
         lastMsg.appendChild(badge);
       }
       try {
@@ -4767,13 +4767,13 @@ async function sendHackMessage() {
     }
   } catch (err) {
     try { el.removeChild(loadingMsg); } catch(_) {}
-    appendWsMsg(el, 'assistant', 'Bob 🏆', '⚠️ ' + err.message);
+    appendWsMsg(el, 'assistant', 'Bob', '' + err.message);
   }
   input.disabled = false; input.focus();
 }
 
 function openAddHackathonModal() {
-  openModal('➕ Add Hackathon', `
+  openModal('Add Hackathon', `
     <div class="modal-form">
       <label>Title *<input id="mk-title" type="text" placeholder="Smart India Hackathon 2026" /></label>
       <label>Link<input id="mk-link" type="url" placeholder="https://unstop.com/..." /></label>
@@ -4782,8 +4782,8 @@ function openAddHackathonModal() {
         <label>End Date<input id="mk-end" type="date" /></label>
       </div>
       <div class="modal-row">
-        <label class="modal-check"><input id="mk-participating" type="checkbox" /> 🟢 Participating</label>
-        <label class="modal-check"><input id="mk-tracking" type="checkbox" checked /> 🔁 Auto-track (3-day routine)</label>
+        <label class="modal-check"><input id="mk-participating" type="checkbox" />Participating</label>
+        <label class="modal-check"><input id="mk-tracking" type="checkbox" checked />Auto-track (3-day routine)</label>
       </div>
       <button id="mk-save" class="btn-primary" style="width:100%;">Save Hackathon</button>
     </div>`);
@@ -4855,7 +4855,7 @@ function renderSeoList() {
   if (tabCountEl) tabCountEl.textContent = seoSitesCache.length;
   const list = document.getElementById('seo-list');
   if (!seoSitesCache.length) {
-    list.innerHTML = `<div class="empty-msg">🔍 Abhi koi website add nahi hui. Upar URL daal kar basic SEO audit chalao.</div>`;
+    list.innerHTML = `<div class="empty-msg">Abhi koi website add nahi hui. Upar URL daal kar basic SEO audit chalao.</div>`;
     return;
   }
   list.innerHTML = seoSitesCache.map(s => {
@@ -4872,8 +4872,8 @@ function renderSeoList() {
           <span class="ws-item-sub">${escHtml(s.url)}</span>
         </div>
         <div class="ws-item-actions">
-          <span style="font-size:11px;color:var(--text2);font-weight:600;">${typeof score === 'number' ? '📈 ' + score + '/100' : '— not audited'}</span>
-          <button class="ws-del" data-id="${s.id}" title="Delete website">🗑</button>
+          <span style="font-size:11px;color:var(--text2);font-weight:600;">${typeof score === 'number' ? '' + score + '/100' : '— not audited'}</span>
+          <button class="ws-del" data-id="${s.id}" title="Delete website"></button>
         </div>
       </div>`;
   }).join('');
@@ -4901,7 +4901,7 @@ function resetSeoChat() {
   const header = document.getElementById('seo-chat-header');
   if (header) header.innerHTML = `<span>Select a site to open its SEO chat</span>`;
   const msgs = document.getElementById('seo-chat-messages');
-  if (msgs) msgs.innerHTML = `<div class="empty-msg">👈 Koi website chuno — uski SEO audit discuss karo.</div>`;
+  if (msgs) msgs.innerHTML = `<div class="empty-msg">Koi website chuno — uski SEO audit discuss karo.</div>`;
   const input = document.getElementById('seo-chat-input');
   if (input) { input.disabled = true; input.placeholder = 'Pehle koi website select karo…'; }
   const sendBtn = document.getElementById('seo-send-btn');
@@ -4935,7 +4935,7 @@ async function selectSeo(id) {
 
   const score = site.lastScore;
   const header = document.getElementById('seo-chat-header');
-  if (header) header.innerHTML = `<span>🔍 ${escHtml(site.domain || site.url)}</span>${typeof score === 'number' ? `<span class="ws-chat-header-status ${seoScoreClass(score)}">${score}/100</span>` : ''}`;
+  if (header) header.innerHTML = `<span>${escHtml(site.domain || site.url)}</span>${typeof score === 'number' ? `<span class="ws-chat-header-status ${seoScoreClass(score)}">${score}/100</span>` : ''}`;
 
   const input = document.getElementById('seo-chat-input');
   if (input) { input.disabled = false; input.placeholder = 'Website ke SEO issues aur problems ke baare me poochho…'; }
@@ -5049,24 +5049,24 @@ function renderSeoAudit(site) {
 
   el.innerHTML = `
     <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">
-      ${opTab('dash', true, '📊 Dashboard')}
-      ${opTab('issues', false, '⚠️ Issues (' + allIssues.length + ')')}
-      ${opTab('strengths', false, '✅ Strengths')}
-      ${opTab('topics', false, '🗺 16-Topics')}
-      ${opTab('pages', false, '🗂️ Pages (' + ((a.crawledPages || []).length) + ')')}
-      ${opTab('keywords', false, '🔑 Keywords')}
+      ${opTab('dash', true, 'Dashboard')}
+      ${opTab('issues', false, 'Issues (' + allIssues.length + ')')}
+      ${opTab('strengths', false, 'Strengths')}
+      ${opTab('topics', false, '16-Topics')}
+      ${opTab('pages', false, 'Pages (' + ((a.crawledPages || []).length) + ')')}
+      ${opTab('keywords', false, 'Keywords')}
     </div>
     <div class="seo-op-pane" data-seopath="dash">
       <div class="ws-kb-block" style="text-align:center;">
         <div style="font-size:44px;font-weight:800;color:${seoScoreColor(score)};line-height:1.1;">${typeof score === 'number' ? score + '<span style="font-size:16px;">/100</span>' : '—'}</div>
         ${seoSparkline(site.history)}
         <div style="font-size:11px;color:var(--text3);">${typeof a.pagesFound === 'number' ? a.pagesFound + ' pages audited · ' : ''}${a.auditedAt ? new Date(a.auditedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) : ''}</div>
-        ${a.crawl && a.crawl.crawled != null ? `<div style="font-size:11px;color:var(--text3);margin-top:2px;">Crawl: ${a.crawl.crawled} page(s) crawled${a.crawl.truncated ? ' · ⚠ time limit hit' : ' · all discovered pages' }${a.crawl.tookMs ? ' · ' + (a.crawl.tookMs / 1000).toFixed(1) + 's' : ''} | ${a.crawl.seedsFromSitemap || 0} from sitemap · ${a.crawl.seedsFromLinks || 0} from homepage links</div>` : ''}
+        ${a.crawl && a.crawl.crawled != null ? `<div style="font-size:11px;color:var(--text3);margin-top:2px;">Crawl: ${a.crawl.crawled} page(s) crawled${a.crawl.truncated ? ' · time limit hit' : ' · all discovered pages' }${a.crawl.tookMs ? ' · ' + (a.crawl.tookMs / 1000).toFixed(1) + 's' : ''} | ${a.crawl.seedsFromSitemap || 0} from sitemap · ${a.crawl.seedsFromLinks || 0} from homepage links</div>` : ''}
       </div>
-      <!-- ✨ Level 4: Token-Optimized AI Action Plan -->
+      <!-- Level 4: Token-Optimized AI Action Plan -->
       <div class="ws-kb-block" style="background: linear-gradient(135deg, rgba(var(--accent-rgb),0.1), rgba(0,0,0,0.3)); border: 1px solid rgba(var(--accent-rgb),0.25); border-radius: 8px; padding: 12px;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
-          <span style="font-weight:700;font-size:12px;color:var(--text1);">✨ Bob AI Master Plan</span>
+          <span style="font-weight:700;font-size:12px;color:var(--text1);">Bob AI Master Plan</span>
           ${(a.aiActionPlan) ? '<span style="font-size:10px;color:var(--green);font-weight:700;padding:2px 6px;border-radius:4px;background:rgba(52,211,153,0.12);">✓ Ready in Chat</span>' : ''}
         </div>
         <div style="font-size:11px;color:var(--text2);margin-zero:6px 0 10px;line-height:1.45;">
@@ -5078,42 +5078,42 @@ function renderSeoAudit(site) {
           ? `<div class="md-content" style="max-height:230px;overflow-y:auto;margin-bottom:10px;font-size:11.5px;color:var(--text1);line-height:1.55;background:rgba(0,0,0,0.28);border:1px solid rgba(var(--accent-rgb),0.2);border-radius:6px;padding:10px 12px;">${renderTextContent(a.aiActionPlan.text)}</div>`
           : ''}
         <button class="btn-small btn-primary" id="seo-generate-ai-plan" style="width:100%;font-weight:700;box-shadow: 0 2px 10px rgba(var(--accent-rgb),0.35);">
-          ${(a.aiActionPlan) ? '💬 View / Re-Generate in Chat' : '✨ Generate AI Action Plan in Chat'}
+          ${(a.aiActionPlan) ? 'View / Re-Generate in Chat' : 'Generate AI Action Plan in Chat'}
         </button>
       </div>
 
       <!-- Level 3: Google SERP emulator + Core Web Vitals -->
-      <div class="ws-kb-block"><div class="ws-kb-label">🔍 Google Search Preview</div>
+      <div class="ws-kb-block"><div class="ws-kb-label">Google Search Preview</div>
         <div style="background:#ffffff;color:#202124;border-radius:6px;padding:10px 12px;margin-top:4px;font-family:'Segoe UI',Arial,sans-serif;">
-          <div style="display:flex;gap:6px;align-items:center;font-size:10px;color:#5f6368;"><span>🌐</span><span>${escHtml(serpCrumb)}</span></div>
+          <div style="display:flex;gap:6px;align-items:center;font-size:10px;color:#5f6368;"><span></span><span>${escHtml(serpCrumb)}</span></div>
           <div style="font-size:15px;line-height:1.25;color:#1a0dab;margin:2px 0;">${escHtml(serpTitle)}</div>
           <div style="font-size:11px;line-height:1.45;">${escHtml(serpSnippet)}</div>
         </div>
         <div style="font-size:10px;color:var(--text3);margin-top:6px;">Google index par aapka site aise dikhega (title • meta description • URL).</div>
       </div>
 
-      <div class="ws-kb-block"><div class="ws-kb-label">⚡ Core Web Vitals ${psLive ? '<span style="font-size:9px;color:var(--green);font-weight:700;padding:2px 6px;border-radius:4px;background:rgba(52,211,153,0.12);">Google PSI • Mobile</span>' : '<span style="font-size:9px;color:var(--amber);font-weight:700;padding:2px 6px;border-radius:4px;background:rgba(251,191,36,0.12);">Estimate</span>'}</div>
-        ${psPerf != null ? signalRow('🏆 Performance', psPerf + '/100') : ''}
-        ${cwvRow('🎨 LCP', (ps.lcp != null) ? ps.lcp : signals.lcp, 2.5, 4)}
-        ${cwvRow('⚡ FCP', (ps.fcp != null) ? ps.fcp : signals.fcp, 1.8, 3)}
-        ${cwvRow('📐 CLS', (ps.cls != null) ? ps.cls : signals.cls, 0.1, 0.25)}
-        ${cwvRow('🔨 TBT', (ps.tbt != null) ? ps.tbt : signals.tbt, 200, 600)}
-        ${signalRow('📡 Strategy', (ps.strategy != null) ? escHtml(ps.strategy) : 'mobile')}
+      <div class="ws-kb-block"><div class="ws-kb-label">Core Web Vitals ${psLive ? '<span style="font-size:9px;color:var(--green);font-weight:700;padding:2px 6px;border-radius:4px;background:rgba(52,211,153,0.12);">Google PSI • Mobile</span>' : '<span style="font-size:9px;color:var(--amber);font-weight:700;padding:2px 6px;border-radius:4px;background:rgba(251,191,36,0.12);">Estimate</span>'}</div>
+        ${psPerf != null ? signalRow('Performance', psPerf + '/100') : ''}
+        ${cwvRow('LCP', (ps.lcp != null) ? ps.lcp : signals.lcp, 2.5, 4)}
+        ${cwvRow('FCP', (ps.fcp != null) ? ps.fcp : signals.fcp, 1.8, 3)}
+        ${cwvRow('CLS', (ps.cls != null) ? ps.cls : signals.cls, 0.1, 0.25)}
+        ${cwvRow('TBT', (ps.tbt != null) ? ps.tbt : signals.tbt, 200, 600)}
+        ${signalRow('Strategy', (ps.strategy != null) ? escHtml(ps.strategy) : 'mobile')}
       </div>
 
-      <div class="ws-kb-block"><div class="ws-kb-label">🌐 Technical Signals</div>
-        ${signalRow('⚡ TTFB', typeof signals.ttfbMs === 'number' ? signals.ttfbMs + 'ms' : '—')}
-        ${signalRow('📦 Page size', typeof signals.htmlBytes === 'number' ? (signals.htmlBytes / 1024).toFixed(0) + ' KB' : '—')}
-        ${signalRow('🧩 Scripts', typeof signals.scriptSrcCount === 'number' ? signals.scriptSrcCount + ' (' + (signals.blockingScripts ? '⚠️ ' + signals.blockingScripts + ' blocking' : '0 blocking') + ')' : '—')}
-        ${signalRow('🎨 CSS files', typeof signals.cssLinkCount === 'number' ? signals.cssLinkCount : '—')}
-        ${signalRow('🖼 Images', typeof signals.imgCount === 'number' ? signals.imgCount + ' (' + (signals.lazyImages || 0) + ' lazy)' : '—')}
-        ${signalRow('🧱 Semantic tags', typeof signals.semanticCount === 'number' ? signals.semanticCount + '/7' : '—')}
-        ${signalRow('🗺 Sitemap', typeof sitemapCount === 'number' ? sitemapCount + ' URLs' + (sitemapLastmod ? ' (📅 ' + sitemapLastmod + ' lastmod)' : '') : '—')}
-        ${signalRow('🤖 robots.txt', robotsExists ? 'found' : 'missing')}
-        ${typeof signals.hreflangCount === 'number' ? signalRow('🌍 hreflang', signals.hreflangCount + (signals.hreflangCount === 1 ? ' lang' : ' langs')) : ''}
-        ${Array.isArray(signals.schemaTypes) && signals.schemaTypes.length ? signalRow('🧩 Schema', signals.schemaTypes.join(', ')) : ''}
+      <div class="ws-kb-block"><div class="ws-kb-label">Technical Signals</div>
+        ${signalRow('TTFB', typeof signals.ttfbMs === 'number' ? signals.ttfbMs + 'ms' : '—')}
+        ${signalRow('Page size', typeof signals.htmlBytes === 'number' ? (signals.htmlBytes / 1024).toFixed(0) + ' KB' : '—')}
+        ${signalRow('Scripts', typeof signals.scriptSrcCount === 'number' ? signals.scriptSrcCount + ' (' + (signals.blockingScripts ? '' + signals.blockingScripts + ' blocking' : '0 blocking') + ')' : '—')}
+        ${signalRow('CSS files', typeof signals.cssLinkCount === 'number' ? signals.cssLinkCount : '—')}
+        ${signalRow('Images', typeof signals.imgCount === 'number' ? signals.imgCount + ' (' + (signals.lazyImages || 0) + ' lazy)' : '—')}
+        ${signalRow('Semantic tags', typeof signals.semanticCount === 'number' ? signals.semanticCount + '/7' : '—')}
+        ${signalRow('Sitemap', typeof sitemapCount === 'number' ? sitemapCount + ' URLs' + (sitemapLastmod ? ' (' + sitemapLastmod + ' lastmod)' : '') : '—')}
+        ${signalRow('robots.txt', robotsExists ? 'found' : 'missing')}
+        ${typeof signals.hreflangCount === 'number' ? signalRow('hreflang', signals.hreflangCount + (signals.hreflangCount === 1 ? ' lang' : ' langs')) : ''}
+        ${Array.isArray(signals.schemaTypes) && signals.schemaTypes.length ? signalRow('Schema', signals.schemaTypes.join(', ')) : ''}
       </div>
-      <div class="ws-kb-block"><div class="ws-kb-label">⚙️ Site Management</div>
+      <div class="ws-kb-block"><div class="ws-kb-label">Site Management</div>
         <select id="seo-reaudit-freq" style="width:100%;padding:6px;border-radius:6px;background:#00000033;color:var(--text1);border:1px solid #ffffff22;font-size:12px;">
           <option value="0">Off — sirf manual re-audit</option>
           <option value="24">Daily (har 24h)</option>
@@ -5128,7 +5128,7 @@ function renderSeoAudit(site) {
         <div style="display:flex;gap:6px;margin-top:8px;">
           <button class="btn-small" id="seo-export-pdf" title="Save as PDF (print dialog)" style="flex:1;">⤓ PDF</button>
           
-          <button class="btn-small" id="seo-report-btn" title="Download full HTML report" style="flex:1;">📄 HTML</button>
+          <button class="btn-small" id="seo-report-btn" title="Download full HTML report" style="flex:1;">HTML</button>
         </div>
         <button class="btn-small" id="re-audit-seo" style="width:100%;margin-top:8px;padding:6px 0;font-weight:700;">↻ Re-Audit Website</button>
       </div>
@@ -5150,7 +5150,7 @@ function renderSeoAudit(site) {
   if (genPlanBtn) {
     genPlanBtn.addEventListener('click', async () => {
       genPlanBtn.disabled = true;
-      genPlanBtn.textContent = '⏳ Formulating Plan…';
+      genPlanBtn.textContent = 'Formulating Plan…';
       try {
         const res = await apiFetch('/api/seo/' + site.id + '/actionplan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ force: !!(site.audit && site.audit.aiActionPlan) }) });
         if (site.audit) site.audit.aiActionPlan = res.plan;
@@ -5163,14 +5163,14 @@ function renderSeoAudit(site) {
         if (chatFeed) chatFeed.scrollTop = chatFeed.scrollHeight;
       } catch (err) {
         alert('Action plan generation failed: ' + err.message);
-        if (genPlanBtn) { genPlanBtn.disabled = false; genPlanBtn.textContent = '✨ Generate AI Action Plan in Chat'; }
+        if (genPlanBtn) { genPlanBtn.disabled = false; genPlanBtn.textContent = 'Generate AI Action Plan in Chat'; }
       }
     });
   }
 
   const ra = document.getElementById('re-audit-seo');
   if (ra) ra.addEventListener('click', async () => {
-    ra.disabled = true; ra.textContent = '⏳ Auditing…';
+    ra.disabled = true; ra.textContent = 'Auditing…';
     const safetyTimer = setTimeout(() => { if (ra) { ra.disabled = false; ra.textContent = '↻ Re-Audit Website'; } }, 60000);
     try {
       const { site: updated } = await apiFetch('/api/seo/' + site.id + '/analyze', { method: 'POST' });
@@ -5182,7 +5182,7 @@ function renderSeoAudit(site) {
       renderSeoAudit(updated);
       const header = document.getElementById('seo-chat-header');
       if (header && typeof updated.lastScore === 'number') {
-        header.innerHTML = `<span>🔍 ${escHtml(updated.domain || updated.url)}</span><span class="ws-chat-header-status ${seoScoreClass(updated.lastScore)}">${updated.lastScore}/100</span>`;
+        header.innerHTML = `<span>${escHtml(updated.domain || updated.url)}</span><span class="ws-chat-header-status ${seoScoreClass(updated.lastScore)}">${updated.lastScore}/100</span>`;
       }
     } catch (err) {
       clearTimeout(safetyTimer);
@@ -5195,13 +5195,13 @@ function renderSeoAudit(site) {
 
   const expPdf = document.getElementById('seo-export-pdf');
   if (expPdf) expPdf.addEventListener('click', async () => {
-    expPdf.disabled = true; expPdf.textContent = '⏳';
+    expPdf.disabled = true; expPdf.textContent = '';
     try { await seoExportSite(site, 'pdf'); } catch (e) {}
     finally { expPdf.disabled = false; expPdf.textContent = '⤓ PDF'; }
   });
   const expDoc = document.getElementById('seo-export-doc');
   if (expDoc) expDoc.addEventListener('click', async () => {
-    expDoc.disabled = true; expDoc.textContent = '⏳';
+    expDoc.disabled = true; expDoc.textContent = '';
     try { await seoExportSite(site, 'doc'); } catch (e) {}
     finally { expDoc.disabled = false; expDoc.textContent = '⤓ DOC'; }
   });
@@ -5209,7 +5209,7 @@ function renderSeoAudit(site) {
   const rptBtn = document.getElementById('seo-report-btn');
   if (rptBtn) rptBtn.addEventListener('click', async () => {
     const old = rptBtn.textContent;
-    rptBtn.disabled = true; rptBtn.textContent = '⏳';
+    rptBtn.disabled = true; rptBtn.textContent = '';
     try {
       const { html } = await apiFetch('/api/seo/' + site.id + '/report');
       const safeDomain = (site.domain || site.url || 'site').replace(/[^a-zA-Z0-9._-]/g, '_');
@@ -5235,7 +5235,7 @@ function renderSeoAudit(site) {
         const idx = seoSitesCache.findIndex(x => String(x.id) === String(site.id));
         if (idx !== -1) seoSitesCache[idx] = updated;
         currentSeoSite = updated;
-        alert(enabled ? '✅ Auto re-audit ON — har ' + (val / 24) + ' din mein background mein chalega.' : 'Auto re-audit OFF.');
+        alert(enabled ? 'Auto re-audit ON — har ' + (val / 24) + ' din mein background mein chalega.' : 'Auto re-audit OFF.');
       } catch (err) {
         freq.value = String(site.reAuditEnabled ? (Number(site.reAuditIntervalHours) || 24) : 0);
         alert('Settings update failed: ' + err.message);
@@ -5427,7 +5427,7 @@ function compileAllSeoIssues(site) {
 function copyAllSeoIssuesText(site, items) {
   const domain = site.domain || site.url || 'Website';
   let text = `========================================\n`;
-  text += `🚨 SEO ISSUES & BUGS REPORT: ${domain}\n`;
+  text += `SEO ISSUES & BUGS REPORT: ${domain}\n`;
   text += `Audited on: ${new Date().toLocaleString('en-IN')}\n`;
   text += `Total Issues Detected: ${items.length}\n`;
   text += `========================================\n\n`;
@@ -5442,7 +5442,7 @@ function copyAllSeoIssuesText(site, items) {
 
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(text).then(() => {
-      alert(`✅ Saare ${items.length} issues clipboard me copy ho gaye!`);
+      alert(`Saare ${items.length} issues clipboard me copy ho gaye!`);
     }).catch(() => {
       fallbackCopyText(text);
     });
@@ -5460,7 +5460,7 @@ function fallbackCopyText(text) {
   ta.select();
   try {
     document.execCommand('copy');
-    alert('✅ Saare issues clipboard me copy ho gaye!');
+    alert('Saare issues clipboard me copy ho gaye!');
   } catch (e) {
     alert('Copy failed, please copy manually.');
   }
@@ -5507,7 +5507,7 @@ function downloadSeoIssuesPdf(site, items) {
   </head>
   <body>
     <div class="header">
-      <h1>🚨 Comprehensive SEO Issues & Defects Report</h1>
+      <h1>Comprehensive SEO Issues & Defects Report</h1>
       <p>Target: <strong>${escHtml(domain)}</strong> · Total Issues: <strong>${items.length}</strong> · Generated on: ${new Date().toLocaleString('en-IN')}</p>
       <p style="margin-top:4px;font-size:11px;color:#cbd5e1;">(Note: This report contains pure problem and vulnerability impact diagnostics without solution recommendations.)</p>
     </div>
@@ -5575,16 +5575,16 @@ function renderSeoIssues(site) {
           <strong style="color:var(--text1);">Problem:</strong> ${escHtml(i.problem)}
         </div>
         <div style="background:rgba(239,68,68,0.06);border:1px solid rgba(239,68,68,0.18);border-radius:6px;padding:6px 8px;font-size:11px;color:#fecaca;line-height:1.4;">
-          <strong style="color:#f87171;">⚠️ Why It Matters (Impact):</strong> ${escHtml(i.impact)}
+          <strong style="color:#f87171;">Why It Matters (Impact):</strong> ${escHtml(i.impact)}
         </div>
       </div>`;
-  }).join('') : `<div style="font-size:12px;color:var(--text3);padding:20px 0;text-align:center;">Is filter mein koi issue nahi mila — All clean! 🎉</div>`;
+  }).join('') : `<div style="font-size:12px;color:var(--text3);padding:20px 0;text-align:center;">Is filter mein koi issue nahi mila — All clean!</div>`;
 
   el.innerHTML = `
     <div class="ws-kb-block" style="margin-bottom:12px;">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap;">
         <div>
-          <div class="ws-kb-label" style="font-size:13px;">⚠️ Complete Negative Points & System Defects</div>
+          <div class="ws-kb-label" style="font-size:13px;">Complete Negative Points & System Defects</div>
           <div style="font-size:11.5px;color:var(--text3);margin-top:2px;">
             ${allCompiled.length} total issues compiled across Crawl, Topics, Dashboard & Pages — 
             <span style="color:#f87171;font-weight:700;">${counts.high} high</span> · 
@@ -5594,7 +5594,7 @@ function renderSeoIssues(site) {
         </div>
         <!-- 1-Click Copy & PDF Actions -->
         <div style="display:flex;gap:6px;">
-          <button class="btn-small" id="seo-copy-issues-btn" title="Copy all issues without solutions" style="font-size:11px;font-weight:700;padding:5px 10px;background:#3b82f622;color:#60a5fa;border:1px solid #3b82f644;">📋 Copy Issues</button>
+          <button class="btn-small" id="seo-copy-issues-btn" title="Copy all issues without solutions" style="font-size:11px;font-weight:700;padding:5px 10px;background:#3b82f622;color:#60a5fa;border:1px solid #3b82f644;">Copy Issues</button>
           <button class="btn-small" id="seo-pdf-issues-btn" title="Download clean PDF report without solutions" style="font-size:11px;font-weight:700;padding:5px 10px;background:#ef444422;color:#f87171;border:1px solid #ef444444;">⤓ Download PDF</button>
         </div>
       </div>
@@ -5677,7 +5677,7 @@ function renderSeoStrengths(site) {
 
   el.innerHTML = `
     <div class="ws-kb-block" style="margin-bottom:12px;">
-      <div class="ws-kb-label">✅ Positive Points & Highlights</div>
+      <div class="ws-kb-label">Positive Points & Highlights</div>
       <div style="font-size:11.5px;color:var(--text3);margin-top:2px;">${strengths.length} verified positive signals jo website ki ranking aur user experience ko boost karte hain.</div>
     </div>
     ${list}
@@ -5828,7 +5828,7 @@ function seoTopicsOf(site) {
       title: 'Content Readability & Heading Flow',
       group: 'Content',
       status: (s.readability === 'Good' && !s.headingSkipped) ? 'Pass' : (s.readability === 'Complex' || s.headingSkipped) ? 'Warn' : 'Pass',
-      finding: `Readability: ${s.readability || 'Unknown'} (~${s.avgWordsPerSentence || 0} words/sentence) · Heading hierarchy: ${s.headingSkipped ? '⚠️ Levels skipped' : '✓ Sequential'}.`,
+      finding: `Readability: ${s.readability || 'Unknown'} (~${s.avgWordsPerSentence || 0} words/sentence) · Heading hierarchy: ${s.headingSkipped ? 'Levels skipped' : '✓ Sequential'}.`,
       problem: (s.readability === 'Complex' || s.headingSkipped) ? `Complex sentences (>${s.avgWordsPerSentence} words avg) Google ke "helpful content" guidelines aur AEO (AI search) ke liye parse karna mushkil bana deti hain. Skipped heading levels (e.g. H1→H4) screen readers aur bots ko confuse karte hain.` : 'None. Content readable aur well-structured hai.',
       guide: 'Sentences 18-20 words se kam rakhein. Heading order maintain karein: ek H1, phir H2 sections, phir H3 subsections — kabhi skip mat karein.'
     }
@@ -5853,15 +5853,15 @@ function renderSeoTopics(site) {
         </div>
         <div class="seo-topic-body">
 <div class="md-content" style="font-size:11.5px;color:var(--text1);margin-bottom:8px;line-height:1.45;">
-            <strong style="color:var(--text2);display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:0.4px;margin-bottom:2px;">🔍 Live Audit Finding:</strong>
+            <strong style="color:var(--text2);display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:0.4px;margin-bottom:2px;">Live Audit Finding:</strong>
             ${renderTextContent(t.finding)}
           </div>
           <div class="md-content" style="font-size:11.5px;color:#fbbf24;margin-bottom:8px;line-height:1.45;background:rgba(251,191,36,0.06);padding:6px 8px;border-radius:5px;">
-            <strong style="display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:0.4px;margin-bottom:2px;">⚠️ Problem & Impact:</strong>
+            <strong style="display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:0.4px;margin-bottom:2px;">Problem & Impact:</strong>
             ${renderTextContent(t.problem)}
           </div>
           <div class="md-content" style="font-size:11.5px;color:var(--text2);line-height:1.45;background:rgba(255,255,255,0.04);padding:6px 8px;border-radius:5px;">
-            <strong style="color:var(--green);display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:0.4px;margin-bottom:2px;">💡 Recommended Correction:</strong>
+            <strong style="color:var(--green);display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:0.4px;margin-bottom:2px;">Recommended Correction:</strong>
             ${renderTextContent(t.guide)}
           </div>
         </div>
@@ -5870,7 +5870,7 @@ function renderSeoTopics(site) {
 
   el.innerHTML = `
     <div class="ws-kb-block" style="margin-bottom:12px;">
-      <div class="ws-kb-label">🗺 16-Topic SEO Health Map</div>
+      <div class="ws-kb-label">16-Topic SEO Health Map</div>
       <div style="font-size:11.5px;color:var(--text3);margin-top:2px;">
         Kisi bhi topic par click karke live finding, problem detail aur correction guideline dekhein.
       </div>
@@ -5899,7 +5899,7 @@ function renderSeoPages(site) {
   if (!pages.length) {
     el.innerHTML = `
       <div class="ws-kb-block">
-        <div class="ws-kb-label">🗂️ Page Architecture Explorer</div>
+        <div class="ws-kb-label">Page Architecture Explorer</div>
         <div style="font-size:12px;color:var(--text3);padding:12px 0;text-align:center;">
           No internal pages crawled yet — Re-Audit website to start multi-page scan.
         </div>
@@ -5931,8 +5931,8 @@ function renderSeoPages(site) {
     const issues = getPageIssues(p);
     if (issues.length === 0) return '<span style="color:var(--green);font-size:10px;">✓</span>';
     if (p.status !== 200) return '<span style="color:#f87171;font-size:10px;font-weight:700;">✗</span>';
-    if (p.isOrphan) return '<span style="color:#f87171;font-size:10px;font-weight:700;" title="Orphan page">⛓</span>';
-    return '<span style="color:#fbbf24;font-size:10px;">⚠</span>';
+    if (p.isOrphan) return '<span style="color:#f87171;font-size:10px;font-weight:700;" title="Orphan page"></span>';
+    return '<span style="color:#fbbf24;font-size:10px;"></span>';
   };
 
   const issueBadges = (p) => {
@@ -5964,7 +5964,7 @@ function renderSeoPages(site) {
           <strong style="color:var(--text3);">Title</strong><span style="color:${p.title ? 'var(--text2)' : '#f87171'}">${escHtml(p.title || '(missing)')}</span>
           <strong style="color:var(--text3);">H1</strong><span style="color:${p.h1 ? 'var(--text2)' : '#fbbf24'}">${escHtml(p.h1 || '(missing)')}</span>
           <strong style="color:var(--text3);">Meta</strong><span style="color:${p.metaDesc ? 'var(--text2)' : '#f87171'}">${p.metaDesc ? escHtml(p.metaDesc.slice(0, 80)) + (p.metaDesc.length > 80 ? '…' : '') : '(missing)'}</span>
-          <span style="color:var(--text3);">Incoming</span><span style="color:${p.incomingLinks > 0 ? 'var(--green)' : '#f87171'}">${p.incomingLinks} internal link${p.incomingLinks !== 1 ? 's' : ''}${p.isOrphan ? ' ⚠️ orphan' : ''}</span>
+          <span style="color:var(--text3);">Incoming</span><span style="color:${p.incomingLinks > 0 ? 'var(--green)' : '#f87171'}">${p.incomingLinks} internal link${p.incomingLinks !== 1 ? 's' : ''}${p.isOrphan ? 'orphan' : ''}</span>
           <span style="color:var(--text3);">Canonical</span><span style="color:${p.hasCanonical ? 'var(--green)' : '#fbbf24'}">${p.hasCanonical ? '✓ set' : '✗ missing'}</span>
           <span style="color:var(--text3);">Scripts</span><span style="color:${p.blockingScripts > 0 ? '#fbbf24' : 'var(--text2)'}">${p.blockingScripts > 0 ? p.blockingScripts + ' blocking' : 'clean'}</span>
         </div>
@@ -5975,25 +5975,25 @@ function renderSeoPages(site) {
   const healthyCount = pages.length - issuePages.length;
   el.innerHTML = `
     <div class="ws-kb-block" style="margin-bottom:12px;">
-      <div class="ws-kb-label">🗂️ PAGE ARCHITECTURE EXPLORER (${pages.length} PAGES)</div>
+      <div class="ws-kb-label">PAGE ARCHITECTURE EXPLORER (${pages.length} PAGES)</div>
       <div style="font-size:11.5px;color:var(--text3);margin-top:4px;display:flex;gap:12px;flex-wrap:wrap;">
         ${issuePages.length
-          ? `<span>🔴 <strong style="color:#f87171;">${issuePages.length} pages</strong> me issues hain</span>`
+          ? `<span><strong style="color:#f87171;">${issuePages.length} pages</strong> me issues hain</span>`
           : ''}
-        <span>🟢 <strong style="color:var(--green);">${healthyCount} pages</strong> healthy hain</span>
-        ${orphans ? `<span>⛓ <strong style="color:#f87171;">${orphans} orphan</strong> pages</span>` : ''}
+        <span><strong style="color:var(--green);">${healthyCount} pages</strong> healthy hain</span>
+        ${orphans ? `<span><strong style="color:#f87171;">${orphans} orphan</strong> pages</span>` : ''}
       </div>
     </div>
     <div style="display:flex;gap:6px;align-items:center;margin-bottom:10px;">
       <button class="seo-page-filter-btn${seoPageFilterMode === 'issues' ? ' active' : ''}" data-filter="issues">
-        ⚠️ Issues Only (${issuePages.length})
+Issues Only (${issuePages.length})
       </button>
       <button class="seo-page-filter-btn${seoPageFilterMode === 'all' ? ' active' : ''}" data-filter="all">
         All Pages (${pages.length})
       </button>
     </div>
     <div style="display:flex;flex-direction:column;gap:3px;">
-      ${rows.length ? rows : `<div style="font-size:12px;color:var(--green);text-align:center;padding:16px 0;">✅ Saare crawled pages healthy hain — koi structural issue nahi mila! 🎉</div>`}
+      ${rows.length ? rows : `<div style="font-size:12px;color:var(--green);text-align:center;padding:16px 0;">Saare crawled pages healthy hain — koi structural issue nahi mila!</div>`}
     </div>
   `;
 
@@ -6058,13 +6058,13 @@ function renderSeoKeywords(site) {
   if (!hasData && !actions.length) {
     el.innerHTML = `
       <div class="ws-kb-block" style="text-align:center;padding:24px 16px;">
-        <div style="font-size:28px;margin-bottom:8px;">🔑</div>
+        <div style="font-size:28px;margin-bottom:8px;"></div>
         <div style="font-size:13px;font-weight:700;color:var(--text1);margin-bottom:6px;">Keyword Research</div>
         <div style="font-size:11.5px;color:var(--text2);line-height:1.45;margin-bottom:16px;max-width:420px;margin-left:auto;margin-right:auto;">
           Site ke pages, headings aur content se seeds nikalkar keyword ideas generate karenge,
           Google / SerpAPI se ranking check karenge, competitors discover karenge, aur actionable growth actions denge.
         </div>
-        <button class="btn-small btn-primary" id="kw-run-research" style="padding:8px 24px;font-weight:700;">🚀 Run Keyword Research</button>
+        <button class="btn-small btn-primary" id="kw-run-research" style="padding:8px 24px;font-weight:700;">Run Keyword Research</button>
         ${kd.lastFullResearch ? `<div style="font-size:10px;color:var(--text3);margin-top:10px;">Last research: ${new Date(kd.lastFullResearch).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}</div>` : ''}
       </div>`;
     const btn = document.getElementById('kw-run-research');
@@ -6111,13 +6111,13 @@ function renderSeoKeywords(site) {
           <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
             ${prioBadge(a.priority)}
             <span class="seo-badge-tag category">${escHtml(a.category || 'content')}</span>
-            ${a.keyword ? `<span class="seo-badge-tag category">🔑 ${escHtml(a.keyword)}</span>` : ''}
+            ${a.keyword ? `<span class="seo-badge-tag category">${escHtml(a.keyword)}</span>` : ''}
           </div>
           <span style="font-size:10px;color:var(--text3);font-weight:700;">#${idx + 1}</span>
         </div>
         <div class="md-content" style="font-size:13px;font-weight:700;color:var(--text1);line-height:1.45;margin-bottom:6px;">${renderTextContent(a.issue || a.keyword || '')}</div>
         <div style="background:rgba(52,211,153,0.06);border:1px solid rgba(52,211,153,0.18);border-radius:6px;padding:6px 8px;font-size:11px;color:#a7f3d0;line-height:1.4;">
-          <strong style="color:var(--green);">💡 Recommendation:</strong> ${escHtml(a.recommendation || '')}
+          <strong style="color:var(--green);">Recommendation:</strong> ${escHtml(a.recommendation || '')}
         </div>
       </div>`;
   }).join('');
@@ -6143,8 +6143,8 @@ function renderSeoKeywords(site) {
   `).join('') : '<div style="font-size:11px;color:var(--text3);padding:8px 0;">No competitors tracked yet. Add URLs or auto-discover from niche.</div>';
 
   // ── Build full HTML ─────────────────────────────────────────────────────────
-  const subPills = pill('sub', 'rankings', '📈 Rankings (' + kws.length + ')', kwSubTab === 'rankings') +
-    pill('sub', 'actions', '💡 Growth Actions (' + actions.length + ')', kwSubTab === 'actions');
+  const subPills = pill('sub', 'rankings', 'Rankings (' + kws.length + ')', kwSubTab === 'rankings') +
+    pill('sub', 'actions', 'Growth Actions (' + actions.length + ')', kwSubTab === 'actions');
   const prioPills = pill('prio', 'all', 'All (' + kws.length + ')', kwPrioFilter === 'all') +
     pill('prio', 'high', 'High (' + prioCounts.high + ')', kwPrioFilter === 'high') +
     pill('prio', 'medium', 'Med (' + prioCounts.medium + ')', kwPrioFilter === 'medium') +
@@ -6155,7 +6155,7 @@ function renderSeoKeywords(site) {
 
   el.innerHTML = `
     <div class="ws-kb-block" style="text-align:center;margin-bottom:12px;">
-      <div style="font-size:13px;font-weight:700;color:var(--text1);">🔑 Keyword Research</div>
+      <div style="font-size:13px;font-weight:700;color:var(--text1);">Keyword Research</div>
       ${score !== null ? `
         <div style="font-size:32px;font-weight:800;color:${seoScoreColor(score)};line-height:1.1;margin:6px 0;">${score}<span style="font-size:14px;">/100</span></div>
         <div style="font-size:10px;color:var(--text3);margin-bottom:6px;">Keyword Health Score${!hasRealMetrics ? ' (rankings only)' : ''}</div>
@@ -6166,23 +6166,23 @@ function renderSeoKeywords(site) {
         ${kwSource ? ' · Source: ' + escHtml(kwSource) : ''}
         ${kd.lastRankingCheck ? ' · Ranks checked: ' + new Date(kd.lastRankingCheck).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) : ''}
       </div>
-      ${kd.meta && kd.meta.niche && kd.meta.niche.label ? `<div style="font-size:10px;color:var(--amber);margin-top:3px;">🎯 Detected niche: ${escHtml(kd.meta.niche.label)}</div>` : ''}
-      ${hasData && !hasRealMetrics ? `<div style="font-size:10px;color:var(--amber);margin-top:4px;line-height:1.4;">📊 Google Ads Keyword Planner connect nahi hai — Volume / Comp / CPC blank rakh rahe hain (kabhi estimate nahi). Rank real hai (SerpAPI).</div>` : ''}
-      ${hasData && hasRealMetrics ? `<div style="font-size:10px;color:var(--green);margin-top:4px;">📊 Live Google Ads metrics connected.</div>` : ''}
-      ${kd.meta && kd.meta.gscVerification ? `<div style="font-size:10px;margin-top:4px;"><span style="color:${kd.meta.gscVerification.verified ? 'var(--green)' : '#fbbf24'};">🛡️ GSC: ${kd.meta.gscVerification.verified ? 'Verified ✓' : escHtml(kd.meta.gscVerification.reason || 'not verified')}</span></div>` : ''}
+      ${kd.meta && kd.meta.niche && kd.meta.niche.label ? `<div style="font-size:10px;color:var(--amber);margin-top:3px;">Detected niche: ${escHtml(kd.meta.niche.label)}</div>` : ''}
+      ${hasData && !hasRealMetrics ? `<div style="font-size:10px;color:var(--amber);margin-top:4px;line-height:1.4;">Google Ads Keyword Planner connect nahi hai — Volume / Comp / CPC blank rakh rahe hain (kabhi estimate nahi). Rank real hai (SerpAPI).</div>` : ''}
+      ${hasData && hasRealMetrics ? `<div style="font-size:10px;color:var(--green);margin-top:4px;">Live Google Ads metrics connected.</div>` : ''}
+      ${kd.meta && kd.meta.gscVerification ? `<div style="font-size:10px;margin-top:4px;"><span style="color:${kd.meta.gscVerification.verified ? 'var(--green)' : '#fbbf24'};">GSC: ${kd.meta.gscVerification.verified ? 'Verified ✓' : escHtml(kd.meta.gscVerification.reason || 'not verified')}</span></div>` : ''}
     </div>
 
     <div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap;">
-      <button class="btn-small btn-primary" id="kw-run-research" style="font-weight:700;box-shadow:0 2px 10px rgba(var(--accent-rgb),0.35);">🚀 Run Research</button>
+      <button class="btn-small btn-primary" id="kw-run-research" style="font-weight:700;box-shadow:0 2px 10px rgba(var(--accent-rgb),0.35);">Run Research</button>
       <button class="btn-small" id="kw-refresh-ranks" style="font-weight:700;">↻ Refresh Rankings</button>
-      <button class="btn-small" id="kw-manage-comp" style="font-weight:700;">👥 Manage Competitors</button>
-      <button class="btn-small" id="kw-verify-gsc" style="font-weight:700;">🛡️ Verify GSC</button>
+      <button class="btn-small" id="kw-manage-comp" style="font-weight:700;">Manage Competitors</button>
+      <button class="btn-small" id="kw-verify-gsc" style="font-weight:700;">Verify GSC</button>
     </div>
 
     <div id="kw-comp-panel" style="${kwCompOpen ? '' : 'display:none;'}margin-bottom:12px;">
       <div class="ws-kb-block">
         <div style="display:flex;justify-content:space-between;align-items:center;">
-          <span style="font-size:11px;font-weight:700;color:var(--text1);">👥 Competitors (${comps.length})</span>
+          <span style="font-size:11px;font-weight:700;color:var(--text1);">Competitors (${comps.length})</span>
         </div>
         <div style="margin-top:6px;">
           ${compRows}
@@ -6191,7 +6191,7 @@ function renderSeoKeywords(site) {
           <input id="kw-comp-input" placeholder="https://competitor.com" style="flex:1;padding:6px;border-radius:6px;background:#00000033;color:var(--text1);border:1px solid #ffffff22;font-size:11px;">
           <button class="btn-small" id="kw-comp-add" style="font-weight:700;">Add</button>
         </div>
-        <button class="btn-small" id="kw-comp-discover" style="width:100%;margin-top:6px;font-weight:700;">🔎 Auto-discover from niche</button>
+        <button class="btn-small" id="kw-comp-discover" style="width:100%;margin-top:6px;font-weight:700;">Auto-discover from niche</button>
       </div>
     </div>
 
@@ -6224,13 +6224,13 @@ function renderSeoKeywords(site) {
         <span style="font-size:10px;color:var(--text3);font-weight:600;min-width:55px;">Priority:</span>
         <div class="seo-pill-group" style="font-size:10px;">${prioPills}</div>
         <span style="flex:1;"></span>
-        <button class="btn-small" id="kw-actions-copy" style="font-weight:700;">📋 Copy</button>
-        <button class="btn-small" id="kw-actions-pdf" style="font-weight:700;">📄 PDF</button>
+        <button class="btn-small" id="kw-actions-copy" style="font-weight:700;">Copy</button>
+        <button class="btn-small" id="kw-actions-pdf" style="font-weight:700;">PDF</button>
       </div>
       ${actionCards.length ? actionCards : `<div style="font-size:12px;color:var(--text3);padding:16px 0;text-align:center;">No growth actions for this filter. Run keyword research first!</div>`}
       ${gapRows ? `
         <div class="ws-kb-block" style="margin-top:12px;">
-          <div class="ws-kb-label" style="font-size:11px;">🌐 Competitor Gap Analysis</div>
+          <div class="ws-kb-label" style="font-size:11px;">Competitor Gap Analysis</div>
           ${gapRows}
           ${(kd.gapInsights) ? `<div style="font-size:11px;color:var(--text2);line-height:1.45;margin-top:8px;"><strong style="color:var(--text1);">LLM Insights:</strong> ${escHtml(typeof kd.gapInsights === 'string' ? kd.gapInsights : JSON.stringify(kd.gapInsights).slice(0,300))}</div>` : ''}
         </div>
@@ -6283,7 +6283,7 @@ function doSeoKwCacheUpdate(site, kd) {
 
 async function doRunResearch(site, btn) {
   const old = btn.textContent;
-  btn.disabled = true; btn.textContent = '⏳ Researching keywords… (20-60s)';
+  btn.disabled = true; btn.textContent = 'Researching keywords… (20-60s)';
   try {
     const { keywordData } = await apiFetch('/api/keywords/' + site.id + '/research', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) });
     doSeoKwCacheUpdate(site, keywordData);
@@ -6295,7 +6295,7 @@ async function doRunResearch(site, btn) {
 
 async function doRefreshRankings(site, btn) {
   const old = btn.textContent;
-  btn.disabled = true; btn.textContent = '⏳ Checking rankings…';
+  btn.disabled = true; btn.textContent = 'Checking rankings…';
   try {
     const { keywordData } = await apiFetch('/api/keywords/' + site.id + '/refresh-rankings', { method: 'POST' });
     if (keywordData) doSeoKwCacheUpdate(site, keywordData);
@@ -6307,15 +6307,15 @@ async function doRefreshRankings(site, btn) {
 
 async function doVerifyGSC(site, btn) {
   const old = btn.textContent;
-  btn.disabled = true; btn.textContent = '🛡️ Verifying…';
+  btn.disabled = true; btn.textContent = 'Verifying…';
   try {
     const { verification } = await apiFetch('/api/keywords/' + site.id + '/verify-gsc', { method: 'POST' });
     const kd = site.keywordData || { meta: {} };
     doSeoKwCacheUpdate(site, { ...kd, meta: { ...(kd.meta || {}), gscVerification: verification } });
     renderSeoKeywords(site);
     alert(verification.verified
-      ? '✅ GSC verified: ' + verification.message
-      : '⚠️ GSC not verified: ' + (verification.message || verification.reason));
+      ? 'GSC verified: ' + verification.message
+      : 'GSC not verified: ' + (verification.message || verification.reason));
   } catch (err) {
     alert('GSC verification failed: ' + err.message);
   } finally { btn.disabled = false; btn.textContent = old; }
@@ -6323,7 +6323,7 @@ async function doVerifyGSC(site, btn) {
 
 async function doSaveCompetitors(site, urls, discover, btn) {
   const old = btn ? btn.textContent : '';
-  if (btn) { btn.disabled = true; btn.textContent = discover ? '🔎 Discovering…' : 'Saving…'; }
+  if (btn) { btn.disabled = true; btn.textContent = discover ? 'Discovering…' : 'Saving…'; }
   try {
     const body = discover ? { discover: true } : { userProvidedUrls: urls };
     const res = await apiFetch('/api/keywords/' + site.id + '/competitors', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -6342,7 +6342,7 @@ async function loadSeoChat(id) {
     const { messages } = await apiFetch('/api/seo/' + id + '/chat');
     renderWsChat(el, messages || [], 'seo');
   } catch (err) {
-    el.innerHTML = `<div class="empty-msg">⚠️ ${escHtml(err.message)}</div>`;
+    el.innerHTML = `<div class="empty-msg">${escHtml(err.message)}</div>`;
   }
 }
 
@@ -6364,7 +6364,7 @@ function buildKeywordReportText(site, d) {
     return now < prev ? '▲ ' + (prev - now) : now > prev ? '▼ ' + (now - prev) : 'hold';
   };
   const L = [];
-  L.push('🔑 KEYWORD RESEARCH REPORT');
+  L.push('KEYWORD RESEARCH REPORT');
   L.push('Site: ' + (site.domain || site.url || ''));
   L.push('Niche: ' + ((kd.meta && kd.meta.niche && kd.meta.niche.label) || '—'));
   if (typeof kd.score === 'number') {
@@ -6400,7 +6400,7 @@ async function doExportKeywordActions(site, mode, btn) {
   const d = kwExportData(site);
   if (!d.acts.length && !d.kws.length) { alert('No keyword data yet. Run research first.'); return; }
   const old = btn ? btn.textContent : '';
-  if (btn) { btn.disabled = true; btn.textContent = mode === 'copy' ? '⏳ Copying…' : '⏳ Preparing…'; }
+  if (btn) { btn.disabled = true; btn.textContent = mode === 'copy' ? 'Copying…' : 'Preparing…'; }
   try {
     if (mode === 'copy') {
       const text = buildKeywordReportText(site, d);
@@ -6415,7 +6415,7 @@ async function doExportKeywordActions(site, mode, btn) {
         try { document.execCommand('copy'); } catch (e) {}
         ta.remove();
       }
-      if (btn) { btn.textContent = '✅ Copied!'; setTimeout(() => { btn.textContent = old; }, 1500); }
+      if (btn) { btn.textContent = 'Copied!'; setTimeout(() => { btn.textContent = old; }, 1500); }
       return;
     }
     const { kd, kws, acts, gaps } = d;
@@ -6432,7 +6432,7 @@ async function doExportKeywordActions(site, mode, btn) {
       <tr>
         <td style="padding:8px;border-bottom:1px solid #eee;vertical-align:top;width:120px;">${i + 1}<br><b>${String(a.priority || 'low').toUpperCase()}</b><br><span style="color:#7a7a7a;">${String(a.category || 'content').toUpperCase()}</span></td>
         <td style="padding:8px;border-bottom:1px solid #eee;vertical-align:top;width:180px;"><b>${escHtml(a.keyword || '')}</b></td>
-        <td style="padding:8px;border-bottom:1px solid #eee;vertical-align:top;"><b>${escHtml(a.issue || '')}</b><br><span style="color:#333;">💡 ${escHtml(a.recommendation || '')}</span></td>
+        <td style="padding:8px;border-bottom:1px solid #eee;vertical-align:top;"><b>${escHtml(a.issue || '')}</b><br><span style="color:#333;">${escHtml(a.recommendation || '')}</span></td>
       </tr>`).join('');
     const kwRows = (kws.length ? kws : []).map(k => `
       <tr>
@@ -6458,7 +6458,7 @@ async function doExportKeywordActions(site, mode, btn) {
         table{width:100%;border-collapse:collapse;} th{text-align:left;padding:6px 8px;border-bottom:2px solid #333;font-size:11px;text-transform:uppercase;color:#555;}
         .meta{color:#555;margin-bottom:20px;line-height:1.5;}
       </style></head><body>
-      <h1>🔑 Keyword Research Report</h1>
+      <h1>Keyword Research Report</h1>
       <div class="meta">
         <div><b>Site:</b> ${escHtml(site.domain || site.url || '')}</div>
         <div><b>Niche:</b> ${escHtml((kd.meta && kd.meta.niche && kd.meta.niche.label) || '—')}</div>
@@ -6492,28 +6492,28 @@ async function sendSeoMessage() {
   appendWsMsg(el, 'user', 'Nikhil', text);
 
   if (!currentSeoSite) {
-    appendWsMsg(el, 'assistant', 'Bob 🔍', '⏳ Website audit + chat setup ho raha hai…');
+    appendWsMsg(el, 'assistant', 'Bob', 'Website audit + chat setup ho raha hai…');
     try {
       const { site } = await apiFetch('/api/seo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: text }) });
       el.querySelector('.ws-msg.assistant:last-of-type')?.remove();
       seoSitesCache.unshift(site);
       renderSeoList();
       await selectSeo(site.id);
-      appendWsMsg(el, 'assistant', 'Bob 🔍', `✅ "${site.domain}" ka audit complete! Score: ${typeof site.lastScore === 'number' ? site.lastScore + '/100' : '—'} — right side panel me details milegi.`);
+      appendWsMsg(el, 'assistant', 'Bob', `"${site.domain}" ka audit complete! Score: ${typeof site.lastScore === 'number' ? site.lastScore + '/100' : '—'} — right side panel me details milegi.`);
     } catch (err) {
       const last = el.querySelector('.ws-msg.assistant:last-of-type');
-      if (last) last.innerHTML = wsMsgHTML('assistant', 'Bob 🔍', '⚠️ ' + err.message);
+      if (last) last.innerHTML = wsMsgHTML('assistant', 'Bob', '' + err.message);
     }
   } else {
-    appendWsMsg(el, 'assistant', 'Bob 🔍', '⏳ Thinking…');
+    appendWsMsg(el, 'assistant', 'Bob', 'Thinking…');
     try {
       const data = await apiFetch('/api/seo/' + currentSeoSite.id + '/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: text }) });
       const last = el.querySelector('.ws-msg.assistant:last-of-type');
       if (last) last.remove();
-      appendWsMsg(el, 'assistant', 'Bob 🔍', data.reply || '…');
+      appendWsMsg(el, 'assistant', 'Bob', data.reply || '…');
     } catch (err) {
       const last = el.querySelector('.ws-msg.assistant:last-of-type');
-      if (last) last.innerHTML = wsMsgHTML('assistant', 'Bob 🔍', '⚠️ ' + err.message);
+      if (last) last.innerHTML = wsMsgHTML('assistant', 'Bob', '' + err.message);
     }
   }
   input.focus();
@@ -6525,7 +6525,7 @@ async function addSeoSiteFromInput() {
   const url = (input.value || '').trim();
   if (!url) return;
   input.disabled = true;
-  if (addBtn) { addBtn.disabled = true; addBtn.textContent = '⏳'; }
+  if (addBtn) { addBtn.disabled = true; addBtn.textContent = ''; }
   try {
     const { site } = await apiFetch('/api/seo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url }) });
     seoSitesCache.unshift(site);
@@ -6536,7 +6536,7 @@ async function addSeoSiteFromInput() {
     alert('Audit failed: ' + err.message);
   } finally {
     input.disabled = false;
-    if (addBtn) { addBtn.disabled = false; addBtn.textContent = '🔍 Audit'; }
+    if (addBtn) { addBtn.disabled = false; addBtn.textContent = 'Audit'; }
   }
 }
 
@@ -6608,7 +6608,7 @@ function updateStalkHeader(prof) {
         if (!prof.link) return '';
         const candidate = /^https?:\/\//i.test(prof.link) ? prof.link : (/^[a-z][a-z0-9+.-]*:/i.test(prof.link) ? prof.link : 'https://' + prof.link);
         const safeHref = sanitizeHref(candidate);
-        return safeHref !== '#' ? `<a href="${escHtml(safeHref)}" target="_blank" rel="noopener noreferrer" style="font-size:12px;color:var(--accent-blue);text-decoration:none;display:inline-flex;align-items:center;gap:4px;">🔗 <span>Open Source</span></a>` : '';
+        return safeHref !== '#' ? `<a href="${escHtml(safeHref)}" target="_blank" rel="noopener noreferrer" style="font-size:12px;color:var(--accent-blue);text-decoration:none;display:inline-flex;align-items:center;gap:4px;"><span>Open Source</span></a>` : '';
       })()}
     </div>`;
 }
@@ -6626,8 +6626,8 @@ function renderStalkList() {
       </div>
       <div class="ws-item-sub">${escHtml(p.link || 'No URL')} · ${p.status}</div>
       <div class="ws-item-actions">
-        ${p.status !== 'researching' ? `<button class="ws-re-research" data-id="${p.id}">🔍 Re-Research</button>` : '<span class="ws-researching">⏳ researching…</span>'}
-        <button class="ws-del" data-id="${p.id}" title="Delete">🗑</button>
+        ${p.status !== 'researching' ? `<button class="ws-re-research" data-id="${p.id}">Re-Research</button>` : '<span class="ws-researching">researching…</span>'}
+        <button class="ws-del" data-id="${p.id}" title="Delete"></button>
       </div>
     </div>`).join('');
 
@@ -6645,7 +6645,7 @@ function renderStalkList() {
 
   list.querySelectorAll('.ws-re-research').forEach(btn => btn.addEventListener('click', async () => {
     btn.disabled = true;
-    btn.textContent = '⏳ Researching…';
+    btn.textContent = 'Researching…';
     const p = stalkCache.find(x => String(x.id) === String(btn.dataset.id));
     if (p) p.status = 'researching';
     if (currentStalk && String(currentStalk.id) === String(btn.dataset.id)) {
@@ -6707,7 +6707,7 @@ async function selectStalk(id) {
 function resetStalkChat() {
   updateStalkHeader(null);
   document.getElementById('stalk-profile-card').innerHTML = '<div class="empty-msg">Kisi person ka naam + LinkedIn/GitHub URL do ya left me se select karo.</div>';
-  document.getElementById('stalk-chat-messages').innerHTML = '<div class="empty-msg">👈 Left list me se koi person select karo ya naya add karo.</div>';
+  document.getElementById('stalk-chat-messages').innerHTML = '<div class="empty-msg">Left list me se koi person select karo ya naya add karo.</div>';
   document.getElementById('stalk-chat-input').disabled = false;
   document.getElementById('stalk-chat-input').placeholder = 'Person ka naam aur LinkedIn/GitHub URL do, ya left me se select karo…';
   document.getElementById('stalk-send-btn').disabled = false;
@@ -6715,22 +6715,22 @@ function resetStalkChat() {
 
 function getLinkInfo(urlStr) {
   const url = String(urlStr || '').toLowerCase();
-  if (url.includes('github.com')) return { icon: '🐙', label: 'GitHub Profile' };
-  if (url.includes('linkedin.com')) return { icon: '💼', label: 'LinkedIn Profile' };
-  if (url.includes('leetcode.com')) return { icon: '🏆', label: 'LeetCode' };
-  if (url.includes('codechef.com')) return { icon: '🍳', label: 'CodeChef' };
-  if (url.includes('codeforces.com')) return { icon: '⚡', label: 'Codeforces' };
-  if (url.includes('hackerrank.com')) return { icon: '🧩', label: 'HackerRank' };
-  if (url.includes('kaggle.com')) return { icon: '📊', label: 'Kaggle' };
-  if (url.includes('twitter.com') || url.includes('x.com')) return { icon: '🐦', label: 'X / Twitter' };
-  if (url.includes('instagram.com')) return { icon: '📸', label: 'Instagram' };
-  if (url.includes('medium.com')) return { icon: '📝', label: 'Medium' };
-  if (url.includes('dev.to')) return { icon: '✍️', label: 'DEV.to' };
-  if (url.includes('hashnode.')) return { icon: '⚡', label: 'Hashnode' };
-  if (url.includes('producthunt.com')) return { icon: '😸', label: 'ProductHunt' };
-  if (url.includes('youtube.com')) return { icon: '🎬', label: 'YouTube' };
-  if (url.includes('vercel.app') || url.includes('netlify.app') || url.includes('.pages.dev') || url.includes('.web.app')) return { icon: '🚀', label: 'Live Deployed App' };
-  try { return { icon: '🌐', label: new URL(urlStr).hostname.replace(/^www\./, '') }; } catch(e) { return { icon: '🔗', label: urlStr }; }
+  if (url.includes('github.com')) return { icon: '', label: 'GitHub Profile' };
+  if (url.includes('linkedin.com')) return { icon: '', label: 'LinkedIn Profile' };
+  if (url.includes('leetcode.com')) return { icon: '', label: 'LeetCode' };
+  if (url.includes('codechef.com')) return { icon: '', label: 'CodeChef' };
+  if (url.includes('codeforces.com')) return { icon: '', label: 'Codeforces' };
+  if (url.includes('hackerrank.com')) return { icon: '', label: 'HackerRank' };
+  if (url.includes('kaggle.com')) return { icon: '', label: 'Kaggle' };
+  if (url.includes('twitter.com') || url.includes('x.com')) return { icon: '', label: 'X / Twitter' };
+  if (url.includes('instagram.com')) return { icon: '', label: 'Instagram' };
+  if (url.includes('medium.com')) return { icon: '', label: 'Medium' };
+  if (url.includes('dev.to')) return { icon: '', label: 'DEV.to' };
+  if (url.includes('hashnode.')) return { icon: '', label: 'Hashnode' };
+  if (url.includes('producthunt.com')) return { icon: '', label: 'ProductHunt' };
+  if (url.includes('youtube.com')) return { icon: '', label: 'YouTube' };
+  if (url.includes('vercel.app') || url.includes('netlify.app') || url.includes('.pages.dev') || url.includes('.web.app')) return { icon: '', label: 'Live Deployed App' };
+  try { return { icon: '', label: new URL(urlStr).hostname.replace(/^www\./, '') }; } catch(e) { return { icon: '', label: urlStr }; }
 }
 
 function renderProfileCard(p) {
@@ -6752,9 +6752,9 @@ function renderProfileCard(p) {
 
   discovered.forEach(l => {
     const info = getLinkInfo(l.url);
-    if (info.icon === '🚀') {
+    if (info.icon === '') {
       deployedDemos.push({ ...l, info });
-    } else if (['🐙','💼','🏆','🍳','⚡','🧩','📊','🐦','📸','📝','✍️','😸'].includes(info.icon)) {
+    } else if (['','','','','','','','','','','',''].includes(info.icon)) {
       verifiedProfiles.push({ ...l, info });
     } else {
       otherDiscovered.push({ ...l, info });
@@ -6763,10 +6763,10 @@ function renderProfileCard(p) {
   
   const codingRows = [];
   const cs = d.codingStats || {};
-  if (cs.leetcode) codingRows.push(`🏆 LeetCode (@${cs.leetcode.username}): ${cs.leetcode.solvedTotal} solved (Rank: ${cs.leetcode.ranking})`);
-  if (cs.codeforces) codingRows.push(`⚡ Codeforces (@${cs.codeforces.handle || cs.codeforces.username}): ${cs.codeforces.rating || 'N/A'} (${cs.codeforces.rank || 'unrated'})`);
-  if (cs.hackerrank) codingRows.push(`🧩 HackerRank (@${cs.hackerrank.username}): ${cs.hackerrank.badgesCount ?? cs.hackerrank.badges?.length ?? 0} badges`);
-  if (cs.devto) codingRows.push(`✍️ DEV.to (@${cs.devto.username}): ${cs.devto.articlesCount ?? 0} articles`);
+  if (cs.leetcode) codingRows.push(`LeetCode (@${cs.leetcode.username}): ${cs.leetcode.solvedTotal} solved (Rank: ${cs.leetcode.ranking})`);
+  if (cs.codeforces) codingRows.push(`Codeforces (@${cs.codeforces.handle || cs.codeforces.username}): ${cs.codeforces.rating || 'N/A'} (${cs.codeforces.rank || 'unrated'})`);
+  if (cs.hackerrank) codingRows.push(`HackerRank (@${cs.hackerrank.username}): ${cs.hackerrank.badgesCount ?? cs.hackerrank.badges?.length ?? 0} badges`);
+  if (cs.devto) codingRows.push(`DEV.to (@${cs.devto.username}): ${cs.devto.articlesCount ?? 0} articles`);
 
   el.innerHTML = `
     <div class="profile-card">
@@ -6778,10 +6778,10 @@ function renderProfileCard(p) {
           <div class="profile-meta">${escHtml(d.location && d.location.toLowerCase() !== 'unknown' ? d.location : '')}</div>
         </div>
       </div>
-      ${p.status === 'error' && p.error ? `<div class="profile-sec" style="border-color:rgba(239,68,68,0.4);background:rgba(239,68,68,0.08);padding:8px 10px;border-radius:6px;font-size:12px;color:#fca5a5;">⚠️ ${escHtml(p.error)}</div>` : ''}
+      ${p.status === 'error' && p.error ? `<div class="profile-sec" style="border-color:rgba(239,68,68,0.4);background:rgba(239,68,68,0.08);padding:8px 10px;border-radius:6px;font-size:12px;color:#fca5a5;">${escHtml(p.error)}</div>` : ''}
       ${d.bio ? `<div class="profile-sec"><div class="profile-sec-title">Bio</div><div>${escHtml(d.bio)}</div></div>` : ''}
-      ${codingRows.length ? `<div class="profile-sec"><div class="profile-sec-title">💻 Coding Platform Stats</div><div>${codingRows.map(r => `<div class="profile-bullet">${escHtml(r)}</div>`).join('')}</div></div>` : ''}
-      ${(d.certifications || []).length ? `<div class="profile-sec"><div class="profile-sec-title">🏆 Certifications, Badges & Achievements (${d.certifications.length})</div><div>${d.certifications.map(c => `<div class="profile-bullet">🏅 ${escHtml(c)}</div>`).join('')}</div></div>` : ''}
+      ${codingRows.length ? `<div class="profile-sec"><div class="profile-sec-title">Coding Platform Stats</div><div>${codingRows.map(r => `<div class="profile-bullet">${escHtml(r)}</div>`).join('')}</div></div>` : ''}
+      ${(d.certifications || []).length ? `<div class="profile-sec"><div class="profile-sec-title">Certifications, Badges & Achievements (${d.certifications.length})</div><div>${d.certifications.map(c => `<div class="profile-bullet">${escHtml(c)}</div>`).join('')}</div></div>` : ''}
       ${(d.tech || []).length ? `<div class="profile-sec"><div class="profile-sec-title">Tech Stack</div><div class="tech-chips">${d.tech.map(t => `<span class="tech-chip">${escHtml(t)}</span>`).join('')}</div></div>` : ''}
       ${(d.summary || []).length ? `<div class="profile-sec"><div class="profile-sec-title">Deep-Dive Insights</div><div>${d.summary.map(s => `<div class="profile-bullet">• ${escHtml(s)}</div>`).join('')}</div></div>` : ''}
       ${(d.links || []).length ? `<div class="profile-sec"><div class="profile-sec-title">Primary Profile Link</div><div class="profile-links" style="display:flex;flex-direction:column;gap:5px;">${d.links.map(l => {
@@ -6790,33 +6790,33 @@ function renderProfileCard(p) {
       }).join('')}</div></div>` : ''}
       ${verifiedProfiles.length ? `
         <div class="profile-sec">
-          <div class="profile-sec-title">👤 Verified Profiles (${verifiedProfiles.length})</div>
+          <div class="profile-sec-title">Verified Profiles (${verifiedProfiles.length})</div>
           <div class="profile-links" style="display:flex;flex-direction:column;gap:5px;max-height:160px;overflow-y:auto;">
             ${verifiedProfiles.map(l => `<div style="display:flex;align-items:center;gap:6px;"><span style="font-size:14px;">${l.info.icon}</span><a href="${escHtml(sanitizeHref(l.url))}" target="_blank" rel="noopener noreferrer" style="font-size:12px;word-break:break-all;"><strong>${escHtml(l.info.label)}</strong> — ${escHtml(l.url)}</a></div>`).join('')}
           </div>
         </div>` : ''}
       ${deployedDemos.length ? `
         <div class="profile-sec">
-          <div class="profile-sec-title">🚀 Deployed Live Demos (${deployedDemos.length})</div>
+          <div class="profile-sec-title">Deployed Live Demos (${deployedDemos.length})</div>
           <div class="profile-links" style="display:flex;flex-direction:column;gap:5px;">
-            ${deployedDemos.map(l => `<div style="display:flex;align-items:center;gap:6px;"><span style="font-size:14px;">🚀</span><a href="${escHtml(sanitizeHref(l.url))}" target="_blank" rel="noopener noreferrer" style="font-size:12px;word-break:break-all;"><strong>${escHtml(l.label || l.url)}</strong></a></div>`).join('')}
+            ${deployedDemos.map(l => `<div style="display:flex;align-items:center;gap:6px;"><span style="font-size:14px;"></span><a href="${escHtml(sanitizeHref(l.url))}" target="_blank" rel="noopener noreferrer" style="font-size:12px;word-break:break-all;"><strong>${escHtml(l.label || l.url)}</strong></a></div>`).join('')}
           </div>
         </div>` : ''}
       ${otherDiscovered.length ? `
         <div class="profile-sec">
-          <div class="profile-sec-title">🌐 Discovered Links Network (${otherDiscovered.length})</div>
+          <div class="profile-sec-title">Discovered Links Network (${otherDiscovered.length})</div>
           <div class="profile-links" style="display:flex;flex-direction:column;gap:4px;max-height:140px;overflow-y:auto;">
-            ${otherDiscovered.map(l => `<a href="${escHtml(sanitizeHref(l.url))}" target="_blank" rel="noopener noreferrer" title="${escHtml(l.url)}">🔗 ${escHtml(l.label || l.url)} <span style="color:var(--text3);font-size:11px;">(${escHtml(l.source || 'web')})</span></a>`).join('')}
+            ${otherDiscovered.map(l => `<a href="${escHtml(sanitizeHref(l.url))}" target="_blank" rel="noopener noreferrer" title="${escHtml(l.url)}">${escHtml(l.label || l.url)} <span style="color:var(--text3);font-size:11px;">(${escHtml(l.source || 'web')})</span></a>`).join('')}
           </div>
         </div>` : ''}
       ${(d.githubRepos || []).length ? `
         <div class="profile-sec">
-          <div class="profile-sec-title">🐙 GitHub Repositories (${d.githubRepos.length})</div>
+          <div class="profile-sec-title">GitHub Repositories (${d.githubRepos.length})</div>
           <div style="display:flex;flex-direction:column;gap:4px;max-height:160px;overflow-y:auto;">
             ${d.githubRepos.map(r => `
               <div class="repo-row" style="display:flex;align-items:center;justify-content:space-between;background:rgba(255,255,255,0.03);padding:4px 8px;border-radius:4px;">
                 <a href="${escHtml(sanitizeHref(r.url || `https://github.com/${r.name}`))}" target="_blank" rel="noopener noreferrer" style="font-weight:600;font-size:12px;color:var(--accent-blue);text-decoration:none;">${escHtml(r.name)}</a>
-                <span class="repo-stars" style="font-size:11px;color:var(--text-sub);">⭐ ${r.stars}</span>
+                <span class="repo-stars" style="font-size:11px;color:var(--text-sub);">${r.stars}</span>
               </div>`).join('')}
           </div>
         </div>` : ''}
@@ -6839,7 +6839,7 @@ async function sendStalkMessage() {
       const fileName = uploadedRecord.originalName || fileToUpload.name || 'file';
       const fileUrl = uploadedRecord.url || '';
       const extracted = uploadedRecord.extractedText ? `\n\n[File Content: ${uploadedRecord.extractedText.slice(0, 3000)}]` : '';
-      text = text ? `📄 Attached File: ${fileName} (${fileUrl})\n${text}${extracted}` : `📄 Attached File: ${fileName} (${fileUrl})${extracted}`;
+      text = text ? `Attached File: ${fileName} (${fileUrl})\n${text}${extracted}` : `Attached File: ${fileName} (${fileUrl})${extracted}`;
     }
     clearPendingStalkFile();
     clearPastedStalkImage();
@@ -6853,7 +6853,7 @@ async function sendStalkMessage() {
     // No profile selected → treat as "add new person" via description
     const loadingMsg = document.createElement('div');
     loadingMsg.className = 'ws-msg assistant';
-    loadingMsg.innerHTML = '<div class="ws-msg-role">Bob 🔎</div><div class="ws-msg-text">⏳ Deep-dive research chal raha hai (GitHub, search & profile card build ho rahi hai)…</div>';
+    loadingMsg.innerHTML = '<div class="ws-msg-role">Bob</div><div class="ws-msg-text">Deep-dive research chal raha hai (GitHub, search & profile card build ho rahi hai)…</div>';
     el.appendChild(loadingMsg); el.scrollTop = el.scrollHeight;
     try {
       const urlMatch = text.match(/(?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/[^\s]*)?/i);
@@ -6863,12 +6863,12 @@ async function sendStalkMessage() {
       el.removeChild(loadingMsg);
       await loadStalking();
       await selectStalk(String(profile.id));
-      appendWsMsg(el, 'assistant', 'Bob 🔎', profile.status === 'ready'
-        ? `✅ "${profile.name}" ki deep-dive research complete ho gayi! Right panel me report dekho — ab tum iske baare me kuch bhi puch sakte ho.`
-        : `⚠️ "${profile.name}" profile add hui hai (status: ${profile.status}). Re-Research button se retry kar sakte ho.`);
+      appendWsMsg(el, 'assistant', 'Bob', profile.status === 'ready'
+        ? `"${profile.name}" ki deep-dive research complete ho gayi! Right panel me report dekho — ab tum iske baare me kuch bhi puch sakte ho.`
+        : `"${profile.name}" profile add hui hai (status: ${profile.status}). Re-Research button se retry kar sakte ho.`);
     } catch (err) {
       try { el.removeChild(loadingMsg); } catch(_) {}
-      appendWsMsg(el, 'assistant', 'Bob 🔎', '⚠️ ' + err.message + '\n\nTip: Name aur LinkedIn/GitHub URL dena zaroori hai, jaise: "Rahul Sharma - https://linkedin.com/in/rahul"');
+      appendWsMsg(el, 'assistant', 'Bob', '' + err.message + '\n\nTip: Name aur LinkedIn/GitHub URL dena zaroori hai, jaise: "Rahul Sharma - https://linkedin.com/in/rahul"');
     }
     input.disabled = false; input.focus();
     return;
@@ -6877,7 +6877,7 @@ async function sendStalkMessage() {
   // Profile selected → normal workspace chat
   try {
     const data = await apiFetch(`/api/stalking/${currentStalk.id}/chat`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: text }) });
-    appendWsMsg(el, 'assistant', 'Bob 🔎', data.reply);
+    appendWsMsg(el, 'assistant', 'Bob', data.reply);
 
     if (data.action === 'data_updated' && data.updatedProfile) {
       currentStalk = data.updatedProfile;
@@ -6897,12 +6897,12 @@ async function sendStalkMessage() {
         }
       }, 8000);
     }
-  } catch (err) { appendWsMsg(el, 'assistant', 'Bob 🔎', '⚠️ ' + err.message); }
+  } catch (err) { appendWsMsg(el, 'assistant', 'Bob', '' + err.message); }
   input.disabled = false; input.focus();
 }
 
 function openAddStalkModal() {
-  openModal('🔎 Add Person to Research', `
+  openModal('Add Person to Research', `
     <div class="modal-form">
       <label>Name / Username *<input id="sk-name" type="text" placeholder="e.g. Rahul Sharma or @rahul" /></label>
       <label>LinkedIn / GitHub / Site Link<input id="sk-link" type="url" placeholder="https://linkedin.com/in/... or https://github.com/..." /></label>
@@ -6915,7 +6915,7 @@ function openAddStalkModal() {
     const link = document.getElementById('sk-link').value.trim();
     if (!name && !link) { alert('Provide a name or link to stalk.'); return; }
     saveBtn.disabled = true;
-    saveBtn.textContent = '⏳ Researching profile…';
+    saveBtn.textContent = 'Researching profile…';
     try {
       const { profile } = await apiFetch('/api/stalking', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, link, notes: document.getElementById('sk-notes').value.trim() }) });
       closeModal();
@@ -6964,17 +6964,17 @@ async function loadRoutines() {
     const radarAckCard = `
       <div class="routine-item" style="border: 1px solid rgba(var(--accent-rgb), 0.35); background: rgba(var(--accent-rgb), 0.06); grid-column: 1 / -1; margin-bottom: 12px;">
         <div class="routine-head">
-          <span class="routine-title" style="color: var(--accent-dim);">⚡ Hackathon Discovery Engine - Autonomous 4-Day Cycle</span>
+          <span class="routine-title" style="color: var(--accent-dim);">Hackathon Discovery Engine - Autonomous 4-Day Cycle</span>
           <span class="routine-ws" style="background: var(--accent-soft); color: var(--accent-dim);">AUTONOMOUS CYCLE</span>
         </div>
         <div class="routine-prompt" style="color: var(--text2);">
           Ye schedule Bob backend me autonomously active rehta hai. Har 4 din ke gap me Devpost, Unstop aur Devfolio se naye CSE hackathons automatically scan karke radar me populate karta hai.
         </div>
         <div class="routine-meta" style="color: var(--text2); font-weight: 600;">
-          Status: <span style="color: ${isPaused ? 'var(--amber)' : 'var(--green)'};">${isPaused ? '⏸ PAUSED' : '🟢 ACTIVE (Running every 4 days)'}</span> · Next Auto-Scan: <span style="color: var(--amber);">${nextScanStr}</span>
+          Status: <span style="color: ${isPaused ? 'var(--amber)' : 'var(--green)'};">${isPaused ? 'PAUSED' : 'ACTIVE (Running every 4 days)'}</span> · Next Auto-Scan: <span style="color: var(--amber);">${nextScanStr}</span>
         </div>
         <div style="font-size: 11px; color: var(--text3); margin-top: 6px;">
-          💡 Tip: Iska "Run Now", "Pause/Resume" aur discovery management seedha <strong>⚡ Hackathon Radar</strong> card ke andar se operate hota hai.
+Tip: Iska "Run Now", "Pause/Resume" aur discovery management seedha <strong>Hackathon Radar</strong> card ke andar se operate hota hai.
         </div>
       </div>
     `;
@@ -6993,16 +6993,16 @@ async function loadRoutines() {
         <div class="routine-prompt">${escHtml(r.prompt)}</div>
         <div class="routine-meta">every ${r.intervalHours}h · next ${r.nextRunAt ? new Date(r.nextRunAt).toLocaleString() : '—'}</div>
         <div class="routine-actions">
-          <button class="btn-small" data-act="run" data-id="${r.id}">▶ Run Now</button>
-          <button class="btn-small" data-act="toggle" data-id="${r.id}">${r.active ? '⏸ Pause' : '▶ Activate'}</button>
-          <button class="btn-small" data-act="del" data-id="${r.id}" style="background:rgba(var(--red-rgb),0.15);color:var(--red);">🗑 Delete</button>
+          <button class="btn-small" data-act="run" data-id="${r.id}">Run Now</button>
+          <button class="btn-small" data-act="toggle" data-id="${r.id}">${r.active ? 'Pause' : 'Activate'}</button>
+          <button class="btn-small" data-act="del" data-id="${r.id}" style="background:rgba(var(--red-rgb),0.15);color:var(--red);">Delete</button>
         </div>
       </div>`).join('');
 
     grid.querySelectorAll('[data-act]').forEach(btn => btn.addEventListener('click', async () => {
       const { act, id } = btn.dataset;
       try {
-        if (act === 'run') { btn.textContent = '⏳…'; await apiFetch(`/api/routines/${id}/run`, { method: 'POST' }); }
+        if (act === 'run') { btn.textContent = '…'; await apiFetch(`/api/routines/${id}/run`, { method: 'POST' }); }
         if (act === 'toggle') { const r = routines.find(x => String(x.id) === String(id)); if (!r) return; await apiFetch(`/api/routines/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ active: !r.active }) }); }
         if (act === 'del') { if (!confirm('Delete routine?')) return; await apiFetch(`/api/routines/${id}`, { method: 'DELETE' }); }
         await loadRoutines();
@@ -7012,7 +7012,7 @@ async function loadRoutines() {
 }
 
 document.getElementById('add-routine-btn').addEventListener('click', () => {
-  openModal('⏰ New Routine', `
+  openModal('New Routine', `
     <div class="modal-form">
       <label>Title *<input id="rt-title" type="text" placeholder="Hackathon Status Review" /></label>
       <label>Prompt (Bob khud ye krega) *<textarea id="rt-prompt" rows="4" placeholder="Kya progress hua, kya next step hai…"></textarea></label>
@@ -7020,12 +7020,12 @@ document.getElementById('add-routine-btn').addEventListener('click', () => {
         <label>Interval (hours)<input id="rt-interval" type="number" value="72" min="1" /></label>
         <label>Workspace
           <select id="rt-ws">
-            <option value="hackathon">🏆 Hackathons</option>
-            <option value="stalking">🔎 Deep Research</option>
-            <option value="market">📈 Market</option>
-            <option value="habit">📝 Habit</option>
-            <option value="bob">🧠 Bob</option>
-            <option value="custom">✨ Custom</option>
+            <option value="hackathon">Hackathons</option>
+            <option value="stalking">Deep Research</option>
+            <option value="market">Market</option>
+            <option value="habit">Habit</option>
+            <option value="bob">Bob</option>
+            <option value="custom">Custom</option>
           </select>
         </label>
       </div>
@@ -7062,7 +7062,7 @@ async function loadLive() {
     const toggleBtn = document.getElementById('live-toggle-btn');
     if (toggleBtn) {
       const isPaused = liveDiscoveryMeta.enabled === false;
-      toggleBtn.textContent = isPaused ? '▶ Resume Auto-Scan' : '⏸ Pause Auto-Scan';
+      toggleBtn.textContent = isPaused ? 'Resume Auto-Scan' : 'Pause Auto-Scan';
       toggleBtn.style.background = isPaused ? 'rgba(74, 222, 128, 0.15)' : 'rgba(245, 158, 11, 0.15)';
       toggleBtn.style.color = isPaused ? '#4ade80' : '#f59e0b';
       toggleBtn.style.border = isPaused ? '1px solid #4ade80' : '1px solid #f59e0b';
@@ -7070,7 +7070,7 @@ async function loadLive() {
 
     renderLiveRadar();
   } catch (err) {
-    body.innerHTML = `<div class="empty-msg">⚠️ Radar fetch failed: ${escHtml(err.message)}</div>`;
+    body.innerHTML = `<div class="empty-msg">Radar fetch failed: ${escHtml(err.message)}</div>`;
   }
 }
 
@@ -7080,14 +7080,14 @@ function renderLiveRadar() {
   const nextRunAt = liveDiscoveryMeta.nextRunAt || 0;
   
   function getCountdownText(ts) {
-    if (!ts || isPaused) return isPaused ? '⏸ Paused' : 'Ready to scan';
+    if (!ts || isPaused) return isPaused ? 'Paused' : 'Ready to scan';
     const diff = ts - Date.now();
-    if (diff <= 0) return '⚡ Due for auto-scan now';
+    if (diff <= 0) return 'Due for auto-scan now';
     const days = Math.floor(diff / (1000 * 60 * 60 * 24));
     const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
     const mins = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
-    if (days > 0) return `⏳ Next auto-scan in ${days}d ${hours}h`;
-    return `⏳ Next auto-scan in ${hours}h ${mins}m`;
+    if (days > 0) return `Next auto-scan in ${days}d ${hours}h`;
+    return `Next auto-scan in ${hours}h ${mins}m`;
   }
 
   const countdownStr = getCountdownText(nextRunAt);
@@ -7097,9 +7097,9 @@ function renderLiveRadar() {
     <div style="background: var(--surface); border: 1px solid var(--border); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04); border-radius: 12px; padding: 14px 18px; margin-bottom: 20px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;">
       <div>
         <div style="font-weight: 800; font-size: 15px; color: var(--text); display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-          <span>⚡ Autonomous Crawler Radar</span>
+          <span>Autonomous Crawler Radar</span>
           <span style="font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 10px; background: ${isPaused ? 'rgba(var(--amber-rgb), 0.14)' : 'rgba(var(--green-rgb), 0.14)'}; color: ${isPaused ? 'var(--amber)' : 'var(--green)'};">
-            ${isPaused ? '⏸ PAUSED' : '🟢 ACTIVE (4-Day Auto Cycle)'}
+            ${isPaused ? 'PAUSED' : 'ACTIVE (4-Day Auto Cycle)'}
           </span>
           <span id="live-countdown-badge" style="font-size: 11px; font-weight: 700; padding: 2px 9px; border-radius: 10px; background: var(--accent-soft); color: var(--accent-dim); border: 1px solid rgba(var(--accent-rgb), 0.35);">
             ${countdownStr}
@@ -7110,12 +7110,12 @@ function renderLiveRadar() {
         </div>
       </div>
       <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
-        <button id="live-hero-to-ws" class="btn-small btn-secondary" title="Switch to Tracked Hackathons Workspace">🏆 My Hackathons</button>
+        <button id="live-hero-to-ws" class="btn-small btn-secondary" title="Switch to Tracked Hackathons Workspace">My Hackathons</button>
         <button id="live-hero-toggle" class="btn-small" style="background: ${isPaused ? 'rgba(var(--green-rgb), 0.14)' : 'rgba(var(--amber-rgb), 0.14)'}; color: ${isPaused ? 'var(--green)' : 'var(--amber)'}; border: 1px solid ${isPaused ? 'rgba(var(--green-rgb), 0.45)' : 'rgba(var(--amber-rgb), 0.45)'};">
-          ${isPaused ? '▶ Resume Auto-Scan' : '⏸ Pause'}
+          ${isPaused ? 'Resume Auto-Scan' : 'Pause'}
         </button>
         <button id="live-hero-scan" class="btn-small btn-primary" style="font-weight: 700;">
-          🔍 Scan Now
+Scan Now
         </button>
       </div>
     </div>
@@ -7126,13 +7126,13 @@ function renderLiveRadar() {
       <div style="max-width:800px; margin:0 auto;">
         ${heroBarHtml}
         <div class="empty-msg" style="padding: 50px 20px; text-align: center; background: var(--surface); border: 1px dashed var(--border2); border-radius: 16px;">
-          <div style="font-size: 40px; margin-bottom: 12px;">🛰️</div>
+          <div style="font-size: 40px; margin-bottom: 12px;"></div>
           <div style="font-weight: 800; font-size: 18px; color: var(--text);">No Hackathons in Discovery Radar</div>
           <div style="font-size: 13px; color: var(--text2); max-width: 460px; margin: 8px auto 20px; line-height: 1.5;">
             Bob automatically crawls Devpost, Unstop and Devfolio every 4 days. Click below to trigger an immediate live scan right now!
           </div>
           <button id="live-empty-scan-btn" class="btn-primary" style="padding: 10px 24px; font-size: 14px; font-weight: 700;">
-            🔍 Scan Hackathons Now
+Scan Hackathons Now
           </button>
         </div>
       </div>
@@ -7170,13 +7170,13 @@ function renderLiveRadar() {
           <div style="display:flex; align-items:center; gap:8px;">
             <span style="font-size:10px; font-weight:900; padding:3px 9px; border-radius:6px; background:${pColor}25; color:${pColor}; border:1px solid ${pColor}50; text-transform:uppercase; letter-spacing:0.5px;">${escHtml(h.platform || 'CSE')}</span>
             <span style="font-size:10px; font-weight:800; padding:2px 8px; border-radius:6px; background:${isFree ? 'rgba(var(--green-rgb), 0.14)' : 'rgba(var(--amber-rgb), 0.14)'}; color:${isFree ? 'var(--green)' : 'var(--amber)'}; border:1px solid ${isFree ? 'rgba(var(--green-rgb),0.3)' : 'rgba(var(--amber-rgb),0.3)'};">
-              ${isFree ? '🟢 FREE ENTRY' : '💳 ' + escHtml(feeText.toUpperCase())}
+              ${isFree ? 'FREE ENTRY' : '' + escHtml(feeText.toUpperCase())}
             </span>
             <span style="font-size:10px; font-weight:700; padding:2px 8px; border-radius:6px; background:${isOnline ? 'var(--accent-soft)' : 'rgba(var(--amber-rgb), 0.12)'}; color:${isOnline ? 'var(--accent-dim)' : 'var(--amber)'};">
-              ${isOnline ? '🌐 Online' : '📍 ' + escHtml(location)}
+              ${isOnline ? 'Online' : '' + escHtml(location)}
             </span>
           </div>
-          <span style="font-size:11px; font-weight:800; color:var(--amber); background:rgba(var(--amber-rgb), 0.1); padding:2px 8px; border-radius:6px;">⏱ ${escHtml(deadline)}</span>
+          <span style="font-size:11px; font-weight:800; color:var(--amber); background:rgba(var(--amber-rgb), 0.1); padding:2px 8px; border-radius:6px;">${escHtml(deadline)}</span>
         </div>
 
         <h3 style="font-size:17px; font-weight:900; color:var(--text); margin-bottom:8px; line-height:1.35;">${escHtml(h.title)}</h3>
@@ -7186,7 +7186,7 @@ function renderLiveRadar() {
         ${h.whatToBuild ? `
         <div style="background:rgba(var(--accent-rgb), 0.06); border-left:3px solid var(--accent); border-radius:0 8px 8px 0; padding:10px 14px; margin-bottom:12px;">
           <div style="font-size:11px; font-weight:800; color:var(--accent-dim); text-transform:uppercase; letter-spacing:0.5px; margin-bottom:4px; display:flex; align-items:center; gap:5px;">
-            <span>🛠️ What to Build</span>
+            <span>What to Build</span>
           </div>
           <div style="font-size:12px; color:var(--text); line-height:1.5;">${escHtml(h.whatToBuild)}</div>
         </div>
@@ -7194,15 +7194,15 @@ function renderLiveRadar() {
 
         <!-- Hackathon Key Facts Quick Bar -->
         <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap:8px; background:rgba(0,0,0,0.25); border:1px solid rgba(255,255,255,0.05); padding:10px 12px; border-radius:8px; margin-bottom:12px; font-size:11px;">
-          <div><span style="color:var(--text2);">👥 Team:</span> <strong style="color:var(--text);">${escHtml(h.teamSize || '1-4 Members')}</strong></div>
-          <div><span style="color:var(--text2);">📍 Location:</span> <strong style="color:var(--text);">${escHtml(location)}</strong></div>
-          <div><span style="color:var(--text2);">📜 Certificates:</span> <strong style="color:${h.hasCertificates !== false ? '#4ade80' : '#94a3b8'};">${escHtml(h.certificatesInfo || (h.hasCertificates !== false ? 'Yes (All Valid)' : 'No'))}</strong></div>
-          <div><span style="color:var(--text2);">🎟 Status:</span> <strong style="color:#4ade80;">${escHtml(seats)}</strong></div>
+          <div><span style="color:var(--text2);">Team:</span> <strong style="color:var(--text);">${escHtml(h.teamSize || '1-4 Members')}</strong></div>
+          <div><span style="color:var(--text2);">Location:</span> <strong style="color:var(--text);">${escHtml(location)}</strong></div>
+          <div><span style="color:var(--text2);">Certificates:</span> <strong style="color:${h.hasCertificates !== false ? '#4ade80' : '#94a3b8'};">${escHtml(h.certificatesInfo || (h.hasCertificates !== false ? 'Yes (All Valid)' : 'No'))}</strong></div>
+          <div><span style="color:var(--text2);">Status:</span> <strong style="color:#4ade80;">${escHtml(seats)}</strong></div>
         </div>
 
         ${h.prizeBasis ? `
         <div style="font-size:11px; color:var(--text2); margin-bottom:12px; display:flex; align-items:flex-start; gap:6px; background:rgba(250, 204, 21, 0.05); border:1px solid rgba(250, 204, 21, 0.15); border-radius:6px; padding:6px 10px;">
-          <span style="color:#facc15;">⚖️</span>
+          <span style="color:#facc15;"></span>
           <div><strong style="color:#facc15;">Judging & Prize Basis:</strong> <span style="color:var(--text);">${escHtml(h.prizeBasis)}</span></div>
         </div>
         ` : ''}
@@ -7212,10 +7212,10 @@ function renderLiveRadar() {
         </div>
 
         <div style="display:flex; justify-content:space-between; align-items:center; padding-top:12px; border-top:1px solid rgba(255,255,255,0.06); flex-wrap:wrap; gap:10px;">
-          <div style="font-weight:900; font-size:14px; color:#facc15;">💰 ${escHtml(cleanPrize)}</div>
+          <div style="font-weight:900; font-size:14px; color:#facc15;">${escHtml(cleanPrize)}</div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            ${h.link && sanitizeHref(h.link) !== '#' ? `<a href="${escHtml(sanitizeHref(h.link))}" target="_blank" rel="noopener noreferrer" class="btn-small" style="text-decoration:none; background:var(--accent-soft); color:var(--accent-dim); border:1px solid rgba(var(--accent-rgb),0.3); font-weight:700;">🔗 Register</a>` : ''}
-            <button class="btn-small btn-primary" data-live-save="${h.id}" title="Transfer to Hackathons Workspace" style="font-weight:700;">📌 Save to Workspace</button>
+            ${h.link && sanitizeHref(h.link) !== '#' ? `<a href="${escHtml(sanitizeHref(h.link))}" target="_blank" rel="noopener noreferrer" class="btn-small" style="text-decoration:none; background:var(--accent-soft); color:var(--accent-dim); border:1px solid rgba(var(--accent-rgb),0.3); font-weight:700;">Register</a>` : ''}
+            <button class="btn-small btn-primary" data-live-save="${h.id}" title="Transfer to Hackathons Workspace" style="font-weight:700;">Save to Workspace</button>
             <button class="btn-small" data-live-del="${h.id}" style="background:rgba(var(--red-rgb),0.12); color:var(--red); border:1px solid rgba(var(--red-rgb),0.3);">✕ Dismiss</button>
           </div>
         </div>
@@ -7237,8 +7237,8 @@ function renderLiveRadar() {
         await apiFetch(`/api/live/hackathon-discovery/${id}/save`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ participating: false }) });
         liveDiscoveryCache = liveDiscoveryCache.filter(x => String(x.id) !== String(id));
         renderLiveRadar();
-        alert('✅ Hackathons Workspace me transfer ho gaya! Click "🏆 My Hackathons" to view.');
-      } catch (e) { alert(e.message); btn.disabled = false; btn.textContent = '📌 Save to Workspace'; }
+        alert('Hackathons Workspace me transfer ho gaya! Click "My Hackathons" to view.');
+      } catch (e) { alert(e.message); btn.disabled = false; btn.textContent = 'Save to Workspace'; }
     });
   });
 
@@ -7263,13 +7263,13 @@ async function triggerLiveScan() {
     if (res.skipped) {
       alert('Scan already scheduled soon. 4-day interval cycle is running.');
     } else {
-      alert(`✅ Live scan complete! Discovered ${res.added || 0} new hackathons across Devpost, Unstop & Devfolio.`);
+      alert(`Live scan complete! Discovered ${res.added || 0} new hackathons across Devpost, Unstop & Devfolio.`);
     }
     await loadLive();
   } catch (err) {
     alert('Scan failed: ' + err.message);
   } finally {
-    scanBtns.forEach(b => { b.disabled = false; b.textContent = '🔍 Scan Now'; });
+    scanBtns.forEach(b => { b.disabled = false; b.textContent = 'Scan Now'; });
   }
 }
 
@@ -7298,11 +7298,11 @@ document.getElementById('live-scan-btn')?.addEventListener('click', async (e) =>
     if (res.skipped) {
       alert(`Scan scheduled soon. 4-day interval cycle active.`);
     } else {
-      alert(`✅ Scan complete! Found ${res.added || 0} new hackathons.`);
+      alert(`Scan complete! Found ${res.added || 0} new hackathons.`);
     }
     await loadLive();
   } catch (err) { alert('Scan failed: ' + err.message); }
-  finally { btn.disabled = false; btn.textContent = '🔍 Scan Now'; }
+  finally { btn.disabled = false; btn.textContent = 'Scan Now'; }
 });
 
 document.getElementById('live-toggle-btn')?.addEventListener('click', async (e) => {
@@ -7312,12 +7312,12 @@ document.getElementById('live-toggle-btn')?.addEventListener('click', async (e) 
   try {
     await apiFetch('/api/live/hackathon-discovery/toggle', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enable: isPaused }) });
     liveDiscoveryMeta.enabled = isPaused;
-    btn.textContent = isPaused ? '⏸ Pause Auto-Scan' : '▶ Resume Auto-Scan';
+    btn.textContent = isPaused ? 'Pause Auto-Scan' : 'Resume Auto-Scan';
     btn.style.background = isPaused ? 'rgba(245, 158, 11, 0.15)' : 'rgba(74, 222, 128, 0.15)';
     btn.style.color = isPaused ? '#f59e0b' : '#4ade80';
     btn.style.border = isPaused ? '1px solid #f59e0b' : '1px solid #4ade80';
     renderLiveRadar();
-    alert(isPaused ? '▶ Auto-scan resumed! Har 4 din me naye hackathons aayenge.' : '⏸ Auto-scan paused!');
+    alert(isPaused ? 'Auto-scan resumed! Har 4 din me naye hackathons aayenge.' : 'Auto-scan paused!');
   } catch (err) { alert(err.message); }
   finally { btn.disabled = false; }
 });
@@ -7325,7 +7325,7 @@ document.getElementById('live-toggle-btn')?.addEventListener('click', async (e) 
 // ── Shared workspace chat helpers ─────────────────────
 function renderWsChat(el, messages, tag) {
   if (!messages || !messages.length) { el.innerHTML = '<div class="empty-msg">Is workspace me abhi koi baat nahi hui. Pehla message bhejo — context totally isolated hai.</div>'; return; }
-  el.innerHTML = messages.map(m => wsMsgHTML(m.role, m.role === 'user' ? 'Nikhil' : (tag === 'hack' ? 'Bob 🏆' : tag === 'seo' ? 'Bob 🔍' : 'Bob 🔎'), m.content)).join('');
+  el.innerHTML = messages.map(m => wsMsgHTML(m.role, m.role === 'user' ? 'Nikhil' : (tag === 'hack' ? 'Bob' : tag === 'seo' ? 'Bob' : 'Bob'), m.content)).join('');
   el.scrollTop = el.scrollHeight;
 }
 function wsMsgHTML(role, author, text) { return `<div class="ws-msg ${role}"><div class="ws-msg-role">${escHtml(author)}</div><div class="ws-msg-text">${renderTextContent(text)}</div></div>`; }
@@ -7368,18 +7368,18 @@ async function loadKeys() {
       <!-- BLOCK 1: UNIFIED OPENROUTER KEY BAG (BOB + BUILDER) -->
       <div class="key-block-section">
         <div class="keys-summary-bar">
-          <span class="ks-label" style="color:var(--accent-dim); font-weight:700; font-size:14px;">🔑 BLOCK 1: UNIFIED OPENROUTER KEY BAG (BOB + BUILDER)</span>
+          <span class="ks-label" style="color:var(--accent-dim); font-weight:700; font-size:14px;">BLOCK 1: UNIFIED OPENROUTER KEY BAG (BOB + BUILDER)</span>
           <span class="ks-label">Queue A (Active Working):</span><span class="ks-val ks-ok">${unified.queueACount || (unified.queueA||[]).length} keys</span>
           <span class="ks-label">Queue B (Cooldown/Rest):</span><span class="ks-val ks-bad">${unified.queueBCount || (unified.queueB||[]).length} keys</span>
           <span class="ks-label">Total in Bag:</span><span class="ks-val">${unified.totalKeys || 0}</span>
           <span class="ks-label">Routing:</span><span class="ks-val ks-ok">Turn-by-Turn (Small) · Distributed (Heavy Batch)</span>
         </div>
-        <div class="keys-section-title" style="margin-top:12px; color:var(--accent-dim);">⚡ Queue A - Active Rotating &amp; Distributed Pool</div>
+        <div class="keys-section-title" style="margin-top:12px; color:var(--accent-dim);">Queue A - Active Rotating &amp; Distributed Pool</div>
         <div class="key-chips">
           ${(unified.queueA || []).map(k => queueKeyChip(k, 'ok')).join('') || '<div class="empty-msg">No active keys in Queue A</div>'}
         </div>
         ${(unified.queueB || []).length ? `
-          <div class="keys-section-title" style="margin-top:14px; color:var(--red);">⏳ Queue B - Cooldown &amp; Next-Day Rest Queue</div>
+          <div class="keys-section-title" style="margin-top:14px; color:var(--red);">Queue B - Cooldown &amp; Next-Day Rest Queue</div>
           <div class="key-chips">
             ${unified.queueB.map(k => queueKeyChip(k, 'rest')).join('')}
           </div>
@@ -7389,20 +7389,20 @@ async function loadKeys() {
       <!-- BLOCK 2: GEMINI BURST BAG -->
       <div class="key-block-section">
         <div class="keys-summary-bar">
-          <span class="ks-label" style="color:var(--accent-dim); font-weight:700; font-size:14px;">⚡ BLOCK 2: GEMINI BURST BAG</span>
+          <span class="ks-label" style="color:var(--accent-dim); font-weight:700; font-size:14px;">BLOCK 2: GEMINI BURST BAG</span>
           <span class="ks-label">Active:</span><span class="ks-val ks-gemini">${gemini.activeCount || 0} / ${gemini.totalKeys || 11}</span>
           <span class="ks-label">Requests Today:</span><span class="ks-val" style="color:var(--accent2);">${gemini.totalRequestsToday || 0}</span>
           <span class="ks-label">Daily Capacity:</span><span class="ks-val" style="color:var(--amber);">${(gemini.dailyCapacity || 11000).toLocaleString()} req/day</span>
           <span class="ks-label">Workload:</span><span class="ks-val ks-ok">SEO, Research, Dossier, Radar &amp; Memory</span>
         </div>
-        <div class="keys-section-title" style="margin-top:12px; color:var(--accent-dim);">⚡ 11-Key Rotating Burst Pool</div>
+        <div class="keys-section-title" style="margin-top:12px; color:var(--accent-dim);">11-Key Rotating Burst Pool</div>
         <div class="key-chips">
           ${(gemini.keys || []).map(gk => geminiKeyChip(gk)).join('')}
         </div>
       </div>
     `;
   } catch (err) {
-    grid.innerHTML = `<div class="empty-msg">⚠️ Keys health load fail: ${escHtml(err.message)}</div>`;
+    grid.innerHTML = `<div class="empty-msg">Keys health load fail: ${escHtml(err.message)}</div>`;
   }
 }
 
@@ -7451,11 +7451,11 @@ document.addEventListener('click', async (e) => {
     try {
       await apiFetch('/api/keys/reset', { method: 'POST' });
       await loadKeys();
-      alert('✅ All keys reset back to Active Working Queue A!');
+      alert('All keys reset back to Active Working Queue A!');
     } catch (err) {
       alert('Error resetting keys: ' + err.message);
     } finally {
-      e.target.disabled = false; e.target.textContent = '⚡ Reset Queues (Queue A)';
+      e.target.disabled = false; e.target.textContent = 'Reset Queues (Queue A)';
     }
   }
 });
@@ -7568,7 +7568,7 @@ function renderResumeProfileUI(profile) {
       reposListEl.innerHTML = repos.map(r => {
         const mode = getRepoMode(r);
         const name = r.name || r.title || 'repo';
-        const stars = r.stars ? `⭐${r.stars}` : '';
+        const stars = r.stars ? `${r.stars}` : '';
         return `
           <div class="repo-placement-card mode-${mode}" data-repo="${escHtml(name)}">
             <div class="repo-placement-name">
@@ -7577,8 +7577,8 @@ function renderResumeProfileUI(profile) {
             </div>
             <div class="repo-mode-pills">
               <button type="button" class="repo-mode-pill ${mode === 'auto' ? 'active' : ''}" data-mode="auto" title="Smart auto selection">Auto</button>
-              <button type="button" class="repo-mode-pill ${mode === 'project' ? 'active' : ''}" data-mode="project" title="1st priority: keep in Projects">📌 Project</button>
-              <button type="button" class="repo-mode-pill ${mode === 'freelance' ? 'active' : ''}" data-mode="freelance" title="1st priority: put in Freelancing Experience">💼 Freelance</button>
+              <button type="button" class="repo-mode-pill ${mode === 'project' ? 'active' : ''}" data-mode="project" title="1st priority: keep in Projects">Project</button>
+              <button type="button" class="repo-mode-pill ${mode === 'freelance' ? 'active' : ''}" data-mode="freelance" title="1st priority: put in Freelancing Experience">Freelance</button>
               <button type="button" class="repo-mode-pill ${mode === 'excluded' ? 'active' : ''}" data-mode="excluded" title="Exclude from resume">✕</button>
             </div>
           </div>
@@ -7616,7 +7616,7 @@ function renderResumeProfileUI(profile) {
         return `
           <div class="vault-doc-row" data-id="${escHtml(docId)}">
             <div class="vault-doc-left">
-              <span class="vault-doc-icon">📄</span>
+              <span class="vault-doc-icon"></span>
               <div class="vault-doc-info">
                 <span class="vault-doc-title">${escHtml(title)}</span>
                 <span class="vault-doc-meta">${escHtml(d.originalName)} · ${dateStr} ${sizeStr ? '· ' + sizeStr : ''}</span>
@@ -7767,12 +7767,12 @@ function initResumeAuditWorkspace() {
         });
         const data = await res.json();
         if (!res.ok || !data.success) throw new Error(data.error || 'Failed to save priorities');
-        alert('✅ Priorities & Job Goal saved! They will be used as 1st priority.');
+        alert('Priorities & Job Goal saved! They will be used as 1st priority.');
       } catch (err) {
         alert('Error saving priorities: ' + err.message);
       } finally {
         savePrioritiesBtn.disabled = false;
-        savePrioritiesBtn.textContent = '💾 Save Priorities';
+        savePrioritiesBtn.textContent = 'Save Priorities';
       }
     });
   }
@@ -7786,7 +7786,7 @@ function initResumeAuditWorkspace() {
         return;
       }
       syncGhBtn.disabled = true;
-      syncGhBtn.textContent = '⏳ Fetching…';
+      syncGhBtn.textContent = 'Fetching…';
       try {
         let token = idToken;
         if (!token && currentUser) {
@@ -7807,7 +7807,7 @@ function initResumeAuditWorkspace() {
         alert('GitHub Fetch Error: ' + err.message);
       } finally {
         syncGhBtn.disabled = false;
-        syncGhBtn.textContent = '🔄 Fetch Repos';
+        syncGhBtn.textContent = 'Fetch Repos';
       }
     });
   }
@@ -7857,12 +7857,12 @@ function initResumeAuditWorkspace() {
         const data = await res.json();
         if (!res.ok || !data.success) throw new Error(data.error || 'Failed to save links');
         await loadResumeProfileStore();
-        alert('✅ Links saved permanently to Firestore!');
+        alert('Links saved permanently to Firestore!');
       } catch (err) {
         alert('Error saving links: ' + err.message);
       } finally {
         saveLinksBtn.disabled = false;
-        saveLinksBtn.textContent = '💾 Save Links';
+        saveLinksBtn.textContent = 'Save Links';
       }
     });
   }
@@ -7875,7 +7875,7 @@ function initResumeAuditWorkspace() {
       if (!files || files.length === 0) return;
 
       docsUploadTrigger.disabled = true;
-      docsUploadTrigger.textContent = '⏳ Uploading…';
+      docsUploadTrigger.textContent = 'Uploading…';
 
       try {
         const formData = new FormData();
@@ -7905,7 +7905,7 @@ function initResumeAuditWorkspace() {
         alert('Upload Error: ' + err.message);
       } finally {
         docsUploadTrigger.disabled = false;
-        docsUploadTrigger.textContent = '📤 + Upload Doc(s)';
+        docsUploadTrigger.textContent = '+ Upload Doc(s)';
       }
     });
   }
@@ -8162,7 +8162,7 @@ function renderAuditHistoryTimeline(historyList, currentDelta = null) {
             <span class="timeline-tier ${item.overallAtsScore >= 85 ? 'tier-elite' : (isTargetMet ? 'tier-ready' : 'tier-warn')}">${escHtml(item.performanceTier || 'ATS Scan')}</span>
             <span class="timeline-date">${escHtml(dateStr)}</span>
           </div>
-          <div class="timeline-file">📄 ${escHtml(item.filename || 'resume.pdf')}</div>
+          <div class="timeline-file">${escHtml(item.filename || 'resume.pdf')}</div>
           ${(item.executiveSummary && item.executiveSummary.oneLineVerdict) ? `<p class="timeline-verdict">${escHtml(item.executiveSummary.oneLineVerdict)}</p>` : ''}
         </div>
       </div>
@@ -8285,7 +8285,7 @@ function renderResumeAuditReport(report, historyMeta = null, pastHistory = null)
           <strong>[${escHtml(iss.section || 'General')}]</strong> ${escHtml(iss.detail || iss)}
         </li>
       `;
-    }).join('') : '<li class="no-issues">✨ Zero structural violations detected. Single-column format verified.</li>';
+    }).join('') : '<li class="no-issues">Zero structural violations detected. Single-column format verified.</li>';
   }
 
   // 4. Section by Section Diagnostics
@@ -8300,7 +8300,7 @@ function renderResumeAuditReport(report, historyMeta = null, pastHistory = null)
         <div class="section-audit-body">
           ${(s.plusPoints && s.plusPoints.length) ? '<div class="audit-sub"><strong>Strengths:</strong> ' + s.plusPoints.map(p => escHtml(p)).join(' · ') + '</div>' : ''}
           ${(s.mistakesAndGaps && s.mistakesAndGaps.length) ? '<div class="audit-sub text-danger"><strong>Gaps/Flaws:</strong> ' + s.mistakesAndGaps.map(g => escHtml(g)).join(' · ') + '</div>' : ''}
-          ${s.actionableAdvice ? '<div class="audit-advice">💡 <strong>Action:</strong> ' + escHtml(s.actionableAdvice) + '</div>' : ''}
+          ${s.actionableAdvice ? '<div class="audit-advice"><strong>Action:</strong> ' + escHtml(s.actionableAdvice) + '</div>' : ''}
         </div>
       </div>
     `).join('');
@@ -8317,7 +8317,7 @@ function renderResumeAuditReport(report, historyMeta = null, pastHistory = null)
             <span class="rewrite-tag tag-weak">Original (Weak)</span>
             <p>${escHtml(rw.originalBullet)}</p>
           </div>
-          <div class="rewrite-critique">🔍 ${escHtml(rw.critique || 'Missing action verb and measurable metric')}</div>
+          <div class="rewrite-critique">${escHtml(rw.critique || 'Missing action verb and measurable metric')}</div>
           <div class="rewrite-row rewrite-optimized">
             <span class="rewrite-tag tag-strong">ATS Rewrite (Google X-Y-Z)</span>
             <p><strong>${escHtml(rw.optimizedRewrite)}</strong></p>
@@ -8517,7 +8517,7 @@ async function handleStartWebsiteTest() {
   try {
     if (runBtn) {
       runBtn.disabled = true;
-      runBtn.innerHTML = '<span>⏳ Dispatching...</span>';
+      runBtn.innerHTML = '<span>Dispatching...</span>';
     }
 
     const res = await apiFetch('/api/website-tester', {
@@ -8536,7 +8536,7 @@ async function handleStartWebsiteTest() {
   } finally {
     if (runBtn) {
       runBtn.disabled = false;
-      runBtn.innerHTML = '<span>🚀 Run Real-Browser Audit</span>';
+      runBtn.innerHTML = '<span>Run Real-Browser Audit</span>';
     }
   }
 }
@@ -8685,11 +8685,11 @@ function renderWebsiteTestDetail(test) {
   const authSum = test.authSummary || {};
   let authPillHtml = '';
   if (authSum.authenticated) {
-    authPillHtml = `<span class="tester-badge-pill green" title="Post-login dashboard explored">🔐 Authenticated Dashboard Audit (${escHtml(authSum.dashboardViewsFound || 0)} views)</span>`;
+    authPillHtml = `<span class="tester-badge-pill green" title="Post-login dashboard explored">Authenticated Dashboard Audit (${escHtml(authSum.dashboardViewsFound || 0)} views)</span>`;
   } else if (authSum.mode && authSum.mode !== 'guest') {
-    authPillHtml = `<span class="tester-badge-pill amber" title="${escHtml(authSum.authError || 'Could not authenticate')}">⚠️ Auth Incomplete — Fell Back to Public Crawl</span>`;
+    authPillHtml = `<span class="tester-badge-pill amber" title="${escHtml(authSum.authError || 'Could not authenticate')}">Auth Incomplete — Fell Back to Public Crawl</span>`;
   } else {
-    authPillHtml = `<span class="tester-badge-pill grey">🔓 Public Audit</span>`;
+    authPillHtml = `<span class="tester-badge-pill grey">Public Audit</span>`;
   }
 
   // Page coverage summary & audited URLs list
@@ -8705,14 +8705,14 @@ function renderWebsiteTestDetail(test) {
 
   let axeBadgeHtml = '';
   if (hasAxe || axeViolationsTotal > 0) {
-    axeBadgeHtml = ` • <span class="tester-badge-pill amber" title="WCAG 2.1 AA Violations detected by Axe-Core">♿ Axe-Core WCAG (${axeViolationsTotal} issues)</span>`;
+    axeBadgeHtml = ` • <span class="tester-badge-pill amber" title="WCAG 2.1 AA Violations detected by Axe-Core">Axe-Core WCAG (${axeViolationsTotal} issues)</span>`;
   } else if (test.status === 'done') {
-    axeBadgeHtml = ` • <span class="tester-badge-pill green" title="WCAG 2.1 AA Compliant">♿ WCAG 2.1 Audited</span>`;
+    axeBadgeHtml = ` • <span class="tester-badge-pill green" title="WCAG 2.1 AA Compliant">WCAG 2.1 Audited</span>`;
   }
 
   let visionBadgeHtml = '';
   if (hasVisionFindings || (test.evidence?.screenshots && test.evidence.screenshots.length > 0)) {
-    visionBadgeHtml = ` • <span class="tester-badge-pill accent" title="Multimodal Vision AI evaluated visual presentation">👁️ Vision AI Triaged</span>`;
+    visionBadgeHtml = ` • <span class="tester-badge-pill accent" title="Multimodal Vision AI evaluated visual presentation">Vision AI Triaged</span>`;
   }
 
   let auditedListHtml = '';
@@ -8731,10 +8731,10 @@ function renderWebsiteTestDetail(test) {
   if (metaEl) {
     metaEl.innerHTML = `
       <div>
-        <span>🌐 <a href="${escHtml(sanitizeHref(test.url))}" target="_blank" rel="noopener noreferrer">${escHtml(test.url)}</a></span> • 
+        <span><a href="${escHtml(sanitizeHref(test.url))}" target="_blank" rel="noopener noreferrer">${escHtml(test.url)}</a></span> • 
         <span>Started: ${fmtDate(test.startedAt)}</span> • 
         <span>Status: <strong>${escHtml(test.status)}</strong></span> • 
-        <span>📊 <strong>${escHtml(totalDiscovered)}</strong> Discovered Pages (<strong>${escHtml(auditedCount)}</strong> Audited Deep + Sweep)</span> • 
+        <span><strong>${escHtml(totalDiscovered)}</strong> Discovered Pages (<strong>${escHtml(auditedCount)}</strong> Audited Deep + Sweep)</span> • 
         ${authPillHtml}
         ${axeBadgeHtml}
         ${visionBadgeHtml}
@@ -8755,7 +8755,7 @@ function renderWebsiteTestDetail(test) {
         if (!activeTestId) return;
 
         const originalText = pdfBtn.innerHTML;
-        pdfBtn.innerHTML = '<span>⏳ Generating PDF...</span>';
+        pdfBtn.innerHTML = '<span>Generating PDF...</span>';
         pdfBtn.style.pointerEvents = 'none';
         try {
           const user = auth.currentUser;
@@ -8778,7 +8778,7 @@ function renderWebsiteTestDetail(test) {
           const safeName = (activeTest?.site?.title || activeTest?.url || 'Website_Audit_Report').replace(/[^a-zA-Z0-9_-]/g, '_');
           triggerDownload(blobUrl, `Bob_Website_Audit_${safeName}.pdf`, 3000);
 
-          pdfBtn.innerHTML = '<span>✅ Downloaded!</span>';
+          pdfBtn.innerHTML = '<span>Downloaded!</span>';
           setTimeout(() => { pdfBtn.innerHTML = originalText; }, 2000);
         } catch (downloadErr) {
           console.error('[websiteTester] PDF download error:', downloadErr);
@@ -8801,7 +8801,7 @@ function renderWebsiteTestDetail(test) {
 
   if (journeysBox) {
     const journeys = test.purpose?.primaryUserJourneys || [];
-    journeysBox.innerHTML = journeys.map(j => `<span class="tester-tag-pill">🎯 ${escHtml(j)}</span>`).join('');
+    journeysBox.innerHTML = journeys.map(j => `<span class="tester-tag-pill">${escHtml(j)}</span>`).join('');
   }
 
   // Claim vs Reality Matrix
@@ -8890,7 +8890,7 @@ function renderTesterFindings() {
           </div>
           ${f.evidence ? `<div class="tester-finding-row"><span class="tester-lbl">Evidence:</span><code class="tester-code">${escHtml(f.evidence)}</code></div>` : ''}
           ${f.rootCause ? `<div class="tester-finding-row"><span class="tester-lbl">Root Cause:</span><span>${escHtml(f.rootCause)}</span></div>` : ''}
-          ${f.fixRecommendation ? `<div class="tester-finding-row tester-fix-box"><span class="tester-lbl">Fix Guidance:</span><span>💡 ${escHtml(f.fixRecommendation)}</span></div>` : ''}
+          ${f.fixRecommendation ? `<div class="tester-finding-row tester-fix-box"><span class="tester-lbl">Fix Guidance:</span><span>${escHtml(f.fixRecommendation)}</span></div>` : ''}
         </div>
         ${f.screenshotUrl ? `
           <div class="tester-finding-shot">
@@ -10547,7 +10547,7 @@ function initBragWorkspace() {
       const btn = document.getElementById('brag-copy-share-btn');
       if (btn) {
         btn.textContent = '✓ Copied';
-        setTimeout(() => { btn.textContent = '📋 Copy Share Copy + Credit'; }, 1600);
+        setTimeout(() => { btn.textContent = 'Copy Share Copy + Credit'; }, 1600);
       }
     });
     document.getElementById('brag-rerun-btn')?.addEventListener('click', rerunCurrentBragJob);
@@ -10570,7 +10570,7 @@ async function enhanceBragBrief() {
     alert('Enter a URL or short notes first to enhance the brief.');
     return;
   }
-  if (btn) { btn.disabled = true; btn.textContent = '✨ Enhancing...'; }
+  if (btn) { btn.disabled = true; btn.textContent = 'Enhancing...'; }
   try {
     const res = await apiFetch('/api/brag/master-prompt', {
       method: 'POST',
@@ -10582,7 +10582,7 @@ async function enhanceBragBrief() {
   } catch (err) {
     alert('Could not enhance brief: ' + err.message);
   } finally {
-    if (btn) { btn.disabled = false; btn.textContent = '✨ Enhance Brief'; }
+    if (btn) { btn.disabled = false; btn.textContent = 'Enhance Brief'; }
   }
 }
 
@@ -10622,7 +10622,7 @@ async function startBragGeneration() {
   } finally {
     if (runBtn) {
       runBtn.disabled = false;
-      runBtn.innerHTML = '<span>🎬 Generate Launch Video</span>';
+      runBtn.innerHTML = '<span>Generate Launch Video</span>';
     }
   }
 }
@@ -12257,7 +12257,7 @@ function updateCookiesB64Conversion(rawText, fileName = '') {
     if (fileName) items.push(`<span>File: <strong>${escHtml(fileName)}</strong></span>`);
     items.push(`<span>Cookies: <strong>${info.cookieCount}</strong></span>`);
     items.push(`<span>YouTube/Google: <strong>${info.ytCount}</strong></span>`);
-    items.push(`<span>Auth tokens: <strong>${info.hasAuthCookie ? '✅ Found' : '⚠️ Not detected'}</strong></span>`);
+    items.push(`<span>Auth tokens: <strong>${info.hasAuthCookie ? 'Found' : 'Not detected'}</strong></span>`);
     items.push(`<span>Max expiry: <strong>${escHtml(expiryText)}</strong></span>`);
     statsEl.innerHTML = items.join('');
     statsEl.classList.remove('hidden');
@@ -12308,7 +12308,7 @@ function initCookiesB64Workspace() {
         btn.textContent = btn.dataset.origLabel || orig;
       }, 2000);
     }
-    showCookiesB64Toast(copied ? '✅ Copied YT_COOKIES_B64 to clipboard!' : '❌ Copy failed — select the Base64 box and copy manually');
+    showCookiesB64Toast(copied ? 'Copied YT_COOKIES_B64 to clipboard!' : 'Copy failed — select the Base64 box and copy manually');
   };
 
   const handleFile = (file) => {
@@ -12316,9 +12316,9 @@ function initCookiesB64Workspace() {
     const reader = new FileReader();
     reader.onload = () => {
       updateCookiesB64Conversion(String(reader.result || ''), file.name);
-      showCookiesB64Toast('✅ Converted cookies.txt to Base64');
+      showCookiesB64Toast('Converted cookies.txt to Base64');
     };
-    reader.onerror = () => showCookiesB64Toast('❌ Failed to read file');
+    reader.onerror = () => showCookiesB64Toast('Failed to read file');
     reader.readAsText(file, 'utf-8');
   };
 
@@ -12365,11 +12365,11 @@ function initCookiesB64Workspace() {
       const retried = Number(res?.retriedClipsCount || 0);
       showCookiesB64Toast(
         retried > 0
-          ? `✅ Cookies refreshed — retried ${retried} failed clip${retried === 1 ? '' : 's'} & resumed loop!`
-          : '✅ Cookies marked refreshed — Studio loop resumed!'
+          ? `Cookies refreshed — retried ${retried} failed clip${retried === 1 ? '' : 's'} & resumed loop!`
+          : 'Cookies marked refreshed — Studio loop resumed!'
       );
     } catch (err) {
-      showCookiesB64Toast(`❌ ${err.message}`);
+      showCookiesB64Toast(`${err.message}`);
     } finally {
       resumeBtn.disabled = false;
     }

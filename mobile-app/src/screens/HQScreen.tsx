@@ -108,7 +108,7 @@ export default function HQScreen({ route, navigation }: any) {
           onPress={() => setPersona('bob')}
           activeOpacity={0.8}
         >
-          <Text style={styles.switchIcon}>⚡</Text>
+          <Text style={styles.switchIcon}></Text>
           <Text style={[styles.switchLabel, persona === 'bob' && styles.switchLabelActive]}>
             Bob HQ
           </Text>
@@ -118,7 +118,7 @@ export default function HQScreen({ route, navigation }: any) {
           onPress={() => setPersona('builder')}
           activeOpacity={0.8}
         >
-          <Text style={styles.switchIcon}>🏗️</Text>
+          <Text style={styles.switchIcon}></Text>
           <Text style={[styles.switchLabel, persona === 'builder' && styles.switchLabelActive]}>
             Builder HQ
           </Text>
@@ -164,7 +164,7 @@ export default function HQScreen({ route, navigation }: any) {
           >
             <View style={styles.cardHeader}>
               <View style={[styles.cardIconWrap, { backgroundColor: 'rgba(79, 125, 243, 0.12)' }]}>
-                <Text style={styles.cardIcon}>⚡</Text>
+                <Text style={styles.cardIcon}></Text>
               </View>
               <View style={[styles.badgePill, { backgroundColor: 'rgba(79, 125, 243, 0.12)' }]}>
                 <Text style={[styles.badgeText, { color: '#93b4fa' }]}>
@@ -189,7 +189,7 @@ export default function HQScreen({ route, navigation }: any) {
           >
             <View style={styles.cardHeader}>
               <View style={styles.cardIconWrap}>
-                <Text style={styles.cardIcon}>🕵️</Text>
+                <Text style={styles.cardIcon}></Text>
               </View>
               <View style={[styles.badgePill, { backgroundColor: 'rgba(79, 125, 243, 0.12)' }]}>
                 <Text style={[styles.badgeText, { color: '#93b4fa' }]}>
@@ -214,7 +214,7 @@ export default function HQScreen({ route, navigation }: any) {
           >
             <View style={styles.cardHeader}>
               <View style={styles.cardIconWrap}>
-                <Text style={styles.cardIcon}>🔬</Text>
+                <Text style={styles.cardIcon}></Text>
               </View>
               <View style={[styles.badgePill, { backgroundColor: 'rgba(79, 125, 243, 0.12)' }]}>
                 <Text style={[styles.badgeText, { color: '#93b4fa' }]}>Gemini AI</Text>
@@ -238,7 +238,7 @@ export default function HQScreen({ route, navigation }: any) {
           >
             <View style={styles.cardHeader}>
               <View style={styles.cardIconWrap}>
-                <Text style={styles.cardIcon}>📄</Text>
+                <Text style={styles.cardIcon}></Text>
               </View>
               <View style={[styles.badgePill, { backgroundColor: 'rgba(79, 125, 243, 0.12)' }]}>
                 <Text style={[styles.badgeText, { color: '#93b4fa' }]}>AI Architect</Text>
@@ -321,7 +321,7 @@ export default function HQScreen({ route, navigation }: any) {
           >
             <View style={styles.cardHeader}>
               <View style={[styles.cardIconWrap, { backgroundColor: 'rgba(245, 158, 11, 0.12)' }]}>
-                <Text style={styles.cardIcon}>🔍</Text>
+                <Text style={styles.cardIcon}></Text>
               </View>
               <View style={[styles.badgePill, { backgroundColor: 'rgba(245, 158, 11, 0.15)' }]}>
                 <Text style={[styles.badgeText, { color: '#f59e0b' }]}>Diagnostics & AI</Text>

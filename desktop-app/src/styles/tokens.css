@@ -1,37 +1,38 @@
 :root,
 [data-theme='dark'] {
-  --bg-canvas: #0b0d10;
-  --bg-rail: #0f1217;
-  --bg-surface: #141820;
-  --bg-elevated: #1a1f29;
-  --bg-subtle: #11151c;
+  --bg-canvas: #000000;
+  --bg-rail: #050507;
+  --bg-surface: #0a0b0f;
+  --bg-elevated: #11131a;
+  --bg-subtle: #08090d;
 
-  --border-subtle: #222733;
-  --border-strong: #323949;
+  --border-subtle: #1b1e28;
+  --border-strong: #2c3242;
 
-  --text-primary: #f3f4f6;
-  --text-secondary: #a1a1aa;
-  --text-muted: #71717a;
+  --text-primary: #f8fafc;
+  --text-secondary: #a1a8b8;
+  --text-muted: #7e8798;
 
-  --accent: #4f7df3;
-  --accent-2: #6b93f8;
-  --accent-dim: #93b4fa;
-  --accent-hover: #3f6be0;
-  --accent-soft: rgba(79, 125, 243, 0.12);
+  --accent: #5b8cff;
+  --accent-2: #7da5ff;
+  --accent-dim: #9cbaff;
+  --accent-hover: #4677f5;
+  --accent-soft: rgba(91, 140, 255, 0.12);
 
-  --status-ok: #22c55e;
-  --status-ok-soft: rgba(34, 197, 94, 0.12);
+  --status-ok: #10b981;
+  --status-ok-soft: rgba(16, 185, 129, 0.12);
   --status-warn: #f59e0b;
   --status-warn-soft: rgba(245, 158, 11, 0.12);
-  --status-err: #ef4444;
-  --status-err-soft: rgba(239, 68, 68, 0.12);
+  --status-err: #f43f5e;
+  --status-err-soft: rgba(244, 63, 94, 0.12);
 
-  --surface-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.04);
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.04);
-  --shadow-elevated: 0 14px 34px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --surface-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --shadow-elevated: 0 16px 38px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.07);
   --focus-ring: 0 0 0 2px var(--accent);
 
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Space Grotesk', 'Plus Jakarta Sans', -apple-system, sans-serif;
+  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
 }
 

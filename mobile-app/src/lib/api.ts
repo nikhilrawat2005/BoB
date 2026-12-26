@@ -433,8 +433,8 @@ export type SeoSite = {
 const ISOLATED_SESSION_TYPES = ['hackathon', 'stalker'];
 
 // Legacy sessions predate the `type` field, so titles are also checked for the
-// workspace emoji prefixes the web app uses (🏆 hackathons, 🕵️ stalker).
-const ISOLATED_TITLE_PREFIXES = ['🏆', '🕵️', '🕵'];
+// workspace emoji prefixes the web app uses (hackathons, stalker).
+const ISOLATED_TITLE_PREFIXES = ['', '', ''];
 
 /**
  * True when a session belongs to an isolated workspace (Hackathons, Stalker)

@@ -70,7 +70,7 @@ export default function SeoScreen() {
       Alert.alert('No Issues', 'There are no issues to export.');
       return;
     }
-    let content = `🚨 SEO ISSUES & DEFECTS AUDIT REPORT: ${domain}\n`;
+    let content = `SEO ISSUES & DEFECTS AUDIT REPORT: ${domain}\n`;
     content += `Audited on: ${new Date().toLocaleString('en-IN')}\n`;
     content += `Total Issues Detected: ${issuesList.length}\n`;
     content += `========================================\n\n`;
@@ -99,7 +99,7 @@ export default function SeoScreen() {
       Alert.alert('No Plan', 'Please generate an AI Action Plan first.');
       return;
     }
-    const header = `✨ BOB AI SEO MASTER ACTION PLAN: ${domain}\nGenerated: ${new Date().toLocaleString('en-IN')}\n========================================\n\n`;
+    const header = `BOB AI SEO MASTER ACTION PLAN: ${domain}\nGenerated: ${new Date().toLocaleString('en-IN')}\n========================================\n\n`;
     try {
       await Share.share({
         title: `AI Action Plan - ${domain}`,
@@ -325,7 +325,7 @@ export default function SeoScreen() {
   async function handleRunKwResearch() {
     if (!selectedSiteId) return;
     Alert.alert(
-      '🔍 Run AI Keyword Research',
+      'Run AI Keyword Research',
       'This will use Gemini AI to find the best keywords for your site based on your content and competitors. This may take 30-60 seconds.',
       [
         { text: 'Cancel', style: 'cancel' },
@@ -336,7 +336,7 @@ export default function SeoScreen() {
             try {
               const data = await runKeywordResearch(selectedSiteId);
               setKeywordResearchData(data);
-              Alert.alert('✅ Done', 'Keyword research complete! Showing results below.');
+              Alert.alert('Done', 'Keyword research complete! Showing results below.');
             } catch (e: any) {
               Alert.alert('Error', e.message || 'Keyword research failed');
             } finally {
@@ -572,7 +572,7 @@ export default function SeoScreen() {
         <View style={styles.inputCard}>
           <View style={styles.inputCardHeader}>
             <View style={styles.cardIconWrap}>
-              <Text style={{ fontSize: 18 }}>🔍</Text>
+              <Text style={{ fontSize: 18 }}></Text>
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.inputCardTitle}>Website SEO Audit & Diagnostics</Text>
@@ -601,7 +601,7 @@ export default function SeoScreen() {
               {auditing ? (
                 <ActivityIndicator color="#040508" size="small" />
               ) : (
-                <Text style={styles.auditBtnText}>Audit 🚀</Text>
+                <Text style={styles.auditBtnText}>Audit</Text>
               )}
             </TouchableOpacity>
           </View>
@@ -661,7 +661,7 @@ export default function SeoScreen() {
                   {auditing ? (
                     <ActivityIndicator size="small" color="#93b4fa" />
                   ) : (
-                    <Text style={styles.reAuditBtnText}>🔄 Re-Audit</Text>
+                    <Text style={styles.reAuditBtnText}>Re-Audit</Text>
                   )}
                 </TouchableOpacity>
                 <TouchableOpacity
@@ -687,7 +687,7 @@ export default function SeoScreen() {
                 activeOpacity={0.8}
               >
                 <Text style={[styles.tabBtnText, activeTab === 'overview' && styles.tabBtnTextActive]}>
-                  📊 Overview
+Overview
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
@@ -696,7 +696,7 @@ export default function SeoScreen() {
                 activeOpacity={0.8}
               >
                 <Text style={[styles.tabBtnText, activeTab === 'issues' && styles.tabBtnTextActive]}>
-                  ⚠️ Issues ({compiledProblems.length})
+Issues ({compiledProblems.length})
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
@@ -705,7 +705,7 @@ export default function SeoScreen() {
                 activeOpacity={0.8}
               >
                 <Text style={[styles.tabBtnText, activeTab === 'actionPlan' && styles.tabBtnTextActive]}>
-                  ✨ AI Plan
+AI Plan
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
@@ -714,7 +714,7 @@ export default function SeoScreen() {
                 activeOpacity={0.8}
               >
                 <Text style={[styles.tabBtnText, activeTab === 'pages' && styles.tabBtnTextActive]}>
-                  🗂️ Pages & KW
+Pages & KW
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
@@ -726,7 +726,7 @@ export default function SeoScreen() {
                 activeOpacity={0.8}
               >
                 <Text style={[styles.tabBtnText, activeTab === 'keywords' && styles.tabBtnTextActive]}>
-                  🔍 KW Research
+KW Research
                 </Text>
               </TouchableOpacity>
             </ScrollView>
@@ -765,7 +765,7 @@ export default function SeoScreen() {
                         </View>
                         <View style={[styles.statusBadgePill, { backgroundColor: `${scoreColor}15` }]}>
                           <Text style={[styles.statusBadgeText, { color: scoreColor }]}>
-                            {score >= 80 ? '🟢 Production Grade' : score >= 60 ? '🟡 Needs Optimization' : '🔴 Action Required'}
+                            {score >= 80 ? 'Production Grade' : score >= 60 ? 'Needs Optimization' : 'Action Required'}
                           </Text>
                         </View>
                         {audit?.auditedAt ? (
@@ -811,13 +811,13 @@ export default function SeoScreen() {
                     {/* Google Search SERP Simulator */}
                     <View style={styles.serpCard}>
                       <View style={styles.sectionHeaderRow}>
-                        <Text style={styles.sectionHeading}>🔍 Google Search SERP Preview</Text>
+                        <Text style={styles.sectionHeading}>Google Search SERP Preview</Text>
                         <Text style={styles.sectionSubBadge}>Mobile Snippet</Text>
                       </View>
                       <View style={styles.serpBox}>
                         <View style={styles.serpHeader}>
                           <View style={styles.serpFaviconWrap}>
-                            <Text style={{ fontSize: 12 }}>🌐</Text>
+                            <Text style={{ fontSize: 12 }}></Text>
                           </View>
                           <View style={{ flex: 1 }}>
                             <Text style={styles.serpDomainText}>{serpDomain}</Text>
@@ -838,7 +838,7 @@ export default function SeoScreen() {
                     {/* Core Web Vitals & Google PSI */}
                     <View style={styles.signalsCard}>
                       <View style={styles.sectionHeaderRow}>
-                        <Text style={styles.sectionHeading}>⚡ Core Web Vitals (Performance)</Text>
+                        <Text style={styles.sectionHeading}>Core Web Vitals (Performance)</Text>
                         <View style={[styles.badgePill, { backgroundColor: pageSpeed?.fetched ? 'rgba(16, 185, 129, 0.15)' : 'rgba(234, 179, 8, 0.15)' }]}>
                           <Text style={[styles.badgeText, { color: pageSpeed?.fetched ? '#10b981' : '#facc15' }]}>
                             {pageSpeed?.fetched ? 'Google PSI Realtime' : 'Calculated Model'}
@@ -882,7 +882,7 @@ export default function SeoScreen() {
 
                     {/* Live Technical Signals Grid */}
                     <View style={styles.signalsCard}>
-                      <Text style={styles.sectionHeading}>🌐 Live Technical Signals & Checks</Text>
+                      <Text style={styles.sectionHeading}>Live Technical Signals & Checks</Text>
                       <View style={styles.signalsGrid}>
                         <View style={styles.signalPill}>
                           <Text style={styles.signalVal}>{signals?.ttfbMs ? `${signals.ttfbMs} ms` : '—'}</Text>
@@ -902,7 +902,7 @@ export default function SeoScreen() {
                         </View>
                         <View style={styles.signalPill}>
                           <Text style={[styles.signalVal, { color: signals?.h1TypoFound ? '#ef4444' : '#10b981' }]}>
-                            {signals?.h1TypoFound ? 'Defect ❌' : 'Clean ✅'}
+                            {signals?.h1TypoFound ? 'Defect' : 'Clean'}
                           </Text>
                           <Text style={styles.signalLbl}>H1 Spacing NLP</Text>
                         </View>
@@ -914,19 +914,19 @@ export default function SeoScreen() {
                         </View>
                         <View style={styles.signalPill}>
                           <Text style={[styles.signalVal, { color: signals?.hsts ? '#10b981' : '#ef4444' }]}>
-                            {signals?.hsts ? 'Active ✅' : 'Missing'}
+                            {signals?.hsts ? 'Active' : 'Missing'}
                           </Text>
                           <Text style={styles.signalLbl}>HSTS SSL</Text>
                         </View>
                         <View style={styles.signalPill}>
                           <Text style={styles.signalVal}>
-                            {signals?.robotsExists ? 'Found ✅' : 'Missing ❌'}
+                            {signals?.robotsExists ? 'Found' : 'Missing'}
                           </Text>
                           <Text style={styles.signalLbl}>robots.txt</Text>
                         </View>
                         <View style={styles.signalPill}>
                           <Text style={styles.signalVal}>
-                            {signals?.sitemapUrls ? `${signals.sitemapUrls} URLs` : 'Found ✅'}
+                            {signals?.sitemapUrls ? `${signals.sitemapUrls} URLs` : 'Found'}
                           </Text>
                           <Text style={styles.signalLbl}>Sitemap Index</Text>
                         </View>
@@ -943,7 +943,7 @@ export default function SeoScreen() {
 
                     {/* Auto Re-Audit Configuration */}
                     <View style={styles.settingsCard}>
-                      <Text style={styles.sectionHeading}>⚙️ Background Auto Re-Audit Schedule</Text>
+                      <Text style={styles.sectionHeading}>Background Auto Re-Audit Schedule</Text>
                       <Text style={styles.settingsSub}>
                         Configure recurring background re-audits to track score progress over time.
                       </Text>
@@ -984,7 +984,7 @@ export default function SeoScreen() {
                     <View style={styles.problemsHeroCard}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6, flexWrap: 'wrap', gap: 6 }}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                          <Text style={{ fontSize: 18 }}>⚠️</Text>
+                          <Text style={{ fontSize: 18 }}></Text>
                           <Text style={styles.problemsHeroTitle}>All Identified Issues & Gaps</Text>
                         </View>
                         <View style={{ flexDirection: 'row', gap: 6 }}>
@@ -993,7 +993,7 @@ export default function SeoScreen() {
                             onPress={() => handleShareIssues(compiledProblems, siteDetails.domain || siteDetails.url)}
                             activeOpacity={0.8}
                           >
-                            <Text style={styles.actionPillBtnText}>📋 Copy / Share</Text>
+                            <Text style={styles.actionPillBtnText}>Copy / Share</Text>
                           </TouchableOpacity>
                           <TouchableOpacity
                             style={[styles.actionPillBtn, { backgroundColor: 'rgba(239, 68, 68, 0.2)', borderColor: '#ef4444' }]}
@@ -1077,7 +1077,7 @@ export default function SeoScreen() {
 
                               {/* Real Impact (Why This Matters) */}
                               <View style={styles.problemImpactBox}>
-                                <Text style={styles.problemImpactLabel}>⚠️ Why This Matters (Impact):</Text>
+                                <Text style={styles.problemImpactLabel}>Why This Matters (Impact):</Text>
                                 <Text style={styles.problemImpactText}>{prob.impact}</Text>
                               </View>
                             </View>
@@ -1086,7 +1086,7 @@ export default function SeoScreen() {
 
                       {compiledProblems.filter(p => filterSeverity === 'ALL' || p.severity.toUpperCase() === filterSeverity).length === 0 && (
                         <View style={styles.noIssuesBox}>
-                          <Text style={{ fontSize: 32, marginBottom: 8 }}>🏆</Text>
+                          <Text style={{ fontSize: 32, marginBottom: 8 }}></Text>
                           <Text style={[styles.noIssuesText, { fontSize: 16, fontWeight: '800', color: '#10b981' }]}>
                             No Issues Found in This Filter!
                           </Text>
@@ -1102,7 +1102,7 @@ export default function SeoScreen() {
                     <View style={styles.actionPlanCard}>
                       <View style={styles.actionPlanHeader}>
                         <View style={{ flex: 1 }}>
-                          <Text style={styles.actionPlanTitle}>✨ Level-4 AI Action Plan</Text>
+                          <Text style={styles.actionPlanTitle}>Level-4 AI Action Plan</Text>
                           <Text style={styles.actionPlanSub}>
                             Gemini neural roadmap — prioritizes highest impact SEO, CWV & schema fixes.
                           </Text>
@@ -1127,7 +1127,7 @@ export default function SeoScreen() {
                               <ActivityIndicator color="#040508" size="small" />
                             ) : (
                               <Text style={styles.planGenBtnText}>
-                                {actionPlanText ? 'Regenerate ⚡' : 'Generate ⚡'}
+                                {actionPlanText ? 'Regenerate' : 'Generate'}
                               </Text>
                             )}
                           </TouchableOpacity>
@@ -1140,10 +1140,10 @@ export default function SeoScreen() {
                         </View>
                       ) : (
                         <View style={styles.planEmptyState}>
-                          <Text style={{ fontSize: 32, marginBottom: 8 }}>🧠</Text>
+                          <Text style={{ fontSize: 32, marginBottom: 8 }}></Text>
                           <Text style={styles.planEmptyTitle}>No Action Plan Generated Yet</Text>
                           <Text style={styles.planEmptySub}>
-                            Tap "Generate ⚡" to formulate an enterprise-grade fix roadmap tailored for {siteDetails.domain || 'this site'}.
+                            Tap "Generate" to formulate an enterprise-grade fix roadmap tailored for {siteDetails.domain || 'this site'}.
                           </Text>
                         </View>
                       )}
@@ -1156,7 +1156,7 @@ export default function SeoScreen() {
                   <View style={styles.tabContent}>
                     {/* Target Keywords Tracker */}
                     <View style={styles.keywordsCard}>
-                      <Text style={styles.sectionHeading}>🎯 Target Keywords Tracking</Text>
+                      <Text style={styles.sectionHeading}>Target Keywords Tracking</Text>
                       <Text style={styles.settingsSub}>
                         Track targeted search keywords and verify presence in your titles, meta & body text.
                       </Text>
@@ -1191,7 +1191,7 @@ export default function SeoScreen() {
                               <View style={{ flex: 1 }}>
                                 <Text style={styles.keywordText}>{kw}</Text>
                                 <Text style={[styles.keywordStatus, { color: isFound ? '#10b981' : '#f59e0b' }]}>
-                                  {isFound ? '✅ Found on Homepage' : '⚠️ Missing in Title/Meta'}
+                                  {isFound ? 'Found on Homepage' : 'Missing in Title/Meta'}
                                 </Text>
                               </View>
                               <TouchableOpacity
@@ -1211,7 +1211,7 @@ export default function SeoScreen() {
 
                     {/* Internal Crawled Pages */}
                     <View style={styles.pagesCard}>
-                      <Text style={styles.sectionHeading}>🗂️ Crawled Internal Pages ({crawledPages.length})</Text>
+                      <Text style={styles.sectionHeading}>Crawled Internal Pages ({crawledPages.length})</Text>
                       <View style={styles.pagesList}>
                         {crawledPages.map((page, i) => (
                           <View key={i} style={styles.pageItem}>
@@ -1259,7 +1259,7 @@ export default function SeoScreen() {
                         {runningKwResearch ? (
                           <ActivityIndicator size="small" color="#040508" />
                         ) : (
-                          <Text style={styles.kwResearchBtnText}>🤖 AI Research</Text>
+                          <Text style={styles.kwResearchBtnText}>AI Research</Text>
                         )}
                       </TouchableOpacity>
                       <TouchableOpacity
@@ -1285,10 +1285,10 @@ export default function SeoScreen() {
 
                     {!loadingKwResearch && !keywordResearchData && (
                       <View style={styles.kwEmptyBox}>
-                        <Text style={{ fontSize: 36, marginBottom: 10 }}>🔍</Text>
+                        <Text style={{ fontSize: 36, marginBottom: 10 }}></Text>
                         <Text style={styles.kwEmptyTitle}>No Keyword Research Yet</Text>
                         <Text style={styles.kwEmptySub}>
-                          Tap "🤖 AI Research" to let Gemini AI discover the best ranking keywords for{' '}
+                          Tap "AI Research" to let Gemini AI discover the best ranking keywords for{' '}
                           {siteDetails?.domain || 'your site'}.
                         </Text>
                       </View>
@@ -1328,7 +1328,7 @@ export default function SeoScreen() {
                         </View>
 
                         <View style={styles.kwListCard}>
-                          <Text style={styles.sectionHeading}>📊 Keyword Rankings</Text>
+                          <Text style={styles.sectionHeading}>Keyword Rankings</Text>
                           <Text style={styles.settingsSub}>AI-estimated SERP positions across target queries.</Text>
                           <View style={styles.kwListHeader}>
                             <Text style={[styles.kwColText, { flex: 3 }]}>Keyword</Text>
@@ -1367,7 +1367,7 @@ export default function SeoScreen() {
 
                         {(keywordResearchData.competitors || []).length > 0 && (
                           <View style={styles.kwListCard}>
-                            <Text style={styles.sectionHeading}>🏁 Competitor Sites</Text>
+                            <Text style={styles.sectionHeading}>Competitor Sites</Text>
                             {(keywordResearchData.competitors || []).map((comp: any, i: number) => (
                               <View key={i} style={styles.kwCompRow}>
                                 <Text style={styles.kwCompDomain} numberOfLines={1}>
@@ -1383,7 +1383,7 @@ export default function SeoScreen() {
 
                         {(keywordResearchData.ideas || keywordResearchData.seeds || []).length > 0 && (
                           <View style={styles.kwListCard}>
-                            <Text style={styles.sectionHeading}>💡 Keyword Ideas</Text>
+                            <Text style={styles.sectionHeading}>Keyword Ideas</Text>
                             <Text style={styles.settingsSub}>Suggested keywords to target for growth.</Text>
                             <View style={styles.kwIdeaWrap}>
                               {(keywordResearchData.ideas || keywordResearchData.seeds || []).map((idea: any, i: number) => (
@@ -1406,7 +1406,7 @@ export default function SeoScreen() {
           </View>
         ) : (
           <View style={styles.emptyState}>
-            <Text style={styles.emptyEmoji}>🔍</Text>
+            <Text style={styles.emptyEmoji}></Text>
             <Text style={styles.emptyTitle}>No Websites Audited Yet</Text>
             <Text style={styles.emptySub}>
               Enter any domain above (e.g. thefalcontour.com) to run a comprehensive autonomous SEO diagnostics audit.

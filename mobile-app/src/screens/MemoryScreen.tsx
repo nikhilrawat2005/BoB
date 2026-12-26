@@ -17,12 +17,12 @@ import { listFacts, addFact, deleteFact, refreshMemoryConsolidation, MemoryFact 
 import { getCached, setCache, clearCache, clearCachePrefix } from '../lib/cache';
 
 const CATEGORIES = [
-  { key: 'all', label: 'All Memory', icon: '⚡' },
-  { key: 'main', label: 'Core Facts & DSA', icon: '🧠' },
-  { key: 'habits', label: 'Habits & Bio', icon: '🎯' },
-  { key: 'builder', label: 'Architecture', icon: '🛠️' },
-  { key: 'hackathons', label: 'Hackathons', icon: '🏆' },
-  { key: 'stalker', label: 'Radar Targets', icon: '🕵️' },
+  { key: 'all', label: 'All Memory', icon: '' },
+  { key: 'main', label: 'Core Facts & DSA', icon: '' },
+  { key: 'habits', label: 'Habits & Bio', icon: '' },
+  { key: 'builder', label: 'Architecture', icon: '' },
+  { key: 'hackathons', label: 'Hackathons', icon: '' },
+  { key: 'stalker', label: 'Radar Targets', icon: '' },
 ];
 
 export default function MemoryScreen() {
@@ -74,7 +74,7 @@ export default function MemoryScreen() {
       clearCache('hq_summary');
       await loadFacts(true);
       Alert.alert(
-        '🧠 Memory Consolidated',
+        'Memory Consolidated',
         res.extractedFacts > 0
           ? `Extracted ${res.extractedFacts} new milestones from recent chats!`
           : 'Memory is up to date with your latest chats!'
@@ -164,7 +164,7 @@ export default function MemoryScreen() {
       {/* 1.5 Nightly 4-6 AM Brain Consolidation Info & Trigger */}
       <View style={styles.syncBanner}>
         <View style={styles.syncBannerLeft}>
-          <Text style={styles.syncBannerTitle}>⚡ 4 AM - 6 AM Brain Sync</Text>
+          <Text style={styles.syncBannerTitle}>4 AM - 6 AM Brain Sync</Text>
           <Text style={styles.syncBannerSub}>Daily DSA & project milestones auto-consolidated overnight</Text>
         </View>
         <TouchableOpacity
@@ -176,7 +176,7 @@ export default function MemoryScreen() {
           {consolidating ? (
             <ActivityIndicator size="small" color="#93b4fa" />
           ) : (
-            <Text style={styles.syncBtnText}>🔄 Sync Now</Text>
+            <Text style={styles.syncBtnText}>Sync Now</Text>
           )}
         </TouchableOpacity>
       </View>
@@ -208,7 +208,7 @@ export default function MemoryScreen() {
       <View style={styles.searchWrap}>
         <TextInput
           style={styles.searchInput}
-          placeholder="🔍 Search memory points..."
+          placeholder="Search memory points..."
           placeholderTextColor="#475569"
           value={search}
           onChangeText={setSearch}
@@ -241,7 +241,7 @@ export default function MemoryScreen() {
           ]}
           ListEmptyComponent={
             <View style={styles.emptyWrap}>
-              <Text style={styles.emptyEmoji}>🧠</Text>
+              <Text style={styles.emptyEmoji}></Text>
               <Text style={styles.emptyTitle}>No Memory Points in Category</Text>
               <Text style={styles.emptySub}>Add high-yield developer habits or tell Bob in chat to remember.</Text>
             </View>

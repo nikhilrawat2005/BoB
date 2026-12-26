@@ -1,5 +1,5 @@
 // -----------------------------------------------------------------------------
-// Simple in-memory TTL cache — reduces Firestore read counts dramatically.
+// Simple in-memory TTL cache ï¿½ reduces Firestore read counts dramatically.
 // Lives in process memory, so it clears on app restart (totally fine).
 //
 // Usage:

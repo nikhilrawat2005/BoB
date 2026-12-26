@@ -101,7 +101,7 @@ export default function StalkerScreen() {
       {/* 1. Header Actions */}
       <View style={styles.actionHeader}>
         <View>
-          <Text style={styles.sectionTitle}>🕵️ Developer Profiles</Text>
+          <Text style={styles.sectionTitle}>Developer Profiles</Text>
           <Text style={styles.sectionSub}>{profiles.length} {profiles.length === 1 ? 'profile' : 'profiles'} tracked</Text>
         </View>
         <TouchableOpacity
@@ -141,7 +141,7 @@ export default function StalkerScreen() {
             {adding ? (
               <ActivityIndicator color="#ffffff" size="small" />
             ) : (
-              <Text style={styles.submitBtnText}>Start Research 🚀</Text>
+              <Text style={styles.submitBtnText}>Start Research</Text>
             )}
           </TouchableOpacity>
         </View>
@@ -154,7 +154,7 @@ export default function StalkerScreen() {
         contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + 40 }]}
         ListEmptyComponent={
           <View style={styles.emptyWrap}>
-            <Text style={styles.emptyEmoji}>🕵️</Text>
+            <Text style={styles.emptyEmoji}></Text>
             <Text style={styles.emptyTitle}>No Dossiers Yet</Text>
             <Text style={styles.emptySub}>Tap "+ Add Person" with a name and their GitHub/LinkedIn/X link.</Text>
           </View>
@@ -170,7 +170,7 @@ export default function StalkerScreen() {
               <View style={{ flex: 1 }}>
                 <Text style={styles.profileName} numberOfLines={1}>{item.name}</Text>
                 <Text style={styles.profileStatus}>
-                  {item.status === 'ready' ? '🟢 DOSSIER READY' : '🟡 SCANNING TARGET'}
+                  {item.status === 'ready' ? 'DOSSIER READY' : 'SCANNING TARGET'}
                 </Text>
               </View>
               <TouchableOpacity

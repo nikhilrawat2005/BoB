@@ -12,49 +12,51 @@
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
 :root {
-  /* ── Surfaces: Refined Obsidian Slate ─── */
-  --bg:          #0b0d10;
-  --bg2:         #0f1217;
-  --bg3:         #141820;
-  --surface:     #141820;
-  --surface2:    #1a1f29;
+  /* ── Surfaces: Pitch-Black OLED Void ─── */
+  --bg:          #000000;
+  --bg2:         #060709;
+  --bg3:         #0c0d12;
+  --surface:     #0b0c10;
+  --surface2:    #12141b;
 
   /* ── Borders: Crisp Neutral Hairlines ──────── */
-  --border:      #222733;
-  --border2:     #2d3444;
-  --border3:     #3b4459;
+  --border:      #1b1e28;
+  --border2:     #272c3a;
+  --border3:     #363e52;
 
-  /* ── Accent: Restrained Steel Indigo ───────────── */
-  --accent:      #4f7df3;
-  --accent2:     #6b93f8;
-  --accent-rgb:  79, 125, 243;
-  --accent2-rgb: 107, 147, 248;
-  --accent-glow: rgba(79, 125, 243, 0.16);
-  --accent-soft: rgba(79, 125, 243, 0.1);
-  --accent-dim:  #93b4fa;
+  /* ── Accent: Electric Cobalt + Color-Box Accents ── */
+  --accent:      #5b8cff;
+  --accent2:     #7da5ff;
+  --accent-rgb:  91, 140, 255;
+  --accent2-rgb: 125, 165, 255;
+  --accent-glow: rgba(91, 140, 255, 0.2);
+  --accent-soft: rgba(91, 140, 255, 0.11);
+  --accent-dim:  #9cbaff;
+  --violet:      #a78bfa;
+  --violet-rgb:  167, 139, 250;
 
-  --cyan:        #4f7df3;
+  --cyan:        #38bdf8;
 
-  /* ── Status: Balanced Semantic Accents ──────────────────────────── */
-  --green:       #22c55e;
-  --red:         #ef4444;
+  /* ── Status: Crisp High-Contrast Color-Boxes ─────── */
+  --green:       #10b981;
+  --red:         #f43f5e;
   --amber:       #f59e0b;
-  --blue:        #4f7df3;
-  --green-rgb:   34, 197, 94;
-  --red-rgb:     239, 68, 68;
+  --blue:        #5b8cff;
+  --green-rgb:   16, 185, 129;
+  --red-rgb:     244, 63, 94;
   --amber-rgb:   245, 158, 11;
-  --blue-rgb:    79, 125, 243;
-  --cyan-rgb:    79, 125, 243;
+  --blue-rgb:    91, 140, 255;
+  --cyan-rgb:    56, 189, 248;
 
   /* ── Text: --text3 was #6b7280 = 4.03:1, below the 4.5:1 AA floor, so
         every timestamp/caption/hint in the app was failing. All three steps
         are now compliant. ─────────────────────────────────────────────────── */
-  --text:        #f2f5f9;   /* 18.2:1 on --bg — headings, body */
-  --text2:       #a9b2c0;   /*  9.3:1 on --bg — secondary, labels */
-  --text3:       #868f9e;   /*  6.1:1 on --bg, 4.8:1 on --surface2 — captions, hints */
+  --text:        #f8fafc;
+  --text2:       #a1a8b8;
+  --text3:       #848d9e;
 
   --user-bubble: #3b66df;
-  --bob-bubble:  #141820;
+  --bob-bubble:  #0b0c10;
 
   /* ── Legacy aliases ───────────────────────────────────────────────────────
      app.js builds inline styles with an older set of token names that were
@@ -76,7 +78,8 @@
   /* ── Typography ──────────────────────────────────────────────────────── */
   /* Full fallback stacks: if the Google Fonts request fails the UI drops to a
      good native face instead of the browser's default serif-ish sans. */
-  --font-sans:   'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-display: 'Space Grotesk', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans:   'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-mono:   'JetBrains Mono', 'Cascadia Code', 'Fira Code', Consolas, 'Courier New', monospace;
 
   --fs-xs:       11px;
@@ -8324,5 +8327,156 @@ select:focus-visible,
 .ws-chat-input-row textarea:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+/* ═══════════════════════════════════════════════════════
+   PITCH-BLACK TYPOGRAPHY & COLOR-BOX SYSTEM
+   Display headings in Space Grotesk, telemetry in JetBrains Mono,
+   architectural color-boxes over pure OLED black (#000000).
+═══════════════════════════════════════════════════════ */
+h1, h2, h3, h4,
+.logo-text,
+.view-title,
+.studio-command-title,
+.yt-kpi-value,
+.studio-pipeline-item strong,
+.studio-meta-item strong,
+.hq-card-title,
+.card-title {
+  font-family: var(--font-display);
+  letter-spacing: -0.025em;
+}
+
+.studio-eyebrow,
+.studio-status-badge,
+.studio-step-num,
+.studio-slot-time,
+.yt-kpi-label,
+.yt-panel-badge,
+.yt-audit-chip,
+.studio-pill,
+.yt-slot-state,
+.badge,
+.nav-tag {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+body,
+#app-screen,
+.main,
+.view,
+.view-body {
+  background: #000000;
+}
+
+.sidebar {
+  background: #050507;
+  border-right: 1px solid #191c25;
+}
+
+.topbar,
+.view-header {
+  background: rgba(5, 5, 7, 0.92);
+  border-bottom: 1px solid #191c25;
+}
+
+.yt-kpi-grid .yt-kpi-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 14px;
+  padding: 16px 18px;
+  background: #08090d;
+}
+.yt-kpi-grid .yt-kpi-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+}
+.yt-kpi-grid .yt-kpi-card:nth-child(1) {
+  background: linear-gradient(160deg, rgba(91, 140, 255, 0.11), #07080b 65%);
+  border-color: rgba(91, 140, 255, 0.28);
+}
+.yt-kpi-grid .yt-kpi-card:nth-child(1)::before { background: var(--accent); }
+.yt-kpi-grid .yt-kpi-card:nth-child(2) {
+  background: linear-gradient(160deg, rgba(16, 185, 129, 0.11), #07080b 65%);
+  border-color: rgba(16, 185, 129, 0.28);
+}
+.yt-kpi-grid .yt-kpi-card:nth-child(2)::before { background: var(--green); }
+.yt-kpi-grid .yt-kpi-card:nth-child(3) {
+  background: linear-gradient(160deg, rgba(167, 139, 250, 0.11), #07080b 65%);
+  border-color: rgba(167, 139, 250, 0.28);
+}
+.yt-kpi-grid .yt-kpi-card:nth-child(3)::before { background: var(--violet); }
+.yt-kpi-grid .yt-kpi-card:nth-child(4) {
+  background: linear-gradient(160deg, rgba(245, 158, 11, 0.11), #07080b 65%);
+  border-color: rgba(245, 158, 11, 0.28);
+}
+.yt-kpi-grid .yt-kpi-card:nth-child(4)::before { background: var(--amber); }
+
+.yt-kpi-value {
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.1;
+  margin-top: 2px;
+}
+
+.studio-action-collect {
+  background: linear-gradient(155deg, rgba(91, 140, 255, 0.12), #07080b 75%) !important;
+  border-color: rgba(91, 140, 255, 0.30) !important;
+}
+.studio-action-generate {
+  background: linear-gradient(155deg, rgba(167, 139, 250, 0.12), #07080b 75%) !important;
+  border-color: rgba(167, 139, 250, 0.30) !important;
+}
+.studio-action-upload {
+  background: linear-gradient(155deg, rgba(16, 185, 129, 0.12), #07080b 75%) !important;
+  border-color: rgba(16, 185, 129, 0.30) !important;
+}
+.studio-action-collect .studio-step-num { background: rgba(91, 140, 255, 0.2); color: var(--accent2); }
+.studio-action-generate .studio-step-num { background: rgba(167, 139, 250, 0.2); color: var(--violet); }
+.studio-action-upload .studio-step-num { background: rgba(16, 185, 129, 0.2); color: var(--green); }
+
+.studio-panel,
+.yt-panel-card,
+.tester-card,
+.brag-options-card,
+.studio-loop-meta,
+.studio-meta-item {
+  background: #08090d;
+  border-color: #1c202c;
+}
+
+#view-hq .hq-card,
+#view-hq .card {
+  background: linear-gradient(160deg, rgba(91, 140, 255, 0.06), #07080b 70%);
+  border: 1px solid #1e2330;
+  border-radius: 14px;
+}
+#view-hq .hq-card:hover,
+#view-hq .card:hover {
+  background: linear-gradient(160deg, rgba(91, 140, 255, 0.12), #0b0d12 70%);
+  border-color: rgba(91, 140, 255, 0.42);
+}
+
+.nav-svg-ico {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  opacity: 0.9;
+}
+.tab-svg-ico {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  vertical-align: -2px;
+  margin-right: 5px;
+}
+.persona-orb svg {
+  width: 14px;
+  height: 14px;
 }
 

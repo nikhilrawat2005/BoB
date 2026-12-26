@@ -70,17 +70,17 @@ function formatNextRunCountdown(ts: number | null | undefined) {
   if (diff <= 0) return 'Auto-scan due';
   const days = Math.floor(diff / (1000 * 60 * 60 * 24));
   const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
-  if (days > 0) return `⏳ Auto-scan in ${days}d ${hours}h`;
-  return `⏳ Auto-scan in ${hours}h`;
+  if (days > 0) return `Auto-scan in ${days}d ${hours}h`;
+  return `Auto-scan in ${hours}h`;
 }
 
 const SCAN_TIPS = [
-  '🕸️  Crawling Devpost for open hackathons...',
-  '🔎  Scanning Unstop — filtering CSE-only events...',
-  '🛠️  Checking Devfolio for upcoming challenges...',
-  '🤖  AI is parsing judging criteria & build scope...',
-  '📊  Checking certificates & entry fee status...',
-  '✅  Picking verified hackathons with zero duplicates...',
+  'Crawling Devpost for open hackathons...',
+  'Scanning Unstop — filtering CSE-only events...',
+  'Checking Devfolio for upcoming challenges...',
+  'AI is parsing judging criteria & build scope...',
+  'Checking certificates & entry fee status...',
+  'Picking verified hackathons with zero duplicates...',
 ];
 
 export default function HackathonsScreen() {
@@ -231,7 +231,7 @@ export default function HackathonsScreen() {
       clearCache('hq_summary');
       closeModal();
       Alert.alert(
-        participating ? '🎉 Registered!' : '✅ Saved to Tracked!',
+        participating ? 'Registered!' : 'Saved to Tracked!',
         `"${selectedItem.title}" has been saved to your tracked workspace.`
       );
     } catch (e: any) {
@@ -316,7 +316,7 @@ export default function HackathonsScreen() {
           activeOpacity={0.8}
         >
           <Text style={[styles.topTabBtnText, activeTab === 'radar' && styles.topTabBtnTextActive]}>
-            📡 Discovery Radar ({discovered.length})
+Discovery Radar ({discovered.length})
           </Text>
         </TouchableOpacity>
         <TouchableOpacity
@@ -325,7 +325,7 @@ export default function HackathonsScreen() {
           activeOpacity={0.8}
         >
           <Text style={[styles.topTabBtnText, activeTab === 'tracked' && styles.topTabBtnTextActive]}>
-            📌 Tracked Events ({tracked.length})
+Tracked Events ({tracked.length})
           </Text>
         </TouchableOpacity>
       </View>
@@ -371,7 +371,7 @@ export default function HackathonsScreen() {
                     <Text style={styles.scanningTipText}>{SCAN_TIPS[scanTipIndex]}</Text>
                   </View>
                 ) : (
-                  <Text style={styles.radarScanBtnText}>⚡ Scan Fresh Hackathons Now</Text>
+                  <Text style={styles.radarScanBtnText}>Scan Fresh Hackathons Now</Text>
                 )}
               </TouchableOpacity>
             </Animated.View>
@@ -385,7 +385,7 @@ export default function HackathonsScreen() {
             </View>
           ) : discovered.length === 0 ? (
             <View style={styles.emptyCard}>
-              <Text style={{ fontSize: 32, marginBottom: 8 }}>🎯</Text>
+              <Text style={{ fontSize: 32, marginBottom: 8 }}></Text>
               <Text style={styles.emptyTitle}>Radar is Ready</Text>
               <Text style={styles.emptySub}>
                 Tap "Scan Fresh Hackathons Now" to crawl Devpost, Unstop & Devfolio for active CSE competitions.
@@ -412,7 +412,7 @@ export default function HackathonsScreen() {
                       {deadlineLabel && (
                         <View style={[styles.deadlinePill, isUrgent && styles.deadlinePillUrgent]}>
                           <Text style={[styles.deadlinePillText, isUrgent && { color: '#f43f5e' }]}>
-                            ⏱ {deadlineLabel}
+{deadlineLabel}
                           </Text>
                         </View>
                       )}
@@ -424,7 +424,7 @@ export default function HackathonsScreen() {
                     {/* What to Build highlight block */}
                     {item.whatToBuild ? (
                       <View style={styles.whatToBuildBox}>
-                        <Text style={styles.whatToBuildLabel}>🛠️ WHAT TO BUILD:</Text>
+                        <Text style={styles.whatToBuildLabel}>WHAT TO BUILD:</Text>
                         <Text style={styles.whatToBuildText} numberOfLines={2}>{item.whatToBuild}</Text>
                       </View>
                     ) : item.summary ? (
@@ -436,19 +436,19 @@ export default function HackathonsScreen() {
                       <View style={styles.factItem}>
                         <Text style={styles.factItemLabel}>FORMAT</Text>
                         <Text style={styles.factItemVal} numberOfLines={1}>
-                          {item.mode === 'offline' ? `📍 ${item.location || 'In-Person'}` : '🌐 Online'}
+                          {item.mode === 'offline' ? `${item.location || 'In-Person'}` : 'Online'}
                         </Text>
                       </View>
                       <View style={styles.factItem}>
                         <Text style={styles.factItemLabel}>ENTRY</Text>
                         <Text style={[styles.factItemVal, (item.fee || 'Free').toLowerCase().includes('free') ? { color: '#4ade80' } : { color: '#f59e0b' }]} numberOfLines={1}>
-                          {(item.fee || 'Free').toLowerCase().includes('free') ? '🟢 Free' : `💳 ${item.fee}`}
+                          {(item.fee || 'Free').toLowerCase().includes('free') ? 'Free' : `${item.fee}`}
                         </Text>
                       </View>
                       <View style={styles.factItem}>
                         <Text style={styles.factItemLabel}>CERTIFICATE</Text>
                         <Text style={[styles.factItemVal, { color: item.hasCertificates !== false ? '#4ade80' : '#94a3b8' }]} numberOfLines={1}>
-                          {item.hasCertificates !== false ? '📜 Yes' : 'No'}
+                          {item.hasCertificates !== false ? 'Yes' : 'No'}
                         </Text>
                       </View>
                     </View>
@@ -456,7 +456,7 @@ export default function HackathonsScreen() {
                     {/* Card Footer */}
                     <View style={styles.cardFooterRow}>
                       <Text style={styles.cardPrizeText} numberOfLines={1}>
-                        💰 {(item.prize || 'Prizes & Recognition').replace(/<[^>]*>/g, '').trim()}
+{(item.prize || 'Prizes & Recognition').replace(/<[^>]*>/g, '').trim()}
                       </Text>
                       <Text style={styles.viewDetailsText}>Inspect Facts →</Text>
                     </View>
@@ -515,7 +515,7 @@ export default function HackathonsScreen() {
                 onPress={handleAddManual}
                 disabled={adding}
               >
-                {adding ? <ActivityIndicator color="#040508" size="small" /> : <Text style={styles.saveManualBtnText}>Save to Tracked 🚀</Text>}
+                {adding ? <ActivityIndicator color="#040508" size="small" /> : <Text style={styles.saveManualBtnText}>Save to Tracked</Text>}
               </TouchableOpacity>
             </View>
           )}
@@ -530,7 +530,7 @@ export default function HackathonsScreen() {
             }
             ListEmptyComponent={
               <View style={styles.emptyCard}>
-                <Text style={{ fontSize: 32, marginBottom: 8 }}>🏆</Text>
+                <Text style={{ fontSize: 32, marginBottom: 8 }}></Text>
                 <Text style={styles.emptyTitle}>No Tracked Hackathons</Text>
                 <Text style={styles.emptySub}>
                   Events saved from Discovery Radar or manually added will appear here for tracking.
@@ -545,7 +545,7 @@ export default function HackathonsScreen() {
                     <View style={{ flex: 1 }}>
                       <Text style={styles.trackedItemTitle} numberOfLines={2}>{item.title}</Text>
                       {item.prize ? (
-                        <Text style={styles.trackedItemPrize}>💰 {item.prize}</Text>
+                        <Text style={styles.trackedItemPrize}>{item.prize}</Text>
                       ) : null}
                     </View>
                     <View style={[styles.activeStatusBadge, { backgroundColor: isActive ? 'rgba(79, 125, 243, 0.12)' : 'rgba(100, 116, 139, 0.1)' }]}>
@@ -614,7 +614,7 @@ export default function HackathonsScreen() {
                   {/* What to Build Detailed Section */}
                   {selectedItem.whatToBuild ? (
                     <View style={styles.modalSectionCardHighlight}>
-                      <Text style={styles.modalSectionHighlightTitle}>🛠️ WHAT TO BUILD (PROBLEM STATEMENT)</Text>
+                      <Text style={styles.modalSectionHighlightTitle}>WHAT TO BUILD (PROBLEM STATEMENT)</Text>
                       <Text style={styles.modalSectionHighlightText}>{selectedItem.whatToBuild}</Text>
                     </View>
                   ) : null}
@@ -622,7 +622,7 @@ export default function HackathonsScreen() {
                   {/* Summary */}
                   {selectedItem.summary ? (
                     <View style={styles.modalSectionCard}>
-                      <Text style={styles.modalSectionTitle}>📋 About the Challenge</Text>
+                      <Text style={styles.modalSectionTitle}>About the Challenge</Text>
                       <Text style={styles.modalSectionBody}>{selectedItem.summary}</Text>
                     </View>
                   ) : null}
@@ -632,39 +632,39 @@ export default function HackathonsScreen() {
                     <View style={styles.modalFactBox}>
                       <Text style={styles.modalFactBoxLbl}>PRIZE POOL</Text>
                       <Text style={[styles.modalFactBoxVal, { color: '#facc15' }]}>
-                        💰 {(selectedItem.prize || 'Prizes & Swag').replace(/<[^>]*>/g, '').trim()}
+{(selectedItem.prize || 'Prizes & Swag').replace(/<[^>]*>/g, '').trim()}
                       </Text>
                     </View>
                     <View style={styles.modalFactBox}>
                       <Text style={styles.modalFactBoxLbl}>ENTRY FEE</Text>
                       <Text style={[styles.modalFactBoxVal, (selectedItem.fee || 'Free').toLowerCase().includes('free') ? { color: '#4ade80' } : { color: '#f59e0b' }]}>
-                        {(selectedItem.fee || 'Free').toLowerCase().includes('free') ? '🟢 Free Entry' : `💳 ${selectedItem.fee}`}
+                        {(selectedItem.fee || 'Free').toLowerCase().includes('free') ? 'Free Entry' : `${selectedItem.fee}`}
                       </Text>
                     </View>
                     <View style={styles.modalFactBox}>
                       <Text style={styles.modalFactBoxLbl}>CERTIFICATE</Text>
                       <Text style={[styles.modalFactBoxVal, { color: selectedItem.hasCertificates !== false ? '#4ade80' : '#94a3b8' }]}>
-                        📜 {selectedItem.certificatesInfo || (selectedItem.hasCertificates !== false ? 'Yes (Verified)' : 'No')}
+{selectedItem.certificatesInfo || (selectedItem.hasCertificates !== false ? 'Yes (Verified)' : 'No')}
                       </Text>
                     </View>
                     <View style={styles.modalFactBox}>
                       <Text style={styles.modalFactBoxLbl}>FORMAT & VENUE</Text>
                       <Text style={styles.modalFactBoxVal}>
-                        {selectedItem.mode === 'offline' ? `📍 ${selectedItem.location || 'In-Person'}` : '🌐 Online Virtual'}
+                        {selectedItem.mode === 'offline' ? `${selectedItem.location || 'In-Person'}` : 'Online Virtual'}
                       </Text>
                     </View>
                     {selectedItem.registrationDeadline ? (
                       <View style={styles.modalFactBox}>
                         <Text style={styles.modalFactBoxLbl}>DEADLINE</Text>
                         <Text style={[styles.modalFactBoxVal, { color: '#f59e0b' }]}>
-                          ⏱ {formatDeadline(selectedItem.registrationDeadline)}
+{formatDeadline(selectedItem.registrationDeadline)}
                         </Text>
                       </View>
                     ) : null}
                     {selectedItem.teamSize ? (
                       <View style={styles.modalFactBox}>
                         <Text style={styles.modalFactBoxLbl}>TEAM SIZE</Text>
-                        <Text style={styles.modalFactBoxVal}>👥 {selectedItem.teamSize}</Text>
+                        <Text style={styles.modalFactBoxVal}>{selectedItem.teamSize}</Text>
                       </View>
                     ) : null}
                   </View>
@@ -672,7 +672,7 @@ export default function HackathonsScreen() {
                   {/* Judging & Prize Basis */}
                   {selectedItem.prizeBasis ? (
                     <View style={styles.modalJudgingBox}>
-                      <Text style={styles.modalJudgingTitle}>⚖️ Judging Criteria & Evaluation</Text>
+                      <Text style={styles.modalJudgingTitle}>Judging Criteria & Evaluation</Text>
                       <Text style={styles.modalJudgingText}>{selectedItem.prizeBasis}</Text>
                     </View>
                   ) : null}
@@ -683,7 +683,7 @@ export default function HackathonsScreen() {
                     onPress={() => Linking.openURL(selectedItem.link).catch(() => {})}
                     activeOpacity={0.8}
                   >
-                    <Text style={styles.openExternalPortalText}>🔗 Open Official Registration Portal ↗</Text>
+                    <Text style={styles.openExternalPortalText}>Open Official Registration Portal ↗</Text>
                   </TouchableOpacity>
                 </ScrollView>
 
@@ -701,7 +701,7 @@ export default function HackathonsScreen() {
                     onPress={() => handleSaveDiscovered(false)}
                     disabled={actionLoading !== null}
                   >
-                    {actionLoading === 'save' ? <ActivityIndicator size="small" color="#ffffff" /> : <Text style={styles.saveActionBtnText}>Save to Tracked 📌</Text>}
+                    {actionLoading === 'save' ? <ActivityIndicator size="small" color="#ffffff" /> : <Text style={styles.saveActionBtnText}>Save to Tracked</Text>}
                   </TouchableOpacity>
                 </View>
               </>

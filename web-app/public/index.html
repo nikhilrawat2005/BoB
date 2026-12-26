@@ -11,10 +11,10 @@
        so every code block silently fell back to Consolas on Windows and to a
        generic monospace elsewhere. Both faces are now requested in one call.
        Weight 650 used by headings is synthesised from 600/700. -->
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
-  <meta name="theme-color" content="#0b0d10" />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <meta name="theme-color" content="#000000" />
   <meta name="color-scheme" content="dark" />
-  <link rel="stylesheet" href="style.css?v=7" />
+  <link rel="stylesheet" href="style.css?v=8" />
   <!-- Favicon: Tech Builder Cat -->
   <link rel="icon" type="image/png" href="/favicon.png" />
   <link rel="apple-touch-icon" href="/favicon.png" />
@@ -118,7 +118,7 @@
       <!-- HQ Nav (Home HQ only — sab modules Home HQ ke cards se khulenge) -->
       <nav class="sidebar-nav" id="sidebar-nav">
         <button class="nav-btn" data-view="hq" title="Bob HQ dashboard">
-          <span class="nav-ico">🏠</span>Home HQ
+          <span class="nav-ico"><svg class="nav-svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg></span>Home HQ
         </button>
       </nav>
 
@@ -155,19 +155,19 @@
         </button>
         <div class="persona-switch hq-switch" id="hq-switch" role="tablist" aria-label="HQ Section Switch">
           <button type="button" class="persona-btn active" data-hq="bob" title="Shift to Bob HQ">
-            <span class="persona-orb bob">🧑</span>Bob HQ
+            <span class="persona-orb bob"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>Bob HQ
           </button>
           <button type="button" class="persona-btn" data-hq="automate" title="Shift to Automate HQ">
-            <span class="persona-orb automate">⚡</span>Automate HQ
+            <span class="persona-orb automate"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></span>Automate HQ
           </button>
         </div>
         <div class="chat-title-wrap" style="display:flex; align-items:center; gap:6px; min-width:0; overflow:hidden;">
           <span id="chat-session-title" class="chat-title">Select a chat</span>
-          <button id="btn-rename-current-session" class="btn-rename-topbar" title="Rename this chat" style="display:none; background:var(--surface2); border:1px solid var(--border2); color:var(--text2); cursor:pointer; font-size:12px; padding:3px 6px; border-radius:4px; transition:all 0.2s;">✏️ Rename</button>
+          <button id="btn-rename-current-session" class="btn-rename-topbar" title="Rename this chat" style="display:none; background:var(--surface2); border:1px solid var(--border2); color:var(--text2); cursor:pointer; font-size:12px; padding:3px 6px; border-radius:4px; transition:all 0.2s;">Rename</button>
         </div>
         <div class="topbar-actions">
           <button id="tts-toggle-btn" class="icon-btn tts-btn" title="Toggle Bob Voice (Hinglish)" style="padding: 4px 10px; font-size: 13px; display: flex; align-items: center; gap: 4px;">
-            <span id="tts-icon">🔊</span>
+            <span id="tts-icon"><svg class="tab-svg-ico" style="margin-right:0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg></span>
             <span id="tts-label" style="font-size:12px; font-weight:500;">Voice ON</span>
           </button>
           <!-- This is a HINT, not a hard override. The server's resolveModel()
@@ -228,7 +228,7 @@
         <section class="view" id="view-hq">
           <div class="view-header">
             <div>
-              <h2 class="view-title">🏠 Bob HQ</h2>
+              <h2 class="view-title">Bob HQ</h2>
               <p class="view-sub">Interconnected headquarters: saare modules ek nazar me, har ek ka apna alag mind.</p>
             </div>
             <button class="view-close icon-btn" title="Close (back to chat)">✕</button>
@@ -248,22 +248,22 @@
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
               </button>
               <div>
-                <h2 class="view-title">🏆 Hackathon Workspace</h2>
+                <h2 class="view-title">Hackathon Workspace</h2>
                 <p class="view-sub">Hackathons track karo, har ek ki apni isolated chat + knowledge panel.</p>
               </div>
             </div>
             <div class="view-header-actions">
-              <button id="open-radar-btn" class="btn-small btn-indigo-pill" title="Explore & Discover new hackathons across Devpost, Unstop & Devfolio">⚡ Hackathon Radar</button>
-              <button id="paste-hack-btn" class="btn-small btn-secondary" title="Paste complete hackathon details/announcement to auto-parse">📋 Paste Info</button>
+              <button id="open-radar-btn" class="btn-small btn-indigo-pill" title="Explore & Discover new hackathons across Devpost, Unstop & Devfolio">Hackathon Radar</button>
+              <button id="paste-hack-btn" class="btn-small btn-secondary" title="Paste complete hackathon details/announcement to auto-parse">Paste Info</button>
               <button id="add-hack-btn" class="btn-small btn-accent">＋ Add Hackathon</button>
               <button class="view-close icon-btn" title="Close (back to chat)">✕</button>
             </div>
           </div>
           <!-- Mobile Workspace Tabs Switcher (Shown on <= 1024px) -->
           <div class="ws-mobile-tabs" id="hack-mobile-tabs">
-            <button class="ws-tab-btn active" data-tab="list">📋 List (<span id="hack-tab-count">0</span>)</button>
-            <button class="ws-tab-btn" data-tab="chat">💬 Chat</button>
-            <button class="ws-tab-btn" data-tab="knowledge">📚 Knowledge</button>
+            <button class="ws-tab-btn active" data-tab="list">List (<span id="hack-tab-count">0</span>)</button>
+            <button class="ws-tab-btn" data-tab="chat">Chat</button>
+            <button class="ws-tab-btn" data-tab="knowledge">Knowledge</button>
           </div>
           <div class="hack-workspace" data-active-tab="list">
             <aside class="ws-col ws-list-col">
@@ -280,9 +280,9 @@
                 <span>Select a hackathon to open its workspace chat</span>
               </div>
               <div id="hack-chat-messages" class="ws-chat-messages">
-                <div class="empty-msg">👈 Left list me se koi hackathon chuno.</div>
+                <div class="empty-msg">Left list me se koi hackathon chuno.</div>
               </div>
-              <div class="ws-chat-disabled-hint" id="hack-chat-hint">💬 Kisi hackathon ka naam, link ya details type karo - Bob list me add kar dega! Ya left me se select karo.</div>
+              <div class="ws-chat-disabled-hint" id="hack-chat-hint">Kisi hackathon ka naam, link ya details type karo - Bob list me add kar dega! Ya left me se select karo.</div>
               <div id="hack-file-preview" class="file-preview hidden"></div>
               <div class="ws-chat-input-row" id="hack-chat-input-row">
                 <label for="hack-file-upload-input" class="attach-btn" title="Attach file">
@@ -294,7 +294,7 @@
               </div>
             </main>
             <aside class="ws-col ws-knowledge-col">
-              <div class="ws-col-title">📚 Knowledge</div>
+              <div class="ws-col-title">Knowledge</div>
               <div id="hack-knowledge" class="ws-knowledge">
                 <div class="empty-msg">Right side me hackathon ka knowledge panel khulega: problem statement, dates, prizes, rules, past winners.</div>
               </div>
@@ -310,7 +310,7 @@
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
               </button>
               <div>
-                <h2 class="view-title">🕵️ Developer Radar</h2>
+                <h2 class="view-title">Developer Radar</h2>
                 <p class="view-sub">Developer deep-dive, GitHub velocity, repos & intelligence profiles.</p>
               </div>
             </div>
@@ -321,9 +321,9 @@
           </div>
           <!-- Mobile Workspace Tabs Switcher (Shown on <= 1024px) -->
           <div class="ws-mobile-tabs" id="stalk-mobile-tabs">
-            <button class="ws-tab-btn active" data-tab="list">📋 Profiles (<span id="stalk-tab-count">0</span>)</button>
-            <button class="ws-tab-btn" data-tab="chat">💬 Chat</button>
-            <button class="ws-tab-btn" data-tab="knowledge">📊 Research Report</button>
+            <button class="ws-tab-btn active" data-tab="list">Profiles (<span id="stalk-tab-count">0</span>)</button>
+            <button class="ws-tab-btn" data-tab="chat">Chat</button>
+            <button class="ws-tab-btn" data-tab="knowledge">Research Report</button>
           </div>
           <div class="hack-workspace" data-active-tab="list">
             <aside class="ws-col ws-list-col">
@@ -340,7 +340,7 @@
                 <span>Select a profile to open its private chat</span>
               </div>
               <div id="stalk-chat-messages" class="ws-chat-messages">
-                <div class="empty-msg">👈 Left list me se koi person select karo ya naya add karo.</div>
+                <div class="empty-msg">Left list me se koi person select karo ya naya add karo.</div>
               </div>
               <div id="stalk-file-preview" class="file-preview hidden"></div>
               <div class="ws-chat-input-row" id="stalk-chat-input-row">
@@ -353,7 +353,7 @@
               </div>
             </main>
             <aside class="ws-col ws-knowledge-col">
-              <div class="ws-col-title">📊 Intelligence Report</div>
+              <div class="ws-col-title">Intelligence Report</div>
               <div id="stalk-profile-card" class="ws-knowledge">
                 <div class="empty-msg">Right side me selected person ka deep-dive profile card, summary, GitHub repos aur link network khulega.</div>
               </div>
@@ -365,7 +365,7 @@
         <section class="view" id="view-routines">
           <div class="view-header">
             <div>
-              <h2 class="view-title">⏰ Routines - Self-Prompt Engine</h2>
+              <h2 class="view-title">Routines - Self-Prompt Engine</h2>
               <p class="view-sub">Bob khud ko schedule par prompt karega aur workspace chat + notification me output dega.</p>
             </div>
             <div class="view-header-actions">
@@ -384,13 +384,13 @@
         <section class="view" id="view-live">
           <div class="view-header">
             <div>
-              <h2 class="view-title">⚡ Hackathon Radar</h2>
+              <h2 class="view-title">Hackathon Radar</h2>
               <p class="view-sub">Autonomous CSE Hackathons Hub - 4-day auto-scan across Devpost, Unstop & Devfolio.</p>
             </div>
             <div class="view-header-actions" style="display: flex; gap: 8px; align-items: center;">
-              <button id="live-to-ws-btn" class="btn-small btn-secondary" title="View tracked / participating hackathons">🏆 My Workspace</button>
-              <button id="live-toggle-btn" class="btn-small" style="background: rgba(245, 158, 11, 0.15); color: #f59e0b; border: 1px solid #f59e0b;">⏸ Pause</button>
-              <button id="live-scan-btn" class="btn-small btn-primary">🔍 Scan Now</button>
+              <button id="live-to-ws-btn" class="btn-small btn-secondary" title="View tracked / participating hackathons">My Workspace</button>
+              <button id="live-toggle-btn" class="btn-small" style="background: rgba(245, 158, 11, 0.15); color: #f59e0b; border: 1px solid #f59e0b;">Pause</button>
+              <button id="live-scan-btn" class="btn-small btn-primary">Scan Now</button>
               <button class="view-close icon-btn" title="Close (back to chat)">✕</button>
             </div>
           </div>
@@ -405,12 +405,12 @@
         <section class="view" id="view-keys">
           <div class="view-header">
             <div>
-              <h2 class="view-title">🔑 Keys Bag & Multi-Queue System</h2>
+              <h2 class="view-title">Keys Bag & Multi-Queue System</h2>
               <p class="view-sub">2-Block Dynamic Architecture (Unified OpenRouter Bag · Gemini Burst Bag) with Queue A ⇄ Queue B daily rotation.</p>
             </div>
             <div class="view-header-actions">
-              <button id="keys-reset-queues-btn" class="btn-small btn-accent" title="Reset all keys back to Queue A immediately">⚡ Reset Queues</button>
-              <button id="keys-refresh-btn" class="btn-small" title="Refresh now">🔄 Refresh</button>
+              <button id="keys-reset-queues-btn" class="btn-small btn-accent" title="Reset all keys back to Queue A immediately">Reset Queues</button>
+              <button id="keys-refresh-btn" class="btn-small" title="Refresh now">Refresh</button>
               <button class="view-close icon-btn" title="Close (back to chat)">✕</button>
             </div>
           </div>
@@ -425,12 +425,12 @@
         <section class="view" id="view-memory">
           <div class="view-header">
             <div>
-              <h2 class="view-title" id="memory-main-title">🧠 Bob's Memory Hub</h2>
+              <h2 class="view-title" id="memory-main-title">Bob's Memory Hub</h2>
               <p class="view-sub" id="memory-main-sub">Domain-isolated memory cards & full-page document editor</p>
             </div>
             <div class="view-header-actions">
-              <button id="memory-consolidate-btn" class="btn-small btn-accent" title="Combine all past memories & chunks into editable points">📦 Combine & Import</button>
-              <button id="memory-all-doc-btn" class="btn-small" style="background:var(--surface2); border:1px solid var(--border2);" title="Open entire memory database as editable document page">📄 All Memory Document</button>
+              <button id="memory-consolidate-btn" class="btn-small btn-accent" title="Combine all past memories & chunks into editable points">Combine & Import</button>
+              <button id="memory-all-doc-btn" class="btn-small" style="background:var(--surface2); border:1px solid var(--border2);" title="Open entire memory database as editable document page">All Memory Document</button>
               <button class="view-close icon-btn" title="Close (back to chat)">✕</button>
             </div>
           </div>
@@ -440,10 +440,10 @@
             <div id="memory-dashboard-view" class="memory-subview">
               <div class="memory-summary-bar">
                 <div class="memory-stats-badge">
-                  <span>📊 Total Saved Points:</span> <strong id="facts-total-count">0</strong>
+                  <span>Total Saved Points:</span> <strong id="facts-total-count">0</strong>
                 </div>
                 <div class="memory-search-wrap">
-                  <input type="text" id="memory-global-search" placeholder="🔍 Search across all memory cards..." />
+                  <input type="text" id="memory-global-search" placeholder="Search across all memory cards..." />
                 </div>
               </div>
 
@@ -460,24 +460,24 @@
                   <span>← Back to Memory Cards</span>
                 </button>
                 <div class="category-title-badge">
-                  <span id="cat-view-icon">🎯</span>
+                  <span id="cat-view-icon" style="font-family:var(--font-mono);font-size:12px;color:var(--accent2);font-weight:700;">CAT</span>
                   <span id="cat-view-title" style="font-weight:600;">Habits & Preferences</span>
                   <span class="cat-count-pill" id="cat-view-count">0 points</span>
                 </div>
                 <div class="category-actions-right">
-                  <button id="cat-doc-edit-btn" class="btn-small btn-accent" title="Edit all points in this card as a single document page">📝 Bulk Edit Page</button>
-                  <button id="cat-copy-all-btn" class="btn-small" style="background:var(--surface2); border:1px solid var(--border2);" title="Copy all points in this card to clipboard">📋 Copy All</button>
+                  <button id="cat-doc-edit-btn" class="btn-small btn-accent" title="Edit all points in this card as a single document page">Bulk Edit Page</button>
+                  <button id="cat-copy-all-btn" class="btn-small" style="background:var(--surface2); border:1px solid var(--border2);" title="Copy all points in this card to clipboard">Copy All</button>
                 </div>
               </div>
 
               <!-- Quick category switch tabs -->
               <div class="memory-cat-tabs" id="memory-cat-tabs">
                 <button class="cat-tab-btn" data-cat="all">All Points</button>
-                <button class="cat-tab-btn" data-cat="habits">🎯 Habits/Preferences</button>
-                <button class="cat-tab-btn" data-cat="main">🧠 Main Memory</button>
-                <button class="cat-tab-btn" data-cat="hackathons">🏆 Hackathons</button>
-                <button class="cat-tab-btn" data-cat="stalker">🕵️ Developer Radar</button>
-                <button class="cat-tab-btn" data-cat="builder">🛠️ Builder</button>
+                <button class="cat-tab-btn" data-cat="habits">Habits/Preferences</button>
+                <button class="cat-tab-btn" data-cat="main">Main Memory</button>
+                <button class="cat-tab-btn" data-cat="hackathons">Hackathons</button>
+                <button class="cat-tab-btn" data-cat="stalker">Developer Radar</button>
+                <button class="cat-tab-btn" data-cat="builder">Builder</button>
               </div>
 
               <div class="add-fact-row" style="margin-top: 12px;">
@@ -486,7 +486,7 @@
               </div>
 
               <div class="category-search-row">
-                <input type="text" id="cat-fact-search" placeholder="🔍 Filter points in this card..." />
+                <input type="text" id="cat-fact-search" placeholder="Filter points in this card..." />
                 <span class="cat-filter-count" id="cat-filter-count"></span>
               </div>
 
@@ -502,21 +502,21 @@
                     <span>← Back to Card View</span>
                   </button>
                   <div class="doc-title-info">
-                    <h3 id="doc-editor-title" style="margin:0; font-size:16px;">📝 Page Editor</h3>
+                    <h3 id="doc-editor-title" style="margin:0; font-size:16px;">Page Editor</h3>
                     <p style="margin:2px 0 0; font-size:12px; color:var(--text3);">One point per line. Copy, paste, edit or rearrange whole text and save in one click.</p>
                   </div>
                 </div>
                 <div class="doc-editor-actions">
-                  <button id="doc-copy-btn" class="btn-small" style="background:var(--surface2); border:1px solid var(--border2);" title="Copy whole text to clipboard">📋 Copy Entire Document</button>
-                  <button id="doc-clean-btn" class="btn-small" style="background:var(--surface2); border:1px solid var(--border2);" title="Remove empty lines and clean bullet markers">🧹 Clean Lines</button>
-                  <button id="doc-save-btn" class="btn-small btn-accent" title="Save changes to database">💾 Save All Changes</button>
+                  <button id="doc-copy-btn" class="btn-small" style="background:var(--surface2); border:1px solid var(--border2);" title="Copy whole text to clipboard">Copy Entire Document</button>
+                  <button id="doc-clean-btn" class="btn-small" style="background:var(--surface2); border:1px solid var(--border2);" title="Remove empty lines and clean bullet markers">Clean Lines</button>
+                  <button id="doc-save-btn" class="btn-small btn-accent" title="Save changes to database">Save All Changes</button>
                 </div>
               </div>
 
               <div class="doc-stats-bar">
                 <span id="doc-stats-lines">Lines: 0</span>
                 <span id="doc-stats-chars">Characters: 0</span>
-                <span id="doc-copy-toast" class="doc-toast hidden">✅ Copied to clipboard!</span>
+                <span id="doc-copy-toast" class="doc-toast hidden">Copied to clipboard!</span>
               </div>
 
               <div class="doc-editor-body">
@@ -530,13 +530,13 @@
         <section class="view" id="view-files">
           <div class="view-header">
             <div>
-              <h2 class="view-title">📁 File Vault & Storage</h2>
+              <h2 class="view-title">File Vault & Storage</h2>
               <p class="view-sub">Manage uploaded documents, inspect content, download, and delete unused files</p>
             </div>
             <div class="view-header-actions">
               <input type="file" id="file-vault-upload-input" style="display:none;" />
-              <button id="file-vault-upload-btn" class="btn-small btn-accent" title="Upload a new file">📤 Upload File</button>
-              <button id="file-vault-refresh-btn" class="btn-small" style="background:var(--surface2); border:1px solid var(--border2);" title="Refresh files list">🔄 Refresh</button>
+              <button id="file-vault-upload-btn" class="btn-small btn-accent" title="Upload a new file">Upload File</button>
+              <button id="file-vault-refresh-btn" class="btn-small" style="background:var(--surface2); border:1px solid var(--border2);" title="Refresh files list">Refresh</button>
               <button class="view-close icon-btn" title="Close (back to chat)">✕</button>
             </div>
           </div>
@@ -546,20 +546,20 @@
             <div class="file-summary-bar">
               <div class="file-stats-group">
                 <div class="file-stat-pill">
-                  <span>📊 Total Files:</span> <strong id="file-stat-total">0</strong>
+                  <span>Total Files:</span> <strong id="file-stat-total">0</strong>
                 </div>
                 <div class="file-stat-pill">
-                  <span>💾 Storage Used:</span> <strong id="file-stat-storage">0 KB</strong>
+                  <span>Storage Used:</span> <strong id="file-stat-storage">0 KB</strong>
                 </div>
                 <div class="file-stat-pill file-stat-pill--useful">
-                  <span>🤖 AI-Readable:</span> <strong id="file-stat-readable">0</strong>
+                  <span>AI-Readable:</span> <strong id="file-stat-readable">0</strong>
                 </div>
                 <div class="file-stat-pill file-stat-pill--waste">
-                  <span>📦 Assets Only:</span> <strong id="file-stat-assets">0</strong>
+                  <span>Assets Only:</span> <strong id="file-stat-assets">0</strong>
                 </div>
               </div>
               <div class="file-search-wrap">
-                <input type="text" id="file-vault-search" placeholder="🔍 Search files by name or type..." />
+                <input type="text" id="file-vault-search" placeholder="Search files by name or type..." />
               </div>
             </div>
 
@@ -582,10 +582,10 @@
             <!-- Filter Categories -->
             <div class="file-filter-tabs" id="file-filter-tabs">
               <button class="file-tab-btn active" data-filter="all">All Files (<span id="tab-count-all">0</span>)</button>
-              <button class="file-tab-btn" data-filter="docs">📄 Documents & PDFs</button>
-              <button class="file-tab-btn" data-filter="sheets">📊 Sheets & CSV</button>
-              <button class="file-tab-btn" data-filter="code">💻 Code & Text</button>
-              <button class="file-tab-btn" data-filter="media">🖼️ Media / Images</button>
+              <button class="file-tab-btn" data-filter="docs">Documents & PDFs</button>
+              <button class="file-tab-btn" data-filter="sheets">Sheets & CSV</button>
+              <button class="file-tab-btn" data-filter="code">Code & Text</button>
+              <button class="file-tab-btn" data-filter="media">Media / Images</button>
             </div>
 
             <!-- Files Grid / List -->
@@ -935,7 +935,7 @@
         <section class="view view-workspace" id="view-cookies-b64">
           <div class="view-header">
             <div>
-              <h2 class="view-title">🍪 YT Cookies → Base64</h2>
+              <h2 class="view-title">YT Cookies → Base64</h2>
               <p class="view-sub">Drop your Netscape <code>cookies.txt</code> file to generate <code>YT_COOKIES_B64</code> for GitHub Secrets in one click.</p>
             </div>
             <button class="view-close icon-btn" title="Close (back to HQ)">✕</button>
@@ -1222,7 +1222,7 @@
       <div class="file-preview-dialog" role="dialog" aria-modal="true" aria-labelledby="modal-file-name">
         <div class="file-preview-header">
           <div class="file-preview-header-info">
-            <span id="modal-file-icon" style="font-size:20px;">📄</span>
+            <span id="modal-file-icon" style="font-family:var(--font-mono);font-size:12px;color:var(--accent2);font-weight:700;">FILE</span>
             <div>
               <h3 id="modal-file-name" class="modal-file-name">Document Title</h3>
               <span id="modal-file-meta" class="modal-file-meta">PDF · 1.2 MB</span>
@@ -1236,9 +1236,9 @@
         <div class="file-preview-footer">
           <span id="modal-extract-status" class="modal-extract-status"></span>
           <div class="file-preview-footer-actions">
-            <button type="button" id="modal-download-link" class="btn-small btn-neutral">⬇️ Download</button>
-            <button type="button" id="modal-open-link" class="btn-small btn-accent">🌐 Open in New Tab</button>
-            <button type="button" id="modal-delete-btn" class="btn-small btn-soft-danger">🗑️ Delete File</button>
+            <button type="button" id="modal-download-link" class="btn-small btn-neutral">Download</button>
+            <button type="button" id="modal-open-link" class="btn-small btn-accent">Open in New Tab</button>
+            <button type="button" id="modal-delete-btn" class="btn-small btn-soft-danger">Delete File</button>
           </div>
         </div>
       </div>
@@ -1250,7 +1250,7 @@
       <div class="file-preview-dialog storage-picker-dialog">
         <div class="file-preview-header">
           <div class="file-preview-header-info">
-            <span style="font-size:22px;">📁</span>
+            <span style="font-family:var(--font-mono);font-size:12px;color:var(--accent2);font-weight:700;">VAULT</span>
             <div>
               <h3 class="modal-file-name">Select File from Storage</h3>
               <span class="modal-file-meta">Pick an already uploaded file for Bob to self-read (No re-upload needed)</span>
@@ -1259,7 +1259,7 @@
           <button class="icon-btn" id="storage-file-picker-close">✕</button>
         </div>
         <div class="storage-picker-search-bar">
-          <input type="text" id="storage-picker-search" placeholder="🔍 Search storage files by name or content..." autocomplete="off" />
+          <input type="text" id="storage-picker-search" placeholder="Search storage files by name or content..." autocomplete="off" />
         </div>
         <div class="storage-picker-body" id="storage-picker-list">
           <div class="empty-msg">Loading storage files…</div>

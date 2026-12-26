@@ -162,7 +162,7 @@ export default function BuilderScreen() {
             renderItem={({ item }) => (
               <TouchableOpacity style={styles.sessionCard} onPress={() => openSession(item)} activeOpacity={0.8}>
                 <View style={styles.sessionLeft}>
-                  <Text style={styles.sessionIcon}>🏗️</Text>
+                  <Text style={styles.sessionIcon}></Text>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.sessionTitle} numberOfLines={1}>{item.title || "New Project"}</Text>
                     {item.projectType ? <Text style={styles.sessionType}>{item.projectType}</Text> : null}
@@ -194,7 +194,7 @@ export default function BuilderScreen() {
 
       {notes.length > 0 && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.notesBar} contentContainerStyle={{ paddingHorizontal: 12, gap: 8 }}>
-          {notes.map((n, i) => <View key={i} style={styles.noteChip}><Text style={styles.noteChipText}>📌 {n}</Text></View>)}
+          {notes.map((n, i) => <View key={i} style={styles.noteChip}><Text style={styles.noteChipText}>{n}</Text></View>)}
         </ScrollView>
       )}
 

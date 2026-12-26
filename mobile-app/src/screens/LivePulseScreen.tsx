@@ -71,18 +71,18 @@ function formatNextRunCountdown(ts: number | null | undefined) {
   if (diff <= 0) return 'Auto-scan due';
   const days = Math.floor(diff / (1000 * 60 * 60 * 24));
   const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
-  if (days > 0) return `⏳ Next scan in ${days}d ${hours}h`;
-  return `⏳ Next scan in ${hours}h`;
+  if (days > 0) return `Next scan in ${days}d ${hours}h`;
+  return `Next scan in ${hours}h`;
 }
 
 // Scanning tip messages shown during the long search
 const SCAN_TIPS = [
-  '🕸️  Crawling Devpost for open hackathons...',
-  '🔎  Scanning Unstop — filtering CSE-only events...',
-  '🛠️  Checking Devfolio for upcoming challenges...',
-  '🤖  AI is reviewing relevance for your field...',
-  '📊  Ranking by deadline & prize pool...',
-  '✅  Almost done — picking your best 10 matches...',
+  'Crawling Devpost for open hackathons...',
+  'Scanning Unstop — filtering CSE-only events...',
+  'Checking Devfolio for upcoming challenges...',
+  'AI is reviewing relevance for your field...',
+  'Ranking by deadline & prize pool...',
+  'Almost done — picking your best 10 matches...',
 ];
 
 export default function LivePulseScreen() {
@@ -224,7 +224,7 @@ export default function LivePulseScreen() {
       clearCache('hq_summary');
       closeModal();
       Alert.alert(
-        participating ? '🎉 Registered!' : '✅ Saved!',
+        participating ? 'Registered!' : 'Saved!',
         participating
           ? `"${selected.title}" added to your Hackathon Workspace!`
           : `"${selected.title}" saved to your list.`
@@ -261,7 +261,7 @@ export default function LivePulseScreen() {
         if (res.parsed.title) setManualTitle(res.parsed.title);
         if (res.parsed.link) setManualLink(res.parsed.link);
         if (res.parsed.prize) setManualPrize(res.parsed.prize);
-        Alert.alert('✨ AI Parsed', 'Hackathon details successfully extracted from text!');
+        Alert.alert('AI Parsed', 'Hackathon details successfully extracted from text!');
       }
     } catch (e: any) {
       Alert.alert('Parsing Failed', e.message || 'Could not auto-extract fields. Please fill manually.');
@@ -294,7 +294,7 @@ export default function LivePulseScreen() {
       clearCachePrefix('hackathons');
       clearCache('hq_summary');
       await loadData(true);
-      Alert.alert('✅ Saved!', 'Hackathon added to your tracked events!');
+      Alert.alert('Saved!', 'Hackathon added to your tracked events!');
     } catch (e: any) {
       Alert.alert('Error', e.message || 'Could not add event');
     } finally {
@@ -369,7 +369,7 @@ export default function LivePulseScreen() {
                 onPress={handleFind}
                 activeOpacity={0.85}
               >
-                <Text style={styles.findBtnIcon}>🔍</Text>
+                <Text style={styles.findBtnIcon}></Text>
                 <Text style={styles.findBtnText}>Scan Platforms</Text>
               </TouchableOpacity>
             </Animated.View>
@@ -410,7 +410,7 @@ export default function LivePulseScreen() {
         {/* ── Empty state ───────────────────────────────── */}
         {!hasResults && !scanning && (
           <View style={styles.emptyState}>
-            <Text style={styles.emptyEmoji}>🏆</Text>
+            <Text style={styles.emptyEmoji}></Text>
             <Text style={styles.emptyTitle}>No Hackathons Yet</Text>
             <Text style={styles.emptySub}>
               Tap the button above to search for CSE hackathons tailored to your field.
@@ -449,14 +449,14 @@ export default function LivePulseScreen() {
                           styles.feeBadgeText,
                           (item.fee || 'Free Entry').toLowerCase().includes('free') ? { color: '#4ade80' } : { color: '#f59e0b' }
                         ]}>
-                          {(item.fee || 'Free Entry').toLowerCase().includes('free') ? '🟢 FREE ENTRY' : `💳 ${(item.fee || 'PAID').toUpperCase()}`}
+                          {(item.fee || 'Free Entry').toLowerCase().includes('free') ? 'FREE ENTRY' : `${(item.fee || 'PAID').toUpperCase()}`}
                         </Text>
                       </View>
                     </View>
                     {deadlineLabel && (
                       <View style={[styles.deadlinePill, isUrgent && styles.deadlinePillUrgent]}>
                         <Text style={[styles.deadlineText, isUrgent && { color: '#f43f5e' }]}>
-                          ⏱ {deadlineLabel}
+{deadlineLabel}
                         </Text>
                       </View>
                     )}
@@ -473,7 +473,7 @@ export default function LivePulseScreen() {
                   {/* What to Build highlight block */}
                   {item.whatToBuild ? (
                     <View style={styles.cardBuildBlock}>
-                      <Text style={styles.cardBuildLabel}>🛠️ WHAT TO BUILD</Text>
+                      <Text style={styles.cardBuildLabel}>WHAT TO BUILD</Text>
                       <Text style={styles.cardBuildText} numberOfLines={2}>{item.whatToBuild}</Text>
                     </View>
                   ) : null}
@@ -483,13 +483,13 @@ export default function LivePulseScreen() {
                     <View style={styles.factStripItem}>
                       <Text style={styles.factStripLabel}>Format</Text>
                       <Text style={styles.factStripVal} numberOfLines={1}>
-                        {item.mode === 'offline' ? `📍 ${item.location || 'In-Person'}` : '🌐 Online / Virtual'}
+                        {item.mode === 'offline' ? `${item.location || 'In-Person'}` : 'Online / Virtual'}
                       </Text>
                     </View>
                     <View style={styles.factStripItem}>
                       <Text style={styles.factStripLabel}>Team</Text>
                       <Text style={styles.factStripVal} numberOfLines={1}>
-                        👥 {item.teamSize || '1-4'}
+{item.teamSize || '1-4'}
                       </Text>
                     </View>
                     <View style={styles.factStripItem}>
@@ -514,7 +514,7 @@ export default function LivePulseScreen() {
                   {/* Footer: clean prize + tap hint */}
                   <View style={styles.cardFooter}>
                     <Text style={styles.cardPrize}>
-                      💰 {(item.prize || 'Prizes & Recognition').replace(/<[^>]*>/g, '').trim()}
+{(item.prize || 'Prizes & Recognition').replace(/<[^>]*>/g, '').trim()}
                     </Text>
                     <Text style={styles.viewDetails}>View Details →</Text>
                   </View>
@@ -573,14 +573,14 @@ export default function LivePulseScreen() {
 
                   {/* Summary */}
                   <View style={styles.modalSection}>
-                    <Text style={styles.modalSectionTitle}>📋 About this Hackathon</Text>
+                    <Text style={styles.modalSectionTitle}>About this Hackathon</Text>
                     <Text style={styles.modalSectionText}>{selected.summary}</Text>
                   </View>
 
                   {/* What to Build Detailed Section */}
                   {selected.whatToBuild ? (
                     <View style={styles.modalBuildSection}>
-                      <Text style={styles.modalBuildSectionTitle}>🛠️ What You Need to Build</Text>
+                      <Text style={styles.modalBuildSectionTitle}>What You Need to Build</Text>
                       <Text style={styles.modalBuildSectionText}>{selected.whatToBuild}</Text>
                     </View>
                   ) : null}
@@ -590,42 +590,42 @@ export default function LivePulseScreen() {
                     <View style={styles.factPill}>
                       <Text style={styles.factLabel}>PRIZE POOL</Text>
                       <Text style={[styles.factValue, { color: '#facc15' }]}>
-                        💰 {(selected.prize || 'Prizes & Recognition').replace(/<[^>]*>/g, '').trim()}
+{(selected.prize || 'Prizes & Recognition').replace(/<[^>]*>/g, '').trim()}
                       </Text>
                     </View>
 
                     <View style={styles.factPill}>
                       <Text style={styles.factLabel}>ENTRY FEE</Text>
                       <Text style={[styles.factValue, (selected.fee || 'Free Entry').toLowerCase().includes('free') ? { color: '#4ade80' } : { color: '#f59e0b' }]}>
-                        {(selected.fee || 'Free Entry').toLowerCase().includes('free') ? '🟢 Free Entry' : `💳 ${selected.fee || 'Paid'}`}
+                        {(selected.fee || 'Free Entry').toLowerCase().includes('free') ? 'Free Entry' : `${selected.fee || 'Paid'}`}
                       </Text>
                     </View>
 
                     <View style={styles.factPill}>
                       <Text style={styles.factLabel}>CERTIFICATES</Text>
                       <Text style={[styles.factValue, { color: selected.hasCertificates !== false ? '#4ade80' : '#94a3b8' }]}>
-                        📜 {selected.certificatesInfo || (selected.hasCertificates !== false ? 'Yes (All Valid)' : 'No')}
+{selected.certificatesInfo || (selected.hasCertificates !== false ? 'Yes (All Valid)' : 'No')}
                       </Text>
                     </View>
 
                     <View style={styles.factPill}>
                       <Text style={styles.factLabel}>LOCATION / FORMAT</Text>
                       <Text style={styles.factValue}>
-                        {selected.mode === 'offline' ? `📍 ${selected.location || 'In-Person Venue'}` : '🌐 Online / Virtual'}
+                        {selected.mode === 'offline' ? `${selected.location || 'In-Person Venue'}` : 'Online / Virtual'}
                       </Text>
                     </View>
 
                     <View style={styles.factPill}>
                       <Text style={styles.factLabel}>SEATS STATUS</Text>
                       <Text style={[styles.factValue, { color: '#4ade80' }]}>
-                        🎟 {selected.seatsStatus || 'Open'}
+{selected.seatsStatus || 'Open'}
                       </Text>
                     </View>
 
                     {selected.teamSize && selected.teamSize !== 'unknown' ? (
                       <View style={styles.factPill}>
                         <Text style={styles.factLabel}>TEAM SIZE</Text>
-                        <Text style={styles.factValue}>👥 {selected.teamSize}</Text>
+                        <Text style={styles.factValue}>{selected.teamSize}</Text>
                       </View>
                     ) : null}
 
@@ -633,7 +633,7 @@ export default function LivePulseScreen() {
                       <View style={styles.factPill}>
                         <Text style={styles.factLabel}>REG. DEADLINE</Text>
                         <Text style={[styles.factValue, { color: '#f59e0b' }]}>
-                          ⏱ {formatDeadline(selected.registrationDeadline)}
+{formatDeadline(selected.registrationDeadline)}
                         </Text>
                       </View>
                     ) : null}
@@ -642,7 +642,7 @@ export default function LivePulseScreen() {
                   {/* Judging & Prize Basis */}
                   {selected.prizeBasis ? (
                     <View style={styles.modalJudgingSection}>
-                      <Text style={styles.modalJudgingTitle}>⚖️ Judging & Prize Basis</Text>
+                      <Text style={styles.modalJudgingTitle}>Judging & Prize Basis</Text>
                       <Text style={styles.modalJudgingText}>{selected.prizeBasis}</Text>
                     </View>
                   ) : null}
@@ -650,7 +650,7 @@ export default function LivePulseScreen() {
                   {/* Eligibility */}
                   {selected.eligibility ? (
                     <View style={styles.modalSection}>
-                      <Text style={styles.modalSectionTitle}>✅ Who Can Participate</Text>
+                      <Text style={styles.modalSectionTitle}>Who Can Participate</Text>
                       <Text style={styles.modalSectionText}>{selected.eligibility}</Text>
                     </View>
                   ) : null}
@@ -661,7 +661,7 @@ export default function LivePulseScreen() {
                     onPress={() => Linking.openURL(selected.link).catch(() => {})}
                     activeOpacity={0.8}
                   >
-                    <Text style={styles.officialLinkText}>🔗 Visit Official Portal & Register ↗</Text>
+                    <Text style={styles.officialLinkText}>Visit Official Portal & Register ↗</Text>
                   </TouchableOpacity>
                 </ScrollView>
 
@@ -684,7 +684,7 @@ export default function LivePulseScreen() {
                   >
                     {actionLoading === 'save'
                       ? <ActivityIndicator size="small" color="#f8fafc" />
-                      : <Text style={styles.saveBtnText}>Save 📌</Text>}
+                      : <Text style={styles.saveBtnText}>Save</Text>}
                   </TouchableOpacity>
 
                   <TouchableOpacity
@@ -694,7 +694,7 @@ export default function LivePulseScreen() {
                   >
                     {actionLoading === 'register'
                       ? <ActivityIndicator size="small" color="#040508" />
-                      : <Text style={styles.registerBtnText}>I'm In! 🎉</Text>}
+                      : <Text style={styles.registerBtnText}>I'm In!</Text>}
                   </TouchableOpacity>
                 </View>
               </>
@@ -717,7 +717,7 @@ export default function LivePulseScreen() {
           <View style={[styles.modalSheet, { paddingBottom: insets.bottom + 20, maxHeight: '88%' }]}>
             <View style={styles.modalHeader}>
               <View>
-                <Text style={styles.modalTitle}>⚡ Add Custom Hackathon</Text>
+                <Text style={styles.modalTitle}>Add Custom Hackathon</Text>
                 <Text style={{ color: '#94a3b8', fontSize: 12, marginTop: 2 }}>
                   Paste hackathon text/notice or enter details manually
                 </Text>
@@ -730,7 +730,7 @@ export default function LivePulseScreen() {
             <ScrollView style={styles.modalBody} showsVerticalScrollIndicator={false}>
               {/* 1. Quick Smart Paste Box */}
               <View style={styles.pasteBoxCard}>
-                <Text style={styles.pasteBoxLabel}>✨ Smart Paste (AI Auto-Fill):</Text>
+                <Text style={styles.pasteBoxLabel}>Smart Paste (AI Auto-Fill):</Text>
                 <TextInput
                   style={styles.pasteInput}
                   placeholder="Paste WhatsApp message, email, or rule snippet here..."
@@ -749,7 +749,7 @@ export default function LivePulseScreen() {
                   {parsingRaw ? (
                     <ActivityIndicator size="small" color="#4f7df3" />
                   ) : (
-                    <Text style={styles.aiParseBtnText}>🤖 Auto-Extract Fields</Text>
+                    <Text style={styles.aiParseBtnText}>Auto-Extract Fields</Text>
                   )}
                 </TouchableOpacity>
               </View>
@@ -799,7 +799,7 @@ export default function LivePulseScreen() {
                 {addingManual ? (
                   <ActivityIndicator color="#fff" size="small" />
                 ) : (
-                  <Text style={styles.submitManualBtnText}>🚀 Track Hackathon</Text>
+                  <Text style={styles.submitManualBtnText}>Track Hackathon</Text>
                 )}
               </TouchableOpacity>
             </ScrollView>

@@ -78,7 +78,7 @@ export default function KeysScreen() {
       {/* 1. Header Banner */}
       <View style={styles.banner}>
         <View style={styles.bannerBadge}>
-          <Text style={styles.bannerBadgeText}>⚡ 3-BLOCK DUAL-QUEUE ARCHITECTURE</Text>
+          <Text style={styles.bannerBadgeText}>3-BLOCK DUAL-QUEUE ARCHITECTURE</Text>
         </View>
         <Text style={styles.bannerTitle}>Key Bags & Queue Intelligence</Text>
         <Text style={styles.bannerSubtitle}>
@@ -90,7 +90,7 @@ export default function KeysScreen() {
       <View style={styles.sectionCard}>
         <View style={styles.sectionHeader}>
           <View style={styles.sectionIconWrap}>
-            <Text style={styles.sectionIcon}>🤖</Text>
+            <Text style={styles.sectionIcon}></Text>
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.sectionTitle}>Block 1: Bob Key Bag</Text>
@@ -141,7 +141,7 @@ export default function KeysScreen() {
       <View style={[styles.sectionCard, { borderColor: 'rgba(245, 158, 11, 0.25)', marginTop: 14 }]}>
         <View style={styles.sectionHeader}>
           <View style={[styles.sectionIconWrap, { backgroundColor: '#201808' }]}>
-            <Text style={styles.sectionIcon}>🏗️</Text>
+            <Text style={styles.sectionIcon}></Text>
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.sectionTitle}>Block 2: Builder Key Bag</Text>
@@ -192,7 +192,7 @@ export default function KeysScreen() {
       <View style={[styles.sectionCard, { borderColor: '#222733', marginTop: 14 }]}>
         <View style={styles.sectionHeader}>
           <View style={[styles.sectionIconWrap, { backgroundColor: '#1a1f29' }]}>
-            <Text style={styles.sectionIcon}>🟣</Text>
+            <Text style={styles.sectionIcon}></Text>
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.sectionTitle}>Block 3: Gemini Burst Bag</Text>

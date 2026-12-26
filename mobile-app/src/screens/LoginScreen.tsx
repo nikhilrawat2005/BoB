@@ -196,13 +196,13 @@ export default function LoginScreen() {
 
           {error ? (
             <View style={styles.errorBox}>
-              <Text style={styles.errorText}>⚠️ {error}</Text>
+              <Text style={styles.errorText}>{error}</Text>
             </View>
           ) : null}
 
           {successMsg ? (
             <View style={styles.successBox}>
-              <Text style={styles.successText}>✅ {successMsg}</Text>
+              <Text style={styles.successText}>{successMsg}</Text>
             </View>
           ) : null}
 
@@ -253,7 +253,7 @@ export default function LoginScreen() {
             {loading ? (
               <ActivityIndicator color="#ffffff" />
             ) : (
-              <Text style={styles.primaryButtonText}>Authenticate & Ignite 🔥</Text>
+              <Text style={styles.primaryButtonText}>Authenticate & Ignite</Text>
             )}
           </TouchableOpacity>
 
@@ -278,7 +278,7 @@ export default function LoginScreen() {
 
         {/* Sync hint */}
         <Text style={styles.hint}>
-          🔒 End-to-End Synced with Vercel Production & Firebase Engine.
+End-to-End Synced with Vercel Production & Firebase Engine.
         </Text>
       </ScrollView>
     </KeyboardAvoidingView>

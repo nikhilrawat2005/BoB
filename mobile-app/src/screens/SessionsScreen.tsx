@@ -157,7 +157,7 @@ export default function SessionsScreen({ navigation }: any) {
             onPress={() => navigation.navigate('HQ', { initialPersona: persona })}
             activeOpacity={0.8}
           >
-            <Text style={styles.hqBtnText}>{persona === 'builder' ? '🛠️ HQ' : '⚡ HQ'}</Text>
+            <Text style={styles.hqBtnText}>{persona === 'builder' ? 'HQ' : 'HQ'}</Text>
           </TouchableOpacity>
           <TouchableOpacity
             onPress={() => signOut()}
@@ -176,7 +176,7 @@ export default function SessionsScreen({ navigation }: any) {
           onPress={() => setPersona('bob')}
           activeOpacity={0.8}
         >
-          <Text style={styles.switchIcon}>⚡</Text>
+          <Text style={styles.switchIcon}></Text>
           <Text style={[styles.switchLabel, persona === 'bob' && styles.switchLabelActive]}>
             Bob Autonomous
           </Text>
@@ -186,7 +186,7 @@ export default function SessionsScreen({ navigation }: any) {
           onPress={() => setPersona('builder')}
           activeOpacity={0.8}
         >
-          <Text style={styles.switchIcon}>🛠️</Text>
+          <Text style={styles.switchIcon}></Text>
           <Text style={[styles.switchLabel, persona === 'builder' && styles.switchLabelActive]}>
             Bob Builder
           </Text>
@@ -197,7 +197,7 @@ export default function SessionsScreen({ navigation }: any) {
       <View style={styles.searchContainer}>
         <TextInput
           style={styles.searchInput}
-          placeholder={persona === 'builder' ? '🔍 Filter architecture specs...' : '🔍 Search intelligence threads...'}
+          placeholder={persona === 'builder' ? 'Filter architecture specs...' : 'Search intelligence threads...'}
           placeholderTextColor="#475569"
           value={search}
           onChangeText={setSearch}
@@ -225,7 +225,7 @@ export default function SessionsScreen({ navigation }: any) {
         ]}
         ListEmptyComponent={
           <View style={styles.emptyWrap}>
-            <Text style={styles.emptyEmoji}>{persona === 'builder' ? '🛠️' : '⚡'}</Text>
+            <Text style={styles.emptyEmoji}>{persona === 'builder' ? '' : ''}</Text>
             <Text style={styles.empty}>
               {search
                 ? 'No matching threads found'
@@ -254,7 +254,7 @@ export default function SessionsScreen({ navigation }: any) {
           >
             <View style={styles.sessionAvatar}>
               <Text style={styles.sessionAvatarText}>
-                {persona === 'builder' ? '🛠️' : '⚡'}
+                {persona === 'builder' ? '' : ''}
               </Text>
             </View>
             <View style={styles.sessionInfo}>
@@ -291,7 +291,7 @@ export default function SessionsScreen({ navigation }: any) {
           <ActivityIndicator color="#ffffff" size="small" />
         ) : (
           <Text style={styles.fabText}>
-            {persona === 'builder' ? '＋  New Spec Project' : '＋  New Thread 🔥'}
+            {persona === 'builder' ? '＋  New Spec Project' : '＋  New Thread'}
           </Text>
         )}
       </TouchableOpacity>

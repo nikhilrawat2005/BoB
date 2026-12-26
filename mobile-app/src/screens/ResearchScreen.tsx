@@ -63,7 +63,7 @@ export default function ResearchScreen() {
           style={[styles.tab, mode === 'crawl' && styles.tabActive]}
           onPress={() => { setMode('crawl'); setResult(null); }}
         >
-          <Text style={styles.tabIcon}>🌐</Text>
+          <Text style={styles.tabIcon}></Text>
           <Text style={[styles.tabText, mode === 'crawl' && styles.tabTextActive]}>
             Web Deep Scrape
           </Text>
@@ -72,7 +72,7 @@ export default function ResearchScreen() {
           style={[styles.tab, mode === 'study' && styles.tabActive]}
           onPress={() => { setMode('study'); setResult(null); }}
         >
-          <Text style={styles.tabIcon}>📚</Text>
+          <Text style={styles.tabIcon}></Text>
           <Text style={[styles.tabText, mode === 'study' && styles.tabTextActive]}>
             Study Notes Gen
           </Text>
@@ -82,7 +82,7 @@ export default function ResearchScreen() {
       {/* 2. Input Box */}
       <View style={styles.inputCard}>
         <Text style={styles.inputTitle}>
-          {mode === 'crawl' ? '🌐 Deep Web Crawler & Architecture Analysis' : '📚 AI Study Notes & Exam Cheat-Sheets'}
+          {mode === 'crawl' ? 'Deep Web Crawler & Architecture Analysis' : 'AI Study Notes & Exam Cheat-Sheets'}
         </Text>
         <Text style={styles.inputSub}>
           {mode === 'crawl'
@@ -107,7 +107,7 @@ export default function ResearchScreen() {
             {loading ? (
               <ActivityIndicator color="#000" size="small" />
             ) : (
-              <Text style={styles.btnText}>Run ⚡</Text>
+              <Text style={styles.btnText}>Run</Text>
             )}
           </TouchableOpacity>
         </View>
@@ -118,7 +118,7 @@ export default function ResearchScreen() {
         <View style={styles.resultCard}>
           <View style={styles.resultHeader}>
             <Text style={styles.resultTag}>
-              {result.type === 'crawl' ? '🌐 CRAWL INTELLIGENCE' : '📚 MASTER STUDY NOTES'}
+              {result.type === 'crawl' ? 'CRAWL INTELLIGENCE' : 'MASTER STUDY NOTES'}
             </Text>
             <Text style={styles.resultTitle} numberOfLines={2}>
               {result.type === 'crawl' ? result.title || result.url : result.topic}
@@ -127,7 +127,7 @@ export default function ResearchScreen() {
 
           {result.headings && result.headings.length > 0 && (
             <View style={styles.headingsBox}>
-              <Text style={styles.headingsTitle}>📌 Extracted Headings ({result.headings.length}):</Text>
+              <Text style={styles.headingsTitle}>Extracted Headings ({result.headings.length}):</Text>
               {result.headings.slice(0, 8).map((h: string, i: number) => (
                 <Text key={i} style={styles.headingItem}>• {h}</Text>
               ))}
@@ -144,7 +144,7 @@ export default function ResearchScreen() {
 
       {!result && !loading && (
         <View style={styles.emptyState}>
-          <Text style={styles.emptyEmoji}>🔎</Text>
+          <Text style={styles.emptyEmoji}></Text>
           <Text style={styles.emptyTitle}>Deep Web Intelligence</Text>
           <Text style={styles.emptySub}>
             Powered by BOB's backend crawler and rotating Gemini synthesis engine.
