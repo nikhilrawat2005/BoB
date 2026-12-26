@@ -276,12 +276,34 @@ This is a scheduled self-prompt — you decided it was time to check and report.
 // ── Pump: run every due routine across all users ──────────
 async function processDueRoutines({ maxRoutines = 5 } = {}) {
   const now = nowTs();
-  const snap = await db.collectionGroup('routines')
-    .where('active', '==', true)
-    .where('nextRunAt', '<=', now)
-    .limit(20)
-    .get();
-  const due = snap.docs
+  let snapDocs = [];
+  try {
+    const snap = await db.collectionGroup('routines')
+      .where('active', '==', true)
+      .where('nextRunAt', '<=', now)
+      .limit(20)
+      .get();
+    snapDocs = snap.docs;
+  } catch (idxErr) {
+    try {
+      const fallback = await db.collectionGroup('routines')
+        .where('active', '==', true)
+        .limit(50)
+        .get();
+      snapDocs = fallback.docs.filter((d) => Number(d.data()?.nextRunAt || 0) <= now);
+    } catch (cgErr) {
+      const userRefs = await db.collection('users').listDocuments().catch(() => []);
+      for (const uRef of userRefs.slice(0, 25)) {
+        const uSnap = await uRef.collection('routines').where('active', '==', true).get().catch(() => null);
+        if (uSnap) {
+          for (const d of uSnap.docs) {
+            if (Number(d.data()?.nextRunAt || 0) <= now) snapDocs.push(d);
+          }
+        }
+      }
+    }
+  }
+  const due = snapDocs
     .map(d => ({ __userId: d.ref.parent.parent.id, id: d.id, ...d.data() }))
     .sort((a, b) => (a.nextRunAt || 0) - (b.nextRunAt || 0))
     .slice(0, maxRoutines);

@@ -77,7 +77,7 @@ async function fetchTopComments(auth, videoId) {
  */
 async function auditRecentUploads(userId) {
   if (!db || !userId) throw new Error('Database not initialized');
-  const accessToken = await youtubeUpload.getValidAccessToken(userId).catch(() => null);
+  const accessToken = await youtubeUpload.getValidAccessToken().catch(() => null);
   const apiKey = (process.env.YOUTUBE_API_KEY || '').trim() || null;
   if (!accessToken && !apiKey) {
     return {
@@ -112,42 +112,57 @@ async function auditRecentUploads(userId) {
     nicheAgg[key] = { count: 0, views: 0, likes: 0, comments: 0, samples: [] };
   }
 
+  const auditDeadlineMs = Date.now() + 30000;
+  const auditable = uploadedJobs.filter((job) => Boolean(statsMap[job.youtubeVideoId]));
   let auditedCount = 0;
-  for (const job of uploadedJobs) {
-    const st = statsMap[job.youtubeVideoId];
-    if (!st) continue;
-    auditedCount += 1;
-    const rawNiche = job.niche || '';
-    const niche = DEFAULT_NICHES[rawNiche]
-      ? rawNiche
-      : (LEGACY_NICHE_MAP[rawNiche] || (/gaming/i.test(rawNiche) ? 'gaming' : 'podcasts'));
-    const topComments = st.comments > 0 ? await fetchTopComments(auth, job.youtubeVideoId) : [];
 
-    // Engagement-weighted score
-    const engRate = st.views > 0 ? ((st.likes + st.comments * 3) / st.views) * 100 : 0;
-    const score = Number((Math.log10(st.views + 1) * 25 + engRate * 5).toFixed(1));
-    const summary = `${st.views} views · ${st.likes} likes · ${st.comments} comments (score ${score})`;
+  // Process comments & persistence in bounded batches of 5 to stay well within serverless budgets
+  const BATCH_SIZE = 5;
+  for (let i = 0; i < auditable.length; i += BATCH_SIZE) {
+    const chunk = auditable.slice(i, i + BATCH_SIZE);
+    const results = await Promise.all(
+      chunk.map(async (job) => {
+        const st = statsMap[job.youtubeVideoId];
+        const rawNiche = job.niche || '';
+        const niche = DEFAULT_NICHES[rawNiche]
+          ? rawNiche
+          : (LEGACY_NICHE_MAP[rawNiche] || (/gaming/i.test(rawNiche) ? 'gaming' : 'podcasts'));
+        const canFetchComments = st.comments > 0 && Date.now() < auditDeadlineMs - 4000;
+        const topComments = canFetchComments ? await fetchTopComments(auth, job.youtubeVideoId) : [];
 
-    const auditObj = {
-      score,
-      views: st.views,
-      likes: st.likes,
-      comments: st.comments,
-      topComments: topComments.slice(0, 5),
-      summary,
-      auditedAt: new Date().toISOString(),
-    };
+        const engRate = st.views > 0 ? ((st.likes + st.comments * 3) / st.views) * 100 : 0;
+        const score = Number((Math.log10(st.views + 1) * 25 + engRate * 5).toFixed(1));
+        const summary = `${st.views} views · ${st.likes} likes · ${st.comments} comments (score ${score})`;
 
-    await db.collection('users').doc(userId).collection('clipJobs').doc(job.jobId).set({
-      audit: auditObj,
-    }, { merge: true });
-    await upsertClipJobInSupabase({ ...job, audit: auditObj }).catch(() => {});
+        const auditObj = {
+          score,
+          views: st.views,
+          likes: st.likes,
+          comments: st.comments,
+          topComments: topComments.slice(0, 5),
+          summary,
+          auditedAt: new Date().toISOString(),
+        };
 
-    nicheAgg[niche].count += 1;
-    nicheAgg[niche].views += st.views;
-    nicheAgg[niche].likes += st.likes;
-    nicheAgg[niche].comments += st.comments;
-    nicheAgg[niche].samples.push({ title: job.clipTitle, ...st, commentsText: topComments.slice(0, 3) });
+        await Promise.all([
+          db.collection('users').doc(userId).collection('clipJobs').doc(job.jobId).set({
+            audit: auditObj,
+          }, { merge: true }),
+          upsertClipJobInSupabase({ ...job, audit: auditObj }).catch(() => {}),
+        ]);
+
+        return { job, st, niche, topComments };
+      })
+    );
+
+    for (const { job, st, niche, topComments } of results) {
+      auditedCount += 1;
+      nicheAgg[niche].count += 1;
+      nicheAgg[niche].views += st.views;
+      nicheAgg[niche].likes += st.likes;
+      nicheAgg[niche].comments += st.comments;
+      nicheAgg[niche].samples.push({ title: job.clipTitle, ...st, commentsText: topComments.slice(0, 3) });
+    }
   }
 
   // Recompute weights: keep min 8% exploration per niche, allocate rest proportionally to performance

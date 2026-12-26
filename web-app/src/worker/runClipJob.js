@@ -266,8 +266,9 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     const cleanNiche = String(niche || 'HIGHLIGHT').replace(/_/g, ' ').toUpperCase();
     const badgeLabel = `${cleanNiche}  •  CLIP`;
     const hookEnd = formatAssTime(clipDur);
+    const cleanHookText = escapeAssText(hookBanner.toUpperCase()).slice(0, 44);
     events.push(`Dialogue: 2,0:00:00.00,${hookEnd},Badge,,0,0,0,,{\\fad(200,250)}${escapeAssText(badgeLabel)}`);
-    events.push(`Dialogue: 2,0:00:00.00,${hookEnd},Hook,,0,0,0,,{\\fad(200,250)}${escapeAssText(hookBanner.toUpperCase())}`);
+    events.push(`Dialogue: 2,0:00:00.00,${hookEnd},Hook,,0,0,0,,{\\fad(200,250)}${cleanHookText}`);
   }
 
   const subtitleEvents = [];
@@ -986,9 +987,6 @@ async function main() {
       const fgH = isLandscape ? 576 : 1240;
       const fgX = 28;
       const fgY = isLandscape ? 540 : 320;
-      const fgCrop = isLandscape
-        ? `scale=${fgW}:${fgH}:force_original_aspect_ratio=decrease,pad=${fgW}:${fgH}:(ow-iw)/2:(oh-ih)/2:black`
-        : `scale=${fgW}:${fgH}:force_original_aspect_ratio=decrease,pad=${fgW}:${fgH}:(ow-iw)/2:(oh-ih)/2:black`;
 
       stages.push(
         `[${inputLabel}]split=2[bg_src_${suffix}][fg_src_${suffix}]`,
@@ -1064,10 +1062,31 @@ async function main() {
       }
     }
 
-    const isSplitFacecam = layoutSegments.some((s) => Boolean(isLandscape && s.hasFacecam));
-    if (isSplitFacecam) {
-      layoutSegments = layoutSegments.map((s) => ({ ...s, wideFullFrame: true }));
+    // Clamp and stitch layout timeline to 0..actualClipDur so FFmpeg trim+concat never sees 0-frame gaps
+    layoutSegments = layoutSegments
+      .map((s) => ({
+        ...s,
+        startSec: Math.max(0, Math.min(actualClipDur, Number(s.startSec || 0))),
+        endSec: Math.max(0, Math.min(actualClipDur, Number(s.endSec || actualClipDur))),
+      }))
+      .filter((s) => s.endSec - s.startSec >= 0.25)
+      .sort((a, b) => a.startSec - b.startSec);
+    if (layoutSegments.length === 0) {
+      layoutSegments = [{ startSec: 0, endSec: actualClipDur, hasFacecam: false }];
+    } else {
+      layoutSegments[0].startSec = 0;
+      for (let idx = 1; idx < layoutSegments.length; idx += 1) {
+        layoutSegments[idx].startSec = layoutSegments[idx - 1].endSec;
+      }
+      layoutSegments = layoutSegments.filter((s) => s.endSec - s.startSec >= 0.2);
+      if (layoutSegments.length === 0) {
+        layoutSegments = [{ startSec: 0, endSec: actualClipDur, hasFacecam: false }];
+      } else {
+        layoutSegments[layoutSegments.length - 1].endSec = actualClipDur;
+      }
     }
+
+    const isSplitFacecam = layoutSegments.some((s) => Boolean(isLandscape && s.hasFacecam));
     // Audio STT fallback: if no usable subtitles exist for this clip window, transcribe audio via backend Gemini multimodal
     const windowCueCount = segments.filter((s) => (s.startSec + s.durationSec) > startSec && s.startSec < endSec).length;
     if ((!Array.isArray(plan.subtitles) || plan.subtitles.length === 0) && windowCueCount < 2 && hasAudio && CALLBACK_URL) {
@@ -1176,7 +1195,7 @@ async function main() {
     if (hasAudio) {
       ffmpegArgs.push(
         '-map', '0:a:0',
-        '-af', `loudnorm=I=-14:TP=-1.5:LRA=11,afade=t=in:st=0:d=0.2,afade=t=out:st=${fadeOutStart}:d=0.3`,
+        '-af', `highpass=f=80,acompressor=threshold=-18dB:ratio=2.5:attack=15:release=150,loudnorm=I=-14:TP=-1.5:LRA=11,afade=t=in:st=0:d=0.2,afade=t=out:st=${fadeOutStart}:d=0.3`,
         '-ar', '48000',
         '-c:a', 'aac',
         '-b:a', '192k'

@@ -1803,7 +1803,7 @@ async function getOverview(userId, opts = {}) {
     stats: {
       videosCollected: videos.length,
       totalVideos: videos.length,
-      clipsPlanned: todayJobs.length || (ready.length + uploadsToday),
+      clipsPlanned: Math.max(todayJobs.length, ready.length + uploadsToday),
       clipsReady: ready.length,
       clipsUploaded: uploadsToday,
       clipsFailed: errorJobs.length,
@@ -2051,6 +2051,7 @@ module.exports = {
   runLoopTick,
   runLoopTickForAll,
   getOverview,
+  invalidateOverviewCache,
   retryStudioClip,
   deleteStudioVideo,
   cleanupErrorVideos,

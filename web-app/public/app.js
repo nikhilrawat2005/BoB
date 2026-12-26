@@ -10895,6 +10895,7 @@ function initYtAutomateWorkspace() {
     document.getElementById('studio-upload-btn')?.addEventListener('click', triggerStudioUpload);
     document.getElementById('studio-loop-btn')?.addEventListener('click', triggerStudioLoop);
     document.getElementById('studio-pause-btn')?.addEventListener('click', triggerStudioPause);
+    document.getElementById('studio-cookies-refreshed-btn')?.addEventListener('click', triggerStudioCookiesRefreshed);
     document.getElementById('studio-refresh-btn')?.addEventListener('click', () => loadStudioOverview());
     document.getElementById('studio-clear-error-videos-btn')?.addEventListener('click', clearStudioErrorVideos);
     document.getElementById('yt-clear-errors-btn')?.addEventListener('click', clearYtErrorClips);
@@ -11182,6 +11183,8 @@ function renderStudioOverview(data) {
   }
   const pauseBtn = document.getElementById('studio-pause-btn');
   if (pauseBtn) pauseBtn.classList.toggle('hidden', !running);
+  const cookiesBtn = document.getElementById('studio-cookies-refreshed-btn');
+  if (cookiesBtn) cookiesBtn.classList.toggle('hidden', !loop.cookiesExpired);
 
   const subEl = document.getElementById('yt-studio-schedule-sub');
   if (subEl) {
@@ -11312,6 +11315,8 @@ function renderStudioClips(clips) {
           : status.replace(/_/g, ' ');
     const actionEl = j.youtubeUrl && sanitizeHref(j.youtubeUrl) !== '#'
       ? `<a href="${escHtml(sanitizeHref(j.youtubeUrl))}" target="_blank" rel="noopener noreferrer">YouTube ↗</a>`
+      : status === 'rendered'
+        ? `<div class="studio-clip-btns"><button type="button" class="btn-small btn-accent" data-upload-clip="${escHtml(j.jobId)}">Upload</button><button type="button" class="btn-small btn-danger-subtle" data-delete-clip="${escHtml(j.jobId)}" title="Delete clip">×</button></div>`
       : status === 'error'
         ? `<div class="studio-clip-btns"><button type="button" class="btn-small" data-retry-clip="${escHtml(j.jobId)}">Retry</button><button type="button" class="btn-small btn-danger-subtle" data-delete-clip="${escHtml(j.jobId)}" title="Delete failed clip">×</button></div>`
         : `<span>${escHtml(statusLabel)}</span>`;
@@ -11331,6 +11336,24 @@ function renderStudioClips(clips) {
       </div>
     </div>`;
   }).join('');
+  el.querySelectorAll('[data-upload-clip]').forEach((btn) => {
+    btn.addEventListener('click', async (ev) => {
+      ev.stopPropagation();
+      const jobId = btn.dataset.uploadClip;
+      if (!jobId) return;
+      btn.disabled = true;
+      btn.textContent = 'Uploading...';
+      try {
+        await apiFetch(`/api/clips/${encodeURIComponent(jobId)}/upload`, { method: 'POST', body: '{}' });
+        await loadStudioOverview();
+        await loadYtAutoJobs();
+      } catch (err) {
+        alert('Upload failed: ' + err.message);
+        btn.disabled = false;
+        btn.textContent = 'Upload';
+      }
+    });
+  });
   el.querySelectorAll('[data-retry-clip]').forEach((btn) => {
     btn.addEventListener('click', async (ev) => {
       ev.stopPropagation();
@@ -11440,6 +11463,15 @@ async function triggerStudioPause() {
   await runStudioAction(document.getElementById('studio-pause-btn'), async () => {
     const res = await apiFetch('/api/studio/loop/pause', { method: 'POST', body: '{}' });
     alert(`Loop paused: ${res.loop?.stepLabel || 'saved current position'}.`);
+    return res;
+  });
+}
+
+async function triggerStudioCookiesRefreshed() {
+  await runStudioAction(document.getElementById('studio-cookies-refreshed-btn'), async () => {
+    const res = await apiFetch('/api/studio/cookies-refreshed', { method: 'POST', body: '{}' });
+    const retried = Number(res.retriedClipsCount || 0);
+    alert(`Cookies marked refreshed and loop resumed.${retried > 0 ? ` Retried ${retried} failed clip(s).` : ''}`);
     return res;
   });
 }
@@ -11744,7 +11776,11 @@ async function triggerYtDailyRun() {
 
 async function triggerYtAudit() {
   const btn = document.getElementById('yt-auto-audit-btn');
-  if (btn) btn.disabled = true;
+  const prevText = btn?.textContent || 'Refresh Analytics';
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Auditing…';
+  }
   try {
     const res = await apiFetch('/api/clips/audit', { method: 'POST', body: '{}' });
     const rep = res.report || {};
@@ -11756,7 +11792,10 @@ async function triggerYtAudit() {
   } catch (err) {
     alert('Audit failed: ' + err.message);
   } finally {
-    if (btn) btn.disabled = false;
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = prevText;
+    }
   }
 }
 
@@ -11962,6 +12001,7 @@ function renderYtAutoDetail(job) {
   const titleEl = document.getElementById('yt-auto-detail-title');
   const metaEl = document.getElementById('yt-auto-detail-meta');
   const retryBtn = document.getElementById('yt-auto-retry-btn');
+  const uploadNowBtn = document.getElementById('yt-auto-upload-now-btn');
   const deleteBtn = document.getElementById('yt-auto-delete-btn');
   const ytLink = document.getElementById('yt-auto-yt-link');
   const dlLink = document.getElementById('yt-auto-download-link');
@@ -11974,6 +12014,25 @@ function renderYtAutoDetail(job) {
   if (metaEl) {
     const slotPart = job.scheduleSlotLabel ? ` · Slot: ${job.scheduleSlotLabel}` : '';
     metaEl.textContent = `${YT_NICHE_LABELS[job.niche] || job.niche || 'general'} · ${job.clipStartSec ?? '?'}s–${job.clipEndSec ?? '?'}s${slotPart} · Status: ${job.status}${job.error ? ` · ${job.error}` : ''}`;
+  }
+  if (uploadNowBtn) {
+    const canUploadNow = job.status === 'rendered' && Boolean(job.clipVideoUrl) && !job.youtubeVideoId;
+    uploadNowBtn.classList.toggle('hidden', !canUploadNow);
+    uploadNowBtn.disabled = false;
+    uploadNowBtn.textContent = 'Upload Now';
+    uploadNowBtn.onclick = async () => {
+      uploadNowBtn.disabled = true;
+      uploadNowBtn.textContent = 'Uploading…';
+      try {
+        await apiFetch(`/api/clips/${encodeURIComponent(job.jobId)}/upload`, { method: 'POST', body: '{}' });
+        await loadYtAutoJobs();
+        await loadStudioOverview();
+      } catch (err) {
+        alert('Upload failed: ' + err.message);
+        uploadNowBtn.disabled = false;
+        uploadNowBtn.textContent = 'Upload Now';
+      }
+    };
   }
   if (retryBtn) {
     const ageMs = job.startedAt ? Date.now() - new Date(job.startedAt).getTime() : Infinity;

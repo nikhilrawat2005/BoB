@@ -1329,12 +1329,20 @@ async function updateSiteSettings(userId, id, { reAuditEnabled, reAuditIntervalH
 // calls run in parallel across the Gemini/OpenRouter key pools. One-failure
 // doesn't block the rest; inProgress + 30-min stall guard prevents double work.
 async function processDueReAudits(limit = 1) {
-  let due;
+  const now = Date.now();
+  let dueDocs = [];
   try {
-    due = await PUMP_COLL().where('enabled', '==', true).where('nextDueAt', '<=', Date.now()).orderBy('nextDueAt', 'asc').limit(limit).get();
+    const due = await PUMP_COLL().where('enabled', '==', true).where('nextDueAt', '<=', now).orderBy('nextDueAt', 'asc').limit(limit).get();
+    dueDocs = due.docs;
   } catch (e) {
-    throw new Error(`seoPumpQueue query failed (index missing?): ${e.message}`);
+    // Fallback to single-field query when composite (enabled, nextDueAt) index is not deployed
+    const fallbackSnap = await PUMP_COLL().where('enabled', '==', true).limit(50).get();
+    dueDocs = fallbackSnap.docs
+      .filter((d) => Number(d.data()?.nextDueAt || 0) <= now)
+      .sort((a, b) => Number(a.data()?.nextDueAt || 0) - Number(b.data()?.nextDueAt || 0))
+      .slice(0, limit);
   }
+  const due = { docs: dueDocs };
   const results = [];
 
   const processOne = async (doc) => {

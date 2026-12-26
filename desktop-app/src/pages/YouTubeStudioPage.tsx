@@ -31,6 +31,7 @@ interface StudioOverview {
   loop?: {
     enabled?: boolean;
     isPaused?: boolean;
+    cookiesExpired?: boolean;
     nextActionLabel?: string;
     lastError?: string | null;
   };
@@ -70,6 +71,7 @@ interface StudioOverview {
     status?: string;
     clipVideoUrl?: string;
     youtubeVideoId?: string;
+    youtubeUrl?: string;
     views?: number;
     audit?: { views?: number };
     error?: string | null;
@@ -302,6 +304,24 @@ export const YouTubeStudioPage: React.FC<YouTubeStudioPageProps> = ({
 
             <button
               type="button"
+              disabled={busyAction !== null}
+              onClick={() =>
+                void runStudioAction(
+                  'audit',
+                  '/api/clips/audit',
+                  undefined,
+                  'YouTube analytics & niche weights refreshed.',
+                )
+              }
+              className="studio-btn-secondary px-2.5 py-1.5 text-xs disabled:opacity-50"
+              title="Refresh YouTube views, likes, comments & niche weights"
+            >
+              <TrendingUp size={13} />
+              <span>{busyAction === 'audit' ? 'Auditing...' : 'Refresh Analytics'}</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => {
                 void loadOverview();
                 void loadBragJobs();
@@ -358,20 +378,39 @@ export const YouTubeStudioPage: React.FC<YouTubeStudioPageProps> = ({
                   </span>
                 </div>
 
-                <button
-                  type="button"
-                  disabled={busyAction === 'loop'}
-                  onClick={() =>
-                    void runStudioAction(
-                      'loop',
-                      loopEnabled ? '/api/studio/loop/pause' : '/api/studio/loop/start',
-                    )
-                  }
-                  className="studio-btn-secondary disabled:opacity-50"
-                >
-                  {loopEnabled ? <Pause size={13} /> : <Play size={13} />}
-                  <span>{loopEnabled ? 'Pause Daily Loop' : 'Start Daily Loop'}</span>
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  {overview?.loop?.cookiesExpired && (
+                    <button
+                      type="button"
+                      disabled={busyAction !== null}
+                      onClick={() =>
+                        void runStudioAction(
+                          'cookies',
+                          '/api/studio/cookies-refreshed',
+                          undefined,
+                          'Cookies marked refreshed & loop resumed.',
+                        )
+                      }
+                      className="studio-btn-primary px-2.5 py-1.5 text-xs disabled:opacity-50"
+                    >
+                      Cookies Refreshed
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={busyAction === 'loop'}
+                    onClick={() =>
+                      void runStudioAction(
+                        'loop',
+                        loopEnabled ? '/api/studio/loop/pause' : '/api/studio/loop/start',
+                      )
+                    }
+                    className="studio-btn-secondary disabled:opacity-50"
+                  >
+                    {loopEnabled ? <Pause size={13} /> : <Play size={13} />}
+                    <span>{loopEnabled ? 'Pause Daily Loop' : 'Start Daily Loop'}</span>
+                  </button>
+                </div>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -618,9 +657,27 @@ export const YouTubeStudioPage: React.FC<YouTubeStudioPageProps> = ({
               </div>
 
               <div className="surface-card p-4 rounded-xl space-y-3">
-                <h2 className="text-sm font-semibold">
-                  Ready &amp; Today Clips ({overview?.recentClips?.length ?? 0})
-                </h2>
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-sm font-semibold">
+                    Ready &amp; Today Clips ({overview?.recentClips?.length ?? 0})
+                  </h2>
+                  <button
+                    type="button"
+                    disabled={busyAction !== null}
+                    onClick={() =>
+                      void runStudioAction(
+                        'cleanup-clips',
+                        '/api/clips/cleanup-errors',
+                        undefined,
+                        'Cleared failed clips.',
+                      )
+                    }
+                    className="studio-btn-secondary px-2.5 py-1 text-[11px] disabled:opacity-50"
+                  >
+                    <Trash2 size={12} />
+                    <span>Clear Failed</span>
+                  </button>
+                </div>
 
                 <div className="space-y-2 max-h-72 overflow-y-auto">
                   {(overview?.recentClips || []).map((c) => {
@@ -642,20 +699,50 @@ export const YouTubeStudioPage: React.FC<YouTubeStudioPageProps> = ({
                           </div>
                         </div>
 
-                        {c.status === 'error' && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void runStudioAction(
-                                `retry-${c.jobId}`,
-                                `/api/studio/clips/${c.jobId}/retry`,
-                              )
-                            }
-                            className="studio-btn-secondary px-2 py-1 text-[11px]"
-                          >
-                            Retry
-                          </button>
-                        )}
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {c.status === 'rendered' && c.clipVideoUrl && !c.youtubeVideoId && (
+                            <button
+                              type="button"
+                              disabled={busyAction !== null}
+                              onClick={() =>
+                                void runStudioAction(
+                                  `upload-${c.jobId}`,
+                                  `/api/clips/${encodeURIComponent(c.jobId)}/upload`,
+                                  undefined,
+                                  'Clip uploaded to YouTube.',
+                                )
+                              }
+                              className="studio-btn-primary px-2 py-1 text-[11px] disabled:opacity-50"
+                            >
+                              {busyAction === `upload-${c.jobId}` ? 'Uploading...' : 'Upload'}
+                            </button>
+                          )}
+                          {c.youtubeUrl && (
+                            <a
+                              href={c.youtubeUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="studio-btn-secondary px-2 py-1 text-[11px]"
+                            >
+                              YouTube
+                            </a>
+                          )}
+                          {c.status === 'error' && (
+                            <button
+                              type="button"
+                              disabled={busyAction !== null}
+                              onClick={() =>
+                                void runStudioAction(
+                                  `retry-${c.jobId}`,
+                                  `/api/studio/clips/${encodeURIComponent(c.jobId)}/retry`,
+                                )
+                              }
+                              className="studio-btn-secondary px-2 py-1 text-[11px] disabled:opacity-50"
+                            >
+                              Retry
+                            </button>
+                          )}
+                        </div>
                       </div>
                     );
                   })}

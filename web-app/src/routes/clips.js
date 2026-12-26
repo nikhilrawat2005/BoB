@@ -6,6 +6,7 @@ const clipService = require('../services/clipService');
 const youtubeTrending = require('../services/youtubeTrendingService');
 const youtubeUpload = require('../services/youtubeUploadService');
 const youtubeAudit = require('../services/youtubeAuditService');
+const studioService = require('../services/studioService');
 
 const ALLOWED_WORKER_SECRETS = [
   process.env.CLIP_WORKER_SECRET,
@@ -61,6 +62,7 @@ router.post('/webhook', async (req, res) => {
       return res.status(401).json({ error: 'Unauthorized: invalid worker secret' });
     }
     const result = await clipService.handleWorkerWebhook(req.body, getRequestBaseUrl(req));
+    if (req.body?.userId) studioService.invalidateOverviewCache(req.body.userId);
     res.json(result || { ok: true });
   } catch (err) {
     console.error('[clipsWebhook] Error:', err.message);
@@ -84,6 +86,7 @@ router.post('/cron-audit', requireCronOrAuth, async (req, res) => {
   try {
     const userId = req.body?.userId || req.userId || DEFAULT_WORKSPACE_USER_ID;
     const report = await youtubeAudit.auditRecentUploads(userId);
+    studioService.invalidateOverviewCache(userId);
     res.json({ ok: true, report });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -122,6 +125,7 @@ router.post('/settings', requireAuth, async (req, res) => {
 router.post('/audit', requireAuth, async (req, res) => {
   try {
     const report = await youtubeAudit.auditRecentUploads(req.userId);
+    studioService.invalidateOverviewCache(req.userId);
     res.json({ ok: true, report });
   } catch (err) {
     res.status(400).json({ error: err.message });
@@ -163,6 +167,7 @@ router.get('/', requireAuth, async (req, res) => {
 router.post('/cleanup-errors', requireAuth, async (req, res) => {
   try {
     const result = await clipService.deleteErrorClipJobs(req.userId);
+    studioService.invalidateOverviewCache(req.userId);
     res.json({ ok: true, ...result });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -173,6 +178,7 @@ router.post('/cleanup-errors', requireAuth, async (req, res) => {
 router.post('/cleanup-uploaded', requireAuth, async (req, res) => {
   try {
     const result = await clipService.cleanupUploadedClipAssets(req.userId);
+    studioService.invalidateOverviewCache(req.userId);
     res.json({ ok: true, ...result });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -195,9 +201,21 @@ router.delete('/:id', requireAuth, async (req, res) => {
   try {
     const result = await clipService.deleteClipJob(req.userId, req.params.id);
     if (!result.deleted) return res.status(404).json({ error: result.reason || 'Clip job not found' });
+    studioService.invalidateOverviewCache(req.userId);
     res.json({ ok: true, ...result });
   } catch (err) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+// Publish a single rendered clip immediately
+router.post('/:id/upload', requireAuth, async (req, res) => {
+  try {
+    const job = await clipService.uploadClipJob(req.userId, req.params.id);
+    studioService.invalidateOverviewCache(req.userId);
+    res.json({ ok: true, job });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
   }
 });
 
@@ -205,6 +223,7 @@ router.delete('/:id', requireAuth, async (req, res) => {
 router.post('/:id/retry', requireAuth, async (req, res) => {
   try {
     const job = await clipService.retryClipJob(req.userId, req.params.id, getRequestBaseUrl(req));
+    studioService.invalidateOverviewCache(req.userId);
     res.json({ ok: true, job });
   } catch (err) {
     res.status(400).json({ error: err.message });

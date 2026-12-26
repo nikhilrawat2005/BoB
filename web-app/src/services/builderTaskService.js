@@ -227,20 +227,32 @@ async function failTask(task, message) {
 
 // ── Pick the next task to work on ─────────────────────────
 async function pickTask() {
+  const queryTasksByStatus = async (status, max) => {
+    try {
+      const snap = await db.collectionGroup('builderTasks').where('status', '==', status).limit(max).get();
+      return snap.docs.map(d => ({ __userId: d.ref.parent.parent.id, id: d.id, ...d.data() }));
+    } catch (_) {
+      const out = [];
+      const userRefs = await db.collection('users').listDocuments().catch(() => []);
+      for (const uRef of userRefs.slice(0, 25)) {
+        const uSnap = await uRef.collection('builderTasks').where('status', '==', status).limit(max).get().catch(() => null);
+        if (uSnap) {
+          uSnap.docs.forEach(d => out.push({ __userId: uRef.id, id: d.id, ...d.data() }));
+        }
+        if (out.length >= max) break;
+      }
+      return out;
+    }
+  };
+
   // Prefer the oldest queued task across all users.
-  let snap = await db.collectionGroup('builderTasks')
-    .where('status', '==', 'queued').limit(5).get();
-  let docs = snap.docs.map(d => ({ __userId: d.ref.parent.parent.id, id: d.id, ...d.data() }));
+  let docs = await queryTasksByStatus('queued', 5);
   if (!docs.length) {
     // Reclaim stale running tasks (>2 min old — crashed invocation)
-    snap = await db.collectionGroup('builderTasks')
-      .where('status', '==', 'running').limit(10).get();
-    docs = snap.docs
-      .map(d => ({ __userId: d.ref.parent.parent.id, id: d.id, ...d.data() }))
-      .filter(t => {
-        const lastAlive = t.heartbeat || t.startedAt || 0;
-        return !lastAlive || Date.now() - lastAlive > 120000;
-      });
+    docs = (await queryTasksByStatus('running', 10)).filter(t => {
+      const lastAlive = t.heartbeat || t.startedAt || 0;
+      return !lastAlive || Date.now() - lastAlive > 120000;
+    });
   }
   if (!docs.length) return null;
   docs.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));

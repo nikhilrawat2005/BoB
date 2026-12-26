@@ -1570,6 +1570,14 @@ async function retryClipJob(userId, jobId, baseUrl = '') {
     retryCount: Number(job.retryCount || 0) + 1,
   };
   await saveClipJob(updated);
+  const vid = job.videoId || job.sourceVideoId;
+  if (db && vid) {
+    await db.collection('users').doc(userId).collection('studioVideos').doc(vid).set({
+      status: 'clips_ready',
+      error: null,
+      updatedAt: new Date().toISOString(),
+    }, { merge: true }).catch(() => {});
+  }
   if (baseUrl) {
     try {
       await dispatchClipWorkflow(updated, baseUrl);
