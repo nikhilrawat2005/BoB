@@ -185,6 +185,17 @@ router.post('/cleanup-uploaded', requireAuth, async (req, res) => {
   }
 });
 
+// Bulk-upgrade title, caption & hashtags on all un-uploaded ready/queued clips
+router.post('/refresh-ready-seo', requireAuth, async (req, res) => {
+  try {
+    const result = await clipService.refreshAllReadyClipsSeo(req.userId, req.body || {});
+    studioService.invalidateOverviewCache(req.userId);
+    res.json({ ok: true, ...result });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // Get single clip job
 router.get('/:id', requireAuth, async (req, res) => {
   try {
@@ -212,6 +223,17 @@ router.delete('/:id', requireAuth, async (req, res) => {
 router.post('/:id/upload', requireAuth, async (req, res) => {
   try {
     const job = await clipService.uploadClipJob(req.userId, req.params.id);
+    studioService.invalidateOverviewCache(req.userId);
+    res.json({ ok: true, job });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// Refresh clip title, caption, and hashtags from live online YouTube search queries
+router.post('/:id/refresh-seo', requireAuth, async (req, res) => {
+  try {
+    const job = await clipService.refreshClipSeo(req.userId, req.params.id);
     studioService.invalidateOverviewCache(req.userId);
     res.json({ ok: true, job });
   } catch (err) {

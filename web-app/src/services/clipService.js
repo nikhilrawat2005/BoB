@@ -18,6 +18,7 @@ const youtubeService = require('./youtubeService');
 const youtubeTrending = require('./youtubeTrendingService');
 const youtubeUpload = require('./youtubeUploadService');
 const youtubeAudit = require('./youtubeAuditService');
+const youtubeSeo = require('./youtubeSeoService');
 
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN || '';
 const GITHUB_REPO = process.env.GITHUB_REPO || 'nikhilrawat2005/BoB';
@@ -227,6 +228,8 @@ async function startClipJob(userId, payload = {}, baseUrl = '') {
     videoId,
     sourceVideoId: payload.sourceVideoId || videoId,
     sourceTitle: payload.title || meta?.title || `YouTube Video (${videoId})`,
+    channelTitle: payload.channelTitle || '',
+    sourceTags: Array.isArray(payload.sourceTags) ? payload.sourceTags.slice(0, 15) : [],
     niche: payload.niche || 'general',
     regionCode: settings.regionCode,
     runId: payload.runId || null,
@@ -304,6 +307,8 @@ async function createPlannedClipJob(userId, payload = {}, baseUrl = '') {
     videoId,
     sourceVideoId: payload.sourceVideoId || videoId,
     sourceTitle: String(payload.sourceTitle || plan.sourceTitle || `YouTube Video (${videoId})`).slice(0, 180),
+    channelTitle: String(payload.channelTitle || '').slice(0, 100),
+    sourceTags: Array.isArray(payload.sourceTags) ? payload.sourceTags.slice(0, 15) : [],
     niche: payload.niche || 'general',
     runId: payload.runId || null,
     batchId: payload.batchId || payload.runId || null,
@@ -316,6 +321,8 @@ async function createPlannedClipJob(userId, payload = {}, baseUrl = '') {
     hookBanner: String(plan.hookBanner || 'WATCH THIS').slice(0, 60),
     caption: String(plan.caption || '').slice(0, 1600),
     hashtags: hashtags.slice(0, 10),
+    searchQueries: Array.isArray(plan.searchQueries) ? plan.searchQueries.slice(0, 10) : [],
+    seoSources: Array.isArray(plan.seoSources) ? plan.seoSources : [],
     ...(windowSegments && windowSegments.length > 0 ? { windowSegments } : {}),
     publishMode: 'immediate',
     privacyStatus: ['public', 'unlisted', 'private'].includes(payload.privacyStatus)
@@ -682,12 +689,33 @@ async function buildRomanSubtitlesForWindow(normSegments = [], startSec = 0, end
   return syncedSubs;
 }
 
+async function getLearnedWinningTags(userId) {
+  if (!userId) return [];
+  try {
+    const settings = await youtubeTrending.getUserClipSettings(userId);
+    return Array.isArray(settings?.lastAuditReport?.winningHashtags)
+      ? settings.lastAuditReport.winningHashtags
+      : [];
+  } catch {
+    return [];
+  }
+}
+
 /**
- * Uses Bob's LLM to pick a sensible 30–58s clip segment + title + caption + hashtags
- * from a timestamped transcript.
+ * Uses Bob's LLM + live YouTube Search Autocomplete + competitor viral Shorts
+ * to pick a sensible 30–58s clip segment + search-backed title + caption + hashtags.
  */
-async function planClipSegmentWithLLM({ sourceTitle, niche, segments = [] }) {
+async function planClipSegmentWithLLM({ userId = '', sourceTitle, channelTitle = '', niche, sourceTags = [], segments = [] }) {
   const normSegments = normalizeTranscriptSegments(segments);
+  const learnedWinningTags = await getLearnedWinningTags(userId);
+  const seoContext = await youtubeSeo.buildVideoSeoContext({
+    sourceTitle,
+    channelTitle,
+    niche,
+    sourceTags,
+    learnedWinningTags,
+    timeoutMs: 5500,
+  });
 
   // Condense adjacent segments into ~4s blocks so the LLM sees the whole video arc without blowing token limits
   const blocks = [];
@@ -707,17 +735,24 @@ async function planClipSegmentWithLLM({ sourceTitle, niche, segments = [] }) {
   const sampled = blocks.filter((_, idx) => idx % step === 0);
   const compactSegments = sampled.map((s) => `[${s.startSec.toFixed(1)}s] ${s.text}`).join('\n');
 
+  const isGaming = String(niche || '').toLowerCase().includes('gaming');
   const systemPrompt = [
-    'You are an expert viral YouTube Shorts editor.',
-    'Given a timestamped video transcript, pick ONE continuous, self-contained 32 to 54 second highlight segment from the middle/body of the video (NEVER pick the 0s-45s intro greeting if the video is longer than 3 minutes!).',
+    'You are an expert viral YouTube Shorts editor & YouTube SEO strategist.',
+    'Given a timestamped video transcript AND real live YouTube India search queries, pick ONE continuous, self-contained 32 to 54 second highlight segment from the middle/body of the video (NEVER pick the 0s-45s intro greeting if the video is longer than 3 minutes!).',
     'Pick a moment with high excitement, humor, conflict, or a big reveal/purchase/insight, with a strong opening hook and a satisfying ending.',
     'Also craft:',
-    '- clipTitle: punchy YouTube Shorts title (<= 85 chars)',
+    '- clipTitle: punchy YouTube Shorts title (<= 85 chars) combining one REAL YouTube Search query from the provided list + an irresistible curiosity hook (no Devanagari)',
     '- hookBanner: 3 to 5 word top hook badge in ALL CAPS (e.g. "BUYING OUR FIRST MANSION!")',
-    '- caption: engaging 2-sentence description + CTA for viewers',
-    '- hashtags: array of 6 to 8 relevant hashtags (always include #Shorts)',
+    '- caption: engaging 2-sentence Hinglish/English description naturally using 1-2 real search phrases + a short comment-driving question CTA',
+    `- hashtags: pick 6 to 7 hashtags STRICTLY ONLY from the Verified Online Hashtag Pool provided below (NEVER invent random hashtags!${isGaming ? ' Always include #GTA6 and #Shorts.' : ' Always include #Shorts.'})`,
     'Return ONLY valid JSON: {"startSec": number, "endSec": number, "clipTitle": string, "hookBanner": string, "caption": string, "hashtags": string[]}',
   ].join('\n');
+
+  const seoBrief = [
+    `Live YouTube Search Queries for this video: ${seoContext.searchQueries.slice(0, 8).join(' | ') || sourceTitle}`,
+    seoContext.competitorHooks.length > 0 ? `Top Viral Competitor Shorts Hooks: ${seoContext.competitorHooks.slice(0, 5).join(' | ')}` : '',
+    `Verified Online Hashtag Pool (CHOOSE ONLY FROM THESE): ${seoContext.verifiedHashtags.join(' ')}`,
+  ].filter(Boolean).join('\n');
 
   const resp = await llmService.callLLM({
     role: 'research',
@@ -725,7 +760,7 @@ async function planClipSegmentWithLLM({ sourceTitle, niche, segments = [] }) {
       { role: 'system', content: systemPrompt },
       {
         role: 'user',
-        content: `Video Title: ${sourceTitle}\nNiche: ${niche}\n\nTranscript:\n${compactSegments.slice(0, 18000)}`,
+        content: `Video Title: ${sourceTitle}\nChannel: ${channelTitle || 'Unknown'}\nNiche: ${niche}\n${seoBrief}\n\nTranscript:\n${compactSegments.slice(0, 18000)}`,
       },
     ],
     max_tokens: 900,
@@ -739,8 +774,10 @@ async function planClipSegmentWithLLM({ sourceTitle, niche, segments = [] }) {
     endSec: 60,
     clipTitle: String(sourceTitle || 'Must Watch Clip').slice(0, 90),
     hookBanner: 'KEY TAKEAWAY',
-    caption: `${sourceTitle || 'Trending insight'}\n\nFollow for daily clips!`,
-    hashtags: ['#Shorts', '#Trending', '#Insights'],
+    caption: `${seoContext.searchQueries[0] || sourceTitle || 'Trending insight'}\n\nWhat do you think? Comment below!`,
+    hashtags: youtubeSeo.mergeGroundedHashtags([], seoContext.verifiedHashtags, niche, 7),
+    searchQueries: seoContext.searchQueries.slice(0, 8),
+    seoSources: seoContext.sourcesUsed,
   };
 
   if (m) {
@@ -750,7 +787,7 @@ async function planClipSegmentWithLLM({ sourceTitle, niche, segments = [] }) {
       let endSec = Number(parsed.endSec || startSec + 45);
       if (endSec - startSec < 22) endSec = startSec + 40;
       if (endSec - startSec > 56) endSec = startSec + 52;
-      const hashtags = normalizeHashtags(parsed.hashtags);
+      const hashtags = youtubeSeo.mergeGroundedHashtags(parsed.hashtags, seoContext.verifiedHashtags, niche, 7);
       plan = {
         startSec: Number(startSec.toFixed(1)),
         endSec: Number(endSec.toFixed(1)),
@@ -758,6 +795,8 @@ async function planClipSegmentWithLLM({ sourceTitle, niche, segments = [] }) {
         hookBanner: String(parsed.hookBanner || 'WATCH THIS').slice(0, 42),
         caption: String(parsed.caption || `${sourceTitle}\n\nWhat do you think? Comment below!`).slice(0, 1500),
         hashtags,
+        searchQueries: seoContext.searchQueries.slice(0, 8),
+        seoSources: seoContext.sourcesUsed,
       };
     } catch (e) {
       console.warn('[clipService] plan JSON parse warn:', e.message);
@@ -817,11 +856,21 @@ function buildFallbackClipPlans(normSegments, sourceTitle, niche, maxClips) {
  * how many strong moments a video has (up to maxClips), so short videos produce
  * fewer clips and long videos can produce the full batch.
  */
-async function planMultipleClipSegmentsWithLLM({ sourceTitle, niche, segments = [], maxClips = 5 }) {
+async function planMultipleClipSegmentsWithLLM({ userId = '', sourceTitle, channelTitle = '', niche, sourceTags = [], segments = [], maxClips = 5 }) {
   const normSegments = normalizeTranscriptSegments(segments);
   const last = normSegments[normSegments.length - 1];
   const duration = last ? last.startSec + last.durationSec : 0;
   if (normSegments.length === 0 || duration < 20) return [];
+
+  const learnedWinningTags = await getLearnedWinningTags(userId);
+  const seoContext = await youtubeSeo.buildVideoSeoContext({
+    sourceTitle,
+    channelTitle,
+    niche,
+    sourceTags,
+    learnedWinningTags,
+    timeoutMs: 5500,
+  });
 
   // Build evenly-spaced timeline buckets covering 100% of long 1-4 hr podcasts/streams
   const bucketSec = duration > 5400 ? 18 : (duration > 1800 ? 10 : 4.5);
@@ -844,18 +893,29 @@ async function planMultipleClipSegmentsWithLLM({ sourceTitle, niche, segments = 
     .map((s) => `[${s.startSec.toFixed(1)}s] ${String(s.text || '').slice(0, 120)}`)
     .join('\n');
   const safeMax = Math.max(1, Math.min(6, Number(maxClips) || 5));
+  const isGaming = String(niche || '').toLowerCase().includes('gaming');
 
   const systemPrompt = [
-    'You are an expert viral YouTube Shorts editor specializing in Hindi Podcasts and Gaming Streams.',
+    'You are an expert viral YouTube Shorts editor & YouTube SEO strategist specializing in Hindi Podcasts and Gaming Streams.',
     `From the transcript, choose up to ${safeMax} NON-OVERLAPPING highlight clips spread across the full video.`,
     'Choose as many strong, self-contained moments as the video genuinely supports (2 to ' + safeMax + ' on podcasts/streams > 10 minutes; 1 on 2-5 minute clips).',
     'Each clip must be 32-55 seconds long, with a punchy opening hook, complete thought/story, and satisfying payoff.',
     'If the transcript is Hindi/Devanagari or Hinglish, write hookBanner and clipTitle in crisp readable English or Hinglish (Roman script, NO Devanagari).',
     'Never choose the 0s-45s intro greeting when the video is longer than 3 minutes.',
     'Clips must not overlap and must be ordered from earliest to latest in the source video.',
-    'For each clip craft: clipTitle (<=85 chars), hookBanner (3-5 words, ALL CAPS), caption (2 sentences + CTA), hashtags (6-8 tags, always include #Shorts).',
+    'For each clip craft:',
+    '- clipTitle (<=85 chars): include one REAL YouTube search keyword/phrase from the list below + an irresistible curiosity hook',
+    '- hookBanner (3-5 words, ALL CAPS)',
+    '- caption: 2 engaging Hinglish/English sentences weaving real viewer search phrases + a comment-driving question CTA',
+    `- hashtags: pick 6-7 tags STRICTLY ONLY from the Verified Online Hashtag Pool below (NEVER invent random hashtags!${isGaming ? ' Always include #GTA6 and #Shorts.' : ' Always include #Shorts.'})`,
     'Return ONLY a valid JSON array: [{"startSec":number,"endSec":number,"clipTitle":string,"hookBanner":string,"caption":string,"hashtags":string[]}]',
   ].join('\n');
+
+  const seoBrief = [
+    `Live YouTube Search Queries for this video: ${seoContext.searchQueries.slice(0, 8).join(' | ') || sourceTitle}`,
+    seoContext.competitorHooks.length > 0 ? `Top Viral Competitor Shorts Hooks: ${seoContext.competitorHooks.slice(0, 5).join(' | ')}` : '',
+    `Verified Online Hashtag Pool (CHOOSE ONLY FROM THESE): ${seoContext.verifiedHashtags.join(' ')}`,
+  ].filter(Boolean).join('\n');
 
   let parsed = [];
   try {
@@ -865,7 +925,7 @@ async function planMultipleClipSegmentsWithLLM({ sourceTitle, niche, segments = 
         { role: 'system', content: systemPrompt },
         {
           role: 'user',
-          content: `Video Title: ${sourceTitle}\nNiche: ${niche}\nVideo duration: ${Math.round(duration)}s\n\nTranscript:\n${compactSegments.slice(0, 28000)}`,
+          content: `Video Title: ${sourceTitle}\nChannel: ${channelTitle || 'Unknown'}\nNiche: ${niche}\nVideo duration: ${Math.round(duration)}s\n${seoBrief}\n\nTranscript:\n${compactSegments.slice(0, 28000)}`,
         },
       ],
       max_tokens: 1800,
@@ -906,7 +966,7 @@ async function planMultipleClipSegmentsWithLLM({ sourceTitle, niche, segments = 
     }
     if (accepted.some((q) => start < q.endSec + 1 && end > q.startSec - 1)) continue;
 
-    const hashtags = normalizeHashtags(p.hashtags);
+    const hashtags = youtubeSeo.mergeGroundedHashtags(p.hashtags, seoContext.verifiedHashtags, niche, 7);
     accepted.push({
       startSec: Number(start.toFixed(1)),
       endSec: Number(end.toFixed(1)),
@@ -914,13 +974,21 @@ async function planMultipleClipSegmentsWithLLM({ sourceTitle, niche, segments = 
       hookBanner: (p.hookBanner || 'WATCH THIS').slice(0, 50),
       caption: (p.caption || `${sourceTitle || 'Podcast & gameplay highlight'}\n\nWatch till the end — what do you think?`).slice(0, 1500),
       hashtags,
+      searchQueries: seoContext.searchQueries.slice(0, 8),
+      seoSources: seoContext.sourcesUsed,
       niche,
     });
     if (accepted.length >= safeMax) break;
   }
 
   if (accepted.length > 0) return accepted;
-  return buildFallbackClipPlans(normSegments, sourceTitle, niche, safeMax);
+  const fallback = buildFallbackClipPlans(normSegments, sourceTitle, niche, safeMax);
+  return fallback.map((fb) => ({
+    ...fb,
+    hashtags: youtubeSeo.mergeGroundedHashtags(fb.hashtags, seoContext.verifiedHashtags, niche, 7),
+    searchQueries: seoContext.searchQueries.slice(0, 8),
+    seoSources: seoContext.sourcesUsed,
+  }));
 }
 
 function sanitizeFacecamBox(rawBox, rawCorner = '') {
@@ -1271,8 +1339,11 @@ async function handleWorkerWebhook(body = {}, webhookBaseUrl = '') {
     if (segments.length > 0 && allowFanout) {
       const multi = await Promise.race([
         planMultipleClipSegmentsWithLLM({
+          userId,
           sourceTitle: cleanSourceTitle,
+          channelTitle: existing.channelTitle || '',
           niche: existing.niche || 'general',
+          sourceTags: existing.sourceTags || [],
           segments,
           maxClips: requestedMaxClips,
         }),
@@ -1287,8 +1358,11 @@ async function handleWorkerWebhook(body = {}, webhookBaseUrl = '') {
     } else if (segments.length > 0) {
       plan = await Promise.race([
         planClipSegmentWithLLM({
+          userId,
           sourceTitle: cleanSourceTitle,
+          channelTitle: existing.channelTitle || '',
           niche: existing.niche || 'general',
+          sourceTags: existing.sourceTags || [],
           segments,
         }),
         new Promise((resolve) => setTimeout(() => resolve(
@@ -1308,6 +1382,8 @@ async function handleWorkerWebhook(body = {}, webhookBaseUrl = '') {
       hookBanner: plan.hookBanner,
       caption: plan.caption,
       hashtags: plan.hashtags,
+      searchQueries: Array.isArray(plan.searchQueries) ? plan.searchQueries : (existing.searchQueries || []),
+      seoSources: Array.isArray(plan.seoSources) ? plan.seoSources : (existing.seoSources || []),
       progress: { phase: 2, label: `Segment selected (${plan.startSec}s - ${plan.endSec}s)`, done: 2, total: 5 },
     });
 
@@ -1594,10 +1670,109 @@ async function retryClipJob(userId, jobId, baseUrl = '') {
   return updated;
 }
 
+async function refreshClipSeo(userId, jobId) {
+  const job = await getClipJob(userId, jobId);
+  if (!job) throw new Error('Clip job not found');
+
+  const learnedWinningTags = await getLearnedWinningTags(userId);
+  const seoContext = await youtubeSeo.buildVideoSeoContext({
+    sourceTitle: job.sourceTitle || job.clipTitle || '',
+    channelTitle: job.channelTitle || '',
+    niche: job.niche || 'general',
+    sourceTags: job.sourceTags || [],
+    learnedWinningTags,
+    timeoutMs: 6500,
+  });
+
+  const niche = job.niche || 'general';
+  const isGaming = String(niche).toLowerCase().includes('gaming');
+  let nextTitle = job.clipTitle || job.sourceTitle || 'Trending Short';
+  let nextCaption = job.caption || `${nextTitle}\n\nWhat do you think? Comment below!`;
+  let nextTags = youtubeSeo.mergeGroundedHashtags(job.hashtags || [], seoContext.verifiedHashtags, niche, 7);
+
+  try {
+    const prompt = [
+      'You are an expert YouTube Shorts SEO copywriter.',
+      'Rewrite the title and caption using the REAL live YouTube search queries below so real viewers find and click it, and pick hashtags STRICTLY ONLY from the Verified Online Hashtag Pool.',
+      `RULES: Keep clipTitle <= 85 chars (Roman script, no Devanagari). Caption must have 2 punchy Hinglish/English sentences + a question CTA to boost comments. Hashtags MUST come only from the pool${isGaming ? ' and include #GTA6 and #Shorts' : ' and include #Shorts'}.`,
+      'Return ONLY valid JSON: {"clipTitle":string,"caption":string,"hashtags":string[]}',
+    ].join('\n');
+    const resp = await withTimeout(
+      llmService.callLLM({
+        role: 'research',
+        messages: [
+          { role: 'system', content: prompt },
+          {
+            role: 'user',
+            content: [
+              `Current Title: ${job.clipTitle || job.sourceTitle}`,
+              `Source Video: ${job.sourceTitle}`,
+              `Current Caption: ${job.caption || ''}`,
+              `Live YouTube Search Queries: ${seoContext.searchQueries.join(' | ')}`,
+              seoContext.competitorHooks.length > 0 ? `Viral Competitor Shorts Hooks: ${seoContext.competitorHooks.slice(0, 5).join(' | ')}` : '',
+              `Verified Online Hashtag Pool: ${seoContext.verifiedHashtags.join(' ')}`,
+            ].filter(Boolean).join('\n'),
+          },
+        ],
+        max_tokens: 550,
+        temperature: 0.25,
+      }),
+      18000,
+      'refreshClipSeo LLM'
+    );
+    const raw = typeof resp === 'string' ? resp : (resp?.text || resp?.content || '');
+    const m = raw.match(/\{[\s\S]*\}/);
+    if (m) {
+      const parsed = JSON.parse(m[0]);
+      if (parsed.clipTitle) nextTitle = String(parsed.clipTitle).replace(/\s+/g, ' ').trim().slice(0, 90);
+      if (parsed.caption) nextCaption = String(parsed.caption).trim().slice(0, 1500);
+      nextTags = youtubeSeo.mergeGroundedHashtags(parsed.hashtags, seoContext.verifiedHashtags, niche, 7);
+    }
+  } catch (err) {
+    console.warn('[clipService] refreshClipSeo fallback:', err.message);
+  }
+
+  const updated = {
+    ...job,
+    clipTitle: nextTitle,
+    caption: nextCaption,
+    hashtags: nextTags,
+    searchQueries: seoContext.searchQueries.slice(0, 8),
+    seoSources: seoContext.sourcesUsed,
+  };
+  await saveClipJob(updated);
+  return updated;
+}
+
+async function refreshAllReadyClipsSeo(userId, { limit = 25 } = {}) {
+  const jobs = await listClipJobs(userId, 120);
+  const targets = jobs
+    .filter((j) => !j.youtubeVideoId && j.status !== 'error')
+    .slice(0, Math.max(1, Math.min(50, Number(limit) || 25)));
+  const updated = [];
+  const errors = [];
+  for (const job of targets) {
+    try {
+      const next = await refreshClipSeo(userId, job.jobId);
+      updated.push({
+        jobId: next.jobId,
+        clipTitle: next.clipTitle,
+        hashtags: next.hashtags,
+        searchQueries: next.searchQueries,
+      });
+    } catch (err) {
+      errors.push({ jobId: job.jobId, error: err.message });
+    }
+  }
+  return { checked: targets.length, updatedCount: updated.length, updated, errors };
+}
+
 module.exports = {
   startClipJob,
   createPlannedClipJob,
   uploadClipJob,
+  refreshClipSeo,
+  refreshAllReadyClipsSeo,
   runDailyDiscoveryAndClip,
   planClipSegmentWithLLM,
   planMultipleClipSegmentsWithLLM,

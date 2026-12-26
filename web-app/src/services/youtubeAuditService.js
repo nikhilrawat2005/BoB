@@ -111,6 +111,7 @@ async function auditRecentUploads(userId) {
   for (const key of Object.keys(DEFAULT_NICHES)) {
     nicheAgg[key] = { count: 0, views: 0, likes: 0, comments: 0, samples: [] };
   }
+  const tagStats = new Map();
 
   const auditDeadlineMs = Date.now() + 30000;
   const auditable = uploadedJobs.filter((job) => Boolean(statsMap[job.youtubeVideoId]));
@@ -162,8 +163,30 @@ async function auditRecentUploads(userId) {
       nicheAgg[niche].likes += st.likes;
       nicheAgg[niche].comments += st.comments;
       nicheAgg[niche].samples.push({ title: job.clipTitle, ...st, commentsText: topComments.slice(0, 3) });
+
+      for (const rawTag of (Array.isArray(job.hashtags) ? job.hashtags : [])) {
+        const tag = String(rawTag || '').trim();
+        if (!tag || !tag.startsWith('#')) continue;
+        const key = tag.toLowerCase();
+        const cur = tagStats.get(key) || { tag, count: 0, views: 0, likes: 0, comments: 0 };
+        cur.count += 1;
+        cur.views += st.views;
+        cur.likes += st.likes;
+        cur.comments += st.comments;
+        tagStats.set(key, cur);
+      }
     }
   }
+
+  const winningHashtags = [...tagStats.values()]
+    .map((t) => ({
+      tag: t.tag,
+      count: t.count,
+      avgViews: Math.round(t.views / Math.max(1, t.count)),
+      score: Math.round((t.views + t.likes * 10 + t.comments * 20) / Math.max(1, t.count)),
+    }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 12);
 
   // Recompute weights: keep min 8% exploration per niche, allocate rest proportionally to performance
   const settingsRef = db.collection('users').doc(userId).collection('clipSettings').doc('config');
@@ -225,6 +248,7 @@ async function auditRecentUploads(userId) {
     auditedCount,
     nicheScores,
     nicheWeights: newWeights,
+    winningHashtags,
     aiInsight,
     auditedAt: new Date().toISOString(),
   };

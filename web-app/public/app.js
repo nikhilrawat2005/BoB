@@ -12002,6 +12002,7 @@ function renderYtAutoDetail(job) {
   const metaEl = document.getElementById('yt-auto-detail-meta');
   const retryBtn = document.getElementById('yt-auto-retry-btn');
   const uploadNowBtn = document.getElementById('yt-auto-upload-now-btn');
+  const refreshSeoBtn = document.getElementById('yt-auto-refresh-seo-btn');
   const deleteBtn = document.getElementById('yt-auto-delete-btn');
   const ytLink = document.getElementById('yt-auto-yt-link');
   const dlLink = document.getElementById('yt-auto-download-link');
@@ -12031,6 +12032,26 @@ function renderYtAutoDetail(job) {
         alert('Upload failed: ' + err.message);
         uploadNowBtn.disabled = false;
         uploadNowBtn.textContent = 'Upload Now';
+      }
+    };
+  }
+  if (refreshSeoBtn) {
+    const canRefreshSeo = !job.youtubeVideoId && job.status !== 'error';
+    refreshSeoBtn.classList.toggle('hidden', !canRefreshSeo);
+    refreshSeoBtn.disabled = false;
+    refreshSeoBtn.textContent = 'Refresh SEO & Tags';
+    refreshSeoBtn.onclick = async () => {
+      refreshSeoBtn.disabled = true;
+      refreshSeoBtn.textContent = 'Searching…';
+      try {
+        const res = await apiFetch(`/api/clips/${encodeURIComponent(job.jobId)}/refresh-seo`, { method: 'POST', body: '{}' });
+        await loadYtAutoJobs();
+        await loadStudioOverview();
+        if (res?.job) renderYtAutoDetail(res.job);
+      } catch (err) {
+        alert('SEO refresh failed: ' + err.message);
+        refreshSeoBtn.disabled = false;
+        refreshSeoBtn.textContent = 'Refresh SEO & Tags';
       }
     };
   }
@@ -12097,7 +12118,15 @@ function renderYtAutoDetail(job) {
   }
   if (capPre) {
     const tags = Array.isArray(job.hashtags) ? job.hashtags.join(' ') : '';
-    capPre.textContent = `Title: ${job.clipTitle || '(pending)'}\n\nCaption:\n${job.caption || '(pending)'}\n\nHashtags:\n${tags || '(pending)'}\n\nSource: ${job.sourceUrl || ''}`;
+    const sourcesStr = Array.isArray(job.seoSources) && job.seoSources.length > 0 ? `\n\nSEO Sources: ${job.seoSources.join(', ')}` : '';
+    capPre.textContent = `Title: ${job.clipTitle || '(pending)'}\n\nCaption:\n${job.caption || '(pending)'}\n\nHashtags:\n${tags || '(pending)'}\n\nSource: ${job.sourceUrl || ''}${sourcesStr}`;
+  }
+  const seoQueriesEl = document.getElementById('yt-auto-seo-queries');
+  if (seoQueriesEl) {
+    const queries = Array.isArray(job.searchQueries) ? job.searchQueries : [];
+    seoQueriesEl.innerHTML = queries.length > 0
+      ? queries.slice(0, 6).map((q) => `<span class="yt-audit-chip">Search: <strong>${escHtml(q)}</strong></span>`).join('')
+      : '';
   }
   if (audMetrics) {
     if (job.audit) {

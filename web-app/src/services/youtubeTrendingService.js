@@ -39,7 +39,7 @@ const CURATED_PODCAST_ALIASES = CURATED_HINDI_PODCAST_CHANNELS.flatMap((c) => c.
 
 const GAMING_KEYWORDS = [
   'gaming', 'gamer', 'gameplay', 'playthrough', 'walkthrough', 'stream', 'streamer',
-  'gta', 'gta 5', 'gta v', 'gta rp', 'minecraft', 'bgmi', 'pubg', 'valorant',
+  'gta', 'gta 6', 'gta vi', 'gta 5', 'gta v', 'gta rp', 'minecraft', 'bgmi', 'pubg', 'valorant',
   'free fire', 'fortnite', 'elden ring', 'horror game', 'lethal company', 'repo',
   'techno gamerz', 'gamerfleet', 'beastboyshub', 'total gaming', 'live insaan',
   'triggered insaan', 'carryislive', 'scout', 'mortal', 'payal gaming', 'jonathan gaming',
@@ -107,7 +107,9 @@ const DEFAULT_NICHES = {
   gaming: {
     label: 'Gaming & Streamers',
     queries: [
-      'Techno Gamerz GTA 5 gameplay commentary',
+      'GTA 6 gameplay hindi commentary reaction',
+      'Techno Gamerz GTA 6 GTA 5 gameplay',
+      'GTA 6 hidden details secrets breakdown hindi',
       'GamerFleet Minecraft gameplay hindi',
       'BeastBoyShub horror gameplay commentary',
       'Total Gaming BGMI Free Fire gameplay',
@@ -300,6 +302,7 @@ async function fetchVideoDetailsBatch(apiKey, videoIds = []) {
     title: v.snippet?.title || '',
     channelTitle: v.snippet?.channelTitle || '',
     categoryId: v.snippet?.categoryId || '',
+    tags: Array.isArray(v.snippet?.tags) ? v.snippet.tags.slice(0, 15) : [],
     durationSec: parseIsoDurationToSec(v.contentDetails?.duration),
     viewCount: Number(v.statistics?.viewCount || 0),
     likeCount: Number(v.statistics?.likeCount || 0),
@@ -352,6 +355,7 @@ async function fetchTrendingPopularViaApi({ apiKey, regionCode, maxResults = 25 
     title: v.snippet?.title || '',
     channelTitle: v.snippet?.channelTitle || '',
     categoryId: v.snippet?.categoryId || '',
+    tags: Array.isArray(v.snippet?.tags) ? v.snippet.tags.slice(0, 15) : [],
     durationSec: parseIsoDurationToSec(v.contentDetails?.duration),
     viewCount: Number(v.statistics?.viewCount || 0),
     likeCount: Number(v.statistics?.likeCount || 0),

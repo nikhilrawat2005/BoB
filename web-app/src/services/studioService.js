@@ -446,6 +446,7 @@ async function collectVideos(userId, opts = {}) {
       viewCount: Number(v.viewCount || 0),
       likeCount: Number(v.likeCount || 0),
       caption: v.caption || null,
+      tags: Array.isArray(v.tags) ? v.tags.slice(0, 15) : [],
       niche: v.niche || 'general',
       status: 'collected',
       runId: state.runId,
@@ -605,6 +606,8 @@ async function generateClips(userId, baseUrl, opts = {}) {
           sourceUrl: video.url,
           sourceVideoId: video.videoId,
           title: video.title,
+          channelTitle: video.channelTitle || '',
+          sourceTags: video.tags || [],
           niche: video.niche || 'general',
           runId: state.runId,
           batchId,
@@ -639,8 +642,11 @@ async function generateClips(userId, baseUrl, opts = {}) {
     let plans = [];
     try {
       plans = await clipService.planMultipleClipSegmentsWithLLM({
+        userId,
         sourceTitle: video.title,
+        channelTitle: video.channelTitle || '',
         niche: video.niche || 'general',
+        sourceTags: video.tags || [],
         segments,
         maxClips: settings.maxClipsPerVideo,
       });
@@ -674,6 +680,8 @@ async function generateClips(userId, baseUrl, opts = {}) {
           videoId: video.videoId,
           sourceVideoId: video.videoId,
           sourceTitle: video.title,
+          channelTitle: video.channelTitle || '',
+          sourceTags: video.tags || [],
           niche: video.niche || 'general',
           runId: state.runId,
           batchId,
@@ -1862,6 +1870,9 @@ async function getOverview(userId, opts = {}) {
         posterUrl: j.posterUrl || null,
         youtubeUrl: j.youtubeUrl || null,
         youtubeVideoId: j.youtubeVideoId || null,
+        hashtags: Array.isArray(j.hashtags) ? j.hashtags : [],
+        searchQueries: Array.isArray(j.searchQueries) ? j.searchQueries : [],
+        seoSources: Array.isArray(j.seoSources) ? j.seoSources : [],
         uploadedAt: j.uploadedAt || null,
         createdAt: j.createdAt || j.startedAt || null,
         error: j.error || null,

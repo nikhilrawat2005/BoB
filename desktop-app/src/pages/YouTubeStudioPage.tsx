@@ -72,6 +72,8 @@ interface StudioOverview {
     clipVideoUrl?: string;
     youtubeVideoId?: string;
     youtubeUrl?: string;
+    hashtags?: string[];
+    searchQueries?: string[];
     views?: number;
     audit?: { views?: number };
     error?: string | null;
@@ -697,9 +699,32 @@ export const YouTubeStudioPage: React.FC<YouTubeStudioPageProps> = ({
                             Status: {c.status}
                             {typeof clipViews === 'number' ? ` · ${clipViews} views` : ''}
                           </div>
+                          {Array.isArray(c.hashtags) && c.hashtags.length > 0 && (
+                            <div className="text-[10px] truncate mt-0.5 font-mono" style={{ color: 'var(--accent-dim)' }}>
+                              {c.hashtags.slice(0, 5).join(' ')}
+                            </div>
+                          )}
                         </div>
 
                         <div className="flex items-center gap-1.5 shrink-0">
+                          {!c.youtubeVideoId && c.status !== 'error' && (
+                            <button
+                              type="button"
+                              disabled={busyAction !== null}
+                              onClick={() =>
+                                void runStudioAction(
+                                  `seo-${c.jobId}`,
+                                  `/api/clips/${encodeURIComponent(c.jobId)}/refresh-seo`,
+                                  undefined,
+                                  'Refreshed title, caption & hashtags from live search.',
+                                )
+                              }
+                              className="studio-btn-secondary px-2 py-1 text-[11px] disabled:opacity-50"
+                              title="Optimize title, caption & hashtags using live YouTube search"
+                            >
+                              {busyAction === `seo-${c.jobId}` ? 'SEO...' : 'SEO'}
+                            </button>
+                          )}
                           {c.status === 'rendered' && c.clipVideoUrl && !c.youtubeVideoId && (
                             <button
                               type="button"
