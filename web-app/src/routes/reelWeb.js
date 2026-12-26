@@ -1,4 +1,5 @@
 const express = require('express');
+const crypto = require('crypto');
 const multer = require('multer');
 const router = express.Router();
 const { requireAuth } = require('../middleware/auth');
@@ -8,7 +9,26 @@ const reelEnrichment = require('../services/reelEnrichmentService');
 const reelKeyRouter = require('../services/reelKeyRouter');
 const llmService = require('../services/llmService');
 
-const WORKER_SECRET = process.env.REEL_WORKER_SECRET || process.env.TESTER_WORKER_SECRET || '';
+const ALLOWED_WORKER_SECRETS = [
+  process.env.REEL_WORKER_SECRET,
+  process.env.TESTER_WORKER_SECRET,
+]
+  .map((s) => String(s || '').trim())
+  .filter(Boolean);
+
+function isValidSecret(allowedSecrets, incoming) {
+  const token = String(incoming || '').trim();
+  if (!token || !allowedSecrets.length) return false;
+  const tokenDigest = crypto.createHash('sha256').update(token).digest();
+  let matched = false;
+  for (const secret of allowedSecrets) {
+    const secretDigest = crypto.createHash('sha256').update(secret).digest();
+    if (crypto.timingSafeEqual(tokenDigest, secretDigest)) {
+      matched = true;
+    }
+  }
+  return matched;
+}
 
 // RAM-only upload (never written to disk or Cloudinary) for Layer-4 MP4 fallback
 const uploadMp4 = multer({
@@ -36,11 +56,11 @@ function getRequestBaseUrl(req) {
  */
 router.post('/webhook', async (req, res) => {
   try {
-    if (WORKER_SECRET) {
-      const incoming = req.headers['x-worker-secret'];
-      if (!incoming || incoming !== WORKER_SECRET) {
-        return res.status(401).json({ error: 'Unauthorized: invalid worker secret' });
-      }
+    if (ALLOWED_WORKER_SECRETS.length === 0) {
+      return res.status(503).json({ error: 'Worker webhook secret not configured' });
+    }
+    if (!isValidSecret(ALLOWED_WORKER_SECRETS, req.headers['x-worker-secret'])) {
+      return res.status(401).json({ error: 'Unauthorized: invalid worker secret' });
     }
     const result = await reelWeb.handleWorkerWebhook(req.body);
     res.json(result || { ok: true });

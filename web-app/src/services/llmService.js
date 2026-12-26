@@ -1,5 +1,10 @@
 const fetch = require('node-fetch');
+const crypto = require('crypto');
 const geminiPool = require('./geminiPoolService');
+
+function _keyFingerprint(key) {
+  return crypto.createHash('sha256').update(String(key || '')).digest('hex').slice(0, 16);
+}
 
 const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
 
@@ -85,6 +90,7 @@ class DualQueueKeyBag {
     this.keys = rawKeyList.map((key, idx) => ({
       key,
       keyId: _keyIdOf(key) || `${name}_${idx + 1}`,
+      keyFingerprint: _keyFingerprint(key),
       last4: key.slice(-4),
       role: name,
       status: 'active', // 'active' | 'cooldown'
@@ -213,6 +219,7 @@ class DualQueueKeyBag {
     }
     _persistKey(target.keyId, {
       last4: target.last4,
+      keyFingerprint: target.keyFingerprint,
       status: 'cooldown',
       cooldownUntil: target.cooldownUntil,
       lastError: String(reason || '').slice(0, 200),
@@ -230,6 +237,7 @@ class DualQueueKeyBag {
     // Only a live 429 / rate-limit / credit failure moves a key to Queue B.
     _persistKey(target.keyId, {
       last4: target.last4,
+      keyFingerprint: target.keyFingerprint,
       tokens: target.tokens,
       status: target.status,
       cooldownUntil: target.cooldownUntil || 0,
@@ -282,7 +290,8 @@ function _getCustomKeyObj(rawKey, label = 'CUSTOM') {
   if (_customKeys.has(rawKey)) return _customKeys.get(rawKey);
   const obj = {
     key: rawKey,
-    keyId: `${label}_${rawKey.slice(-4)}`,
+    keyId: `${label}_${_keyFingerprint(rawKey).slice(0, 6)}`,
+    keyFingerprint: _keyFingerprint(rawKey),
     last4: rawKey.slice(-4),
     role: 'CUSTOM',
     status: 'active',
@@ -331,7 +340,7 @@ async function _loadState() {
       const docId = doc.id;
       const d = doc.data() || {};
       for (const bag of bags) {
-        const target = bag.keys.find(k => k.keyId === docId || (d.last4 && k.last4 === d.last4));
+        const target = bag.keys.find(k => k.keyId === docId || (d.keyFingerprint && k.keyFingerprint === d.keyFingerprint));
         if (!target) continue;
         if (d.tokens != null) target.tokens = d.tokens;
         if (d.lastBalance != null) target.lastBalance = d.lastBalance;
@@ -389,7 +398,10 @@ async function checkKeyHealth(cacheMs = 60000) {
       try {
         const res = await fetch('https://openrouter.ai/api/v1/credits', { headers: { Authorization: `Bearer ${keyObj.key}` } });
         const j = await res.json();
-        const d = (j && j.data && j.data[0]) || {};
+        const rawData = j && j.data;
+        const d = Array.isArray(rawData)
+          ? (rawData[0] || {})
+          : (rawData && typeof rawData === 'object' ? rawData : {});
         const balance = Number(d.total_credits) || 0;
         const used = Number(d.total_usage) || 0;
         keyObj.lastBalance = balance;
@@ -401,7 +413,7 @@ async function checkKeyHealth(cacheMs = 60000) {
         // Only a live 429 during callOpenRouterDirect() moves a key to Queue B.
 
         persistPromises.push(
-          _persistKey(keyObj.keyId, { last4: keyObj.last4, status: keyObj.status, lastCheck: now, lastBalance: balance, lastUsed: used, tokens: keyObj.tokens })
+          _persistKey(keyObj.keyId, { last4: keyObj.last4, keyFingerprint: keyObj.keyFingerprint, status: keyObj.status, lastCheck: now, lastBalance: balance, lastUsed: used, tokens: keyObj.tokens })
         );
         results.push({
           keyId: keyObj.keyId,
@@ -824,7 +836,6 @@ async function callOpenRouterDirect({
         const isDeadModel = res.status === 404
           || /no longer available|no provider serves|not a valid model|unknown model|model.*not found/i.test(lower);
         if (isDeadModel && activeModel !== FALLBACK_MODEL && !DEAD_MODELS.has(FALLBACK_MODEL)) {
-          DEAD_MODELS.add(activeModel);
           console.warn(`[llmService] Model ${activeModel} unavailable on OpenRouter (${msg}) -> falling back to ${FALLBACK_MODEL}`);
           activeModel = FALLBACK_MODEL;
           sameKeyRetries++;

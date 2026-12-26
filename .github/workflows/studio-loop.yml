@@ -13,7 +13,7 @@ jobs:
     steps:
       - name: Tick enabled studio loops
         env:
-          BASE_URL: ${{ secrets.PUBLIC_BOB_BASE_URL || secrets.BOB_URL || 'https://bob-jade-tau.vercel.app' }}
+          BASE_URL: ${{ vars.PUBLIC_BOB_BASE_URL || vars.BOB_URL || secrets.PUBLIC_BOB_BASE_URL || secrets.BOB_URL || 'https://bob-jade-tau.vercel.app' }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
           echo "Triggering Studio Loop tick #1 on ${BASE_URL%/}/api/studio/cron-tick"

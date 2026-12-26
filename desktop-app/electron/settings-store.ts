@@ -1,3 +1,4 @@
+import { app } from 'electron';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -13,19 +14,30 @@ const DEFAULT_TASTE_PATH = path.join(
   'taste-beast.mjs',
 );
 
-const DEFAULT_MONOREPO_ROOT = path.resolve(__dirname, '..', '..');
+function resolveDefaultWorkspace(): string {
+  if (app?.isPackaged) {
+    try {
+      return app.getPath('documents') || os.homedir();
+    } catch {
+      return os.homedir();
+    }
+  }
+  return path.resolve(__dirname, '..', '..');
+}
 
-export const DEFAULT_SETTINGS: DesktopSettings = {
-  backendUrl: 'https://bob-jade-tau.vercel.app',
-  tasteBuilderPath: fs.existsSync(DEFAULT_TASTE_PATH) ? DEFAULT_TASTE_PATH : '',
-  agyExecutable: 'agy',
-  defaultWorkspace: DEFAULT_MONOREPO_ROOT,
-  theme: 'dark',
-  agyMode: 'accept-edits',
-  agyEffort: 'medium',
-  agyModel: '',
-  lastEmail: '',
-};
+function getBaseDefaultSettings(): DesktopSettings {
+  return {
+    backendUrl: 'https://bob-jade-tau.vercel.app',
+    tasteBuilderPath: fs.existsSync(DEFAULT_TASTE_PATH) ? DEFAULT_TASTE_PATH : '',
+    agyExecutable: 'agy',
+    defaultWorkspace: resolveDefaultWorkspace(),
+    theme: 'dark',
+    agyMode: 'accept-edits',
+    agyEffort: 'medium',
+    agyModel: '',
+    lastEmail: '',
+  };
+}
 
 function ensureDir(dir: string) {
   if (!fs.existsSync(dir)) {
@@ -45,9 +57,19 @@ function readJsonSafe<T>(filePath: string, fallback: T): T {
 
 function writeJsonAtomic(filePath: string, data: unknown) {
   ensureDir(path.dirname(filePath));
-  const tmp = `${filePath}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8');
-  fs.renameSync(tmp, filePath);
+  const unique = `${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2)}`;
+  const tmp = `${filePath}.${unique}.tmp`;
+  try {
+    fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8');
+    fs.renameSync(tmp, filePath);
+  } catch (err) {
+    try {
+      if (fs.existsSync(tmp)) fs.unlinkSync(tmp);
+    } catch {
+      // ignore cleanup error
+    }
+    throw err;
+  }
 }
 
 export class DesktopStore {
@@ -62,7 +84,7 @@ export class DesktopStore {
 
   getSettings(): DesktopSettings {
     const saved = readJsonSafe<Partial<DesktopSettings>>(this.settingsPath, {});
-    return { ...DEFAULT_SETTINGS, ...saved };
+    return { ...getBaseDefaultSettings(), ...saved };
   }
 
   saveSettings(patch: Partial<DesktopSettings>): DesktopSettings {

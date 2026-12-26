@@ -13,30 +13,22 @@ const ALLOWED_EMAILS = String(process.env.ALLOWED_EMAILS || '')
   .filter(Boolean);
 
 if (ALLOWED_EMAILS.length === 0) {
-  // FIX (#7): previously this only logged a warning and let the server start
-  // normally — every request would then hit requireAuth(), fail the
-  // ALLOWED_EMAILS.includes(email) check, and return 403 for literally
-  // everyone, including the owner. That's a silent total-lockout that looks
-  // like a working deploy until someone actually tries to log in. Fail fast
-  // instead: refuse to boot with a loud, unmissable error, except under
-  // automated tests (NODE_ENV=test) where env vars are commonly unset.
   console.error(
-    '[auth] FATAL: ALLOWED_EMAILS is not set (or empty) in your environment. ' +
-    'No one — including you — will be able to log in. Set ALLOWED_EMAILS as a ' +
-    'comma-separated list (e.g. ALLOWED_EMAILS=you@gmail.com) in .env / your ' +
-    'deployment environment variables and restart.'
+    '[auth] ERROR: ALLOWED_EMAILS is not set (or empty) in your environment. ' +
+    'Requests requiring auth will return 503 until ALLOWED_EMAILS is configured.'
   );
-  if (process.env.NODE_ENV !== 'test') {
-    process.exit(1);
-  }
 }
 
 // Single master ID so all your authorized accounts share the EXACT same chats, memory, and files
 const SHARED_ADMIN_ID = process.env.SHARED_ADMIN_ID || 'nikhil_master_workspace';
 
 async function requireAuth(req, res, next) {
+  if (ALLOWED_EMAILS.length === 0 || !auth) {
+    return res.status(503).json({ error: 'Authentication service unavailable: server auth configuration incomplete.' });
+  }
+
   const header = req.headers.authorization || '';
-  const token = header.startsWith('Bearer ') ? header.slice(7) : (req.query.token || null);
+  const token = header.startsWith('Bearer ') ? header.slice(7).trim() : null;
 
   if (!token) {
     return res.status(401).json({ error: 'Missing Authorization Bearer token' });
@@ -55,7 +47,7 @@ async function requireAuth(req, res, next) {
     req.userEmail = email;
     next();
   } catch (err) {
-    return res.status(401).json({ error: 'Invalid or expired token', details: err.message });
+    return res.status(401).json({ error: 'Invalid or expired token' });
   }
 }
 

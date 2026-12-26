@@ -67,7 +67,7 @@ async function claimTask(userId, taskId) {
     if (!snap.exists) return null;
     const data = snap.data();
     if (data.status !== 'pending') return null;
-    t.update(ref, { status: 'processing' });
+    t.update(ref, { status: 'processing', processingAt: Date.now() });
     return data;
   });
 }
@@ -123,13 +123,14 @@ Current time: ${new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })
     );
 
     // 4. Mark task as fired in Firestore
-    const nextFire = computeNextFire(scheduledAt, repeat);
+    const now = Date.now();
+    const nextFire = computeNextFire(scheduledAt, repeat, now);
 
     if (repeat !== 'none' && nextFire) {
       // Reschedule recurring tasks
-      await ref.set({ status: 'pending', scheduledAt: nextFire, firedAt: Date.now() }, { merge: true });
+      await ref.set({ status: 'pending', scheduledAt: nextFire, firedAt: now, processingAt: null }, { merge: true });
     } else {
-      await ref.set({ status: 'fired', firedAt: Date.now() }, { merge: true });
+      await ref.set({ status: 'fired', firedAt: now, processingAt: null }, { merge: true });
     }
 
     console.log(`[Scheduler] Fired task "${title}" for user ${userId}`);
@@ -138,7 +139,7 @@ Current time: ${new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })
   } catch (err) {
     console.error(`[Scheduler] Error firing task ${id}:`, err.message);
     // Mark as error so it doesn't retry forever
-    await ref.set({ status: 'error', errorMsg: err.message }, { merge: true });
+    await ref.set({ status: 'error', errorMsg: err.message, processingAt: null }, { merge: true });
     return false;
   }
 }
@@ -150,25 +151,55 @@ Current time: ${new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })
 
 async function tick() {
   const now = Date.now();
-  // Fire only tasks that are actually due NOW (or were missed earlier —
-  // past-due pending tasks are picked up on the next tick). No future
-  // buffer, so tasks are never fired early.
+  const staleProcessingMs = 2 * 60 * 1000;
 
   try {
-    // Single-field range query on collectionGroup — no composite index.
-    const snap = await db.collectionGroup('scheduledTasks')
-      .where('scheduledAt', '<=', now)
-      .limit(100)
-      .get();
+    // Recover any tasks stuck in 'processing' for > 2 minutes
+    const recoveredTasks = [];
+    try {
+      const procSnap = await db.collectionGroup('scheduledTasks')
+        .where('status', '==', 'processing')
+        .limit(50)
+        .get();
+      for (const doc of procSnap.docs) {
+        const data = doc.data() || {};
+        const procTs = Number(data.processingAt || data.scheduledAt || 0);
+        if (procTs < now - staleProcessingMs) {
+          await doc.ref.set({ status: 'pending', processingAt: null }, { merge: true }).catch(() => {});
+          if (Number(data.scheduledAt || 0) <= now) {
+            recoveredTasks.push({ id: doc.id, ...data, status: 'pending' });
+          }
+        }
+      }
+    } catch (_) {}
 
-    if (snap.empty) {
-      console.log('[Scheduler] tick: no tasks due.');
-      return { fired: 0 };
+    // Query pending due tasks (fallback to single-field query if composite index is missing)
+    let pendingDocs = [];
+    try {
+      const snap = await db.collectionGroup('scheduledTasks')
+        .where('status', '==', 'pending')
+        .where('scheduledAt', '<=', now)
+        .limit(100)
+        .get();
+      pendingDocs = snap.docs;
+    } catch (idxErr) {
+      const snap = await db.collectionGroup('scheduledTasks')
+        .where('scheduledAt', '<=', now)
+        .limit(100)
+        .get();
+      pendingDocs = snap.docs.filter(d => d.data()?.status === 'pending');
     }
 
-    const tasks = snap.docs
-      .map(d => ({ id: d.id, ...d.data() }))
-      .filter(t => t.status === 'pending');
+    const byKey = new Map();
+    for (const d of pendingDocs) {
+      const data = { id: d.id, ...d.data() };
+      byKey.set(`${data.userId || d.ref.parent.parent.id}:${d.id}`, data);
+    }
+    for (const t of recoveredTasks) {
+      byKey.set(`${t.userId}:${t.id}`, t);
+    }
+
+    const tasks = [...byKey.values()];
 
     if (tasks.length === 0) {
       console.log('[Scheduler] tick: no pending tasks due.');
@@ -194,10 +225,16 @@ async function tick() {
 // Helper — compute next fire time for recurring tasks
 // ─────────────────────────────────────────────────────────
 
-function computeNextFire(lastScheduledAt, repeat) {
+function computeNextFire(lastScheduledAt, repeat, now = Date.now()) {
   if (!repeat || repeat === 'none') return null;
   const ms = repeat === 'weekly' ? 7 * 24 * 60 * 60 * 1000 : 24 * 60 * 60 * 1000;
-  return lastScheduledAt + ms;
+  const anchor = Number.isFinite(Number(lastScheduledAt)) ? Number(lastScheduledAt) : now;
+  let next = anchor + ms;
+  if (next <= now) {
+    const steps = Math.floor((now - anchor) / ms) + 1;
+    next = anchor + steps * ms;
+  }
+  return next;
 }
 
 module.exports = { createTask, listTasks, cancelTask, fireTask, tick, computeNextFire };

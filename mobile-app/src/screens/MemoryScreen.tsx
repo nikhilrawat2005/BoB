@@ -14,7 +14,7 @@ import {
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { listFacts, addFact, deleteFact, refreshMemoryConsolidation, MemoryFact } from '../lib/api';
-import { getCached, setCache, clearCachePrefix } from '../lib/cache';
+import { getCached, setCache, clearCache, clearCachePrefix } from '../lib/cache';
 
 const CATEGORIES = [
   { key: 'all', label: 'All Memory', icon: '⚡' },
@@ -71,6 +71,7 @@ export default function MemoryScreen() {
     try {
       const res = await refreshMemoryConsolidation();
       clearCachePrefix('memory_facts');
+      clearCache('hq_summary');
       await loadFacts(true);
       Alert.alert(
         '🧠 Memory Consolidated',
@@ -93,6 +94,7 @@ export default function MemoryScreen() {
       const cat = activeCategory === 'all' ? 'main' : activeCategory;
       await addFact(text, cat);
       clearCachePrefix('memory_facts');
+      clearCache('hq_summary');
       setNewText('');
       await loadFacts(true);
     } catch (e: any) {
@@ -112,6 +114,8 @@ export default function MemoryScreen() {
           try {
             await deleteFact(id);
             setFacts((prev) => prev.filter((f) => f.id !== id));
+            clearCachePrefix('memory_facts');
+            clearCache('hq_summary');
           } catch (e: any) {
             Alert.alert('Error', e.message || 'Could not delete point');
           }

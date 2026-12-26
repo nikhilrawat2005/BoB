@@ -5,6 +5,7 @@ const router = express.Router();
 const { requireAuth } = require('../middleware/auth');
 const fileService = require('../services/fileService');
 const documentGenerator = require('../services/documentGenerator');
+const crawler = require('../services/crawlerService');
 
 // Allowed upload extensions (matches the frontend accept list).
 // FIX (#6): 'svg' intentionally removed. SVG files can embed <script> tags /
@@ -116,7 +117,6 @@ const MIME_MAP = {
   json: 'application/json',
   csv: 'text/csv; charset=utf-8',
   tsv: 'text/tab-separated-values; charset=utf-8',
-  xml: 'application/xml; charset=utf-8',
   yaml: CODE_TEXT,
   yml: CODE_TEXT,
   toml: CODE_TEXT,
@@ -171,6 +171,36 @@ const MIME_MAP = {
   lua: CODE_TEXT,
 };
 
+// Extensions that can execute scripts or render active content in browsers;
+// never serve them inline — force application/octet-stream + attachment.
+const FORCE_ATTACHMENT_EXTS = new Set(['xml', 'svg', 'html', 'htm']);
+
+async function fetchStoredFileSafely(fileUrl, timeoutMs = 15000) {
+  let currentUrl = fileUrl;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    for (let hop = 0; hop <= 3; hop++) {
+      await crawler.validatePublicUrl(currentUrl);
+      const response = await fetch(currentUrl, { signal: ctrl.signal, redirect: 'manual' });
+      if (response.status >= 300 && response.status < 400) {
+        const loc = response.headers.get('location');
+        if (!loc) throw new Error('Redirect without Location header');
+        currentUrl = new URL(loc, currentUrl).href;
+        continue;
+      }
+      if (!response.ok) {
+        return { ok: false, status: response.status, buffer: null };
+      }
+      const arrayBuffer = await response.arrayBuffer();
+      return { ok: true, status: response.status, buffer: Buffer.from(arrayBuffer) };
+    }
+    throw new Error('Too many redirects');
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // GET /api/files/:id/view  (Streams file with inline disposition so browser renders it natively)
 router.get('/:id/view', requireAuth, async (req, res) => {
   try {
@@ -178,25 +208,23 @@ router.get('/:id/view', requireAuth, async (req, res) => {
     if (!file || !file.url) return res.status(404).send('File not found');
 
     const ext = (path.extname(file.originalName || '').slice(1) || '').toLowerCase();
-    const contentType = MIME_MAP[ext] || file.mimeType || 'application/octet-stream';
+    const forceAttachment = FORCE_ATTACHMENT_EXTS.has(ext);
+    const contentType = forceAttachment
+      ? 'application/octet-stream'
+      : (MIME_MAP[ext] || file.mimeType || 'application/octet-stream');
+    const disposition = forceAttachment ? 'attachment' : 'inline';
 
-    const response = await fetch(file.url);
-    // BUGFIX: this used to be `return res.redirect(file.url)`. That threw away
-    // every header we set below (so the browser got Cloudinary's own
-    // octet-stream + no filename, because our public_ids have no extension) AND
-    // leaked the permanent public storage URL to the user. If the origin fetch
-    // failed, the honest answer is an error.
-    if (!response.ok) {
-      console.error(`[files/view] upstream fetch failed for ${req.params.id}: HTTP ${response.status}`);
+    const fetched = await fetchStoredFileSafely(file.url);
+    if (!fetched.ok) {
+      console.error(`[files/view] upstream fetch failed for ${req.params.id}: HTTP ${fetched.status}`);
       return res.status(502).send('Stored file is currently unreachable. Please try again.');
     }
 
     res.setHeader('Content-Type', contentType);
-    res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(file.originalName || 'file')}"`);
-    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.setHeader('Content-Disposition', `${disposition}; filename="${encodeURIComponent(file.originalName || 'file')}"`);
+    res.setHeader('Cache-Control', 'private, max-age=3600');
 
-    const arrayBuffer = await response.arrayBuffer();
-    res.send(Buffer.from(arrayBuffer));
+    res.send(fetched.buffer);
   } catch (err) {
     console.error('[files/view] error:', err.message);
     res.status(500).send('Error viewing file: ' + err.message);
@@ -210,20 +238,22 @@ router.get('/:id/download', requireAuth, async (req, res) => {
     if (!file || !file.url) return res.status(404).send('File not found');
 
     const ext = (path.extname(file.originalName || '').slice(1) || '').toLowerCase();
-    const contentType = MIME_MAP[ext] || file.mimeType || 'application/octet-stream';
+    const forceAttachment = FORCE_ATTACHMENT_EXTS.has(ext);
+    const contentType = forceAttachment
+      ? 'application/octet-stream'
+      : (MIME_MAP[ext] || file.mimeType || 'application/octet-stream');
 
-    const response = await fetch(file.url);
-    // Same reasoning as /view above: never redirect to the raw storage URL.
-    if (!response.ok) {
-      console.error(`[files/download] upstream fetch failed for ${req.params.id}: HTTP ${response.status}`);
+    const fetched = await fetchStoredFileSafely(file.url);
+    if (!fetched.ok) {
+      console.error(`[files/download] upstream fetch failed for ${req.params.id}: HTTP ${fetched.status}`);
       return res.status(502).send('Stored file is currently unreachable. Please try again.');
     }
 
     res.setHeader('Content-Type', contentType);
     res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(file.originalName || 'download')}"`);
+    res.setHeader('Cache-Control', 'private, max-age=3600');
 
-    const arrayBuffer = await response.arrayBuffer();
-    res.send(Buffer.from(arrayBuffer));
+    res.send(fetched.buffer);
   } catch (err) {
     console.error('[files/download] error:', err.message);
     res.status(500).send('Error downloading file: ' + err.message);

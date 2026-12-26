@@ -12,6 +12,7 @@ const memory = require('../services/memoryService');
 const memoryManager = require('../services/memoryManager');
 
 const BOBQUERY_RE = /```bobquery[\n\r]([\s\S]*?)```/g;
+const BOBQUERY_MATCH_RE = /```bobquery[\n\r]([\s\S]*?)```/;
 const PERSONAL_WORD_RE = /instagram|insta account|github account|meri details|personal data|personal info|mere baare|mere bare|mera account|profile/i;
 
 // Auth for background pump (GitHub Actions): CRON_SECRET bearer if set, else Firebase auth.
@@ -150,7 +151,8 @@ async function runBuilderTurn(userId, session, message, sender) {
   // Strip ```bobquery blocks (Builder asking Bob personal data) before storing/LLM
   let llmMessage = message;
   let bobAnswer = null;
-  const bobQuestion = (message.match(BOBQUERY_RE) || [])[1];
+  const bobMatch = message.match(BOBQUERY_MATCH_RE);
+  const bobQuestion = bobMatch ? bobMatch[1] : null;
   if (bobQuestion) {
     llmMessage = message.replace(BOBQUERY_RE, '').trim();
     bobAnswer = await consultBob(userId, bobQuestion.trim());
@@ -365,7 +367,10 @@ router.post('/tasks', requireAuth, async (req, res) => {
       return res.status(400).json({ error: 'command is required (min 3 chars)' });
     }
     const { task, etaMinutes } = await tasks.createTask(req.userId, { command: command.trim(), sessionId: sessionId || null });
-    setTimeout(() => tasks.processNextTask().catch(() => {}), 0);
+    await Promise.race([
+      tasks.processNextTask().catch(() => {}),
+      new Promise((resolve) => setTimeout(resolve, 12000)),
+    ]);
     res.json({
       ok: true,
       task: { id: task.id, status: task.status, query: task.query, totalSteps: task.totalSteps, etaMinutes },
@@ -442,7 +447,10 @@ router.post('/chat', requireAuth, async (req, res) => {
 📌 Jab complete hoga, report yahi session me + notification me aa jayegi — dobara poochna nahi padega.
 💬 Progress poochhne ke liye: "task progress" likho.`;
       await builder.addBuilderMessage(req.userId, session.id, 'assistant', reply, 'builder');
-      setTimeout(() => tasks.processNextTask().catch(() => {}), 0);
+      await Promise.race([
+        tasks.processNextTask().catch(() => {}),
+        new Promise((resolve) => setTimeout(resolve, 12000)),
+      ]);
 
       return res.json({
         reply,

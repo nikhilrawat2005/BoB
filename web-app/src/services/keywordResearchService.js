@@ -158,7 +158,7 @@ async function getGoogleAccessToken(scope) {
   };
   const b64 = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url');
   const assertion = `${b64(header)}.${b64(claims)}`;
-  const signature = crypto.createSign('RSA-SHA256').update(assertion).sign(privateKey, 'base64');
+  const signature = crypto.createSign('RSA-SHA256').update(assertion).sign(privateKey, 'base64url');
 
   const res = await fetch('https://oauth2.googleapis.com/token', {
     method: 'POST',
@@ -447,7 +447,7 @@ function extractSeedKeywords(auditData = {}, siteUrl = '') {
 async function fetchGoogleAdsKeywordIdeas(seedKeywords = []) {
   const token = await getGoogleAccessToken('https://www.googleapis.com/auth/adwords');
   const customerId = process.env.GOOGLE_ADS_CUSTOMER_ID.replace(/[^0-9]/g, '');
-  const geo = (process.env.GOOGLE_ADS_GEO_TARGET || '2840').trim(); // 2840 = India
+  const geo = (process.env.GOOGLE_ADS_GEO_TARGET || '2356').trim(); // 2356 = India
 
   const url = `https://googleads.googleapis.com/v17/customers/${customerId}/googleAds:generateKeywordIdeas`;
   const res = await withTimeout(
@@ -460,10 +460,9 @@ async function fetchGoogleAdsKeywordIdeas(seedKeywords = []) {
       },
       body: JSON.stringify({
         keywordSeed: { keywords: seedKeywords.slice(0, 20) },
-        language: 'en',
-        geoTargetConstants: [`geoTargetConstant/${geo}`],
+        language: 'languageConstants/1000',
+        geoTargetConstants: [`geoTargetConstants/${geo}`],
         includeAdultKeywords: false,
-        seedKeywordPublishFlag: 'NO_PUBLISH',
       }),
     }),
     'Google Ads Keyword Ideas'
@@ -1317,11 +1316,20 @@ async function runKeywordResearch(userId, siteId, siteUrl, auditData = {}, optio
   // 3) Rankings for the top candidates (after verifying GSC access once)
   results.gscVerification = await autoVerifyGSC(url);
   const rankTargets = ideas.slice(0, opts.rankLimit || 8);
+  const today = new Date().toISOString().slice(0, 10);
   for (const idea of rankTargets) {
     try {
       const rank = await checkKeywordRanking(idea.keyword, url);
       const curRank = rank.position != null ? rank.position : null;
       idea.currentRank = curRank;
+      idea.rankHistory = [{
+        date: today,
+        position: curRank,
+        source: rank.source || 'unavailable',
+        ...(rank.impressions != null ? { impressions: rank.impressions } : {}),
+        ...(rank.clicks != null ? { clicks: rank.clicks } : {}),
+        ...(rank.ctr != null ? { ctr: rank.ctr } : {}),
+      }];
     } catch (err) {
       console.warn(`[keywords] Ranking check skipped for "${idea.keyword}":`, err.message);
     }
@@ -1396,7 +1404,7 @@ async function runKeywordResearch(userId, siteId, siteUrl, auditData = {}, optio
     updatedAt: nowIso,
   };
 
-  await coll.doc(siteId).set({ keywordData, updatedAt: nowIso }, { merge: true });
+  await coll.doc(siteId).set({ keywordData, updatedAt: Date.now() }, { merge: true });
   return keywordData;
 }
 

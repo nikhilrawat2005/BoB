@@ -131,7 +131,7 @@ async function processNextTask() {
   const step = task.plan[stepIdx];
   step.status = 'running';
   task.heartbeat = Date.now();
-  await tasksColl(task.userId).doc(task.id).set(
+  await tasksColl(userIdOf(task)).doc(task.id).set(
     { plan: task.plan, heartbeat: task.heartbeat, status: task.status },
     { merge: true }
   );
@@ -148,9 +148,9 @@ async function processNextTask() {
       step.detail = task.repos.length
         ? task.repos.join(', ')
         : 'Koi repo nahi mila — try broader keywords.';
+      step.status = 'done';
+      task.currentStep = stepIdx + 1;
       if (!task.repos.length) {
-        step.status = 'done';
-        task.currentStep = stepIdx + 1;
         // jump straight to report (with empty analyses)
         await saveTask(task);
         return { processed: true, step: 'search', repos: task.repos };
@@ -237,7 +237,10 @@ async function pickTask() {
       .where('status', '==', 'running').limit(10).get();
     docs = snap.docs
       .map(d => ({ __userId: d.ref.parent.parent.id, id: d.id, ...d.data() }))
-      .filter(t => !t.startedAt || Date.now() - (t.startedAt || 0) > 120000);
+      .filter(t => {
+        const lastAlive = t.heartbeat || t.startedAt || 0;
+        return !lastAlive || Date.now() - lastAlive > 120000;
+      });
   }
   if (!docs.length) return null;
   docs.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));

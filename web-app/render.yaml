@@ -46,13 +46,25 @@ services:
         value: reel-ingest.yml
       - key: GITHUB_BRAG_WORKFLOW
         value: brag-video.yml
+      - key: GITHUB_CLIP_WORKFLOW
+        value: youtube-clipper.yml
       - key: TESTER_WORKER_MODE
         value: github
+      - key: RENDER_TESTER_WORKER_URL
+        sync: false
       - key: BRAG_WORKER_SECRET
+        sync: false
+      - key: CLIP_WORKER_SECRET
+        sync: false
+      - key: REEL_WORKER_SECRET
         sync: false
       - key: TESTER_WORKER_SECRET
         sync: false
       - key: CRON_SECRET
+        sync: false
+      - key: PRIMARY_USER_ID
+        sync: false
+      - key: SHARED_ADMIN_ID
         sync: false
       - key: SUPABASE_URL
         sync: false
@@ -62,6 +74,46 @@ services:
         sync: false
       - key: SUPABASE_BRAG_BUCKET
         value: brag-videos
+      - key: SUPABASE_CLIPS_BUCKET
+        value: clips
+      - key: YOUTUBE_CLIENT_ID
+        sync: false
+      - key: YOUTUBE_CLIENT_SECRET
+        sync: false
+      - key: YOUTUBE_REFRESH_TOKEN
+        sync: false
+      - key: YOUTUBE_API_KEY
+        sync: false
+      - key: SERPAPI_KEY
+        sync: false
+      - key: BRAVE_API_KEY
+        sync: false
+      - key: GOOGLE_ADS_DEVELOPER_TOKEN
+        sync: false
+      - key: GOOGLE_ADS_CUSTOMER_ID
+        sync: false
+      - key: GOOGLE_ADS_GEO_TARGET
+        value: "2356"
+      - key: GOOGLE_OAUTH_CLIENT_ID
+        sync: false
+      - key: GOOGLE_OAUTH_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_OAUTH_REFRESH_TOKEN
+        sync: false
+      - key: GOOGLE_SEARCH_CONSOLE_PROPERTY
+        sync: false
+      - key: GEMINI_MODEL
+        sync: false
+      - key: VISION_MODEL
+        sync: false
+      - key: BUILDER_MODEL
+        sync: false
+      - key: SEO_MODEL
+        sync: false
+      - key: SEO_STRONG_MODEL
+        sync: false
+      - key: STRONG_MODEL
+        sync: false
       - key: CLOUDINARY_CLOUD_NAME
         sync: false
       - key: CLOUDINARY_API_KEY

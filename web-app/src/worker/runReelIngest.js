@@ -536,7 +536,7 @@ async function processVideoFile({ videoPath, workDir, callbackUrl, jobId, userId
   fs.rmSync(framesDir, { recursive: true, force: true });
 
   // 4. Finalize extraction on Backend (Repo/Web Enrichment + Knowledge Graph Merge)
-  await reportProgress(callbackUrl, jobId, userId, 'enriching', 'Researching mentioned GitHub repos & websites, then updating Mind Map...');
+  await reportProgress(callbackUrl, jobId, userId, 'cleaning_media', 'Media deleted — researching mentioned GitHub repos & websites, then updating Mind Map...');
   const finalRes = await postWebhook(callbackUrl, {
     event: 'finalize_extraction',
     jobId,
@@ -550,7 +550,7 @@ async function processVideoFile({ videoPath, workDir, callbackUrl, jobId, userId
     transcript,
     frameAnalyses,
     mediaDeleted: true,
-  }, 0, 62000);
+  }, 0, 55000);
 
   return finalRes;
 }
@@ -637,7 +637,7 @@ async function main() {
         shortcode,
         errors,
       });
-      process.exit(0);
+      return;
     }
 
     await processVideoFile({
@@ -652,7 +652,7 @@ async function main() {
     });
 
     console.log(`[reelWorker] Job ${jobId} completed cleanly.`);
-    process.exit(0);
+    return;
   } catch (err) {
     console.error(`[reelWorker] Job ${jobId} failed:`, err);
     await postWebhook(callbackUrl, {
@@ -661,7 +661,8 @@ async function main() {
       userId,
       error: err.message,
     }).catch(() => {});
-    process.exit(1);
+    process.exitCode = 1;
+    return;
   } finally {
     // Guaranteed cleanup — zero video/audio/frames/cookies left behind
     try {

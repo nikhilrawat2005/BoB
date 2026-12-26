@@ -24,7 +24,8 @@ let currentUser = null;
 let idToken = null;
 let currentSession = null;
 let pendingFile = null;
-let pendingPasteImage = null;
+let tokenRefreshTimer = null;
+let isSending = false;
 let currentHqSection = localStorage.getItem('bob_hq_section') === 'automate' ? 'automate' : 'bob'; // 'bob' | 'automate'
 
 // ── DOM refs ─────────────────────────────────────────
@@ -90,6 +91,7 @@ document.getElementById('login-form').addEventListener('submit', async (e) => {
   document.getElementById('login-btn').disabled = true;
 
   try {
+    if (!auth) throw new Error('Auth is still initializing. Please try again in a moment.');
     await auth.signInWithEmailAndPassword(email, password);
     // onAuthStateChanged handles the rest
   } catch (err) {
@@ -118,9 +120,10 @@ document.getElementById('register-form').addEventListener('submit', async (e) =>
   document.getElementById('reg-btn').disabled = true;
 
   try {
+    if (!auth) throw new Error('Auth is still initializing. Please try again in a moment.');
     await auth.createUserWithEmailAndPassword(email, password);
   } catch (err) {
-    errEl.textContent = friendlyAuthError(err.code);
+    errEl.textContent = friendlyAuthError(err.code) || err.message;
     errEl.classList.remove('hidden');
   } finally {
     btnText.classList.remove('hidden');
@@ -129,21 +132,17 @@ document.getElementById('register-form').addEventListener('submit', async (e) =>
   }
 });
 
-// Allowed Google / Login accounts list
-const ALLOWED_EMAILS = [
-  'nikhil2005114@gmail.com',
-  'nikhilrawat42005@gmail.com',
-  'nikhilrawat4112005@gmail.com',
-  'nikhilrawat2005114@gmail.com',
-  'nikhilrawat2005@gmail.com'
-];
-
 // Google Sign-In
 const googleBtn = document.getElementById('google-login-btn');
 if (googleBtn) {
   googleBtn.addEventListener('click', async () => {
     const errEl = document.getElementById('login-error');
     errEl.classList.add('hidden');
+    if (!auth) {
+      errEl.textContent = 'Auth is still initializing. Please try again in a moment.';
+      errEl.classList.remove('hidden');
+      return;
+    }
     const provider = new firebase.auth.GoogleAuthProvider();
     try {
       await auth.signInWithPopup(provider);
@@ -155,34 +154,59 @@ if (googleBtn) {
 }
 
 // Logout
-document.getElementById('logout-btn').addEventListener('click', () => auth.signOut());
+document.getElementById('logout-btn').addEventListener('click', () => {
+  if (auth) auth.signOut();
+});
 
 // Auth state handler — runs once per auth change (single source of truth)
+// Server requireAuth enforces ALLOWED_EMAILS authorization.
 async function handleAuthUser(user) {
   const email = (user.email || '').toLowerCase();
-
-  if (!ALLOWED_EMAILS.includes(email)) {
-    await auth.signOut();
-    const errEl = document.getElementById('login-error');
-    errEl.textContent = `Access Denied: ${email} is not authorized to use Bob.`;
-    errEl.classList.remove('hidden');
-    showScreen('login');
-    return;
-  }
 
   currentUser = user;
   idToken     = await user.getIdToken();
 
-  // Mobile App Auth Bridge: if opened from mobile with ?mobile=1, redirect token back to mobile app
+  // Mobile App Auth Bridge: if opened from mobile with ?mobile=1, mint customToken and redirect to bobmobile://auth only
   const urlParams = new URLSearchParams(window.location.search);
   if (urlParams.get('mobile') === '1') {
-    const customScheme = urlParams.get('redirect') || 'bobmobile://auth';
-    window.location.href = `${customScheme}?token=${encodeURIComponent(idToken)}&email=${encodeURIComponent(email)}`;
+    const requestedRedirect = urlParams.get('redirect');
+    if (requestedRedirect && requestedRedirect !== 'bobmobile://auth') {
+      const errEl = document.getElementById('login-error');
+      if (errEl) {
+        errEl.textContent = 'Access Denied: Invalid mobile redirect target.';
+        errEl.classList.remove('hidden');
+      }
+      showScreen('login');
+      return;
+    }
+    try {
+      const res = await apiFetch('/api/auth/mobile-handoff', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${idToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: '{}',
+      });
+      if (!res?.customToken) throw new Error('Failed to create mobile handoff token');
+      window.location.href = `bobmobile://auth?customToken=${encodeURIComponent(res.customToken)}&email=${encodeURIComponent(email)}`;
+    } catch (err) {
+      const errEl = document.getElementById('login-error');
+      if (errEl) {
+        errEl.textContent = err.message || 'Mobile auth handoff failed.';
+        errEl.classList.remove('hidden');
+      }
+      if (auth) await auth.signOut().catch(() => {});
+      showScreen('login');
+    }
     return;
   }
 
   // Refresh token every 50 min (expires at 60)
-  setInterval(async () => { idToken = await user.getIdToken(true); }, 50 * 60 * 1000);
+  if (tokenRefreshTimer) clearInterval(tokenRefreshTimer);
+  tokenRefreshTimer = setInterval(async () => {
+    if (currentUser) idToken = await currentUser.getIdToken(true);
+  }, 50 * 60 * 1000);
 
   // Update UI
   document.getElementById('user-email-label').textContent = email;
@@ -194,7 +218,12 @@ async function handleAuthUser(user) {
 
 async function handleSignOut() {
   currentUser = null; idToken = null; currentSession = null;
+  if (tokenRefreshTimer) {
+    clearInterval(tokenRefreshTimer);
+    tokenRefreshTimer = null;
+  }
   stopBackgroundPolling();
+  stopAllWorkspaceTimers('');
   showScreen('login');
 }
 
@@ -252,9 +281,31 @@ async function apiFetch(path, options = {}, isRetry = false) {
       }
     }
 
+    if (res.status === 403 && errorMsg.includes('Access Denied')) {
+      const errEl = document.getElementById('login-error');
+      if (errEl) {
+        errEl.textContent = errorMsg;
+        errEl.classList.remove('hidden');
+      }
+      if (auth) auth.signOut().catch(() => {});
+    }
+
     throw new Error(errorMsg);
   }
   return res.json();
+}
+
+function sanitizeHref(url) {
+  const raw = String(url || '').trim();
+  if (!raw) return '#';
+  if (raw.startsWith('/') && !raw.startsWith('//')) return raw;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:' || parsed.protocol === 'mailto:') {
+      return raw;
+    }
+  } catch (_) {}
+  return '#';
 }
 
 /**
@@ -484,8 +535,7 @@ async function loadMessages(sessionId) {
 
 async function downloadProjectZip(sessionId, projectName) {
   try {
-    const user = auth.currentUser;
-    const token = user ? await user.getIdToken() : '';
+    const token = await freshIdToken();
     const res = await fetch(`/api/builder/projects/${sessionId}/zip`, {
       headers: { Authorization: token ? `Bearer ${token}` : '' }
     });
@@ -495,8 +545,7 @@ async function downloadProjectZip(sessionId, projectName) {
     }
     const blob = await res.blob();
     const url = URL.createObjectURL(blob);
-    triggerDownload(url, `${(projectName || 'builder_project').replace(/[^a-zA-Z0-9_-]/g, '_')}.zip`);
-    URL.revokeObjectURL(url);
+    triggerDownload(url, `${(projectName || 'builder_project').replace(/[^a-zA-Z0-9_-]/g, '_')}.zip`, 2000);
   } catch (err) {
     alert('ZIP Download failed: ' + err.message);
   }
@@ -834,7 +883,7 @@ function createHackathonDetectedCard(data) {
     </div>
     <div class="hack-detected-actions">
       <button class="btn-primary add-to-workspace-btn">➕ Add to Hackathon Workspace</button>
-      ${link ? `<a href="${escHtml(link)}" target="_blank" rel="noopener" class="btn-secondary link-btn">🔗 Official Link</a>` : ''}
+      ${link && sanitizeHref(link) !== '#' ? `<a href="${escHtml(sanitizeHref(link))}" target="_blank" rel="noopener noreferrer" class="btn-secondary link-btn">🔗 Official Link</a>` : ''}
     </div>
   `;
 
@@ -1186,12 +1235,11 @@ async function saveGeneratedFile(name, content, mime) {
     const file = new File([content], name, { type: mime || 'text/plain' });
     const formData = new FormData();
     formData.append('file', file);
-    const res = await fetch(API + '/api/files/upload', {
+    await apiFetch('/api/files/upload', {
       method: 'POST',
-      headers: { 'Authorization': `Bearer ${idToken}` },
       body: formData,
     });
-    return res.ok;
+    return true;
   } catch (err) {
     return false;
   }
@@ -1221,13 +1269,14 @@ function renderTextContent(text) {
   // ── Markdown links [text](url) → clickable <a> — MUST run before plain URL auto-linker
   html = html.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, (_, linkText, url) => {
     // Strip any accidental trailing punctuation from URL
-    const cleanUrl = url.replace(/[.,;:!?%3C%3E]+$/, '').replace(/%3C.*$/, '').replace(/\)+$/, (m) => {
+    const cleanUrl = url.replace(/[.,;:!?<>]+$/, '').replace(/<.*$/, '').replace(/\)+$/, (m) => {
       const opens  = (url.match(/\(/g) || []).length;
       const closes = (url.match(/\)/g) || []).length;
       return closes > opens ? '' : m;
     });
+    const safeUrl = sanitizeHref(cleanUrl);
     // Stash immediately so the auto-linker below never re-processes this <a> tag
-    stash.push(`<a href="${cleanUrl}" target="_blank" rel="noopener noreferrer" class="md-link">${linkText}</a>`);
+    stash.push(`<a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="md-link">${linkText}</a>`);
     return stashToken();
   });
 
@@ -1240,7 +1289,8 @@ function renderTextContent(text) {
       const closes = (clean.match(/[)\]}]/g) || []).length;
       return closes > opens ? '' : m;
     });
-    return `<a href="${clean}" target="_blank" rel="noopener noreferrer">${clean}</a>`;
+    const safeUrl = sanitizeHref(clean);
+    return `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer">${clean}</a>`;
   });
 
 
@@ -1353,7 +1403,7 @@ function appendMessage(role, content, animate = true, sender = null, timeStr = n
     let ghMatch;
     while ((ghMatch = ghLinkRe.exec(content)) !== null) {
       const label = ghMatch[1].trim();
-      let url = ghMatch[2].replace(/[.,;:!?%3C%3E]+$/, '').replace(/%3C.*$/, '');
+      let url = ghMatch[2].replace(/[.,;:!?<>]+$/, '').replace(/<.*$/, '');
       if (!ghLinks.find(l => l.url === url)) ghLinks.push({ label, url });
     }
     if (ghLinks.length > 0) {
@@ -1361,7 +1411,7 @@ function appendMessage(role, content, animate = true, sender = null, timeStr = n
       linkStrip.className = 'gh-link-strip';
       ghLinks.forEach(({ label, url }) => {
         const btn = document.createElement('a');
-        btn.href = url;
+        btn.href = sanitizeHref(url);
         btn.target = '_blank';
         btn.rel = 'noopener noreferrer';
         btn.className = 'gh-link-btn';
@@ -1633,17 +1683,13 @@ messageInput.addEventListener('paste', () => {
 messageInput.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey) {
     e.preventDefault();
-    if (!sendBtn.disabled) sendMessage();
+    if (!isSending && !sendBtn.disabled) sendMessage();
   }
 });
 
 // ── Multi-File & Paste Support (Ctrl+V) ─────────────────
 let pendingFiles = [];
 let pendingPasteImages = [];
-
-function updateSendBtnState() {
-  sendBtn.disabled = !messageInput.value.trim() && pendingFiles.length === 0 && pendingPasteImages.length === 0 && !pendingStorageFile;
-}
 
 messageInput.addEventListener('paste', (e) => {
   const items = e.clipboardData && e.clipboardData.items;
@@ -1710,27 +1756,6 @@ function setupPasteImageSupport(textareaId, previewId, setPendingFn, clearFn) {
 
 setupPasteImageSupport('hack-chat-input', 'hack-file-preview', (f) => { pendingHackPasteImage = f; }, clearPastedHackImage);
 setupPasteImageSupport('stalk-chat-input', 'stalk-file-preview', (f) => { pendingStalkPasteImage = f; }, clearPastedStalkImage);
-
-/**
- * BUGFIX: this function was referenced twice — as the '#remove-paste-btn' click
- * handler above, and inside sendMessage() after a pasted image is sent — but it
- * was never defined. Both call sites threw `ReferenceError: clearPastedImage is
- * not defined`, so pasting a screenshot and clicking ✕ did nothing, and sending
- * one aborted sendMessage mid-flight. The hack/stalk equivalents below existed;
- * only the main chat one was missing.
- *
- * The `!pendingFile` guard matches the siblings: the chat preview strip is shared
- * between a pasted screenshot and an attached file, so we must not blank it while
- * the other one is still pending.
- */
-function clearPastedImage() {
-  pendingPasteImage = null;
-  const p = document.getElementById('file-preview');
-  if (p && !pendingFile && !pendingStorageFile) {
-    p.classList.add('hidden');
-    p.innerHTML = '';
-  }
-}
 
 function clearPastedHackImage() {
   pendingHackPasteImage = null;
@@ -1824,101 +1849,105 @@ document.querySelectorAll('#hq-switch .persona-btn').forEach(btn => {
 });
 
 async function sendMessage() {
-  if (!currentSession) {
-    await createNewSession();
-    if (!currentSession) return;
-  }
+  if (isSending) return;
 
   const text  = messageInput.value.trim();
   const model = document.getElementById('model-selector').value || undefined;
 
   if (!text && pendingFiles.length === 0 && pendingPasteImages.length === 0 && !pendingStorageFile) return;
 
-  // Collect image URLs and documents for Bob
-  const imageUrls = [];
-  const documents = [];
-
-  // Upload pasted screenshots if any
-  if (pendingPasteImages.length > 0) {
-    const pasteUploads = await Promise.all(
-      pendingPasteImages.map(img => uploadImageFile(img, 'pasted-screenshot'))
-    );
-    pasteUploads.filter(Boolean).forEach(url => imageUrls.push(url));
-    clearPastedImage();
-  }
-
-  // Attach file chosen from Storage (No re-upload needed)
-  if (pendingStorageFile) {
-    const isImg = pendingStorageFile.resourceType === 'image' || (pendingStorageFile.originalName || '').match(/\.(jpg|jpeg|png|gif|webp)$/i);
-    if (isImg && pendingStorageFile.url) {
-      imageUrls.push(pendingStorageFile.url);
-    } else {
-      documents.push({
-        id: pendingStorageFile.id || pendingStorageFile._id,
-        url: pendingStorageFile.url,
-        name: pendingStorageFile.originalName || pendingStorageFile.publicId || 'Storage File',
-        extractedText: pendingStorageFile.extractedText || '',
-        textExtracted: !!pendingStorageFile.textExtracted,
-        extractionError: pendingStorageFile.extractionError || null,
-      });
-    }
-    clearPendingStorageFile();
-  }
-
-  // Upload newly attached files from disk if any
-  if (pendingFiles.length > 0) {
-    const uploadedRecords = await uploadPendingFile();
-    for (const uploadedRecord of uploadedRecords) {
-      if (!uploadedRecord) continue;
-      const isImage = uploadedRecord.resourceType === 'image' || (uploadedRecord.originalName || '').match(/\.(jpg|jpeg|png|gif|webp)$/i);
-      if (isImage) {
-        imageUrls.push(uploadedRecord.url);
-      } else {
-        documents.push({
-          id: uploadedRecord.id,
-          url: uploadedRecord.url,
-          name: uploadedRecord.originalName,
-          extractedText: uploadedRecord.extractedText || '',
-          textExtracted: !!uploadedRecord.textExtracted,
-          extractionError: uploadedRecord.extractionError || null,
-        });
-      }
-    }
-  }
-
-  // If only an image/document was sent with no text, add a default prompt
-  const finalText = text
-    || (imageUrls.length ? 'Yeh screenshot dekho aur mujhe samjhao ismein kya hai.' : '')
-    || (documents.length ? 'Is document ko dekho aur mujhe samjhao ismein kya hai.' : '');
-  if (!finalText) return;
-
-  // Clear input
-  messageInput.value = '';
-  messageInput.style.height = 'auto';
+  isSending = true;
   sendBtn.disabled = true;
-  messageInput.focus();
-
-  // Show user message (with image/doc indicators if applicable)
-  let prefix = '';
-  if (imageUrls.length > 0 && documents.length > 0) {
-    prefix = `🖼️📄 [${imageUrls.length} image(s), ${documents.length} document(s) attached]\n`;
-  } else if (imageUrls.length > 1) {
-    prefix = `🖼️ [${imageUrls.length} images attached]\n`;
-  } else if (imageUrls.length === 1) {
-    prefix = `🖼️ [Screenshot attached]\n`;
-  } else if (documents.length > 1) {
-    prefix = `📄 [${documents.length} documents attached]\n`;
-  } else if (documents.length === 1) {
-    prefix = `📄 [Document attached: ${documents[0].name}]\n`;
-  }
-
-  const displayText = prefix ? `${prefix}${text || 'Yeh dekho aur samjhao'}` : text;
-  appendMessage('user', displayText);
-
-  // Show typing
-  showTypingIndicator();
 
   try {
+    if (!currentSession) {
+      await createNewSession();
+      if (!currentSession) return;
+    }
+
+    // Collect image URLs and documents for Bob
+    const imageUrls = [];
+    const documents = [];
+
+    // Upload pasted screenshots if any
+    if (pendingPasteImages.length > 0) {
+      const pasteUploads = await Promise.all(
+        pendingPasteImages.map(img => uploadImageFile(img, 'pasted-screenshot'))
+      );
+      pasteUploads.filter(Boolean).forEach(url => imageUrls.push(url));
+      clearPastedImage();
+    }
+
+    // Attach file chosen from Storage (No re-upload needed)
+    if (pendingStorageFile) {
+      const isImg = pendingStorageFile.resourceType === 'image' || (pendingStorageFile.originalName || '').match(/\.(jpg|jpeg|png|gif|webp)$/i);
+      if (isImg && pendingStorageFile.url) {
+        imageUrls.push(pendingStorageFile.url);
+      } else {
+        documents.push({
+          id: pendingStorageFile.id || pendingStorageFile._id,
+          url: pendingStorageFile.url,
+          name: pendingStorageFile.originalName || pendingStorageFile.publicId || 'Storage File',
+          extractedText: pendingStorageFile.extractedText || '',
+          textExtracted: !!pendingStorageFile.textExtracted,
+          extractionError: pendingStorageFile.extractionError || null,
+        });
+      }
+      clearPendingStorageFile();
+    }
+
+    // Upload newly attached files from disk if any
+    if (pendingFiles.length > 0) {
+      const uploadedRecords = await uploadPendingFile();
+      for (const uploadedRecord of uploadedRecords) {
+        if (!uploadedRecord) continue;
+        const isImage = uploadedRecord.resourceType === 'image' || (uploadedRecord.originalName || '').match(/\.(jpg|jpeg|png|gif|webp)$/i);
+        if (isImage) {
+          imageUrls.push(uploadedRecord.url);
+        } else {
+          documents.push({
+            id: uploadedRecord.id,
+            url: uploadedRecord.url,
+            name: uploadedRecord.originalName,
+            extractedText: uploadedRecord.extractedText || '',
+            textExtracted: !!uploadedRecord.textExtracted,
+            extractionError: uploadedRecord.extractionError || null,
+          });
+        }
+      }
+    }
+
+    // If only an image/document was sent with no text, add a default prompt
+    const finalText = text
+      || (imageUrls.length ? 'Yeh screenshot dekho aur mujhe samjhao ismein kya hai.' : '')
+      || (documents.length ? 'Is document ko dekho aur mujhe samjhao ismein kya hai.' : '');
+    if (!finalText) return;
+
+    // Clear input
+    messageInput.value = '';
+    messageInput.style.height = 'auto';
+    messageInput.focus();
+
+    // Show user message (with image/doc indicators if applicable)
+    let prefix = '';
+    if (imageUrls.length > 0 && documents.length > 0) {
+      prefix = `🖼️📄 [${imageUrls.length} image(s), ${documents.length} document(s) attached]\n`;
+    } else if (imageUrls.length > 1) {
+      prefix = `🖼️ [${imageUrls.length} images attached]\n`;
+    } else if (imageUrls.length === 1) {
+      prefix = `🖼️ [Screenshot attached]\n`;
+    } else if (documents.length > 1) {
+      prefix = `📄 [${documents.length} documents attached]\n`;
+    } else if (documents.length === 1) {
+      prefix = `📄 [Document attached: ${documents[0].name}]\n`;
+    }
+
+    const displayText = prefix ? `${prefix}${text || 'Yeh dekho aur samjhao'}` : text;
+    appendMessage('user', displayText);
+
+    // Show typing
+    showTypingIndicator();
+
     const payload = { sessionId: currentSession.id, message: finalText, model };
     if (imageUrls.length) payload.imageUrls = imageUrls;
     if (documents.length) payload.documents = documents;
@@ -1965,6 +1994,9 @@ async function sendMessage() {
   } catch (err) {
     removeTypingIndicator();
     appendMessage('assistant', `⚠️ Error: ${err.message}`);
+  } finally {
+    isSending = false;
+    updateSendBtnState();
   }
 }
 
@@ -2309,13 +2341,10 @@ async function uploadFileRecord(file) {
   formData.append('file', file);
 
   try {
-    const res = await fetch(API + '/api/files/upload', {
+    const data = await apiFetch('/api/files/upload', {
       method: 'POST',
-      headers: { 'Authorization': `Bearer ${idToken}` },
       body: formData,
     });
-    if (!res.ok) throw new Error(`Upload failed: ${res.status}`);
-    const data = await res.json();
     return data.file || null;
   } catch (err) {
     appendMessage('assistant', `⚠️ File upload failed: ${err.message}`, true);
@@ -2338,6 +2367,45 @@ async function uploadImageFile(file, label) {
 // HQ / WORKSPACE VIEW ROUTER
 // ═══════════════════════════════════════════════════════
 
+function stopAllWorkspaceTimers(activeViewName = '') {
+  if (activeViewName !== 'keys' && keysRefreshTimer) {
+    clearInterval(keysRefreshTimer);
+    keysRefreshTimer = null;
+  }
+  if (activeViewName !== 'stalking' && stalkPollTimer) {
+    clearTimeout(stalkPollTimer);
+    stalkPollTimer = null;
+  }
+  if (activeViewName !== 'website-tester' && testerPollTimer) {
+    clearInterval(testerPollTimer);
+    testerPollTimer = null;
+  }
+  if (activeViewName !== 'reel-web') {
+    if (rwPollTimer) {
+      clearInterval(rwPollTimer);
+      rwPollTimer = null;
+    }
+    if (rwAnimId) {
+      cancelAnimationFrame(rwAnimId);
+      rwAnimId = null;
+    }
+  }
+  if (activeViewName !== 'brag-video' && bragPollTimer) {
+    clearInterval(bragPollTimer);
+    bragPollTimer = null;
+  }
+  if (activeViewName !== 'yt-automate') {
+    if (ytStudioPollTimer) {
+      clearInterval(ytStudioPollTimer);
+      ytStudioPollTimer = null;
+    }
+    if (ytStudioWatchTimer) {
+      clearInterval(ytStudioWatchTimer);
+      ytStudioWatchTimer = null;
+    }
+  }
+}
+
 function showView(name, opts = {}) {
   if (typeof closeMobileSidebar === 'function') closeMobileSidebar();
   // Toggle OFF if clicking the view that is already active (unless force: true)
@@ -2346,10 +2414,7 @@ function showView(name, opts = {}) {
   const next = (!opts.force && name && name === activeId) ? '' : (name || '');
   document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + next));
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.view === next));
-  if (next !== 'keys' && typeof keysRefreshTimer !== 'undefined' && keysRefreshTimer) {
-    clearInterval(keysRefreshTimer);
-    keysRefreshTimer = null;
-  }
+  stopAllWorkspaceTimers(next);
   // Remember where the user left off so we can reopen it after reload.
   localStorage.setItem('bob_last_view', next);
   return next;
@@ -2419,6 +2484,7 @@ appModal.addEventListener('click', (e) => { if (e.target === appModal) closeModa
 // Monthly memory files
 async function loadMonthlyFiles() {
   const list = document.getElementById('monthly-files-list');
+  if (!list) return;
   try {
     const data = await apiFetch('/api/memory/months');
     const files = (data.files || []).sort((a, b) => (a.id < b.id ? 1 : -1));
@@ -2621,20 +2687,28 @@ function renderMemoryCardsGrid(filterQuery = '') {
     let previews = [];
 
     if (key === 'stalker') {
-      const stalkerInsights = [];
+      let stalkerInsights = [];
       cachedStalkerProfiles.forEach(p => {
         const pd = p.profileData || {};
         if (p.name) stalkerInsights.push(`🎯 Target: ${p.name}${pd.headline ? ` — ${pd.headline}` : ''}`);
         (pd.summary || []).slice(0, 1).forEach(s => stalkerInsights.push(`💡 ${s}`));
       });
+      if (filterQuery) {
+        catFacts = catFacts.filter(f => (f.text || '').toLowerCase().includes(filterQuery));
+        stalkerInsights = stalkerInsights.filter(t => t.toLowerCase().includes(filterQuery));
+      }
       count = catFacts.length + stalkerInsights.length;
       previews = [...stalkerInsights.slice(0, 2), ...catFacts.map(f => f.text).slice(0, 2)].slice(0, 2).map(t => ({ text: t }));
     } else if (key === 'hackathons') {
-      const hackPointers = [];
+      let hackPointers = [];
       cachedHackathons.forEach(h => {
         hackPointers.push(`🏆 ${h.title || 'Hackathon'}${h.prize ? ` (Prize: ${h.prize})` : ''}`);
         (h.rules || []).slice(0, 1).forEach(r => hackPointers.push(`📜 Rule: ${r}`));
       });
+      if (filterQuery) {
+        catFacts = catFacts.filter(f => (f.text || '').toLowerCase().includes(filterQuery));
+        hackPointers = hackPointers.filter(t => t.toLowerCase().includes(filterQuery));
+      }
       count = catFacts.length + hackPointers.length;
       previews = [...hackPointers.slice(0, 2), ...catFacts.map(f => f.text).slice(0, 2)].slice(0, 2).map(t => ({ text: t }));
     } else {
@@ -2790,7 +2864,7 @@ function renderCategoryFactsList() {
                   <div>
                     <div class="memory-entity-title">
                       ${escHtml(p.name)}
-                      ${p.link ? `<a href="${escHtml(p.link)}" target="_blank" class="memory-entity-link" title="Open Link">↗ ${escHtml(p.link)}</a>` : ''}
+                      ${p.link && sanitizeHref(p.link) !== '#' ? `<a href="${escHtml(sanitizeHref(p.link))}" target="_blank" rel="noopener noreferrer" class="memory-entity-link" title="Open Link">↗ ${escHtml(p.link)}</a>` : ''}
                     </div>
                     ${pd.headline ? `<div class="memory-entity-headline">${escHtml(pd.headline)}</div>` : ''}
                     <div class="memory-entity-meta">
@@ -2855,10 +2929,10 @@ function renderCategoryFactsList() {
 
     // Listeners for Stalker Memory View
     list.querySelectorAll('.btn-open-stalker-ws').forEach(btn => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', async () => {
         const profId = btn.dataset.profId;
-        switchTab('stalking');
-        if (typeof openProfileDetails === 'function') openProfileDetails(profId);
+        await openHqCard('stalking');
+        if (typeof selectStalk === 'function') selectStalk(profId);
       });
     });
 
@@ -2948,7 +3022,7 @@ function renderCategoryFactsList() {
                     <div class="memory-entity-title">
                       ${escHtml(h.title)}
                       <span class="${badgeClass}">${escHtml(status.toUpperCase())}</span>
-                      ${h.link ? `<a href="${escHtml(h.link)}" target="_blank" class="memory-entity-link" title="Open Link">↗ ${escHtml(h.link)}</a>` : ''}
+                      ${h.link && sanitizeHref(h.link) !== '#' ? `<a href="${escHtml(sanitizeHref(h.link))}" target="_blank" rel="noopener noreferrer" class="memory-entity-link" title="Open Link">↗ ${escHtml(h.link)}</a>` : ''}
                     </div>
                     ${h.prize ? `<div style="font-size:12px; color:#34d399; font-weight:600; margin-top:2px;">💰 Prize: ${escHtml(h.prize)}</div>` : ''}
                     <div class="memory-entity-meta">
@@ -3012,10 +3086,10 @@ function renderCategoryFactsList() {
 
     // Listeners for Hackathons Memory View
     list.querySelectorAll('.btn-open-hack-chat').forEach(btn => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', async () => {
         const hackId = btn.dataset.hackId;
-        switchTab('hackathons');
-        if (typeof openHackathonChat === 'function') openHackathonChat(hackId);
+        await openHqCard('hackathons');
+        if (typeof selectHack === 'function') selectHack(hackId);
       });
     });
 
@@ -3194,7 +3268,7 @@ function renderCategoryFactsList() {
                   }).join('')
                 : (page.latestSummary
                     ? ''
-                    : `<div class="memory-card-preview-empty" style="padding:12px 16px; color:var(--text-muted); font-size:13px;">No explicit memory points saved yet. <a href="javascript:void(0)" class="quick-add-link" data-page="${escHtml(page.title)}" data-session-id="${page.sessionId || ''}" style="color:var(--primary); font-weight:600; text-decoration:underline;">＋ Add key takeaway</a></div>`)
+                    : `<div class="memory-card-preview-empty" style="padding:12px 16px; color:var(--text-muted); font-size:13px;">No explicit memory points saved yet. <a href="#" class="quick-add-link" data-page="${escHtml(page.title)}" data-session-id="${page.sessionId || ''}" style="color:var(--primary); font-weight:600; text-decoration:underline;">＋ Add key takeaway</a></div>`)
               }
             </div>
           </div>
@@ -3542,10 +3616,30 @@ if (docSaveBtn) {
           }),
         });
       } else if (activeDocEditCat === 'all') {
-        await apiFetch('/api/memory/bulk-category', {
+        const factsByCategory = { habits: [], main: [], hackathons: [], stalker: [], builder: [] };
+        const existingCatByText = new Map();
+        (allMemoryFacts || []).forEach(f => {
+          const key = String(f.text || '').trim().toLowerCase();
+          if (key && !existingCatByText.has(key)) {
+            existingCatByText.set(key, factsByCategory[f.category] ? f.category : 'main');
+          }
+        });
+        points.forEach(pt => {
+          const lower = pt.toLowerCase();
+          let cat = existingCatByText.get(lower);
+          if (!cat) {
+            if (lower.startsWith('[habit/preference]')) cat = 'habits';
+            else if (lower.startsWith('[hackathon')) cat = 'hackathons';
+            else if (lower.startsWith('[research') || lower.startsWith('[stalker')) cat = 'stalker';
+            else if (lower.startsWith('[builder')) cat = 'builder';
+            else cat = 'main';
+          }
+          factsByCategory[cat].push(pt);
+        });
+        await apiFetch('/api/memory/bulk-all', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ category: 'main', points }),
+          body: JSON.stringify({ factsByCategory }),
         });
       } else {
         await apiFetch('/api/memory/bulk-category', {
@@ -3668,7 +3762,7 @@ async function loadFiles() {
     renderFilesGrid();
   } catch (err) {
     const grid = document.getElementById('files-grid-list');
-    if (grid) grid.innerHTML = `<div class="empty-msg">Error loading files: ${err.message}</div>`;
+    if (grid) grid.innerHTML = `<div class="empty-msg">Error loading files: ${escHtml(err.message)}</div>`;
   }
 }
 
@@ -4251,8 +4345,8 @@ function openHqCard(id) {
   }
   if (id === 'memory') { showView('memory'); showMemorySubview('dashboard'); loadFacts(); loadMonthlyFiles(); return; }
   if (id === 'files') { showView('files'); loadFiles(); return; }
-  if (id === 'hackathons') { showView('hackathons'); loadHackathons(); return; }
-  if (id === 'stalking') { showView('stalking'); loadStalking(); return; }
+  if (id === 'hackathons') { showView('hackathons'); return loadHackathons(); }
+  if (id === 'stalking') { showView('stalking'); return loadStalking(); }
   if (id === 'reel-web') { showView('reel-web'); initReelWebWorkspace(); return; }
   if (id === 'yt-automate') { showView('yt-automate'); initYtAutomateWorkspace(); return; }
   if (id === 'cookies-b64') { showView('cookies-b64'); initCookiesB64Workspace(); return; }
@@ -4430,7 +4524,7 @@ async function selectHack(id) {
 
   document.getElementById('hack-chat-header').innerHTML = `<span>${escHtml(currentHack.title)}</span><span class="ws-chat-header-status ${currentHack.statusColor || 'grey'}">${currentHack.status}</span>`;
   document.getElementById('hack-chat-input').disabled = false;
-  document.getElementById('hack-chat-input').placeholder = `${escHtml(currentHack.title)} ke baare me kuch pucho…`;
+  document.getElementById('hack-chat-input').placeholder = `${currentHack.title} ke baare me kuch pucho…`;
   document.getElementById('hack-send-btn').disabled = false;
   const hint = document.getElementById('hack-chat-hint');
   if (hint) hint.classList.add('hidden');
@@ -4503,7 +4597,7 @@ function renderHackKnowledge(h) {
     ${k.eligibility && String(k.eligibility).trim() ? `<div class="ws-kb-block"><div class="ws-kb-label">🎓 Eligibility</div><div>${escHtml(Array.isArray(k.eligibility) ? k.eligibility.join(', ') : k.eligibility)}</div></div>` : ''}
     ${k.teamSize ? `<div class="ws-kb-block"><div class="ws-kb-label">👥 Team Size</div><div>${escHtml(k.teamSize)}</div></div>` : ''}
     ${k.winners && String(k.winners).trim() ? `<div class="ws-kb-block"><div class="ws-kb-label">🏅 Past Winners</div><div>${escHtml(Array.isArray(k.winners) ? k.winners.join(', ') : k.winners)}</div></div>` : ''}
-    ${(k.links || []).length ? `<div class="ws-kb-block"><div class="ws-kb-label">🔗 Sources</div><div>${k.links.map(l => `<a href="${escHtml(l)}" target="_blank" rel="noopener">${escHtml(l)}</a>`).join('<br/>')}</div></div>` : ''}
+    ${(k.links || []).length ? `<div class="ws-kb-block"><div class="ws-kb-label">🔗 Sources</div><div>${k.links.map(l => `<a href="${escHtml(sanitizeHref(l))}" target="_blank" rel="noopener noreferrer">${escHtml(l)}</a>`).join('<br/>')}</div></div>` : ''}
     ${k.fromText ? `<div style="font-size:11px;color:var(--text3);margin-top:4px;">📋 Updated from pasted text</div>` : ''}
     ${k.scrapedAt ? `<div style="font-size:11px;color:var(--text3);">🕐 Last updated: ${new Date(k.scrapedAt).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})}</div>` : ''}
     <button class="btn-small" id="re-scrape-hack" style="width:100%;margin-top:8px;">🔄 Re-scrape Knowledge</button>
@@ -6510,7 +6604,12 @@ function updateStalkHeader(prof) {
         <strong style="font-size:15px;color:var(--text-main);">${escHtml(prof.name)}</strong>
         <span class="status-badge ${prof.status === 'ready' ? 'green' : (prof.status === 'researching' ? 'amber' : 'grey')}" style="margin-left:8px;font-size:11px;padding:2px 6px;border-radius:4px;">${prof.status}</span>
       </div>
-      ${prof.link ? `<a href="${escHtml(prof.link.startsWith('http') ? prof.link : 'https://' + prof.link)}" target="_blank" rel="noopener noreferrer" style="font-size:12px;color:var(--accent-blue);text-decoration:none;display:inline-flex;align-items:center;gap:4px;">🔗 <span>Open Source</span></a>` : ''}
+      ${(() => {
+        if (!prof.link) return '';
+        const candidate = /^https?:\/\//i.test(prof.link) ? prof.link : (/^[a-z][a-z0-9+.-]*:/i.test(prof.link) ? prof.link : 'https://' + prof.link);
+        const safeHref = sanitizeHref(candidate);
+        return safeHref !== '#' ? `<a href="${escHtml(safeHref)}" target="_blank" rel="noopener noreferrer" style="font-size:12px;color:var(--accent-blue);text-decoration:none;display:inline-flex;align-items:center;gap:4px;">🔗 <span>Open Source</span></a>` : '';
+      })()}
     </div>`;
 }
 
@@ -6596,7 +6695,7 @@ async function selectStalk(id) {
     updateStalkHeader(prof);
     renderProfileCard(prof);
     document.getElementById('stalk-chat-input').disabled = false;
-    document.getElementById('stalk-chat-input').placeholder = `${escHtml(prof.name)} ke baare me kuch pucho…`;
+    document.getElementById('stalk-chat-input').placeholder = `${prof.name} ke baare me kuch pucho…`;
     document.getElementById('stalk-send-btn').disabled = false;
     const { messages } = await apiFetch(`/api/stalking/${id}/chat`);
     renderWsChat(document.getElementById('stalk-chat-messages'), messages, 'stalk');
@@ -6687,27 +6786,27 @@ function renderProfileCard(p) {
       ${(d.summary || []).length ? `<div class="profile-sec"><div class="profile-sec-title">Deep-Dive Insights</div><div>${d.summary.map(s => `<div class="profile-bullet">• ${escHtml(s)}</div>`).join('')}</div></div>` : ''}
       ${(d.links || []).length ? `<div class="profile-sec"><div class="profile-sec-title">Primary Profile Link</div><div class="profile-links" style="display:flex;flex-direction:column;gap:5px;">${d.links.map(l => {
         const info = getLinkInfo(l);
-        return `<div style="display:flex;align-items:center;gap:6px;"><span style="font-size:14px;">${info.icon}</span><a href="${escHtml(l)}" target="_blank" rel="noopener" style="font-size:12px;word-break:break-all;"><strong>${escHtml(info.label)}</strong> — ${escHtml(l)}</a></div>`;
+        return `<div style="display:flex;align-items:center;gap:6px;"><span style="font-size:14px;">${info.icon}</span><a href="${escHtml(sanitizeHref(l))}" target="_blank" rel="noopener noreferrer" style="font-size:12px;word-break:break-all;"><strong>${escHtml(info.label)}</strong> — ${escHtml(l)}</a></div>`;
       }).join('')}</div></div>` : ''}
       ${verifiedProfiles.length ? `
         <div class="profile-sec">
           <div class="profile-sec-title">👤 Verified Profiles (${verifiedProfiles.length})</div>
           <div class="profile-links" style="display:flex;flex-direction:column;gap:5px;max-height:160px;overflow-y:auto;">
-            ${verifiedProfiles.map(l => `<div style="display:flex;align-items:center;gap:6px;"><span style="font-size:14px;">${l.info.icon}</span><a href="${escHtml(l.url)}" target="_blank" rel="noopener" style="font-size:12px;word-break:break-all;"><strong>${escHtml(l.info.label)}</strong> — ${escHtml(l.url)}</a></div>`).join('')}
+            ${verifiedProfiles.map(l => `<div style="display:flex;align-items:center;gap:6px;"><span style="font-size:14px;">${l.info.icon}</span><a href="${escHtml(sanitizeHref(l.url))}" target="_blank" rel="noopener noreferrer" style="font-size:12px;word-break:break-all;"><strong>${escHtml(l.info.label)}</strong> — ${escHtml(l.url)}</a></div>`).join('')}
           </div>
         </div>` : ''}
       ${deployedDemos.length ? `
         <div class="profile-sec">
           <div class="profile-sec-title">🚀 Deployed Live Demos (${deployedDemos.length})</div>
           <div class="profile-links" style="display:flex;flex-direction:column;gap:5px;">
-            ${deployedDemos.map(l => `<div style="display:flex;align-items:center;gap:6px;"><span style="font-size:14px;">🚀</span><a href="${escHtml(l.url)}" target="_blank" rel="noopener" style="font-size:12px;word-break:break-all;"><strong>${escHtml(l.label || l.url)}</strong></a></div>`).join('')}
+            ${deployedDemos.map(l => `<div style="display:flex;align-items:center;gap:6px;"><span style="font-size:14px;">🚀</span><a href="${escHtml(sanitizeHref(l.url))}" target="_blank" rel="noopener noreferrer" style="font-size:12px;word-break:break-all;"><strong>${escHtml(l.label || l.url)}</strong></a></div>`).join('')}
           </div>
         </div>` : ''}
       ${otherDiscovered.length ? `
         <div class="profile-sec">
           <div class="profile-sec-title">🌐 Discovered Links Network (${otherDiscovered.length})</div>
           <div class="profile-links" style="display:flex;flex-direction:column;gap:4px;max-height:140px;overflow-y:auto;">
-            ${otherDiscovered.map(l => `<a href="${escHtml(l.url)}" target="_blank" rel="noopener" title="${escHtml(l.url)}">🔗 ${escHtml(l.label || l.url)} <span style="color:var(--text3);font-size:11px;">(${escHtml(l.source || 'web')})</span></a>`).join('')}
+            ${otherDiscovered.map(l => `<a href="${escHtml(sanitizeHref(l.url))}" target="_blank" rel="noopener noreferrer" title="${escHtml(l.url)}">🔗 ${escHtml(l.label || l.url)} <span style="color:var(--text3);font-size:11px;">(${escHtml(l.source || 'web')})</span></a>`).join('')}
           </div>
         </div>` : ''}
       ${(d.githubRepos || []).length ? `
@@ -6716,7 +6815,7 @@ function renderProfileCard(p) {
           <div style="display:flex;flex-direction:column;gap:4px;max-height:160px;overflow-y:auto;">
             ${d.githubRepos.map(r => `
               <div class="repo-row" style="display:flex;align-items:center;justify-content:space-between;background:rgba(255,255,255,0.03);padding:4px 8px;border-radius:4px;">
-                <a href="${escHtml(r.url || `https://github.com/${r.name}`)}" target="_blank" rel="noopener" style="font-weight:600;font-size:12px;color:var(--accent-blue);text-decoration:none;">${escHtml(r.name)}</a>
+                <a href="${escHtml(sanitizeHref(r.url || `https://github.com/${r.name}`))}" target="_blank" rel="noopener noreferrer" style="font-weight:600;font-size:12px;color:var(--accent-blue);text-decoration:none;">${escHtml(r.name)}</a>
                 <span class="repo-stars" style="font-size:11px;color:var(--text-sub);">⭐ ${r.stars}</span>
               </div>`).join('')}
           </div>
@@ -6904,7 +7003,7 @@ async function loadRoutines() {
       const { act, id } = btn.dataset;
       try {
         if (act === 'run') { btn.textContent = '⏳…'; await apiFetch(`/api/routines/${id}/run`, { method: 'POST' }); }
-        if (act === 'toggle') { const r = routines.find(x => String(x.id) === String(id)); await apiFetch(`/api/routines/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ active: !r.active }) }); }
+        if (act === 'toggle') { const r = routines.find(x => String(x.id) === String(id)); if (!r) return; await apiFetch(`/api/routines/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ active: !r.active }) }); }
         if (act === 'del') { if (!confirm('Delete routine?')) return; await apiFetch(`/api/routines/${id}`, { method: 'DELETE' }); }
         await loadRoutines();
       } catch (err) { alert(err.message); }
@@ -7115,7 +7214,7 @@ function renderLiveRadar() {
         <div style="display:flex; justify-content:space-between; align-items:center; padding-top:12px; border-top:1px solid rgba(255,255,255,0.06); flex-wrap:wrap; gap:10px;">
           <div style="font-weight:900; font-size:14px; color:#facc15;">💰 ${escHtml(cleanPrize)}</div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <a href="${escHtml(h.link)}" target="_blank" rel="noopener noreferrer" class="btn-small" style="text-decoration:none; background:rgba(56,189,248,0.15); color:#38bdf8; border:1px solid rgba(56,189,248,0.3); font-weight:700;">🔗 Register</a>
+            ${h.link && sanitizeHref(h.link) !== '#' ? `<a href="${escHtml(sanitizeHref(h.link))}" target="_blank" rel="noopener noreferrer" class="btn-small" style="text-decoration:none; background:rgba(56,189,248,0.15); color:#38bdf8; border:1px solid rgba(56,189,248,0.3); font-weight:700;">🔗 Register</a>` : ''}
             <button class="btn-small btn-primary" data-live-save="${h.id}" title="Transfer to Hackathons Workspace" style="font-weight:700;">📌 Save to Workspace</button>
             <button class="btn-small" data-live-del="${h.id}" style="background:rgba(244,63,94,0.15); color:#f43f5e; border:1px solid rgba(244,63,94,0.3);">✕ Dismiss</button>
           </div>
@@ -7180,13 +7279,16 @@ async function toggleLiveScan() {
     await apiFetch('/api/live/hackathon-discovery/toggle', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ enabled: isPaused })
+      body: JSON.stringify({ enable: isPaused })
     });
     await loadLive();
   } catch (e) {
     alert(e.message);
   }
 }
+
+document.getElementById('open-radar-btn')?.addEventListener('click', () => openHqCard('live'));
+document.getElementById('live-to-ws-btn')?.addEventListener('click', () => openHqCard('hackathons'));
 
 document.getElementById('live-scan-btn')?.addEventListener('click', async (e) => {
   const btn = e.target;
@@ -7214,6 +7316,7 @@ document.getElementById('live-toggle-btn')?.addEventListener('click', async (e) 
     btn.style.background = isPaused ? 'rgba(245, 158, 11, 0.15)' : 'rgba(74, 222, 128, 0.15)';
     btn.style.color = isPaused ? '#f59e0b' : '#4ade80';
     btn.style.border = isPaused ? '1px solid #f59e0b' : '1px solid #4ade80';
+    renderLiveRadar();
     alert(isPaused ? '▶ Auto-scan resumed! Har 4 din me naye hackathons aayenge.' : '⏸ Auto-scan paused!');
   } catch (err) { alert(err.message); }
   finally { btn.disabled = false; }
@@ -7422,7 +7525,7 @@ function renderResumeProfileUI(profile) {
     } else {
       linksChipsContainer.innerHTML = links.map(l => `
         <span class="link-badge-chip">
-          <a href="${escHtml(l.url)}" target="_blank" rel="noopener noreferrer">${escHtml(l.label || 'Link')}</a>
+          <a href="${escHtml(sanitizeHref(l.url))}" target="_blank" rel="noopener noreferrer">${escHtml(l.label || 'Link')}</a>
           <button type="button" class="link-chip-del" data-url="${escHtml(l.url)}" title="Remove link">✕</button>
         </span>
       `).join('');
@@ -7521,7 +7624,7 @@ function renderResumeProfileUI(profile) {
             </div>
             <div style="display:flex; align-items:center; gap:8px;">
               <span class="vault-doc-badge ${type}">${escHtml(d.docType || 'OTHER')}</span>
-              ${d.url ? `<a href="${escHtml(d.url)}" target="_blank" rel="noopener noreferrer" class="btn-micro-sync" style="text-decoration:none;">View</a>` : ''}
+              ${d.url && sanitizeHref(d.url) !== '#' ? `<a href="${escHtml(sanitizeHref(d.url))}" target="_blank" rel="noopener noreferrer" class="btn-micro-sync" style="text-decoration:none;">View</a>` : ''}
               <button type="button" class="vault-doc-delete-btn" data-doc-id="${escHtml(docId)}" title="Delete document">Delete</button>
             </div>
           </div>
@@ -8618,7 +8721,7 @@ function renderWebsiteTestDetail(test) {
       <details class="tester-coverage-details" style="margin-top: 6px; font-size: 12px; color: var(--text-dim, #888);">
         <summary style="cursor: pointer; text-decoration: underline;">View all ${auditedUniquePages.length} audited URLs (Tier 1 Deep + Tier 2 Sweep)</summary>
         <ul style="margin: 6px 0 0 16px; padding: 0; max-height: 140px; overflow-y: auto;">
-          ${auditedUniquePages.map(u => `<li><a href="${escHtml(u)}" target="_blank" rel="noopener" style="color: var(--accent, #6366f1); word-break: break-all;">${escHtml(u)}</a></li>`).join('')}
+          ${auditedUniquePages.map(u => `<li><a href="${escHtml(sanitizeHref(u))}" target="_blank" rel="noopener noreferrer" style="color: var(--accent, #6366f1); word-break: break-all;">${escHtml(u)}</a></li>`).join('')}
         </ul>
       </details>
     `;
@@ -8628,7 +8731,7 @@ function renderWebsiteTestDetail(test) {
   if (metaEl) {
     metaEl.innerHTML = `
       <div>
-        <span>🌐 <a href="${escHtml(test.url)}" target="_blank">${escHtml(test.url)}</a></span> • 
+        <span>🌐 <a href="${escHtml(sanitizeHref(test.url))}" target="_blank" rel="noopener noreferrer">${escHtml(test.url)}</a></span> • 
         <span>Started: ${fmtDate(test.startedAt)}</span> • 
         <span>Status: <strong>${escHtml(test.status)}</strong></span> • 
         <span>📊 <strong>${escHtml(totalDiscovered)}</strong> Discovered Pages (<strong>${escHtml(auditedCount)}</strong> Audited Deep + Sweep)</span> • 
@@ -8735,7 +8838,7 @@ function renderWebsiteTestDetail(test) {
     if (shots.length) {
       galleryEl.innerHTML = shots.map(s => `
         <div class="tester-gallery-item">
-          <a href="${escHtml(s.url)}" target="_blank" rel="noopener">
+          <a href="${escHtml(sanitizeHref(s.url))}" target="_blank" rel="noopener noreferrer">
             <img src="${escHtml(s.url)}" alt="${escHtml(s.label || 'Screenshot')}" loading="lazy" />
           </a>
           <div class="tester-gallery-caption">
@@ -8791,7 +8894,7 @@ function renderTesterFindings() {
         </div>
         ${f.screenshotUrl ? `
           <div class="tester-finding-shot">
-            <a href="${escHtml(f.screenshotUrl)}" target="_blank" rel="noopener">
+            <a href="${escHtml(sanitizeHref(f.screenshotUrl))}" target="_blank" rel="noopener noreferrer">
               <img src="${escHtml(f.screenshotUrl)}" alt="Bug evidence" />
             </a>
           </div>
@@ -9194,7 +9297,7 @@ function renderReelResourcesModal() {
     return `
       <div class="rw-res-row">
         <div class="rw-res-row-top">
-          <a class="rw-res-row-link" href="${escHtml(r.url)}" target="_blank" rel="noopener noreferrer">
+          <a class="rw-res-row-link" href="${escHtml(sanitizeHref(r.url))}" target="_blank" rel="noopener noreferrer">
             <span>${escHtml(r.title || r.url)}</span>
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
           </a>
@@ -10021,13 +10124,15 @@ function drawReelGraph() {
 function startReelGraphLoop() {
   const tick = () => {
     const view = document.getElementById('view-reel-web');
-    if (view && view.classList.contains('active')) {
-      stepReelPhysics();
-      drawReelGraph();
+    if (!view || !view.classList.contains('active')) {
+      rwAnimId = null;
+      return;
     }
+    stepReelPhysics();
+    drawReelGraph();
     rwAnimId = requestAnimationFrame(tick);
   };
-  rwAnimId = requestAnimationFrame(tick);
+  if (!rwAnimId) rwAnimId = requestAnimationFrame(tick);
 }
 
 function screenToWorld(canvas, clientX, clientY) {
@@ -10282,7 +10387,7 @@ function renderReelNodeInspector({ node, neighbors = [], sources = [] }) {
       <div class="rw-section">
         <div class="rw-section-title">Discovered GitHub Repos &amp; Websites</div>
         ${node.resources.map((r) => `
-          <a class="rw-res-card" href="${escHtml(r.url)}" target="_blank" rel="noopener noreferrer">
+          <a class="rw-res-card" href="${escHtml(sanitizeHref(r.url))}" target="_blank" rel="noopener noreferrer">
             <div class="rw-res-title">${r.type === 'github' ? 'GitHub: ' : ''}${escHtml(r.title || r.url)}</div>
             <div class="rw-res-meta">${escHtml(r.url)}${r.stars ? ` · ★ ${r.stars}` : ''}${r.language ? ` · ${escHtml(r.language)}` : ''}</div>
             <div class="rw-res-sum">${escHtml(r.summary || '')}</div>
@@ -10317,7 +10422,7 @@ function renderReelNodeInspector({ node, neighbors = [], sources = [] }) {
           <div class="rw-source-card">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
               <strong style="font-size:13px;color:var(--text);">${escHtml(s.title || s.shortcode)}</strong>
-              <a href="${escHtml(s.url)}" target="_blank" rel="noopener noreferrer" style="font-size:11.5px;color:var(--accent2);">Open Reel ↗</a>
+              <a href="${escHtml(sanitizeHref(s.url))}" target="_blank" rel="noopener noreferrer" style="font-size:11.5px;color:var(--accent2);">Open Reel ↗</a>
             </div>
             <div style="font-size:11.5px;color:var(--text3);margin:2px 0 6px;">${s.author ? '@' + escHtml(s.author) + ' · ' : ''}${escHtml(s.extractMethod || 'worker')} · media wiped</div>
             <div style="font-size:12.5px;color:var(--text2);line-height:1.45;">${escHtml(s.summary || '')}</div>
@@ -10649,8 +10754,9 @@ function renderBragDetail(job) {
   }
 
   if (dlBtn) {
-    if (job.videoUrl) {
-      dlBtn.href = job.videoUrl;
+    const safeVideoUrl = sanitizeHref(job.videoUrl);
+    if (job.videoUrl && safeVideoUrl !== '#') {
+      dlBtn.href = safeVideoUrl;
       dlBtn.classList.remove('hidden');
     } else {
       dlBtn.classList.add('hidden');
@@ -11018,7 +11124,7 @@ function renderStudioOverview(data) {
   const ready = Number(data.readyCount || 0);
   const videosCollected = Number(stats.videosCollected || 0);
   const videoLimit = Number(settings.dailyVideoLimit || 10);
-  const gapMinutes = Number(settings.uploadGapMinutes || 30);
+  const gapMinutes = Number(settings.uploadGapMinutes || 120);
   const startHour = String(settings.uploadStartHourIst ?? 8).padStart(2, '0');
   const clipsMade = Number(stats.totalClips ?? stats.clipsPlanned ?? 0);
 
@@ -11079,7 +11185,7 @@ function renderStudioOverview(data) {
 
   const subEl = document.getElementById('yt-studio-schedule-sub');
   if (subEl) {
-    subEl.textContent = `Collect ${Number(settings.dailyVideoLimit || 10)} videos daily · render overnight · ${limit} public uploads from ${String(settings.uploadStartHourIst ?? 8).padStart(2, '0')}:00 IST every ${Number(settings.uploadGapMinutes || 30)} min · pause/resume keeps your place`;
+    subEl.textContent = `Collect ${Number(settings.dailyVideoLimit || 10)} videos daily · render overnight · ${limit} public uploads from ${String(settings.uploadStartHourIst ?? 8).padStart(2, '0')}:00 IST every ${gapMinutes} min · pause/resume keeps your place`;
   }
   const badgeEl = document.getElementById('yt-schedule-badge');
   if (badgeEl) badgeEl.textContent = `${limit} uploads · ${gapMinutes} min gap`;
@@ -11150,7 +11256,7 @@ function renderStudioVideos(videos, stats, settings) {
       : '';
     return `<div class="studio-video-row${isErr ? ' has-remove' : ''}" title="${escHtml(v.error || v.title || '')}">
       <div class="studio-video-rank">${i + 1}</div>
-      <a class="studio-video-main studio-video-main-link" href="${escHtml(v.url || `https://www.youtube.com/watch?v=${v.videoId}`)}" target="_blank" rel="noopener">
+      <a class="studio-video-main studio-video-main-link" href="${escHtml(sanitizeHref(v.url || `https://www.youtube.com/watch?v=${v.videoId}`))}" target="_blank" rel="noopener noreferrer">
         <div class="studio-video-title">${escHtml(v.title || v.videoId)}</div>
         <div class="studio-video-meta">${escHtml(v.channelTitle || 'YouTube')} · ${formatCompactCount(v.viewCount || 0)} views${v.durationSec ? ` · ${Math.round(Number(v.durationSec) / 60)} min` : ''}</div>
       </a>
@@ -11204,8 +11310,8 @@ function renderStudioClips(clips) {
         : ['running', 'queued', 'rendering'].includes(status) && j.progress?.phase
           ? `phase ${j.progress.phase}/5`
           : status.replace(/_/g, ' ');
-    const actionEl = j.youtubeUrl
-      ? `<a href="${escHtml(j.youtubeUrl)}" target="_blank" rel="noopener">YouTube ↗</a>`
+    const actionEl = j.youtubeUrl && sanitizeHref(j.youtubeUrl) !== '#'
+      ? `<a href="${escHtml(sanitizeHref(j.youtubeUrl))}" target="_blank" rel="noopener noreferrer">YouTube ↗</a>`
       : status === 'error'
         ? `<div class="studio-clip-btns"><button type="button" class="btn-small" data-retry-clip="${escHtml(j.jobId)}">Retry</button><button type="button" class="btn-small btn-danger-subtle" data-delete-clip="${escHtml(j.jobId)}" title="Delete failed clip">×</button></div>`
         : `<span>${escHtml(statusLabel)}</span>`;
@@ -11389,17 +11495,15 @@ async function loadYtAutoSettings() {
     const studioGapEl = document.getElementById('studio-auto-gap-min');
     const modeEl = document.getElementById('yt-auto-publish-mode');
     const startEl = document.getElementById('yt-auto-start-hour');
-    const gapEl = document.getElementById('yt-auto-gap-hours');
     const regEl = document.getElementById('yt-auto-region');
     const bragEl = document.getElementById('yt-auto-brag-overlay');
     const optEl = document.getElementById('yt-auto-optimize-niches');
 
-    if (countEl) countEl.value = studioSettings?.dailyVideoLimit || s.dailyCount || 10;
-    if (studioUploadsEl) studioUploadsEl.value = studioSettings?.dailyUploadLimit || 6;
-    if (studioGapEl) studioGapEl.value = studioSettings?.uploadGapMinutes || 30;
+    if (countEl) countEl.value = studioSettings?.dailyVideoLimit ?? s.dailyCount ?? 10;
+    if (studioUploadsEl) studioUploadsEl.value = studioSettings?.dailyUploadLimit ?? 6;
+    if (studioGapEl) studioGapEl.value = studioSettings?.uploadGapMinutes ?? 120;
     if (modeEl) modeEl.value = s.publishMode || 'scheduled';
     if (startEl) startEl.value = String(studioSettings?.uploadStartHourIst ?? s.scheduleStartHourIst ?? 8);
-    if (gapEl) gapEl.value = String(s.scheduleGapHours ?? 2);
     if (regEl) regEl.value = s.regionCode || 'IN';
     if (bragEl) bragEl.checked = s.useBragOverlay !== false;
     if (optEl) optEl.checked = s.autoOptimizeNiches !== false;
@@ -11582,12 +11686,18 @@ function renderYtKpis(jobs = []) {
 
 async function saveYtAutoSettings() {
   try {
+    const dailyVideoLimit = Number(document.getElementById('yt-auto-count')?.value || 10);
+    const dailyUploadLimit = Number(document.getElementById('studio-auto-uploads')?.value || 6);
+    const uploadGapMinutes = Number(document.getElementById('studio-auto-gap-min')?.value || 120);
     const publishMode = document.getElementById('yt-auto-publish-mode')?.value || 'scheduled';
+    const uploadStartHourIst = Number(document.getElementById('yt-auto-start-hour')?.value ?? 8);
+    const scheduleGapHours = Math.min(6, Math.max(1, Math.round(uploadGapMinutes / 60)));
+
     const payload = {
-      dailyCount: Number(document.getElementById('yt-auto-count')?.value || 6),
+      dailyCount: dailyVideoLimit,
       publishMode,
-      scheduleStartHourIst: Number(document.getElementById('yt-auto-start-hour')?.value ?? 9),
-      scheduleGapHours: Number(document.getElementById('yt-auto-gap-hours')?.value ?? 2),
+      scheduleStartHourIst: uploadStartHourIst,
+      scheduleGapHours,
       regionCode: document.getElementById('yt-auto-region')?.value || 'IN',
       useBragOverlay: Boolean(document.getElementById('yt-auto-brag-overlay')?.checked),
       autoOptimizeNiches: Boolean(document.getElementById('yt-auto-optimize-niches')?.checked),
@@ -11597,10 +11707,10 @@ async function saveYtAutoSettings() {
     await apiFetch('/api/studio/settings', {
       method: 'POST',
       body: JSON.stringify({
-        dailyVideoLimit: Number(document.getElementById('yt-auto-count')?.value || 10),
-        dailyUploadLimit: Number(document.getElementById('studio-auto-uploads')?.value || 6),
-        uploadGapMinutes: Number(document.getElementById('studio-auto-gap-min')?.value || 30),
-        uploadStartHourIst: Number(document.getElementById('yt-auto-start-hour')?.value ?? 8),
+        dailyVideoLimit,
+        dailyUploadLimit,
+        uploadGapMinutes,
+        uploadStartHourIst,
         privacyStatus: publishMode === 'private_draft' ? 'private' : 'public',
       }),
     });
@@ -11825,6 +11935,7 @@ function renderYtShowcaseList() {
 }
 
 async function loadYtAutoJobs() {
+  const listEl = document.getElementById('yt-auto-history-list');
   try {
     const res = await apiFetch('/api/clips?limit=100');
     ytAutoJobsCache = res.jobs || [];
@@ -11900,24 +12011,28 @@ function renderYtAutoDetail(job) {
     };
   }
   if (ytLink) {
-    if (job.youtubeUrl) {
-      ytLink.href = job.youtubeUrl;
+    const safeYtUrl = sanitizeHref(job.youtubeUrl);
+    if (job.youtubeUrl && safeYtUrl !== '#') {
+      ytLink.href = safeYtUrl;
       ytLink.classList.remove('hidden');
     } else ytLink.classList.add('hidden');
   }
   if (dlLink) {
-    if (job.clipVideoUrl) {
-      dlLink.href = job.clipVideoUrl;
+    const safeClipUrl = sanitizeHref(job.clipVideoUrl);
+    if (job.clipVideoUrl && safeClipUrl !== '#') {
+      dlLink.href = safeClipUrl;
       dlLink.classList.remove('hidden');
     } else dlLink.classList.add('hidden');
   }
   if (player) {
-    if (job.clipVideoUrl) {
-      player.src = job.clipVideoUrl;
+    if (job.clipVideoUrl && sanitizeHref(job.clipVideoUrl) !== '#') {
+      player.src = sanitizeHref(job.clipVideoUrl);
       if (job.posterUrl) player.poster = job.posterUrl;
       player.classList.remove('hidden');
     } else {
+      player.pause();
       player.removeAttribute('src');
+      player.load();
       player.classList.add('hidden');
     }
   }

@@ -217,11 +217,11 @@ function parsePage(html, origin, rawHeaders = {}, pageUrl = '') {
   const blockingScriptSrcs = blockingScriptEls.map((el) => $(el).attr('src')).filter(Boolean).slice(0, 6);
   const cssLinkCount = $('link[rel="stylesheet"]').length;
 
-  // Mixed content
+  // Mixed content (check resource tags only, supporting single and double quotes)
   const mixedContent = [];
-  const srcRe = /(?:src|href)="(http:\/\/[^"]+)"/g;
+  const srcRe = /<(?:img|script|link|iframe|video|audio|source)\b[^>]*?\b(?:src|href)\s*=\s*(['"])(http:\/\/[^'"]+)\1/gi;
   let match;
-  while ((match = srcRe.exec(html))) mixedContent.push(match[1]);
+  while ((match = srcRe.exec(html))) mixedContent.push(match[2]);
 
   $('script, style, noscript, svg').remove();
   const bodyText = $('body').text().replace(/\s+/g, ' ').trim();
@@ -742,7 +742,7 @@ async function analyzeWithLLM(domain, url, audit) {
 }
 
 // ── Main audit pipeline ──────────────────────────────
-async function runAudit(originUrl, { skipLlm = false, keywords = [], crawlDeadlineMs = 90000 } = {}) {
+async function runAudit(originUrl, { skipLlm = false, keywords = [], crawlDeadlineMs = 45000 } = {}) {
   const u = normalizeUrl(originUrl);
   const origin = u.origin;
   const domain = u.hostname.replace(/^www\./, '');
@@ -1197,6 +1197,9 @@ async function createSite(userId, urlInput, opts = {}) {
       score: res.audit.score,
       breakdown: res.audit.breakdown,
       issues: res.audit.issues,
+      screamingFrogMatrix: res.audit.screamingFrogMatrix || [],
+      redirectTrace: res.audit.redirectTrace || [],
+      siteAccessible: res.siteAccessible,
       summary: res.audit.summary,
       recommendations: res.audit.recommendations,
       pagesFound: res.pagesFound,
@@ -1222,7 +1225,7 @@ async function createSite(userId, urlInput, opts = {}) {
 async function reAudit(userId, id) {
   const site = await getSite(userId, id);
   if (!site) throw new Error('Site not found');
-  const res = await runAudit(site.url, { keywords: site.keywords || [], crawlDeadlineMs: 110000 });
+  const res = await runAudit(site.url, { keywords: site.keywords || [], crawlDeadlineMs: 45000 });
   const updated = {
     title: res.home.title || res.domain,
     lastScore: res.audit.score,
@@ -1230,6 +1233,9 @@ async function reAudit(userId, id) {
       score: res.audit.score,
       breakdown: res.audit.breakdown,
       issues: res.audit.issues,
+      screamingFrogMatrix: res.audit.screamingFrogMatrix || [],
+      redirectTrace: res.audit.redirectTrace || [],
+      siteAccessible: res.siteAccessible,
       summary: res.audit.summary,
       recommendations: res.audit.recommendations,
       pagesFound: res.pagesFound,
@@ -1322,7 +1328,7 @@ async function updateSiteSettings(userId, id, { reAuditEnabled, reAuditIntervalH
 // CONCURRENTLY (up to `limit` in flight) so multiple 300-page crawls + LLM
 // calls run in parallel across the Gemini/OpenRouter key pools. One-failure
 // doesn't block the rest; inProgress + 30-min stall guard prevents double work.
-async function processDueReAudits(limit = 2) {
+async function processDueReAudits(limit = 1) {
   let due;
   try {
     due = await PUMP_COLL().where('enabled', '==', true).where('nextDueAt', '<=', Date.now()).orderBy('nextDueAt', 'asc').limit(limit).get();
@@ -1498,6 +1504,7 @@ For each: a bold fix with expected score boost, e.g.:
         ],
         temperature: 0.3,
         max_tokens: 700,
+        jsonMode: false,
       },
       {
         messages: [
@@ -1515,6 +1522,7 @@ For the TOP 6 FAIL/WARN issues found, one line each:
         ],
         temperature: 0.3,
         max_tokens: 800,
+        jsonMode: false,
       },
       {
         messages: [
@@ -1534,9 +1542,10 @@ One single crisp, bold, executable action.`,
         ],
         temperature: 0.3,
         max_tokens: 500,
+        jsonMode: false,
       },
     ];
-    const panelResults = await callLLMParallel(panelTasks, { role: 'seo', persona: 'builder', concurrencyPerKey: 2, model: 'gemini-3.8-flash' });
+    const panelResults = await callLLMParallel(panelTasks, { role: 'seo', persona: 'builder', concurrencyPerKey: 2, model: 'gemini-3.8-flash', jsonMode: false });
     const text = panelResults.map((r) => (r && r.text ? r.text.trim() : '')).filter(Boolean).join('\n\n');
 
     const sid = await ensureChatSession(userId, site);
@@ -1611,7 +1620,8 @@ Your primary role:
       { role: 'system', content: systemPrompt },
       ...recent.filter((m) => m.role === 'user' || m.role === 'assistant').map((m) => ({ role: m.role, content: m.content })),
     ],
-  }], { role: 'seo', persona: 'builder', concurrencyPerKey: 2, model: 'gemini-3.8-flash' });
+    jsonMode: false,
+  }], { role: 'seo', persona: 'builder', concurrencyPerKey: 2, model: 'gemini-3.8-flash', jsonMode: false });
   const text = (fb[0] && fb[0].text) || '';
   const model = fb[0] && fb[0].model;
 
@@ -1799,7 +1809,9 @@ function generateSeoReport(site) {
   const sc = typeof a.score === 'number' ? a.score : null;
   const scolor = sc == null ? '#64748b' : sc >= 70 ? '#16a34a' : sc >= 50 ? '#d97706' : '#dc2626';
   const sc_count = (a.crawl && typeof a.crawl.crawled === 'number') ? a.crawl.crawled : null;
-  const sc_cap = (a.crawl && typeof a.crawl.requested === 'number') ? a.crawl.requested : null;
+  const sc_cap = (a.crawl && typeof a.crawl.requested === 'number')
+    ? a.crawl.requested
+    : (a.crawl && typeof a.crawl.discovered === 'number' ? a.crawl.discovered : null);
   const sc_took = (a.crawl && typeof a.crawl.tookMs === 'number') ? a.crawl.tookMs : null;
 
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"/><title>SEO Report — ${escXml(site.domain || site.url)}</title></head><body style="margin:0;background:#f1f5f9;font-family:'Segoe UI',system-ui,sans-serif;color:#111827;">

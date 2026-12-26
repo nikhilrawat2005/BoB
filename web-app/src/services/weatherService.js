@@ -79,12 +79,21 @@ const WMO = {
 
 const CACHE = new Map();
 const CACHE_TTL = 30 * 60 * 1000; // 30 min
+const MAX_CACHE_ENTRIES = 100;
 
 async function cached(key, fn) {
+  const now = Date.now();
   const hit = CACHE.get(key);
-  if (hit && hit.expires > Date.now()) return hit.value;
+  if (hit && hit.expires > now) return hit.value;
   const value = await fn();
-  CACHE.set(key, { value, expires: Date.now() + CACHE_TTL });
+  for (const [k, v] of CACHE.entries()) {
+    if (v.expires <= now) CACHE.delete(k);
+  }
+  while (CACHE.size >= MAX_CACHE_ENTRIES) {
+    const oldest = CACHE.keys().next().value;
+    CACHE.delete(oldest);
+  }
+  CACHE.set(key, { value, expires: now + CACHE_TTL });
   return value;
 }
 
@@ -132,8 +141,7 @@ async function resolveCity(cityName) {
     console.warn('[Weather] Geocoding fallback failed:', err.message);
   }
 
-  const def = CITY_COORDS['new delhi'];
-  return { lat: def.lat, lon: def.lon, name: cityName };
+  throw new Error(`Could not resolve coordinates for unknown city "${cityName}"`);
 }
 
 /**

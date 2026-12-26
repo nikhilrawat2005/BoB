@@ -7,6 +7,7 @@ COPY src/worker/package.json ./
 RUN npm install --omit=dev
 
 # Copy worker server code
+COPY src/worker/testerCore.js ./
 COPY src/worker/testerWorkerServer.js ./
 
 ENV PORT=10000

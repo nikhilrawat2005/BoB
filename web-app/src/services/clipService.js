@@ -24,6 +24,31 @@ const GITHUB_REPO = process.env.GITHUB_REPO || 'nikhilrawat2005/BoB';
 const GITHUB_BRANCH = process.env.GITHUB_BRANCH || 'main';
 const GITHUB_CLIP_WORKFLOW = process.env.GITHUB_CLIP_WORKFLOW || 'youtube-clipper.yml';
 
+async function fetchWithTimeout(url, options = {}, timeoutMs = 25000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await httpFetch(url, { ...options, signal: controller.signal });
+  } catch (err) {
+    if (err?.name === 'AbortError') {
+      throw new Error(`Fetch timed out after ${Math.round(timeoutMs / 1000)}s`);
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function withTimeout(promise, ms, label = 'operation') {
+  let timer;
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`${label} timed out after ${Math.round(ms / 1000)}s`)), ms);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
+
 async function saveClipJob(job) {
   const stamped = { ...job, updatedAt: new Date().toISOString() };
   if (db && stamped.userId && stamped.jobId) {
@@ -337,7 +362,7 @@ async function uploadClipJob(userId, jobId) {
   const conn = await youtubeUpload.getConnectionStatus(userId);
   if (!conn.connected) throw new Error('YouTube channel is not connected.');
 
-  const vidRes = await httpFetch(job.clipVideoUrl);
+  const vidRes = await fetchWithTimeout(job.clipVideoUrl, {}, 25000);
   if (!vidRes.ok) throw new Error(`Failed to fetch rendered clip (${vidRes.status})`);
   const videoBuffer = Buffer.from(await vidRes.arrayBuffer());
 
@@ -424,6 +449,7 @@ async function cleanupUploadedClipAssets(userId) {
  * 3. Dispatches clip jobs for each video
  */
 async function runDailyDiscoveryAndClip(userId, baseUrl, opts = {}) {
+  const deadlineMs = Date.now() + 48000;
   if (db && userId && !opts.force) {
     try {
       const studioSnap = await db.collection('studioLoops').doc(userId).get();
@@ -442,13 +468,18 @@ async function runDailyDiscoveryAndClip(userId, baseUrl, opts = {}) {
   try {
     const conn = await youtubeUpload.getConnectionStatus(userId);
     if (conn.connected) {
-      auditReport = await youtubeAudit.auditRecentUploads(userId);
+      auditReport = await withTimeout(youtubeAudit.auditRecentUploads(userId), 10000, 'pre-run audit');
     }
   } catch (err) {
     console.warn('[clipService] pre-run audit skipped:', err.message);
   }
 
-  const { settings, videos } = await youtubeTrending.findDailyTrendingVideos(userId, opts);
+  const discoveryTimeoutMs = Math.max(5000, deadlineMs - Date.now() - 12000);
+  const { settings, videos } = await withTimeout(
+    youtubeTrending.findDailyTrendingVideos(userId, opts),
+    discoveryTimeoutMs,
+    'trending discovery'
+  );
   const publishMode = settings.publishMode || 'scheduled';
   const startHourIst = settings.scheduleStartHourIst ?? 9;
   const gapHours = settings.scheduleGapHours ?? 2;
@@ -457,23 +488,32 @@ async function runDailyDiscoveryAndClip(userId, baseUrl, opts = {}) {
   const skipped = [];
   for (let i = 0; i < videos.length; i += 1) {
     const v = videos[i];
+    const remainingMs = deadlineMs - Date.now();
+    if (remainingMs < 3500) {
+      skipped.push({ videoId: v.videoId || null, url: v.url || null, error: 'Time budget (50s) reached' });
+      continue;
+    }
     const slot = publishMode === 'scheduled'
       ? computeStaggeredPublishAt(i, startHourIst, gapHours)
       : { publishAtIso: null, slotLabel: null };
     try {
-      const job = await startClipJob(
-        userId,
-        {
-          sourceUrl: v.url,
-          title: v.title,
-          niche: v.niche,
-          publishMode,
-          privacyStatus: publishMode === 'private_draft' ? 'private' : settings.privacyStatus,
-          scheduledPublishAt: slot.publishAtIso,
-          scheduleSlotLabel: slot.slotLabel,
-          useBragOverlay: settings.useBragOverlay,
-        },
-        baseUrl
+      const job = await withTimeout(
+        startClipJob(
+          userId,
+          {
+            sourceUrl: v.url,
+            title: v.title,
+            niche: v.niche,
+            publishMode,
+            privacyStatus: publishMode === 'private_draft' ? 'private' : settings.privacyStatus,
+            scheduledPublishAt: slot.publishAtIso,
+            scheduleSlotLabel: slot.slotLabel,
+            useBragOverlay: settings.useBragOverlay,
+          },
+          baseUrl
+        ),
+        remainingMs,
+        `startClipJob(${v.videoId || i})`
       );
       jobs.push(job);
     } catch (err) {
@@ -1320,7 +1360,7 @@ async function handleWorkerWebhook(body = {}, webhookBaseUrl = '') {
       return { ok: true, skipped: true, reason: 'YouTube channel not connected' };
     }
 
-    const vidRes = await httpFetch(clipVideoUrl);
+    const vidRes = await fetchWithTimeout(clipVideoUrl, {}, 25000);
     if (!vidRes.ok) throw new Error(`Failed to fetch rendered clip for upload (${vidRes.status})`);
     const videoBuffer = Buffer.from(await vidRes.arrayBuffer());
 
@@ -1520,6 +1560,11 @@ async function retryClipJob(userId, jobId, baseUrl = '') {
     status: 'queued',
     error: null,
     finishedAt: null,
+    youtubeVideoId: null,
+    youtubeUrl: null,
+    clipVideoUrl: null,
+    renderedAt: null,
+    deferUpload: false,
     progress: { phase: 0, label: 'Requeued — dispatching 16GB runner...', done: 0, total: 5 },
     startedAt: new Date().toISOString(),
     retryCount: Number(job.retryCount || 0) + 1,

@@ -122,15 +122,15 @@ async function buildContext(userId, routine) {
 
   if (routine.workspace === 'market') {
     try {
-      const n = await news.getNews();
-      if (n && n.articles && n.articles.length) {
-        parts.push(`TOP NEWS:\n${n.articles.slice(0, 5).map(a => `- ${a.title} (${a.source || ''})`).join('\n')}`);
+      const n = await news.getNews('top', 5);
+      if (Array.isArray(n) && n.length) {
+        parts.push(`TOP NEWS:\n${n.slice(0, 5).map(a => `- ${a.title}`).join('\n')}`);
       }
     } catch (e) { parts.push('(news fetch failed)'); }
     try {
       const q = await stocks.getQuotes();
-      if (q && q.quotes && q.quotes.length) {
-        parts.push(`STOCKS:\n${q.quotes.map(s => `- ${s.symbol || s.name}: ${s.price}${s.changePct ? ' (' + s.changePct + '%)' : ''}`).join('\n')}`);
+      if (Array.isArray(q) && q.length) {
+        parts.push(`STOCKS:\n${q.map(s => `- ${s.symbol || s.name}: ${s.price}${s.changePct != null ? ' (' + s.changePct.toFixed(2) + '%)' : ''}`).join('\n')}`);
       }
     } catch (e) { parts.push('(stocks fetch failed)'); }
   }

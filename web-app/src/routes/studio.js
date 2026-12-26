@@ -1,8 +1,33 @@
 const express = require('express');
+const crypto = require('crypto');
 const { requireAuth } = require('../middleware/auth');
 const studioService = require('../services/studioService');
 
 const router = express.Router();
+
+function isValidSecret(allowedSecrets, incoming) {
+  const token = String(incoming || '').trim();
+  if (!token || !allowedSecrets.length) return false;
+  const tokenDigest = crypto.createHash('sha256').update(token).digest();
+  let matched = false;
+  for (const secret of allowedSecrets) {
+    const secretDigest = crypto.createHash('sha256').update(secret).digest();
+    if (crypto.timingSafeEqual(tokenDigest, secretDigest)) {
+      matched = true;
+    }
+  }
+  return matched;
+}
+
+function requireCronOrAuth(req, res, next) {
+  const cronSecret = String(process.env.CRON_SECRET || '').trim();
+  const provided = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
+  if (cronSecret) {
+    if (isValidSecret([cronSecret], provided)) return next();
+    return res.status(401).json({ error: 'Unauthorized cron trigger' });
+  }
+  return requireAuth(req, res, next);
+}
 
 function getRequestBaseUrl(req) {
   if (process.env.PUBLIC_BOB_BASE_URL) {
@@ -22,11 +47,6 @@ function fail(res, err, status = 500) {
 // call it with the shared CRON_SECRET. It ticks every enabled studio loop.
 async function handleCronTick(req, res) {
   try {
-    const cronSecret = (process.env.CRON_SECRET || '').trim();
-    const provided = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
-    if (cronSecret && provided !== cronSecret) {
-      return res.status(401).json({ error: 'Unauthorized cron trigger' });
-    }
     const userId = req.body?.userId || req.query?.userId || '';
     if (userId) {
       const result = await studioService.runLoopTick(userId, getRequestBaseUrl(req));
@@ -39,8 +59,8 @@ async function handleCronTick(req, res) {
   }
 }
 
-router.post('/cron-tick', handleCronTick);
-router.get('/cron-tick', handleCronTick);
+router.post('/cron-tick', requireCronOrAuth, handleCronTick);
+router.get('/cron-tick', requireCronOrAuth, handleCronTick);
 
 router.use(requireAuth);
 

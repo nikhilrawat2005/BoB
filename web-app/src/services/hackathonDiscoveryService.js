@@ -19,11 +19,11 @@
 //   autoExpireDiscovery → remove cards whose registration deadline passed
 // ---------------------------------------------------------------------------
 
-const fetch = require('node-fetch');
 const cheerio = require('cheerio');
 const { db } = require('../config/firebase');
 const { callLLM, strongModelName } = require('./llmService');
 const hackathonService = require('./hackathonService');
+const crawler = require('./crawlerService');
 
 // ── Constants ────────────────────────────────────────────
 const DISCOVERY_INTERVAL_MS = 4 * 24 * 60 * 60 * 1000; // 4 days
@@ -90,18 +90,13 @@ function makeFetchHeaders() {
   };
 }
 
-async function safeFetch(url, timeoutMs = SCRAPE_TIMEOUT) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const res = await fetch(url, { headers: makeFetchHeaders(), signal: controller.signal });
-    clearTimeout(timer);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return await res.text();
-  } catch (e) {
-    clearTimeout(timer);
-    throw e;
-  }
+async function safeFetch(url, timeoutMs = SCRAPE_TIMEOUT, extraHeaders = {}) {
+  await crawler.validatePublicUrl(url);
+  const res = await crawler.fetchWithTimeout(url, {
+    headers: { ...makeFetchHeaders(), ...extraHeaders },
+  }, timeoutMs);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.text;
 }
 
 // ── Platform scrapers ─────────────────────────────────────
@@ -114,32 +109,22 @@ async function scrapeDevpost() {
   try {
     // 1. First attempt: Devpost public JSON API
     const apiUrl = 'https://devpost.com/api/hackathons?challenge_type[]=online&status[]=open';
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), SCRAPE_TIMEOUT);
-    const res = await fetch(apiUrl, {
-      headers: {
-        ...makeFetchHeaders(),
-        'Accept': 'application/json, text/javascript, */*; q=0.01',
-        'X-Requested-With': 'XMLHttpRequest',
-      },
-      signal: controller.signal,
+    const rawJson = await safeFetch(apiUrl, SCRAPE_TIMEOUT, {
+      'Accept': 'application/json, text/javascript, */*; q=0.01',
+      'X-Requested-With': 'XMLHttpRequest',
     });
-    clearTimeout(timer);
-
-    if (res.ok) {
-      const data = await res.json();
-      const rawHacks = data.hackathons || [];
-      for (const h of rawHacks) {
-        if (h.title && h.url) {
-          items.push({
-            title: h.title,
-            link: h.url,
-            prize: h.prize_amount ? stripHtml(String(h.prize_amount)) : '',
-            deadlineText: h.submission_period_dates || '',
-            tags: (h.themes || []).map(t => t.name || t).filter(Boolean),
-            platform: 'devpost',
-          });
-        }
+    const data = JSON.parse(rawJson);
+    const rawHacks = data.hackathons || [];
+    for (const h of rawHacks) {
+      if (h.title && h.url) {
+        items.push({
+          title: h.title,
+          link: h.url,
+          prize: h.prize_amount ? stripHtml(String(h.prize_amount)) : '',
+          deadlineText: h.submission_period_dates || '',
+          tags: (h.themes || []).map(t => t.name || t).filter(Boolean),
+          platform: 'devpost',
+        });
       }
     }
   } catch (e) {
@@ -194,37 +179,27 @@ async function scrapeUnstop() {
   try {
     // 1. First attempt: Unstop public API
     const apiUrl = 'https://unstop.com/api/public/opportunity/search-result?opportunity=hackathons&per_page=20';
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), SCRAPE_TIMEOUT);
-    const res = await fetch(apiUrl, {
-      headers: {
-        ...makeFetchHeaders(),
-        'Accept': 'application/json',
-      },
-      signal: controller.signal,
+    const rawJson = await safeFetch(apiUrl, SCRAPE_TIMEOUT, {
+      'Accept': 'application/json',
     });
-    clearTimeout(timer);
+    const json = JSON.parse(rawJson);
+    const rawList = json.data?.data || json.data || [];
+    for (const op of rawList) {
+      const title = op.title || op.name;
+      if (!title) continue;
+      const slug = op.public_url || op.seo_url || (op.slug ? `https://unstop.com/${op.slug}` : '');
+      const prize = op.prizes?.length ? String(op.prizes[0]?.prize_amount || op.prizes[0]?.title || '') : (op.prize || '');
+      const deadline = op.regn_end_date || op.reg_end_date || op.deadline || '';
+      const tags = Array.isArray(op.filters) ? op.filters.map(f => f.name || f).filter(Boolean) : [];
 
-    if (res.ok) {
-      const json = await res.json();
-      const rawList = json.data?.data || json.data || [];
-      for (const op of rawList) {
-        const title = op.title || op.name;
-        if (!title) continue;
-        const slug = op.public_url || op.seo_url || (op.slug ? `https://unstop.com/${op.slug}` : '');
-        const prize = op.prizes?.length ? String(op.prizes[0]?.prize_amount || op.prizes[0]?.title || '') : (op.prize || '');
-        const deadline = op.regn_end_date || op.reg_end_date || op.deadline || '';
-        const tags = Array.isArray(op.filters) ? op.filters.map(f => f.name || f).filter(Boolean) : [];
-
-        items.push({
-          title,
-          link: slug.startsWith('http') ? slug : `https://unstop.com/${slug}`,
-          prize,
-          deadlineText: deadline,
-          tags,
-          platform: 'unstop',
-        });
-      }
+      items.push({
+        title,
+        link: slug.startsWith('http') ? slug : `https://unstop.com/${slug}`,
+        prize,
+        deadlineText: deadline,
+        tags,
+        platform: 'unstop',
+      });
     }
   } catch (e) {
     console.warn('[HackDiscovery] Unstop API failed, falling back to HTML:', e.message);
@@ -296,31 +271,42 @@ async function scrapeDevfolio() {
       } catch (e) { /* skip */ }
     });
 
-    // Fallback: script-tag JSON
+    // Fallback: script-tag JSON (__NEXT_DATA__ or bounded script JSON)
     if (items.length === 0) {
-      $('script').each((_, el) => {
+      const nextScript = $('script#__NEXT_DATA__').html();
+      const candidateScripts = nextScript ? [nextScript] : [];
+      if (!nextScript) {
+        $('script').each((_, el) => {
+          const t = $(el).html() || '';
+          if (t.includes('"hackathons"') && t.length < 300000) candidateScripts.push(t);
+        });
+      }
+      for (const text of candidateScripts) {
         try {
-          const text = $(el).html() || '';
-          if (!text.includes('hackathon')) return;
-          const match = text.match(/\{.*"hackathons".*\}/s);
-          if (match) {
-            const data = JSON.parse(match[0]);
-            const hacks = data.hackathons || data.data?.hackathons || [];
-            hacks.forEach((h) => {
-              if (h.name || h.title) {
-                items.push({
-                  title: h.name || h.title,
-                  link: h.url || `https://${h.slug}.devfolio.co`,
-                  prize: h.prize || '',
-                  deadlineText: h.ends_at || h.registration_ends_at || '',
-                  tags: (h.tags || []),
-                  platform: 'devfolio',
-                });
-              }
-            });
+          let data = null;
+          if (text.trim().startsWith('{')) {
+            data = JSON.parse(text.trim());
+          } else {
+            const match = text.match(/\{[^{}]*"hackathons"\s*:\s*\[[\s\S]*?\]\s*[^{}]*\}/);
+            if (match) data = JSON.parse(match[0]);
           }
+          if (!data) continue;
+          const hacks = data.hackathons || data.data?.hackathons || data.props?.pageProps?.hackathons || [];
+          hacks.forEach((h) => {
+            if (h && (h.name || h.title)) {
+              items.push({
+                title: h.name || h.title,
+                link: h.url || `https://${h.slug}.devfolio.co`,
+                prize: h.prize || '',
+                deadlineText: h.ends_at || h.registration_ends_at || '',
+                tags: (h.tags || []),
+                platform: 'devfolio',
+              });
+            }
+          });
+          if (items.length > 0) break;
         } catch (e) { /* skip */ }
-      });
+      }
     }
   } catch (e) {
     console.warn('[HackDiscovery] Devfolio scrape failed:', e.message);
@@ -393,7 +379,7 @@ Reply with ONLY a JSON array of numbers representing the indices (1-based) of ha
 async function fetchPageSnippet(url) {
   if (!url || !url.startsWith('http')) return '';
   try {
-    const html = await safeFetch(url, 9000);
+    const html = await safeFetch(url, 6000);
     const $ = cheerio.load(html);
     $('script, style, nav, footer, header, noscript, svg').remove();
 
@@ -407,6 +393,12 @@ async function fetchPageSnippet(url) {
   } catch (e) {
     return '';
   }
+}
+
+function parseFiniteDateMs(v) {
+  if (!v) return null;
+  const ms = new Date(v).getTime();
+  return Number.isFinite(ms) ? ms : null;
 }
 
 // ── LLM Summarizer ────────────────────────────────────────
@@ -485,9 +477,9 @@ Generate JSON with these exact fields:
       tags: (parsed.tags && parsed.tags.length) ? parsed.tags : item.tags.slice(0, 4),
       teamSize: parsed.teamSize || '1-4 Members',
       eligibility: parsed.eligibility || 'Open to all developers & students',
-      registrationDeadline: parsed.registrationDeadline ? new Date(parsed.registrationDeadline).getTime() : null,
-      startDate: parsed.startDate ? new Date(parsed.startDate).getTime() : null,
-      endDate: parsed.endDate ? new Date(parsed.endDate).getTime() : null,
+      registrationDeadline: parseFiniteDateMs(parsed.registrationDeadline),
+      startDate: parseFiniteDateMs(parsed.startDate),
+      endDate: parseFiniteDateMs(parsed.endDate),
     };
   } catch (e) {
     console.warn(`[HackDiscovery] Enrich failed for "${item.title}":`, e.message);
@@ -574,12 +566,45 @@ async function runDiscovery(userId, force = false) {
   // 5. Limit to top MAX_CARDS
   const toAdd = llmFiltered.slice(0, MAX_CARDS);
 
-  // 6. Enrich each item (LLM summary + structured data)
-  const enriched = [];
-  for (const item of toAdd) {
-    const rich = await enrichItem(item);
-    enriched.push(rich);
-  }
+  // 6. Enrich items concurrently with a budget cap so discovery fits inside 60s
+  const ENRICH_CONCURRENCY = 3;
+  const ENRICH_BUDGET_MS = 35000;
+  const enrichStart = Date.now();
+  const enriched = new Array(toAdd.length);
+  let cursor = 0;
+
+  const fallbackEnrich = (item) => ({
+    ...item,
+    summary: `${item.title} — Software engineering & hackathon challenge on ${item.platform}.`,
+    whatToBuild: `Build and deploy an innovative software application or tool related to ${item.tags.join(', ') || 'CSE'}.`,
+    prize: stripHtml(item.prize || '') || 'Prizes & Recognition',
+    prizeBasis: 'Evaluated on innovation, working implementation, and demo quality.',
+    hasCertificates: true,
+    certificatesInfo: 'Participation certificate usually provided upon verified submission.',
+    fee: 'Free Entry',
+    mode: 'online',
+    location: 'Virtual / Online',
+    seatsStatus: 'Open',
+    tags: item.tags.length ? item.tags.slice(0, 4) : ['Web Dev', 'AI/ML'],
+    teamSize: '1-4 Members',
+    eligibility: 'Open to developers & students',
+    registrationDeadline: null,
+    startDate: null,
+    endDate: null,
+  });
+
+  const enrichWorker = async () => {
+    while (cursor < toAdd.length) {
+      const idx = cursor++;
+      const item = toAdd[idx];
+      if (Date.now() - enrichStart >= ENRICH_BUDGET_MS) {
+        enriched[idx] = fallbackEnrich(item);
+        continue;
+      }
+      enriched[idx] = await enrichItem(item);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(ENRICH_CONCURRENCY, toAdd.length) }, () => enrichWorker()));
 
   // 7. Save to Firestore
   const coll = discoveryColl(userId);
@@ -631,16 +656,20 @@ async function runDiscovery(userId, force = false) {
   return { added: enriched.length, nextRunAt: now + DISCOVERY_INTERVAL_MS };
 }
 
-// ── List Discovery ────────────────────────────────────────
+// ── List Discovery (read-only; filters expired items in memory) ──
 async function listDiscovery(userId) {
-  await autoExpireDiscovery(userId); // cleanup expired before listing
-  // Use single where clause to avoid composite index requirement,
-  // then sort and limit in memory
+  const now = Date.now();
   const snap = await discoveryColl(userId)
     .where('status', '==', 'new')
     .get();
 
-  const items = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  const items = snap.docs
+    .map((d) => ({ id: d.id, ...d.data() }))
+    .filter((item) => {
+      if (item.registrationDeadline && item.registrationDeadline < now) return false;
+      if (!item.registrationDeadline && item.discoveredAt && (now - item.discoveredAt) > 8 * 24 * 60 * 60 * 1000) return false;
+      return true;
+    });
   // Sort by newest first, limit to MAX_CARDS
   items.sort((a, b) => (b.discoveredAt || 0) - (a.discoveredAt || 0));
   return items.slice(0, MAX_CARDS);
@@ -706,29 +735,30 @@ async function autoExpireDiscovery(userId) {
     .where('status', '==', 'new')
     .get();
 
-  const batch = db.batch();
-  let expiredCount = 0;
+  const toDeleteRefs = [];
 
   for (const doc of snap.docs) {
     const item = doc.data();
     // Expire if registration deadline passed
     if (item.registrationDeadline && item.registrationDeadline < now) {
-      batch.delete(doc.ref);
-      expiredCount++;
-    }
-    // Also expire if it's been in the list for > 8 days without interaction
-    if (!item.registrationDeadline && item.discoveredAt && (now - item.discoveredAt) > 8 * 24 * 60 * 60 * 1000) {
-      batch.delete(doc.ref);
-      expiredCount++;
+      toDeleteRefs.push(doc.ref);
+    } else if (!item.registrationDeadline && item.discoveredAt && (now - item.discoveredAt) > 8 * 24 * 60 * 60 * 1000) {
+      // Also expire if it's been in the list for > 8 days without interaction
+      toDeleteRefs.push(doc.ref);
     }
   }
 
-  if (expiredCount > 0) {
+  for (let i = 0; i < toDeleteRefs.length; i += 450) {
+    const batch = db.batch();
+    toDeleteRefs.slice(i, i + 450).forEach((ref) => batch.delete(ref));
     await batch.commit();
-    console.log(`[HackDiscovery] Auto-expired ${expiredCount} cards for user ${userId}`);
   }
 
-  return { expired: expiredCount };
+  if (toDeleteRefs.length > 0) {
+    console.log(`[HackDiscovery] Auto-expired ${toDeleteRefs.length} cards for user ${userId}`);
+  }
+
+  return { expired: toDeleteRefs.length };
 }
 
 // ── Get meta info (for frontend to know last/next run time) ──

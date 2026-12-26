@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -58,6 +58,21 @@ export default function ReelNodeReaderModal({
   const [askInput, setAskInput] = useState('');
   const [asking, setAsking] = useState(false);
   const [askAnswer, setAskAnswer] = useState('');
+  const notesTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (notesTimerRef.current) {
+        clearTimeout(notesTimerRef.current);
+        notesTimerRef.current = null;
+      }
+      if (copyTimerRef.current) {
+        clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!nodeId) {
@@ -115,7 +130,11 @@ export default function ReelNodeReaderModal({
       const res = await updateReelNode(node.id, { userNotes: notes });
       setDetail((prev) => (prev ? { ...prev, node: res.node } : prev));
       setNotesSavedLabel('Saved');
-      setTimeout(() => setNotesSavedLabel(''), 1800);
+      if (notesTimerRef.current) clearTimeout(notesTimerRef.current);
+      notesTimerRef.current = setTimeout(() => {
+        notesTimerRef.current = null;
+        setNotesSavedLabel('');
+      }, 1800);
     } catch (err: any) {
       Alert.alert('Save Failed', err.message || 'Could not save notes.');
     } finally {
@@ -323,7 +342,11 @@ export default function ReelNodeReaderModal({
                           onPress={async () => {
                             await Clipboard.setStringAsync(sn.code || '');
                             setCopiedCodeIdx(idx);
-                            setTimeout(() => setCopiedCodeIdx((cur) => (cur === idx ? null : cur)), 1500);
+                            if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+                            copyTimerRef.current = setTimeout(() => {
+                              copyTimerRef.current = null;
+                              setCopiedCodeIdx((cur) => (cur === idx ? null : cur));
+                            }, 1500);
                           }}
                         >
                           <Text style={styles.copyBtnText}>

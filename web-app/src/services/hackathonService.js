@@ -87,10 +87,29 @@ async function parseFromText(userId, rawText) {
   };
 }
 
+function toFiniteTs(v) {
+  if (v === null || v === undefined || v === '') return null;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  const s = String(v).trim();
+  if (!s) return null;
+  const n = /^\d+$/.test(s) ? Number(s) : new Date(s).getTime();
+  return Number.isFinite(n) ? n : null;
+}
+
 // ── CRUD ─────────────────────────────────────────────────
 async function createHackathon(userId, { title, link, source, startDate, endDate, mode = 'unknown', prize = '', description = '', rules = [], participating = false, tracking = true }) {
   const cleanLink = String(link || '').trim();
-  const name = (title || '').trim() || (cleanLink ? new URL(cleanLink).hostname.replace(/^www\./, '') : 'Untitled Hackathon');
+  let fallbackName = 'Untitled Hackathon';
+  if (cleanLink) {
+    try {
+      fallbackName = new URL(cleanLink.startsWith('http') ? cleanLink : `https://${cleanLink}`).hostname.replace(/^www\./, '');
+    } catch {
+      fallbackName = cleanLink.slice(0, 80);
+    }
+  }
+  const name = (title || '').trim() || fallbackName;
+  const parsedStart = toFiniteTs(startDate);
+  const parsedEnd = toFiniteTs(endDate);
   const ref = coll(userId).doc();
   const now = nowTs();
   const hack = {
@@ -98,15 +117,15 @@ async function createHackathon(userId, { title, link, source, startDate, endDate
     title: name,
     link: cleanLink,
     source: source || detectSource(cleanLink, name),
-    startDate: startDate ? Number(startDate) : null,
-    endDate: endDate ? Number(endDate) : null,
+    startDate: parsedStart,
+    endDate: parsedEnd,
     mode: mode || 'unknown',
     prize: prize || '',
     description: description || '',
     rules: Array.isArray(rules) ? rules : [],
     winners: '',
     notes: '',
-    status: statusFromDates(startDate ? Number(startDate) : null, endDate ? Number(endDate) : null),
+    status: statusFromDates(parsedStart, parsedEnd),
     tracking: Boolean(tracking),
     participating: Boolean(participating),
     pastParticipation: false,
@@ -146,28 +165,28 @@ async function getHackathon(userId, hackId) {
 async function listHackathons(userId) {
   const snap = await coll(userId).orderBy('createdAt', 'desc').get();
   const hacks = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-  const now = Date.now();
   for (const h of hacks) {
     const st = statusFromDates(h.startDate, h.endDate);
-    if (st !== h.status) {
-      h.status = st;
-      await coll(userId).doc(h.id).set({ status: st }, { merge: true });
-    }
+    h.status = st;
     h.statusColor = st === 'ended' ? 'grey' : (h.participating || h.pastParticipation ? 'green' : 'amber');
   }
   return hacks;
 }
 
 async function updateHackathon(userId, hackId, patch = {}) {
+  const existing = await getHackathon(userId, hackId);
+  if (!existing) return null;
+
   const allowed = ['title', 'link', 'source', 'startDate', 'endDate', 'mode', 'prize', 'description', 'rules', 'winners', 'notes', 'participating', 'pastParticipation', 'tracking', 'status'];
   const clean = {};
   for (const k of allowed) {
     if (k in patch) clean[k] = patch[k];
   }
+  if ('startDate' in clean) clean.startDate = toFiniteTs(clean.startDate);
+  if ('endDate' in clean) clean.endDate = toFiniteTs(clean.endDate);
   if ('endDate' in clean || 'startDate' in clean) {
-    const h = await getHackathon(userId, hackId);
-    const sd = clean.startDate !== undefined ? clean.startDate : (h ? h.startDate : null);
-    const ed = clean.endDate !== undefined ? clean.endDate : (h ? h.endDate : null);
+    const sd = clean.startDate !== undefined ? clean.startDate : existing.startDate;
+    const ed = clean.endDate !== undefined ? clean.endDate : existing.endDate;
     clean.status = statusFromDates(sd, ed);
   }
   clean.updatedAt = nowTs();
@@ -309,22 +328,22 @@ TODAY'S DATE: ${todayStr}. If the page shows multiple years (e.g. 2024, 2025, 20
   // Prevents a 2025 historical edition from overwriting the user's 2026 dates.
   const nowMs = Date.now();
   if (extracted?.startDate) {
-    const scrapedStart = new Date(extracted.startDate).getTime();
+    const scrapedStart = toFiniteTs(extracted.startDate);
     const userStart = h.startDate || 0;
-    // Accept scraped date only if it's upcoming/today OR user had no date set
-    if (!userStart || scrapedStart >= nowMs - 24 * 60 * 60 * 1000) {
+    // Accept scraped date only if valid and upcoming/today OR user had no date set
+    if (scrapedStart !== null && (!userStart || scrapedStart >= nowMs - 24 * 60 * 60 * 1000)) {
       patch.startDate = scrapedStart;
-    } else {
+    } else if (scrapedStart !== null) {
       console.log(`refreshKnowledge: ignoring stale scraped startDate ${extracted.startDate} (user has ${new Date(userStart).toISOString().slice(0,10)})`);
     }
   }
   if (extracted?.endDate) {
-    const scrapedEnd = new Date(extracted.endDate).getTime();
+    const scrapedEnd = toFiniteTs(extracted.endDate);
     const userEnd = h.endDate || 0;
-    // Accept scraped end date only if it's in the future OR user had none
-    if (!userEnd || scrapedEnd >= nowMs) {
+    // Accept scraped end date only if valid and in the future OR user had none
+    if (scrapedEnd !== null && (!userEnd || scrapedEnd >= nowMs)) {
       patch.endDate = scrapedEnd;
-    } else {
+    } else if (scrapedEnd !== null) {
       console.log(`refreshKnowledge: ignoring stale scraped endDate ${extracted.endDate} (user has ${new Date(userEnd).toISOString().slice(0,10)})`);
     }
   }
@@ -398,10 +417,13 @@ Extract: title, startDate (timestamp ms or null), endDate (timestamp ms or null)
   const nowMs = Date.now();
 
   // Build knowledge object
+  const parsedStartTs = toFiniteTs(parsed.startDate);
+  const parsedEndTs = toFiniteTs(parsed.endDate);
+  const parsedRegTs = toFiniteTs(parsed.registrationDeadline);
   const dateStrings = [];
-  if (parsed.startDate) dateStrings.push(new Date(parsed.startDate).toISOString().slice(0, 10));
-  if (parsed.endDate)   dateStrings.push(new Date(parsed.endDate).toISOString().slice(0, 10));
-  if (parsed.registrationDeadline) dateStrings.push('Reg deadline: ' + new Date(parsed.registrationDeadline).toISOString().slice(0, 10));
+  if (parsedStartTs !== null) dateStrings.push(new Date(parsedStartTs).toISOString().slice(0, 10));
+  if (parsedEndTs !== null)   dateStrings.push(new Date(parsedEndTs).toISOString().slice(0, 10));
+  if (parsedRegTs !== null)   dateStrings.push('Reg deadline: ' + new Date(parsedRegTs).toISOString().slice(0, 10));
 
   const knowledge = {
     summary: parsed.description || h.description || rawText.slice(0, 600),
@@ -426,14 +448,12 @@ Extract: title, startDate (timestamp ms or null), endDate (timestamp ms or null)
     updatedAt: nowMs,
   };
 
-  // Date guard — only overwrite with future dates
-  if (parsed.startDate) {
-    const ts = Number(parsed.startDate);
-    if (ts >= nowMs - 24 * 60 * 60 * 1000) patch.startDate = ts;
+  // Date guard — only overwrite with valid future dates
+  if (parsedStartTs !== null && parsedStartTs >= nowMs - 24 * 60 * 60 * 1000) {
+    patch.startDate = parsedStartTs;
   }
-  if (parsed.endDate) {
-    const ts = Number(parsed.endDate);
-    if (ts >= nowMs) patch.endDate = ts;
+  if (parsedEndTs !== null && parsedEndTs >= nowMs) {
+    patch.endDate = parsedEndTs;
   }
 
   patch.status = statusFromDates(
@@ -614,9 +634,7 @@ async function autoExpireAndRemind() {
       lastAutoExpireTs = persistedTs;
       return { skipped: true, reason: 'Throttled (persisted)' };
     }
-    await throttleRef.set({ hackAutoExpireTs: now }, { merge: true });
   } catch (_) {}
-  lastAutoExpireTs = now;
 
   let processed = 0;
   const snap = await db.collectionGroup('hackathons')
@@ -628,7 +646,6 @@ async function autoExpireAndRemind() {
     const uid = doc.ref.parent.parent.id;
     const h = { id: doc.id, ...doc.data() };
     const ended = h.endDate && h.endDate < now;
-    const st = statusFromDates(h.startDate, h.endDate);
 
     if (ended && h.status !== 'ended') {
       await coll(uid).doc(h.id).set({
@@ -670,6 +687,10 @@ async function autoExpireAndRemind() {
       }
     }
   }
+
+  const doneTs = Date.now();
+  lastAutoExpireTs = doneTs;
+  await throttleRef.set({ hackAutoExpireTs: doneTs }, { merge: true }).catch(() => {});
   return { processed };
 }
 

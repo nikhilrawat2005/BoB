@@ -6,6 +6,7 @@
 //   users/{uid}/builderProjects/{sessionId}                      → {name, type, files[], createdAt, updatedAt}
 // Project-based memory = notes[] per session + generated Prompt Pack files.
 // ---------------------------------------------------------------------------
+const admin = require('firebase-admin');
 const { db } = require('../config/firebase');
 
 const MAX_CHUNK = 400;
@@ -73,7 +74,7 @@ async function getBuilderMessages(userId, sessionId, limit = 40) {
 // ── Project-based memory (notes + pack files) ───────────────
 async function addBuilderNote(userId, sessionId, note) {
   await coll(userId).doc(sessionId).set(
-    { notes: db.FieldValue.arrayUnion(note.trim()), updatedAt: Date.now() },
+    { notes: admin.firestore.FieldValue.arrayUnion(note.trim()), updatedAt: Date.now() },
     { merge: true }
   );
 }

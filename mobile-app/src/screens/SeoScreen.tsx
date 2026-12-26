@@ -51,7 +51,8 @@ export default function SeoScreen() {
 
   // Issues Filter
   const [filterSeverity, setFilterSeverity] = useState<'ALL' | 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW'>('ALL');
-  const [filterCategory, setFilterCategory] = useState<'ALL' | 'technical' | 'onpage' | 'content' | 'links' | 'keyword'>('ALL');
+  const selectedSiteIdRef = useRef<string | null>(null);
+  selectedSiteIdRef.current = selectedSiteId;
 
   // Keywords
   const [newKeyword, setNewKeyword] = useState('');
@@ -129,8 +130,9 @@ export default function SeoScreen() {
       const list = await listSeoSites();
       setSites(list);
       if (list.length > 0) {
-        const targetId = selectedSiteId && list.some((s) => s.id === selectedSiteId)
-          ? selectedSiteId
+        const currentId = selectedSiteIdRef.current;
+        const targetId = currentId && list.some((s) => s.id === currentId)
+          ? currentId
           : list[0].id;
         setSelectedSiteId(targetId);
         await fetchFullSite(targetId);
@@ -144,7 +146,7 @@ export default function SeoScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [selectedSiteId, fetchFullSite]);
+  }, [fetchFullSite]);
 
   useFocusEffect(
     useCallback(() => {
@@ -377,14 +379,15 @@ export default function SeoScreen() {
   const allIssues: SeoIssue[] = audit?.issues || [];
   const crawledPages = siteDetails?.crawledPages || [];
   const trackedKeywords = siteDetails?.keywords || [];
-  const actionPlanText = audit?.aiActionPlan?.text || siteDetails?.actionPlan || '';
-
-  // Filtered issues
-  const filteredIssues = allIssues.filter((i) => {
-    const matchSev = filterSeverity === 'ALL' || i.severity?.toUpperCase() === filterSeverity;
-    const matchCat = filterCategory === 'ALL' || (i.category || '').toLowerCase() === filterCategory.toLowerCase();
-    return matchSev && matchCat;
-  });
+  const rawPlan = audit?.aiActionPlan?.text ?? siteDetails?.actionPlan ?? '';
+  const actionPlanText =
+    typeof rawPlan === 'string'
+      ? rawPlan
+      : typeof (rawPlan as any)?.plan?.text === 'string'
+        ? (rawPlan as any).plan.text
+        : typeof (rawPlan as any)?.text === 'string'
+          ? (rawPlan as any).text
+          : '';
 
   // SERP variables
   const serpDomain = siteDetails?.domain || (siteDetails?.url || '').replace(/^https?:\/\//, '').split('/')[0];
@@ -555,7 +558,7 @@ export default function SeoScreen() {
   return (
     <KeyboardAvoidingView
       style={{ flex: 1, backgroundColor: '#040508' }}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       <View
         style={{
@@ -997,7 +1000,7 @@ export default function SeoScreen() {
                             onPress={() => handleShareIssues(compiledProblems, siteDetails.domain || siteDetails.url)}
                             activeOpacity={0.8}
                           >
-                            <Text style={[styles.actionPillBtnText, { color: '#f87171' }]}>⤓ PDF / Doc</Text>
+                            <Text style={[styles.actionPillBtnText, { color: '#f87171' }]}>↗ Share Report</Text>
                           </TouchableOpacity>
                         </View>
                       </View>
@@ -1111,7 +1114,7 @@ export default function SeoScreen() {
                               onPress={() => handleShareActionPlan(actionPlanText, siteDetails.domain || siteDetails.url)}
                               activeOpacity={0.8}
                             >
-                              <Text style={[styles.planGenBtnText, { color: '#ffffff' }]}>⤓ PDF / Share</Text>
+                              <Text style={[styles.planGenBtnText, { color: '#ffffff' }]}>↗ Share Report</Text>
                             </TouchableOpacity>
                           ) : null}
                           <TouchableOpacity

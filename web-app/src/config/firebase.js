@@ -36,17 +36,28 @@ function initFirebase() {
     return null;
   }
 
+  const clientEmail = (process.env.FIREBASE_CLIENT_EMAIL || '').trim().replace(/^["']|["']$/g, '');
   const privateKey = normalizePrivateKey(process.env.FIREBASE_PRIVATE_KEY || '');
+  if (!clientEmail || !privateKey) {
+    console.warn(
+      '[firebase] WARNING: FIREBASE_CLIENT_EMAIL or FIREBASE_PRIVATE_KEY not set — Firebase Admin not initialised.'
+    );
+    return null;
+  }
 
-  admin.initializeApp({
-    credential: admin.credential.cert({
-      projectId: process.env.FIREBASE_PROJECT_ID,
-      clientEmail: (process.env.FIREBASE_CLIENT_EMAIL || '').trim().replace(/^["']|["']$/g, ''),
-      privateKey,
-    }),
-  });
-
-  return admin;
+  try {
+    admin.initializeApp({
+      credential: admin.credential.cert({
+        projectId: process.env.FIREBASE_PROJECT_ID,
+        clientEmail,
+        privateKey,
+      }),
+    });
+    return admin;
+  } catch (err) {
+    console.error('[firebase] initFirebase failed:', err.message);
+    return null;
+  }
 }
 
 const firebaseAdmin = initFirebase();

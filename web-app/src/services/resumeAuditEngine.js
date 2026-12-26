@@ -956,7 +956,7 @@ async function auditWithAISemantic(rawText, deterministicResult, options = {}) {
         { role: 'user', content: userPrompt },
       ],
       temperature: 0.05,
-      maxTokens: 4096,
+      max_tokens: 4096,
     });
 
     const rawOutput = (response && response.text) ? response.text : String(response || '');

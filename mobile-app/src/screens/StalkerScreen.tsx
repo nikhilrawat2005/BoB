@@ -59,6 +59,17 @@ export default function StalkerScreen() {
     }
   }
 
+  function openExternalUrl(rawUrl?: string) {
+    const target = (rawUrl || '').trim();
+    if (!target) {
+      Alert.alert('Invalid Link', 'No URL is available to open.');
+      return;
+    }
+    Linking.openURL(target).catch(() => {
+      Alert.alert('Unable to Open Link', `Could not open URL: ${target}`);
+    });
+  }
+
   function confirmDelete(id: string, personName: string) {
     Alert.alert('Purge Profile', `Remove intelligence report for "${personName}"?`, [
       { text: 'Cancel', style: 'cancel' },
@@ -208,19 +219,19 @@ export default function StalkerScreen() {
             ) : null}
 
             <View style={styles.linksRow}>
-              {item.link ? (
+              {item.link && item.link.trim() ? (
                 <TouchableOpacity
                   style={styles.linkBtn}
-                  onPress={() => Linking.openURL(item.link!)}
+                  onPress={() => openExternalUrl(item.link)}
                 >
                   <Text style={styles.linkBtnText}>Open Profile ↗</Text>
                 </TouchableOpacity>
               ) : null}
-              {item.profileData?.links?.filter((l) => l !== item.link).map((l, i) => (
+              {item.profileData?.links?.filter((l) => Boolean(l && l.trim()) && l !== item.link).map((l, i) => (
                 <TouchableOpacity
                   key={i}
                   style={styles.linkBtn}
-                  onPress={() => Linking.openURL(l)}
+                  onPress={() => openExternalUrl(l)}
                 >
                   <Text style={styles.linkBtnText} numberOfLines={1}>
                     {l.replace(/^https?:\/\//, '').split('/')[0]} ↗

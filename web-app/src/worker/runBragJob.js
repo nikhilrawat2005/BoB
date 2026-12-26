@@ -45,6 +45,8 @@ const TONE = process.env.TONE || 'cinematic';
 const CUSTOM_TONE = process.env.CUSTOM_TONE || '';
 const CUSTOM_PROMPT = process.env.CUSTOM_PROMPT || '';
 const FORMAT = process.env.FORMAT || 'landscape';
+const CUSTOM_WIDTH = Number(process.env.WIDTH || 0);
+const CUSTOM_HEIGHT = Number(process.env.HEIGHT || 0);
 const DURATION_SEC = Math.max(12, Math.min(60, Number(process.env.DURATION_SEC || 20)));
 const NO_MUSIC = process.env.NO_MUSIC === 'true';
 const NO_SFX = process.env.NO_SFX === 'true';
@@ -101,7 +103,7 @@ function resolveHyperframesRunner() {
       }
     } catch (_) {}
   }
-  return { bin: getNpxCommand(), prefix: ['--yes', 'hyperframes'], shell: process.platform === 'win32' };
+  return { bin: getNpxCommand(), prefix: ['--yes', 'hyperframes@0.10.20'], shell: process.platform === 'win32' };
 }
 
 function runHyperframes(args, cwd, timeoutMs = 240000) {
@@ -1187,8 +1189,12 @@ async function runPipeline(options = {}) {
 
     const dim = getFormatDimensions(cfg.format);
     cfg.format = dim.format;
-    const width = dim.width;
-    const height = dim.height;
+    const rawW = Number(options.width || CUSTOM_WIDTH);
+    const rawH = Number(options.height || CUSTOM_HEIGHT);
+    const hasCustomDims = Number.isFinite(rawW) && Number.isFinite(rawH) && rawW >= 480 && rawH >= 480;
+    const clampEven = (n) => Math.max(480, Math.min(2160, Math.round(n / 2) * 2));
+    const width = hasCustomDims ? clampEven(rawW) : dim.width;
+    const height = hasCustomDims ? clampEven(rawH) : dim.height;
 
     // ------------------------------------------------------------------
     // STEP 1: Deep Inspection (Website Capture or GitHub Repo)
@@ -1226,6 +1232,8 @@ async function runPipeline(options = {}) {
       customTone: cfg.customTone,
       customPrompt: cfg.customPrompt,
       format: cfg.format,
+      width,
+      height,
       durationSec: cfg.durationSec,
       noMusic: cfg.noMusic,
       noSfx: cfg.noSfx,
@@ -1291,6 +1299,8 @@ async function runPipeline(options = {}) {
       customTone: cfg.customTone,
       customPrompt: cfg.customPrompt,
       format: cfg.format,
+      width,
+      height,
       durationSec: cfg.durationSec,
       noMusic: cfg.noMusic,
       noSfx: cfg.noSfx,
@@ -1320,6 +1330,8 @@ async function runPipeline(options = {}) {
           event: 'review_request',
           attempt,
           format: cfg.format,
+          width,
+          height,
           durationSec: cfg.durationSec,
           tone: cfg.tone,
           checkReport,
@@ -1401,13 +1413,13 @@ async function runPipeline(options = {}) {
     // Extract poster from best settled hero frame (`bestPosterTimeSec`, NEVER blind fade end!)
     runCmd('ffmpeg', ['-y', '-ss', bestPosterTimeSec.toFixed(2), '-i', outRawVideo, '-vframes', '1', '-q:v', '2', outPoster], rootDir, 30000);
 
-    // Bake crisp poster onto frame 0 so feed players never show blank/dark flash
+    // Bake crisp poster onto frame 0 in-place so feed players never show blank/dark flash without shifting audio sync
     try {
       runCmd('ffmpeg', [
         '-y',
-        '-loop', '1', '-t', '0.034', '-i', outPoster,
+        '-i', outPoster,
         '-i', outRawVideo,
-        '-filter_complex', `[0:v]scale=${width}:${height},setsar=1[p];[1:v]scale=${width}:${height},setsar=1[v];[p][v]concat=n=2:v=1:a=0[outv]`,
+        '-filter_complex', `[0:v]scale=${width}:${height},setsar=1[p];[1:v]scale=${width}:${height},setsar=1[v];[v][p]overlay=0:0:enable='eq(n,0)':eof_action=pass[outv]`,
         '-map', '[outv]',
         '-map', '1:a?',
         '-c:v', 'libx264',
@@ -1426,6 +1438,7 @@ async function runPipeline(options = {}) {
 
     let videoUrl = '';
     let posterUrl = '';
+    let storageProvider = '';
     if (!cfg.skipUpload) {
       await notifyProgress('uploading', 'Uploading rendered video & poster...');
       if (SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY) {
@@ -1433,9 +1446,11 @@ async function runPipeline(options = {}) {
         const posterKey = `${cfg.userId}/${cfg.jobId}/brag.jpg`;
         videoUrl = await uploadToSupabase(outFinalVideo, videoKey, 'video/mp4');
         posterUrl = await uploadToSupabase(outPoster, posterKey, 'image/jpeg');
+        storageProvider = 'supabase';
       } else if (CLOUDINARY_CLOUD_NAME && CLOUDINARY_API_KEY && CLOUDINARY_API_SECRET) {
         videoUrl = await uploadToCloudinary(outFinalVideo, 'video', `brag_${cfg.jobId}`);
         posterUrl = await uploadToCloudinary(outPoster, 'image', `brag_poster_${cfg.jobId}`);
+        storageProvider = 'cloudinary';
       } else {
         throw new Error('No media storage credentials (SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY or CLOUDINARY_*) configured.');
       }
@@ -1444,6 +1459,7 @@ async function runPipeline(options = {}) {
         event: 'done',
         videoUrl,
         posterUrl,
+        storageProvider,
         shareCopy: planRes?.shareCopy || '',
         planMd: planRes?.bragPlanMd || '',
         specMd: planRes?.specMd || '',

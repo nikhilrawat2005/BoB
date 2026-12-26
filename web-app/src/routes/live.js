@@ -1,4 +1,5 @@
 const express = require('express');
+const crypto = require('crypto');
 const router = express.Router();
 const { requireAuth } = require('../middleware/auth');
 const { callLLM } = require('../services/llmService');
@@ -47,11 +48,23 @@ router.get('/pulse', requireAuth, async (req, res) => {
 // latest chat session, and pushes a notification.
 // Auth: CRON_SECRET bearer if set, else normal Firebase auth.
 // ─────────────────────────────────────────────────────────
+function safeSecretEqual(a, b) {
+  if (!a || !b) return false;
+  const bufA = Buffer.from(String(a), 'utf8');
+  const bufB = Buffer.from(String(b), 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
 function cronAuth(req, res, next) {
-  const cronSecret = process.env.CRON_SECRET;
-  const provided = (req.headers['authorization'] || '').replace(/^Bearer\s+/i, '').trim();
+  const cronSecret = (process.env.CRON_SECRET || '').trim();
+  const authHeader = req.headers['authorization'] || '';
+  const provided = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
   if (cronSecret) {
-    if (provided === cronSecret) return next();
+    if (safeSecretEqual(provided, cronSecret)) {
+      req.userId = process.env.PRIMARY_USER_ID || process.env.SHARED_ADMIN_ID || 'nikhil_master_workspace';
+      return next();
+    }
     return res.status(401).json({ error: 'Unauthorized cron call' });
   }
   return requireAuth(req, res, next);

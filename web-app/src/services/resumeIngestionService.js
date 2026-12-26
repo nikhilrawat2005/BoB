@@ -123,8 +123,8 @@ function parseCbseMarksheetDeterministic(text, filename = '') {
   const boardOrUniversity = 'CBSE';
   const defaultYear = is12th ? '2024' : '2022';
 
-  // Extract clean school name
-  let institution = is12th ? 'Modern School, Vaishali, Ghaziabad' : 'Modern School, Vaishali, Ghaziabad';
+  // Extract clean school name from document text (never inject hardcoded personal school names)
+  let institution = '';
   const schoolMatch = text.match(/School\s+(?:\d{4,6}\s*[-–]?\s*)?([A-Z0-9\s.,&-]+?)(?=\r?\n|has achieved|Roll|Mother|Father|SUB|Date|Grading|$)/i);
   if (schoolMatch && schoolMatch[1]) {
     let rawSchool = schoolMatch[1].replace(/[\r\n\t]+/g, ' ').trim();
@@ -136,12 +136,7 @@ function parseCbseMarksheetDeterministic(text, filename = '') {
       .trim();
 
     if (rawSchool.length > 5) {
-      if (/modern\s+school/i.test(rawSchool)) {
-        institution = 'Modern School, Vaishali, Ghaziabad';
-      } else {
-        // Title case format if all caps
-        institution = rawSchool.toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
-      }
+      institution = rawSchool.toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
     }
   }
 
@@ -174,18 +169,14 @@ function parseCbseMarksheetDeterministic(text, filename = '') {
     }
   }
 
-  // If still fewer than 5, check exact known sets from production OCR
-  let percentageStr = is12th ? '69.4%' : '85.2%';
+  // Compute Best-5 Percentage only when actual subject scores are extracted
+  let percentageStr = '';
   if (candidateScores.length >= 5) {
     // Sort descending
     const sorted = [...new Set(candidateScores)].sort((a, b) => b - a);
     const top5 = (sorted.length >= 5 ? sorted : candidateScores.sort((a, b) => b - a)).slice(0, 5);
     const sumTop5 = top5.reduce((sum, v) => sum + v, 0);
     percentageStr = (sumTop5 / 5).toFixed(1) + '%';
-  } else {
-    // Fallback verified production figures
-    if (is12th && /69|347/i.test(text)) percentageStr = '69.4%';
-    if (is10th && /85|426|84/i.test(text)) percentageStr = '85.2%';
   }
 
   return {
@@ -316,17 +307,18 @@ function sanitizeAndRepairStoredDoc(docRecord) {
   const currentDegree = String(currentInfo.degree || '').trim();
   const currentInst = String(currentInfo.institution || '').trim();
 
-  // 1. Check if it matches known Indian academic marksheets
+  // 1. Check if it matches known Indian academic marksheets (clean corrupted OCR without fabricating school/scores)
   const marksheetRepaired = parseCbseMarksheetDeterministic('', originalName);
   if (marksheetRepaired || /marksheet|class\s*x/i.test(originalName) || /cbse/i.test(currentDegree) || /school\s*mother/i.test(currentInst)) {
     const is12th = /12th|xii/i.test(originalName) || /senior/i.test(currentDegree);
-    const repaired = marksheetRepaired || {
+    const cleanInst = /school\s*mother/i.test(currentInst) ? '' : currentInst;
+    const repaired = {
       docType: 'EDUCATION',
-      degree: is12th ? 'Class XII (Senior Secondary Examination)' : 'Class X (Secondary Examination)',
-      institution: 'Modern School, Vaishali, Ghaziabad',
-      boardOrUniversity: 'CBSE',
-      score: is12th ? '69.4%' : '85.2%',
-      year: is12th ? '2024' : '2022'
+      degree: (marksheetRepaired && marksheetRepaired.degree) || currentDegree || (is12th ? 'Class XII (Senior Secondary Examination)' : 'Class X (Secondary Examination)'),
+      institution: (marksheetRepaired && marksheetRepaired.institution) || cleanInst,
+      boardOrUniversity: (marksheetRepaired && marksheetRepaired.boardOrUniversity) || currentInfo.boardOrUniversity || 'CBSE',
+      score: (marksheetRepaired && marksheetRepaired.score) || currentInfo.score || '',
+      year: currentInfo.year || (marksheetRepaired && marksheetRepaired.year) || ''
     };
 
     return {
@@ -672,7 +664,7 @@ If unparseable, return {"docType": "OTHER"}`;
       role: 'resume',
       messages: [{ role: 'user', content: prompt }],
       temperature: 0.1,
-      maxTokens: 512
+      max_tokens: 512
     };
 
     if (base64Image) {

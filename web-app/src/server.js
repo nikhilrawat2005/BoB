@@ -28,7 +28,36 @@ const studioRoute        = require('./routes/studio');
 
 const app = express();
 
-app.use(cors({ origin: process.env.ALLOWED_ORIGIN || '*' }));
+const rawAllowedOrigin = String(process.env.ALLOWED_ORIGIN || '').trim();
+const allowedOrigins = rawAllowedOrigin && rawAllowedOrigin !== '*'
+  ? rawAllowedOrigin.split(',').map(o => o.trim().replace(/\/+$/, '')).filter(Boolean)
+  : [];
+
+app.use(cors({
+  origin(origin, callback) {
+    // Allow clients without Origin header (mobile apps, desktop/Electron, server-to-server)
+    if (!origin) return callback(null, true);
+    if (rawAllowedOrigin === '*') return callback(null, true);
+    const normalized = origin.replace(/\/+$/, '');
+    if (allowedOrigins.length > 0) {
+      return callback(null, allowedOrigins.includes(normalized));
+    }
+    // Same-origin / local dev fallback when ALLOWED_ORIGIN is unset
+    if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(normalized) || normalized === 'null') {
+      return callback(null, true);
+    }
+    const knownHosts = [
+      process.env.PUBLIC_BOB_BASE_URL,
+      process.env.RENDER_EXTERNAL_URL,
+      process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : '',
+      process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '',
+    ].map(u => String(u || '').trim().replace(/\/+$/, '')).filter(Boolean);
+    if (knownHosts.includes(normalized)) {
+      return callback(null, true);
+    }
+    return callback(null, false);
+  },
+}));
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 
@@ -74,24 +103,28 @@ app.get('/api/config', (req, res) => {
 
 // Secure endpoint for authorized accounts to set/update their password and get instant custom token
 const { auth: adminAuth } = require('./config/firebase');
+const { requireAuth } = require('./middleware/auth');
 const ALLOWED_EMAILS = String(process.env.ALLOWED_EMAILS || '')
   .split(',')
   .map(e => e.trim().toLowerCase())
   .filter(Boolean);
 
-app.post('/api/auth/set-password', async (req, res) => {
+app.post('/api/auth/set-password', requireAuth, async (req, res) => {
   try {
-    const { email, password } = req.body;
-    if (!email || !password || password.length < 6) {
+    const { email, password } = req.body || {};
+    if (!email || typeof email !== 'string' || !password || typeof password !== 'string' || password.length < 6) {
       return res.status(400).json({ error: 'Valid email and password (minimum 6 characters) required.' });
     }
     const cleanEmail = email.trim().toLowerCase();
+    if (req.userEmail !== cleanEmail) {
+      return res.status(403).json({ error: 'Access Denied: You can only set the password for your own authenticated account.' });
+    }
     if (!ALLOWED_EMAILS.includes(cleanEmail)) {
       return res.status(403).json({ error: 'Access Denied: Email is not in authorized list.' });
     }
     
     if (!adminAuth) {
-      return res.status(500).json({ error: 'Firebase Admin not initialized on server.' });
+      return res.status(503).json({ error: 'Firebase Admin not initialized on server.' });
     }
 
     let userRecord;
@@ -110,7 +143,21 @@ app.post('/api/auth/set-password', async (req, res) => {
     res.json({ success: true, customToken, message: 'Password set successfully.' });
   } catch (err) {
     console.error('[auth] Set password error:', err.message);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'Failed to set password.' });
+  }
+});
+
+// Mint a Firebase custom token for mobile web-auth handoff
+app.post('/api/auth/mobile-handoff', requireAuth, async (req, res) => {
+  try {
+    if (!adminAuth) {
+      return res.status(503).json({ error: 'Firebase Admin not initialized on server.' });
+    }
+    const customToken = await adminAuth.createCustomToken(req.userId);
+    res.json({ customToken });
+  } catch (err) {
+    console.error('[auth] Mobile handoff error:', err.message);
+    res.status(500).json({ error: 'Failed to create mobile handoff token.' });
   }
 });
 
@@ -151,7 +198,9 @@ app.use((err, req, res, next) => {
   if (err.code === 'LIMIT_FILE_SIZE') {
     return res.status(413).json({ error: 'File size too large. Individual file limit exceeded.' });
   }
-  res.status(err.status || err.statusCode || 500).json({ error: err.message || 'Internal server error' });
+  const status = Number(err.status || err.statusCode) || 500;
+  const safeError = status < 500 && err.message ? err.message : 'Internal server error';
+  res.status(status).json({ error: safeError });
 });
 
 const PORT = process.env.PORT || 3000;

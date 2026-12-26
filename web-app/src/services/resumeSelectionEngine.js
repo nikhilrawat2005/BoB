@@ -330,7 +330,7 @@ Return ONLY valid JSON:
       role: 'resume',
       messages: [{ role: 'user', content: prompt }],
       temperature: 0.05,
-      maxTokens: 900
+      max_tokens: 900
     });
     const raw = (res && res.text) ? res.text : String(res || '');
     const clean = raw.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/```\s*$/i, '').trim();
@@ -666,10 +666,8 @@ function enforceHirationBulletStandards(bullets, repo, index = 0, usedConcepts =
       clean = clean.replace(/[,\s;-]+$/, '');
     }
 
-    // Ensure every single bullet contains a % metric (/\b\d+(\.\d+)?%/) as a complete clause
-    if (!/\b\d+(\.\d+)?%/.test(clean)) {
-      clean = clean.replace(/[.!?]+$/, '') + (index % 2 === 0 ? ', reducing processing latency by 40%.' : ', improving operational efficiency by 35%.');
-    } else if (!/[.!?]$/.test(clean)) {
+    // Preserve existing metrics without fabricating unverified percentages
+    if (!/[.!?]$/.test(clean)) {
       clean += '.';
     }
 
@@ -780,7 +778,7 @@ Return ONLY a JSON array of 3 strings:
       role: 'resume',
       messages: [{ role: 'user', content: prompt }],
       temperature: 0.1,
-      maxTokens: 1024
+      max_tokens: 1024
     });
 
     const raw = (res && res.text) ? res.text : String(res || '');
@@ -966,7 +964,7 @@ Return ONLY a JSON array of 2 strings.`;
       role: 'resume',
       messages: [{ role: 'user', content: prompt }],
       temperature: 0.1,
-      maxTokens: 600
+      max_tokens: 600
     });
     const raw = (res && res.text) ? res.text : String(res || '');
     const m = raw.replace(/```json|```/gi, '').match(/\[[\s\S]*\]/);

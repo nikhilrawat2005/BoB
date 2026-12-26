@@ -13,7 +13,7 @@ let activeJobId = null;
 // Auth middleware for protected worker routes
 function requireWorkerSecret(req, res, next) {
   if (!WORKER_SECRET) {
-    return next();
+    return res.status(503).json({ error: 'Worker secret not configured' });
   }
   const secretHeader = req.headers['x-worker-secret'];
   if (!secretHeader || secretHeader !== WORKER_SECRET) {

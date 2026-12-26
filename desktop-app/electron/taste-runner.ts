@@ -1,7 +1,33 @@
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { TasteFinding, TasteReport, TasteRunOptions } from './types';
+
+interface ActiveTasteRun {
+  child: ChildProcess;
+  aborted: boolean;
+}
+
+const activeTasteRuns = new Set<ActiveTasteRun>();
+
+export function abortAllTasteRuns() {
+  for (const run of activeTasteRuns) {
+    run.aborted = true;
+    try {
+      if (process.platform === 'win32' && run.child.pid) {
+        const killer = spawn('taskkill', ['/PID', String(run.child.pid), '/T', '/F'], {
+          windowsHide: true,
+        });
+        killer.on('error', () => {});
+      } else {
+        run.child.kill('SIGTERM');
+      }
+    } catch {
+      // ignore cleanup error
+    }
+  }
+  activeTasteRuns.clear();
+}
 
 function resolveTasteCli(customPath?: string): string {
   if (customPath && fs.existsSync(customPath)) return customPath;
@@ -25,16 +51,32 @@ function normalizeTasteReport(raw: unknown, targetDir: string): TasteReport {
 
   const nestedSections = ['security', 'frontend', 'buildAssets', 'browser'] as const;
   const collected: unknown[] = [];
+  const seenKeys = new Set<string>();
+
+  const pushUnique = (items: unknown[]) => {
+    for (const item of items) {
+      if (item && typeof item === 'object') {
+        const f = item as Record<string, unknown>;
+        const dedupKey = `${f.id ?? ''}|${f.rule ?? ''}|${f.title ?? f.message ?? ''}|${f.file ?? ''}|${f.line ?? ''}`;
+        if (dedupKey !== '||||') {
+          if (seenKeys.has(dedupKey)) continue;
+          seenKeys.add(dedupKey);
+        }
+      }
+      collected.push(item);
+    }
+  };
 
   if (Array.isArray(obj.findings)) {
-    collected.push(...obj.findings);
+    pushUnique(obj.findings);
   }
   for (const secKey of nestedSections) {
     const sec = obj[secKey];
     if (sec && typeof sec === 'object') {
       const secObj = sec as Record<string, unknown>;
-      if (Array.isArray(secObj.findings)) collected.push(...secObj.findings);
-      if (Array.isArray(secObj.issues)) collected.push(...secObj.issues);
+      if (Array.isArray(secObj.findings)) pushUnique(secObj.findings);
+      if (Array.isArray(secObj.allFindings)) pushUnique(secObj.allFindings);
+      if (Array.isArray(secObj.issues)) pushUnique(secObj.issues);
     }
   }
 
@@ -130,8 +172,7 @@ export async function runTasteBuilderAudit(
     throw new Error(`Target project folder does not exist: ${targetDir}`);
   }
 
-  const command = options.fixSafe ? 'audit' : 'audit';
-  const args = [cli, command, targetDir, '--json', '--no-npm-audit'];
+  const args = [cli, 'audit', targetDir, '--json', '--no-npm-audit'];
   if (options.url) args.push('--url', options.url);
   if (options.live) args.push('--live');
   if (options.screenshots) args.push('--screenshots');
@@ -142,11 +183,15 @@ export async function runTasteBuilderAudit(
     const child = spawn(process.execPath, args, {
       cwd: targetDir,
       windowsHide: true,
-      env: { ...process.env, FORCE_COLOR: '0' },
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', FORCE_COLOR: '0' },
     });
+
+    const runEntry: ActiveTasteRun = { child, aborted: false };
+    activeTasteRuns.add(runEntry);
 
     let stdout = '';
     let stderr = '';
+    let settled = false;
 
     child.stdout.on('data', (chunk) => {
       const str = chunk.toString('utf8');
@@ -160,8 +205,25 @@ export async function runTasteBuilderAudit(
       onLog?.(str);
     });
 
-    child.on('error', (err) => reject(err));
+    child.on('error', (err) => {
+      activeTasteRuns.delete(runEntry);
+      if (settled) return;
+      settled = true;
+      if (runEntry.aborted) {
+        reject(new Error('Taste-Builder audit aborted.'));
+        return;
+      }
+      reject(err);
+    });
     child.on('close', (code) => {
+      activeTasteRuns.delete(runEntry);
+      if (settled) return;
+      settled = true;
+
+      if (runEntry.aborted) {
+        reject(new Error('Taste-Builder audit aborted.'));
+        return;
+      }
       // Look for JSON payload either in stdout or taste-audit/report.json
       const trimmed = stdout.trim();
       let parsed: unknown = null;

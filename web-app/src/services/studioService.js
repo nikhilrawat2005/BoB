@@ -73,7 +73,18 @@ function computeUploadLimitCooldownUntil(nowMs = Date.now(), msg = '') {
 const TICK_LOCKS = new Set();
 const STALE_CLIP_JOB_MS = 25 * MINUTE_MS;
 const OVERVIEW_CACHE_TTL_MS = 20 * 1000;
+const TICK_BUDGET_MS = 48 * 1000;
 const overviewCache = new Map(); // userId -> { data, ts }
+
+function withTimeout(promise, ms, label = 'operation') {
+  let timer;
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`${label} timed out after ${Math.round(ms / 1000)}s`)), ms);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
 
 function invalidateOverviewCache(userId) {
   if (userId) overviewCache.delete(userId);
@@ -558,8 +569,12 @@ async function generateClips(userId, baseUrl, opts = {}) {
   const createdJobs = [];
   const skipped = [];
   const errors = [];
+  const deadlineMs = Number(opts.deadlineMs || 0);
 
   for (const video of selected) {
+    if (deadlineMs > 0 && Date.now() >= deadlineMs - 3000) {
+      break;
+    }
     const nowIso = new Date().toISOString();
     await videosRef(userId).doc(video.videoId).set({
       status: 'clipping',
@@ -646,6 +661,9 @@ async function generateClips(userId, baseUrl, opts = {}) {
 
     const videoJobs = [];
     for (let i = 0; i < plans.length; i += 1) {
+      if (deadlineMs > 0 && Date.now() >= deadlineMs - 2000) {
+        break;
+      }
       try {
         if (i > 0) await new Promise((r) => setTimeout(r, 1200));
         const segWindow = segments.filter(
@@ -953,6 +971,8 @@ async function runLoopTick(userId, baseUrl, opts = {}) {
   if (TICK_LOCKS.has(userId)) return { skipped: true, reason: 'Tick already running for this studio.' };
   TICK_LOCKS.add(userId);
   let locked = false;
+  const tickDeadlineMs = Number(opts.deadlineMs) || (Date.now() + TICK_BUDGET_MS);
+  const remainingTickMs = (reserveMs = 2000) => Math.max(2500, tickDeadlineMs - Date.now() - reserveMs);
   try {
     const now = new Date();
     const nowMs = now.getTime();
@@ -1072,7 +1092,7 @@ async function runLoopTick(userId, baseUrl, opts = {}) {
       const stillCollecting = videos.length < settings.dailyVideoLimit && Number(state.collectAttempts || 0) < 3;
       const stillPendingGen = videos.some((v) => ['collected', 'clipping'].includes(v.status) && !jobVideoIds.has(v.videoId));
       try {
-        detail = await uploadNext(userId, baseUrl);
+        detail = await withTimeout(uploadNext(userId, baseUrl), remainingTickMs(2500), 'uploadNext');
         action = detail.uploaded ? 'upload' : 'wait';
         jobs = await clipService.listClipJobs(userId, 300);
         jobVideoIds = jobVideoIdsFor(jobs);
@@ -1215,7 +1235,7 @@ async function runLoopTick(userId, baseUrl, opts = {}) {
         await saveAndSync({}, false);
         return { action: 'wait', state };
       } else {
-        detail = await collectVideos(userId, { settings });
+        detail = await withTimeout(collectVideos(userId, { settings }), remainingTickMs(2500), 'collectVideos');
         videos = detail.videos || await listBatchVideos(userId, state);
         state.lastCollectAt = new Date().toISOString();
         action = 'collect';
@@ -1305,7 +1325,7 @@ async function runLoopTick(userId, baseUrl, opts = {}) {
         return { action: 'wait', state };
       }
 
-      detail = await generateClips(userId, baseUrl, { settings, limit: 5 });
+      detail = await generateClips(userId, baseUrl, { settings, limit: 5, deadlineMs: tickDeadlineMs - 2000 });
       videos = detail.videos || await listBatchVideos(userId, state);
       jobs = await clipService.listClipJobs(userId, 300);
       jobVideoIds = jobVideoIdsFor(jobs);
@@ -1353,7 +1373,7 @@ async function runLoopTick(userId, baseUrl, opts = {}) {
       if (auditAttemptDate !== dateKey) {
         state.lastAuditAttemptAt = new Date().toISOString();
         try {
-          const report = await youtubeAuditService.auditRecentUploads(userId);
+          const report = await withTimeout(youtubeAuditService.auditRecentUploads(userId), Math.min(12000, remainingTickMs(2500)), 'auditRecentUploads');
           state.lastAuditAt = report.auditedAt || new Date().toISOString();
           state.lastAuditError = null;
         } catch (err) {
@@ -1399,7 +1419,7 @@ async function runLoopTick(userId, baseUrl, opts = {}) {
       // Continuous 10-link batching: keep generating/collecting whenever render slots are available (< 5 active)
       if (!state.cookiesExpired && totalActiveRenders < 5) {
         if (pending.length > 0) {
-          detail = await generateClips(userId, baseUrl, { settings, limit: 5 });
+          detail = await generateClips(userId, baseUrl, { settings, limit: 5, deadlineMs: tickDeadlineMs - 2000 });
           videos = detail.videos || await listBatchVideos(userId, state);
           jobs = await clipService.listClipJobs(userId, 300);
           state.lastGenerateAt = new Date().toISOString();
@@ -1413,7 +1433,7 @@ async function runLoopTick(userId, baseUrl, opts = {}) {
         }
         const batchCanCollect = videos.length < settings.dailyVideoLimit && Number(state.collectAttempts || 0) < 3;
         if (batchCanCollect) {
-          detail = await collectVideos(userId, { settings });
+          detail = await withTimeout(collectVideos(userId, { settings }), remainingTickMs(2500), 'collectVideos');
           videos = detail.videos || await listBatchVideos(userId, state);
           state.lastCollectAt = new Date().toISOString();
           state.collectAttempts = Number(state.collectAttempts || 0) + 1;
@@ -1509,7 +1529,7 @@ async function runLoopTick(userId, baseUrl, opts = {}) {
       }
 
       try {
-        detail = await uploadNext(userId, baseUrl);
+        detail = await withTimeout(uploadNext(userId, baseUrl), remainingTickMs(2500), 'uploadNext');
         action = detail.uploaded ? 'upload' : 'wait';
         jobs = await clipService.listClipJobs(userId, 300);
         todayUploadedJobs = jobs.filter((j) => j.uploadedAt && istDateKey(new Date(j.uploadedAt)) === dateKey);
@@ -1922,11 +1942,11 @@ async function deleteStudioVideo(userId, videoId) {
   await videosRef(userId).doc(cleanId).delete().catch(() => {});
 
   const jobs = await clipService.listClipJobs(userId, 300);
-  const matchingErrorJobs = jobs.filter(
-    (j) => (j.videoId === cleanId || j.sourceVideoId === cleanId) && j.status === 'error'
+  const matchingJobs = jobs.filter(
+    (j) => j.videoId === cleanId || j.sourceVideoId === cleanId
   );
   let deletedJobs = 0;
-  for (const job of matchingErrorJobs) {
+  for (const job of matchingJobs) {
     const res = await clipService.deleteClipJob(userId, job.jobId).catch(() => ({ deleted: false }));
     if (res?.deleted) deletedJobs += 1;
   }
@@ -1999,12 +2019,17 @@ async function cleanupErrorVideos(userId) {
 
 async function runLoopTickForAll(baseUrl) {
   requireDb();
+  const allDeadlineMs = Date.now() + TICK_BUDGET_MS;
   const snap = await db.collection('studioLoops').where('enabled', '==', true).limit(10).get();
   const results = [];
   for (const doc of snap.docs) {
+    if (Date.now() >= allDeadlineMs - 3000) {
+      results.push({ userId: doc.id, skipped: true, reason: 'Time budget (50s) reached' });
+      continue;
+    }
     try {
       const prefetchedState = { ...DEFAULT_LOOP_STATE, ...(doc.data() || {}), userId: doc.id };
-      const result = await runLoopTick(doc.id, baseUrl, { prefetchedState });
+      const result = await runLoopTick(doc.id, baseUrl, { prefetchedState, deadlineMs: allDeadlineMs });
       results.push({ userId: doc.id, ...result });
     } catch (err) {
       results.push({ userId: doc.id, error: err.message });

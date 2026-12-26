@@ -28,7 +28,7 @@ import {
   DiscoveredHackathon,
   DiscoveryMeta,
 } from '../lib/api';
-import { getCached, setCache, clearCachePrefix } from '../lib/cache';
+import { getCached, setCache, clearCache, clearCachePrefix } from '../lib/cache';
 
 // ── Platform badge config ────────────────────────────────
 const PLATFORM_CONFIG: Record<string, { label: string; color: string }> = {
@@ -219,6 +219,9 @@ export default function LivePulseScreen() {
     try {
       await saveDiscoveredHackathon(selected.id, participating);
       setHackathons((prev) => prev.filter((h) => h.id !== selected.id));
+      clearCachePrefix('live_pulse');
+      clearCachePrefix('hackathons');
+      clearCache('hq_summary');
       closeModal();
       Alert.alert(
         participating ? '🎉 Registered!' : '✅ Saved!',
@@ -238,6 +241,9 @@ export default function LivePulseScreen() {
     try {
       await dismissDiscoveredHackathon(selected.id);
       setHackathons((prev) => prev.filter((h) => h.id !== selected.id));
+      clearCachePrefix('live_pulse');
+      clearCachePrefix('hackathons');
+      clearCache('hq_summary');
       closeModal();
     } catch (e: any) {
       Alert.alert('Error', e.message || 'Could not dismiss.');
@@ -279,24 +285,16 @@ export default function LivePulseScreen() {
         status: 'active',
         tracking: true,
       });
-      // Add immediately to local cards
-      const newCard: DiscoveredHackathon = {
-        id: 'manual-' + Date.now(),
-        title: manualTitle.trim(),
-        platform: 'devpost',
-        link: manualLink.trim() || '',
-        summary: `Custom Tracked Event. Prize: ${manualPrize.trim() || 'N/A'}`,
-        prize: manualPrize.trim() || 'TBD',
-        status: 'saved',
-      };
-      setHackathons((prev) => [newCard, ...prev]);
       setManualTitle('');
       setManualLink('');
       setManualPrize('');
       setRawText('');
       setAddModalVisible(false);
       clearCachePrefix('live_pulse');
-      Alert.alert('✅ Saved!', 'Hackathon added to your radar!');
+      clearCachePrefix('hackathons');
+      clearCache('hq_summary');
+      await loadData(true);
+      Alert.alert('✅ Saved!', 'Hackathon added to your tracked events!');
     } catch (e: any) {
       Alert.alert('Error', e.message || 'Could not add event');
     } finally {
@@ -660,7 +658,7 @@ export default function LivePulseScreen() {
                   {/* Official link */}
                   <TouchableOpacity
                     style={styles.officialLinkBtn}
-                    onPress={() => Linking.openURL(selected.link)}
+                    onPress={() => Linking.openURL(selected.link).catch(() => {})}
                     activeOpacity={0.8}
                   >
                     <Text style={styles.officialLinkText}>🔗 Visit Official Portal & Register ↗</Text>
@@ -713,7 +711,7 @@ export default function LivePulseScreen() {
         onRequestClose={() => setAddModalVisible(false)}
       >
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           style={styles.modalOverlay}
         >
           <View style={[styles.modalSheet, { paddingBottom: insets.bottom + 20, maxHeight: '88%' }]}>

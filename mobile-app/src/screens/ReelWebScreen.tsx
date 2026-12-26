@@ -190,9 +190,16 @@ export default function ReelWebScreen({ route }: any) {
 
   const prevPosRef = useRef<Map<string, { x: number; y: number }>>(new Map());
   const prevActiveCountRef = useRef(0);
-  const isFocusedRef = useRef(false);
+  const loadingInFlightRef = useRef(false);
+  const [isFocused, setIsFocused] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const loadGraph = useCallback(async () => {
+    if (loadingInFlightRef.current) {
+      setRefreshing(false);
+      return;
+    }
+    loadingInFlightRef.current = true;
     try {
       const data = await getReelWebGraph();
       const normalized: ReelWebGraphResponse = {
@@ -207,6 +214,7 @@ export default function ReelWebScreen({ route }: any) {
         },
       };
       setGraph(normalized);
+      setLoadError(null);
 
       const activeNow = normalized.jobs.filter((j) =>
         ACTIVE_REEL_JOB_STATUSES.has(j.status)
@@ -216,8 +224,11 @@ export default function ReelWebScreen({ route }: any) {
       }
       prevActiveCountRef.current = activeNow;
     } catch (err: any) {
-      console.error('[ReelWebScreen] Load error:', err?.message || err);
+      const msg = err?.message || 'Could not load Reel Knowledge Web.';
+      console.error('[ReelWebScreen] Load error:', msg);
+      setLoadError(msg);
     } finally {
+      loadingInFlightRef.current = false;
       setLoading(false);
       setRefreshing(false);
     }
@@ -225,10 +236,10 @@ export default function ReelWebScreen({ route }: any) {
 
   useFocusEffect(
     useCallback(() => {
-      isFocusedRef.current = true;
+      setIsFocused(true);
       loadGraph();
       return () => {
-        isFocusedRef.current = false;
+        setIsFocused(false);
       };
     }, [loadGraph, route?.params?.refreshTs])
   );
@@ -239,14 +250,12 @@ export default function ReelWebScreen({ route }: any) {
   );
 
   useEffect(() => {
-    if (!hasActiveJobs) return;
+    if (!isFocused || !hasActiveJobs) return;
     const timer = setInterval(() => {
-      if (isFocusedRef.current) {
-        loadGraph();
-      }
+      loadGraph();
     }, 2800);
     return () => clearInterval(timer);
-  }, [hasActiveJobs, loadGraph]);
+  }, [isFocused, hasActiveJobs, loadGraph]);
 
   const domainCounts = useMemo(() => {
     const map = new Map<string, number>();
@@ -389,28 +398,65 @@ export default function ReelWebScreen({ route }: any) {
 
   function handleRebuildMindMap() {
     if (rebuildingLabel) return;
+    const savedReelsCount = graph.sources?.length ?? 0;
+    if (savedReelsCount === 0) {
+      Alert.alert(
+        'Nothing to Rebuild',
+        'No saved reels are available yet. Add or sync a reel first before rebuilding the Mind Map.'
+      );
+      return;
+    }
     Alert.alert(
-      'Rebuild Mind Map',
-      'Rebuild your Mind Map cleanly from your already-saved reels? Removes duplicate points, separates Hub vs Sub-Nodes, and cleans links without re-downloading Instagram reels.',
+      'Rebuild Mind Map?',
+      `This will clear existing Mind Map nodes, links, study statuses, and custom node notes, then regenerate the graph from your ${savedReelsCount} saved reel(s). If any reel fails to reprocess, affected nodes may be missing until re-synced.`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
-          text: 'Rebuild',
+          text: 'Clear & Rebuild',
+          style: 'destructive',
           onPress: async () => {
             setRebuildingLabel('Resetting...');
+            let resetSucceeded = false;
             try {
               const reset = await resetReelWebGraph();
+              resetSucceeded = true;
               const sourceIds = Array.isArray(reset?.sourceIds) ? reset.sourceIds : [];
+              const failed: { id: string; error: string }[] = [];
+              let succeededCount = 0;
+
               for (let i = 0; i < sourceIds.length; i++) {
+                const sid = sourceIds[i];
                 setRebuildingLabel(`Rebuilding ${i + 1}/${sourceIds.length}...`);
-                await reprocessReelSource(sourceIds[i]);
+                try {
+                  await reprocessReelSource(sid);
+                  succeededCount++;
+                } catch (reelErr: any) {
+                  failed.push({
+                    id: sid,
+                    error: reelErr?.message || 'Reprocess failed',
+                  });
+                }
               }
+
               setSelectedNodeId(null);
               setReaderNodeId(null);
               clearCache('hq_summary');
               await loadGraph();
+
+              if (failed.length > 0) {
+                Alert.alert(
+                  'Rebuild Partially Completed',
+                  `Rebuilt ${succeededCount} of ${sourceIds.length} reel(s), but ${failed.length} failed (${failed[0].error}). The Mind Map has been refreshed so you can inspect the current state and reprocess missing reels.`
+                );
+              }
             } catch (err: any) {
-              Alert.alert('Rebuild Failed', err.message || 'Could not rebuild Mind Map.');
+              if (resetSucceeded) {
+                setSelectedNodeId(null);
+                setReaderNodeId(null);
+                clearCache('hq_summary');
+                await loadGraph();
+              }
+              Alert.alert('Rebuild Failed', err?.message || 'Could not rebuild Mind Map.');
             } finally {
               setRebuildingLabel('');
             }
@@ -502,6 +548,24 @@ export default function ReelWebScreen({ route }: any) {
         }
         keyboardShouldPersistTaps="handled"
       >
+        {!!loadError && (
+          <View style={styles.errorBanner}>
+            <Text style={styles.errorBannerText} numberOfLines={3}>
+              {loadError}
+            </Text>
+            <TouchableOpacity
+              style={styles.errorRetryBtn}
+              onPress={() => {
+                setRefreshing(true);
+                loadGraph();
+              }}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.errorRetryText}>Retry</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
         {/* 1. Top Header & Quick Actions */}
         <View style={styles.topCard}>
           <View style={styles.countersRow}>
@@ -1058,6 +1122,29 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   loadingText: { color: '#38bdf8', marginTop: 12, fontSize: 13, fontWeight: '600' },
+
+  errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    backgroundColor: 'rgba(244, 63, 94, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(244, 63, 94, 0.45)',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  errorBannerText: { flex: 1, color: '#fda4af', fontSize: 12, fontWeight: '600' },
+  errorRetryBtn: {
+    backgroundColor: 'rgba(244, 63, 94, 0.22)',
+    borderWidth: 1,
+    borderColor: 'rgba(244, 63, 94, 0.5)',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  errorRetryText: { color: '#fecdd3', fontSize: 11.5, fontWeight: '800' },
 
   topCard: {
     backgroundColor: '#0d111b',

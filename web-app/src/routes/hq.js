@@ -5,7 +5,7 @@ const hacks = require('../services/hackathonService');
 const stalk = require('../services/stalkingService');
 const routines = require('../services/routineService');
 const memory = require('../services/memoryService');
-const memoryManager = require('../services/memoryManager');
+const fileService = require('../services/fileService');
 const selfEdit = require('../services/selfEditService');
 const discovery = require('../services/hackathonDiscoveryService');
 const websiteTester = require('../services/websiteTesterService');
@@ -16,6 +16,19 @@ const clipService = require('../services/clipService');
 // Server-side in-memory cache for HQ summary (per user) to preserve Firestore read quotas.
 const hqSummaryCache = new Map(); // userId -> { data, ts }
 const HQ_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
+const HQ_CACHE_MAX_ENTRIES = 50;
+
+function setHqCache(userId, data) {
+  const now = Date.now();
+  for (const [k, v] of hqSummaryCache.entries()) {
+    if ((now - v.ts) >= HQ_CACHE_TTL_MS) hqSummaryCache.delete(k);
+  }
+  while (hqSummaryCache.size >= HQ_CACHE_MAX_ENTRIES) {
+    const oldest = hqSummaryCache.keys().next().value;
+    hqSummaryCache.delete(oldest);
+  }
+  hqSummaryCache.set(userId, { data, ts: now });
+}
 
 // GET /api/hq/summary — aggregate dashboard data for the Bob HQ home page.
 router.get('/summary', requireAuth, async (req, res) => {
@@ -27,13 +40,13 @@ router.get('/summary', requireAuth, async (req, res) => {
     }
 
     const [hackathons, profiles, routineList, facts, months, files, edits, discoveryItems, discoveryMeta, websiteTests, reelWeb, bragVideos, ytClips] = await Promise.all([
-      hacks.listHackathons(req.userId),
-      stalk.listProfiles(req.userId),
-      routines.listRoutines(req.userId),
-      memory.listFacts(req.userId),
-      memory.listMonthMemory(req.userId, 6),
-      memory.listMonthlyFiles(req.userId, 6),
-      selfEdit.listEdits(req.userId, 10),
+      hacks.listHackathons(req.userId).catch(() => []),
+      stalk.listProfiles(req.userId).catch(() => []),
+      routines.listRoutines(req.userId).catch(() => []),
+      memory.listFacts(req.userId).catch(() => []),
+      memory.listMonthMemory(req.userId, 6).catch(() => []),
+      fileService.listFiles(req.userId).then(list => list.slice(0, 6)).catch(() => []),
+      selfEdit.listEdits(req.userId, 10).catch(() => []),
       discovery.listDiscovery(req.userId).catch(() => []),
       discovery.getDiscoveryMeta(req.userId).catch(() => ({})),
       websiteTester.listWebsiteTests(req.userId, 5).catch(() => []),
@@ -116,7 +129,7 @@ router.get('/summary', requireAuth, async (req, res) => {
     };
 
     const responsePayload = { cards };
-    hqSummaryCache.set(req.userId, { data: responsePayload, ts: Date.now() });
+    setHqCache(req.userId, responsePayload);
 
     res.json(responsePayload);
   } catch (err) {

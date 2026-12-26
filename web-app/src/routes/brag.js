@@ -1,4 +1,5 @@
 const express = require('express');
+const crypto = require('crypto');
 const router = express.Router();
 const { requireAuth } = require('../middleware/auth');
 const bragService = require('../services/bragService');
@@ -9,6 +10,20 @@ const ALLOWED_WORKER_SECRETS = [
 ]
   .map((s) => String(s || '').trim())
   .filter(Boolean);
+
+function isValidSecret(allowedSecrets, incoming) {
+  const token = String(incoming || '').trim();
+  if (!token || !allowedSecrets.length) return false;
+  const tokenDigest = crypto.createHash('sha256').update(token).digest();
+  let matched = false;
+  for (const secret of allowedSecrets) {
+    const secretDigest = crypto.createHash('sha256').update(secret).digest();
+    if (crypto.timingSafeEqual(tokenDigest, secretDigest)) {
+      matched = true;
+    }
+  }
+  return matched;
+}
 
 function getRequestBaseUrl(req) {
   if (process.env.PUBLIC_BOB_BASE_URL) {
@@ -25,11 +40,11 @@ function getRequestBaseUrl(req) {
  */
 router.post('/webhook', async (req, res) => {
   try {
-    if (ALLOWED_WORKER_SECRETS.length > 0) {
-      const incoming = String(req.headers['x-worker-secret'] || '').trim();
-      if (!incoming || !ALLOWED_WORKER_SECRETS.includes(incoming)) {
-        return res.status(401).json({ error: 'Unauthorized: invalid worker secret' });
-      }
+    if (ALLOWED_WORKER_SECRETS.length === 0) {
+      return res.status(503).json({ error: 'Worker webhook secret not configured' });
+    }
+    if (!isValidSecret(ALLOWED_WORKER_SECRETS, req.headers['x-worker-secret'])) {
+      return res.status(401).json({ error: 'Unauthorized: invalid worker secret' });
     }
     const result = await bragService.handleWorkerWebhook(req.body);
     res.json(result || { ok: true });
@@ -108,10 +123,13 @@ router.post('/:id/rerun', requireAuth, async (req, res) => {
         url: existing.url,
         tone: req.body?.tone || existing.tone,
         customTone: req.body?.customTone ?? existing.customTone,
+        customPrompt: req.body?.customPrompt ?? existing.customPrompt,
         format: req.body?.format || existing.format,
+        width: req.body?.width ?? existing.width,
+        height: req.body?.height ?? existing.height,
         duration: req.body?.duration || existing.durationSec,
-        noMusic: existing.noMusic,
-        noSfx: existing.noSfx,
+        noMusic: req.body?.noMusic ?? existing.noMusic,
+        noSfx: req.body?.noSfx ?? existing.noSfx,
       },
       baseUrl
     );

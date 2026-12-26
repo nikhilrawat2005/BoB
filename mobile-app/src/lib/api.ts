@@ -1,6 +1,47 @@
 import { getAuth } from 'firebase/auth';
 import { BACKEND_URL } from './constants';
 
+const REQUEST_TIMEOUT_MS = 30000;
+
+async function parseSafeResponseBody(res: Response): Promise<any> {
+  if (res.status === 204) return {};
+  const text = await res.text();
+  if (!text) return {};
+  try {
+    return JSON.parse(text);
+  } catch {
+    return { raw: text };
+  }
+}
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs = REQUEST_TIMEOUT_MS
+): Promise<Response> {
+  const controller = new AbortController();
+  const externalSignal = init.signal;
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) controller.abort();
+    else externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+  }
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch (err: any) {
+    if (err?.name === 'AbortError') {
+      throw new Error('Request timed out. Please check your connection and try again.');
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+    if (externalSignal) {
+      externalSignal.removeEventListener('abort', onExternalAbort);
+    }
+  }
+}
+
 // Central authedFetch attached with fresh Firebase ID Token
 export async function authedFetch(path: string, options: RequestInit = {}) {
   const auth = getAuth();
@@ -9,7 +50,7 @@ export async function authedFetch(path: string, options: RequestInit = {}) {
 
   const token = await user.getIdToken();
 
-  const res = await fetch(`${BACKEND_URL}${path}`, {
+  const res = await fetchWithTimeout(`${BACKEND_URL}${path}`, {
     ...options,
     headers: {
       'Content-Type': 'application/json',
@@ -18,11 +59,15 @@ export async function authedFetch(path: string, options: RequestInit = {}) {
     },
   });
 
+  const body = await parseSafeResponseBody(res);
   if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body.error || `Request failed (${res.status})`);
+    const fallbackMsg =
+      typeof body?.raw === 'string' && body.raw.trim()
+        ? body.raw.trim().slice(0, 200)
+        : `Request failed (${res.status})`;
+    throw new Error(body?.error || body?.message || fallbackMsg);
   }
-  return res.json();
+  return body;
 }
 
 /**
@@ -35,7 +80,7 @@ export async function authedMultipartFetch(path: string, formData: FormData, met
   if (!user) throw new Error('You are not logged in. Please sign in to continue.');
 
   const token = await user.getIdToken();
-  const res = await fetch(`${BACKEND_URL}${path}`, {
+  const res = await fetchWithTimeout(`${BACKEND_URL}${path}`, {
     method,
     headers: {
       Authorization: `Bearer ${token}`,
@@ -43,9 +88,13 @@ export async function authedMultipartFetch(path: string, formData: FormData, met
     body: formData,
   });
 
-  const body = await res.json().catch(() => ({}));
+  const body = await parseSafeResponseBody(res);
   if (!res.ok) {
-    throw new Error(body.error || `Upload failed (${res.status})`);
+    const fallbackMsg =
+      typeof body?.raw === 'string' && body.raw.trim()
+        ? body.raw.trim().slice(0, 200)
+        : `Upload failed (${res.status})`;
+    throw new Error(body?.error || body?.message || fallbackMsg);
   }
   return body;
 }
@@ -427,8 +476,11 @@ export async function listIsolatedSessions(
 }
 
 export async function createSession(title?: string, persona: 'bob' | 'builder' = 'bob'): Promise<Session> {
-  const url = persona === 'builder' ? '/api/builder/sessions' : '/api/sessions';
-  const data = await authedFetch(url, {
+  if (persona === 'builder') {
+    // Builder sessions are created on the first POST /api/builder/chat turn
+    return { id: '', title: title || 'New Architecture Spec' };
+  }
+  const data = await authedFetch('/api/sessions', {
     method: 'POST',
     body: JSON.stringify({ title }),
   });
@@ -455,15 +507,26 @@ export async function getMessages(sessionId: string, persona: 'bob' | 'builder' 
 }
 
 export async function sendMessage(
-  sessionId: string,
+  sessionId: string | undefined,
   message: string,
   model?: string,
   persona: 'bob' | 'builder' = 'bob'
-): Promise<{ reply: string; model: string; updatedTitle?: string; scheduledTasks?: any[] }> {
+): Promise<{
+  reply: string;
+  model: string;
+  sessionId?: string;
+  title?: string;
+  updatedTitle?: string;
+  scheduledTasks?: any[];
+}> {
   const url = persona === 'builder' ? '/api/builder/chat' : '/api/chat';
   return authedFetch(url, {
     method: 'POST',
-    body: JSON.stringify({ sessionId, message, model }),
+    body: JSON.stringify({
+      ...(sessionId ? { sessionId } : {}),
+      message,
+      model,
+    }),
   });
 }
 
@@ -479,7 +542,7 @@ export async function getHQSummary(fresh = false) {
 // MEMORY HUB
 // ─────────────────────────────────────────────────────────
 export async function getUnifiedMemoryHub() {
-  return authedFetch('/api/memory');
+  return authedFetch('/api/memory/unified');
 }
 
 export async function listFacts(): Promise<MemoryFact[]> {
@@ -535,7 +598,7 @@ export async function deleteHackathon(id: string) {
 export async function parseHackathonInfo(rawText: string) {
   return authedFetch('/api/hackathons/parse', {
     method: 'POST',
-    body: JSON.stringify({ text: rawText }),
+    body: JSON.stringify({ rawText }),
   });
 }
 
@@ -589,8 +652,8 @@ export async function listRoutines(): Promise<RoutineItem[]> {
 }
 
 export async function toggleRoutine(id: string, active: boolean) {
-  return authedFetch(`/api/routines/${id}/toggle`, {
-    method: 'POST',
+  return authedFetch(`/api/routines/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
     body: JSON.stringify({ active }),
   });
 }
@@ -698,7 +761,18 @@ export async function generateSeoActionPlan(siteId: string, force = false): Prom
     method: 'POST',
     body: JSON.stringify({ force }),
   });
-  return data;
+  const raw = data?.plan;
+  const text =
+    typeof raw === 'string'
+      ? raw
+      : typeof raw?.plan === 'string'
+        ? raw.plan
+        : typeof raw?.plan?.text === 'string'
+          ? raw.plan.text
+          : typeof raw?.text === 'string'
+            ? raw.text
+            : '';
+  return { plan: text };
 }
 
 export async function getSeoFixPlan(siteId: string): Promise<{ plan: any }> {
@@ -814,6 +888,8 @@ export type ResumeProfile = {
   phone?: string;
   location?: string;
   githubUsername?: string;
+  customInstructions?: string;
+  jobGoal?: string;
   resumeNotes?: string;
   smartLinks: ResumeSmartLink[];
   documents: ResumeDocumentRecord[];

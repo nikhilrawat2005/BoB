@@ -1,4 +1,5 @@
 const express = require('express');
+const crypto = require('crypto');
 const router = express.Router();
 const { requireAuth } = require('../middleware/auth');
 const clipService = require('../services/clipService');
@@ -14,6 +15,33 @@ const ALLOWED_WORKER_SECRETS = [
   .map((s) => String(s || '').trim())
   .filter(Boolean);
 
+const DEFAULT_WORKSPACE_USER_ID =
+  process.env.PRIMARY_USER_ID || process.env.SHARED_ADMIN_ID || 'nikhil_master_workspace';
+
+function isValidSecret(allowedSecrets, incoming) {
+  const token = String(incoming || '').trim();
+  if (!token || !allowedSecrets.length) return false;
+  const tokenDigest = crypto.createHash('sha256').update(token).digest();
+  let matched = false;
+  for (const secret of allowedSecrets) {
+    const secretDigest = crypto.createHash('sha256').update(secret).digest();
+    if (crypto.timingSafeEqual(tokenDigest, secretDigest)) {
+      matched = true;
+    }
+  }
+  return matched;
+}
+
+function requireCronOrAuth(req, res, next) {
+  const cronSecret = String(process.env.CRON_SECRET || '').trim();
+  const authHeader = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
+  if (cronSecret) {
+    if (isValidSecret([cronSecret], authHeader)) return next();
+    return res.status(401).json({ error: 'Unauthorized cron trigger' });
+  }
+  return requireAuth(req, res, next);
+}
+
 function getRequestBaseUrl(req) {
   if (process.env.PUBLIC_BOB_BASE_URL) {
     return process.env.PUBLIC_BOB_BASE_URL.replace(/\/$/, '');
@@ -26,11 +54,11 @@ function getRequestBaseUrl(req) {
 // Worker webhook (x-worker-secret)
 router.post('/webhook', async (req, res) => {
   try {
-    if (ALLOWED_WORKER_SECRETS.length > 0) {
-      const incoming = String(req.headers['x-worker-secret'] || '').trim();
-      if (!incoming || !ALLOWED_WORKER_SECRETS.includes(incoming)) {
-        return res.status(401).json({ error: 'Unauthorized: invalid worker secret' });
-      }
+    if (ALLOWED_WORKER_SECRETS.length === 0) {
+      return res.status(503).json({ error: 'Worker webhook secret not configured' });
+    }
+    if (!isValidSecret(ALLOWED_WORKER_SECRETS, req.headers['x-worker-secret'])) {
+      return res.status(401).json({ error: 'Unauthorized: invalid worker secret' });
     }
     const result = await clipService.handleWorkerWebhook(req.body, getRequestBaseUrl(req));
     res.json(result || { ok: true });
@@ -41,15 +69,9 @@ router.post('/webhook', async (req, res) => {
 });
 
 // Cron endpoint for daily 5–8 video discovery & clipping
-router.post('/cron-daily', async (req, res) => {
+router.post('/cron-daily', requireCronOrAuth, async (req, res) => {
   try {
-    const cronSecret = (process.env.CRON_SECRET || '').trim();
-    const authHeader = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
-    if (cronSecret && authHeader !== cronSecret) {
-      return res.status(401).json({ error: 'Unauthorized cron trigger' });
-    }
-    const userId = req.body?.userId || process.env.PRIMARY_USER_ID || '';
-    if (!userId) return res.status(400).json({ error: 'PRIMARY_USER_ID or userId required for cron' });
+    const userId = req.body?.userId || req.userId || DEFAULT_WORKSPACE_USER_ID;
     const result = await clipService.runDailyDiscoveryAndClip(userId, getRequestBaseUrl(req));
     res.json({ ok: true, ...result });
   } catch (err) {
@@ -58,14 +80,9 @@ router.post('/cron-daily', async (req, res) => {
 });
 
 // Cron endpoint for 4x/day YouTube public response audit (views, likes, comments, niche weights)
-router.post('/cron-audit', async (req, res) => {
+router.post('/cron-audit', requireCronOrAuth, async (req, res) => {
   try {
-    const cronSecret = (process.env.CRON_SECRET || '').trim();
-    const authHeader = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
-    if (cronSecret && authHeader !== cronSecret) {
-      return res.status(401).json({ error: 'Unauthorized cron trigger' });
-    }
-    const userId = req.body?.userId || process.env.PRIMARY_USER_ID || process.env.SHARED_ADMIN_ID || 'nikhil_master_workspace';
+    const userId = req.body?.userId || req.userId || DEFAULT_WORKSPACE_USER_ID;
     const report = await youtubeAudit.auditRecentUploads(userId);
     res.json({ ok: true, report });
   } catch (err) {

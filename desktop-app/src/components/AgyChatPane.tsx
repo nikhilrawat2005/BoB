@@ -23,6 +23,8 @@ interface AgyChatPaneProps {
   subtitle: string;
   defaultWorkspace: string;
   initialMode?: AgyExecutionMode;
+  initialEffort?: AgyEffort;
+  defaultModel?: string;
   externalPromptRequest?: { prompt: string; workspaceDir?: string; nonce: number } | null;
 }
 
@@ -32,6 +34,8 @@ export const AgyChatPane: React.FC<AgyChatPaneProps> = ({
   subtitle,
   defaultWorkspace,
   initialMode = 'accept-edits',
+  initialEffort = 'medium',
+  defaultModel = '',
   externalPromptRequest,
 }) => {
   const [sessions, setSessions] = useState<ChatSessionMeta[]>([]);
@@ -39,89 +43,134 @@ export const AgyChatPane: React.FC<AgyChatPaneProps> = ({
   const [input, setInput] = useState('');
   const [workspaceDir, setWorkspaceDir] = useState(defaultWorkspace);
   const [mode, setMode] = useState<AgyExecutionMode>(initialMode);
-  const [effort, setEffort] = useState<AgyEffort>('medium');
+  const [effort, setEffort] = useState<AgyEffort>(initialEffort);
   const [streamingRunId, setStreamingRunId] = useState<string | null>(null);
   const [liveTools, setLiveTools] = useState<string[]>([]);
+  const [queuedRequest, setQueuedRequest] = useState<{
+    prompt: string;
+    workspaceDir?: string;
+  } | null>(null);
+  const [queueNotice, setQueueNotice] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const activeRunSessionRef = useRef<string | null>(null);
-
-  const loadSessions = async () => {
-    const all = await window.bobDesktop.listSessions();
-    const filtered = all.filter((s) => s.kind === kind);
-    setSessions((prev) => (activeRunSessionRef.current ? prev : filtered));
-    if (!activeId && !activeRunSessionRef.current && filtered.length > 0) {
-      setActiveId(filtered[0].id);
-      setWorkspaceDir(filtered[0].workspaceDir || defaultWorkspace);
-    }
-  };
+  const streamingRunIdRef = useRef<string | null>(null);
+  const sessionsRef = useRef<ChatSessionMeta[]>([]);
 
   useEffect(() => {
-    void loadSessions();
+    sessionsRef.current = sessions;
+  }, [sessions]);
+
+  useEffect(() => {
+    setWorkspaceDir(defaultWorkspace);
+  }, [defaultWorkspace]);
+
+  useEffect(() => {
+    setMode(initialMode);
+  }, [initialMode]);
+
+  useEffect(() => {
+    setEffort(initialEffort);
+  }, [initialEffort]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setActiveId(null);
+    setSessions([]);
+    void (async () => {
+      const all = await window.bobDesktop.listSessions();
+      if (cancelled) return;
+      const filtered = all.filter((s) => s.kind === kind);
+      setSessions((prev) => (activeRunSessionRef.current ? prev : filtered));
+      if (!activeRunSessionRef.current && filtered.length > 0) {
+        setActiveId(filtered[0].id);
+        setWorkspaceDir(filtered[0].workspaceDir || defaultWorkspace);
+      } else if (!activeRunSessionRef.current) {
+        setWorkspaceDir(defaultWorkspace);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [kind]);
 
   useEffect(() => {
     const unsub = window.bobDesktop.onAgyStream((ev) => {
-      setSessions((prev) =>
-        prev.map((sess) => {
-          if (sess.id !== ev.sessionId) return sess;
-          const msgs = [...sess.messages];
-          const lastIdx = msgs.length - 1;
-          const last = msgs[lastIdx];
+      if (streamingRunIdRef.current) {
+        if (ev.runId !== streamingRunIdRef.current) return;
+      } else if (!activeRunSessionRef.current || ev.sessionId !== activeRunSessionRef.current) {
+        return;
+      }
 
-          let nextConvId = sess.agyConversationId;
-          if (ev.agyConversationId) nextConvId = ev.agyConversationId;
+      if (ev.type === 'tool' && ev.toolName) {
+        setLiveTools((t) => (t.includes(ev.toolName!) ? t : [...t, ev.toolName!]));
+      }
 
-          if (ev.type === 'delta' && ev.text) {
-            if (last && last.role === 'assistant') {
-              msgs[lastIdx] = { ...last, content: last.content + ev.text };
-            }
-          } else if (ev.type === 'tool' && ev.toolName) {
-            setLiveTools((t) => (t.includes(ev.toolName!) ? t : [...t, ev.toolName!]));
-            if (last && last.role === 'assistant') {
-              const tools = last.toolEvents || [];
-              if (!tools.includes(ev.toolName)) {
-                msgs[lastIdx] = { ...last, toolEvents: [...tools, ev.toolName] };
-              }
-            }
-          } else if (ev.type === 'done') {
-            if (last && last.role === 'assistant' && !last.content.trim() && ev.text) {
-              msgs[lastIdx] = { ...last, content: ev.text };
-            }
-            const updated: ChatSessionMeta = {
-              ...sess,
-              agyConversationId: nextConvId,
-              updatedAt: new Date().toISOString(),
-              messages: msgs,
-            };
-            void window.bobDesktop.upsertSession(updated);
-            setStreamingRunId(null);
-            setLiveTools([]);
-            activeRunSessionRef.current = null;
-            return updated;
-          } else if (ev.type === 'error') {
-            if (last && last.role === 'assistant') {
-              msgs[lastIdx] = {
-                ...last,
-                content: last.content || `Error: ${ev.error || 'AGY failed'}`,
-                error: true,
-              };
-            }
-            const updated: ChatSessionMeta = {
-              ...sess,
-              agyConversationId: nextConvId,
-              updatedAt: new Date().toISOString(),
-              messages: msgs,
-            };
-            void window.bobDesktop.upsertSession(updated);
-            setStreamingRunId(null);
-            setLiveTools([]);
-            activeRunSessionRef.current = null;
-            return updated;
+      const currentSessions = sessionsRef.current;
+      const target = currentSessions.find((s) => s.id === ev.sessionId);
+      let persistedSession: ChatSessionMeta | null = null;
+
+      if (target) {
+        const msgs = [...target.messages];
+        const lastIdx = msgs.length - 1;
+        const last = msgs[lastIdx];
+        const nextConvId = ev.agyConversationId || target.agyConversationId;
+
+        if (ev.type === 'delta' && ev.text) {
+          if (last && last.role === 'assistant') {
+            msgs[lastIdx] = { ...last, content: last.content + ev.text };
           }
+        } else if (ev.type === 'tool' && ev.toolName) {
+          if (last && last.role === 'assistant') {
+            const tools = last.toolEvents || [];
+            if (!tools.includes(ev.toolName)) {
+              msgs[lastIdx] = { ...last, toolEvents: [...tools, ev.toolName] };
+            }
+          }
+        } else if (ev.type === 'done') {
+          if (last && last.role === 'assistant' && !last.content.trim() && ev.text) {
+            msgs[lastIdx] = { ...last, content: ev.text };
+          }
+          persistedSession = {
+            ...target,
+            agyConversationId: nextConvId,
+            updatedAt: new Date().toISOString(),
+            messages: msgs,
+          };
+        } else if (ev.type === 'error') {
+          if (last && last.role === 'assistant') {
+            msgs[lastIdx] = {
+              ...last,
+              content: last.content || `Error: ${ev.error || 'AGY failed'}`,
+              error: true,
+            };
+          }
+          persistedSession = {
+            ...target,
+            agyConversationId: nextConvId,
+            updatedAt: new Date().toISOString(),
+            messages: msgs,
+          };
+        }
 
-          return { ...sess, agyConversationId: nextConvId, messages: msgs };
-        }),
-      );
+        const nextSession: ChatSessionMeta = persistedSession || {
+          ...target,
+          agyConversationId: nextConvId,
+          messages: msgs,
+        };
+        const nextList = currentSessions.map((s) => (s.id === ev.sessionId ? nextSession : s));
+        sessionsRef.current = nextList;
+        setSessions(nextList);
+      }
+
+      if (ev.type === 'done' || ev.type === 'error') {
+        if (persistedSession) {
+          void window.bobDesktop.upsertSession(persistedSession);
+        }
+        streamingRunIdRef.current = null;
+        activeRunSessionRef.current = null;
+        setStreamingRunId(null);
+        setLiveTools([]);
+      }
     });
     return unsub;
   }, []);
@@ -136,10 +185,10 @@ export const AgyChatPane: React.FC<AgyChatPaneProps> = ({
 
   const sendPrompt = async (promptText: string, overrideDir?: string) => {
     const clean = promptText.trim();
-    if (!clean || streamingRunId) return;
+    if (!clean || streamingRunIdRef.current || activeRunSessionRef.current) return;
 
     const targetDir = overrideDir || workspaceDir || defaultWorkspace;
-    let targetSession = activeSession;
+    let targetSession = sessionsRef.current.find((s) => s.id === activeId) || null;
     if (!targetSession) {
       targetSession = {
         id: crypto.randomUUID(),
@@ -176,12 +225,12 @@ export const AgyChatPane: React.FC<AgyChatPaneProps> = ({
       messages: [...targetSession.messages, userMsg, assistantMsg],
     };
 
-    setSessions((prev) => {
-      const exists = prev.some((s) => s.id === nextSession.id);
-      return exists
-        ? prev.map((s) => (s.id === nextSession.id ? nextSession : s))
-        : [nextSession, ...prev];
-    });
+    const exists = sessionsRef.current.some((s) => s.id === nextSession.id);
+    const nextList = exists
+      ? sessionsRef.current.map((s) => (s.id === nextSession.id ? nextSession : s))
+      : [nextSession, ...sessionsRef.current];
+    sessionsRef.current = nextList;
+    setSessions(nextList);
     setActiveId(nextSession.id);
     setInput('');
     setLiveTools([]);
@@ -189,26 +238,66 @@ export const AgyChatPane: React.FC<AgyChatPaneProps> = ({
 
     await window.bobDesktop.upsertSession(nextSession);
 
-    const { runId } = await window.bobDesktop.sendAgyPrompt({
-      sessionId: nextSession.id,
-      prompt: clean,
-      workspaceDir: targetDir,
-      mode,
-      effort,
-      agyConversationId: nextSession.agyConversationId,
-      kind,
-    });
-    setStreamingRunId(runId);
+    try {
+      const { runId } = await window.bobDesktop.sendAgyPrompt({
+        sessionId: nextSession.id,
+        prompt: clean,
+        workspaceDir: targetDir,
+        mode,
+        effort,
+        model: defaultModel || undefined,
+        agyConversationId: nextSession.agyConversationId,
+        kind,
+      });
+      streamingRunIdRef.current = runId;
+      setStreamingRunId(runId);
+    } catch (err) {
+      activeRunSessionRef.current = null;
+      streamingRunIdRef.current = null;
+      setStreamingRunId(null);
+      const errText = err instanceof Error ? err.message : 'Failed to start AGY';
+      const failedMsgs = [...nextSession.messages];
+      const lastIdx = failedMsgs.length - 1;
+      if (lastIdx >= 0 && failedMsgs[lastIdx].role === 'assistant') {
+        failedMsgs[lastIdx] = { ...failedMsgs[lastIdx], content: `Error: ${errText}`, error: true };
+      }
+      const failedSession = { ...nextSession, messages: failedMsgs };
+      sessionsRef.current = sessionsRef.current.map((s) =>
+        s.id === failedSession.id ? failedSession : s,
+      );
+      setSessions(sessionsRef.current);
+      void window.bobDesktop.upsertSession(failedSession);
+    }
   };
 
   useEffect(() => {
     if (externalPromptRequest && externalPromptRequest.prompt) {
+      if (streamingRunIdRef.current || activeRunSessionRef.current) {
+        setQueuedRequest({
+          prompt: externalPromptRequest.prompt,
+          workspaceDir: externalPromptRequest.workspaceDir,
+        });
+        setQueueNotice('AGY is currently running — your new prompt is queued and will run next.');
+        return;
+      }
       if (externalPromptRequest.workspaceDir) {
         setWorkspaceDir(externalPromptRequest.workspaceDir);
       }
       void sendPrompt(externalPromptRequest.prompt, externalPromptRequest.workspaceDir);
     }
   }, [externalPromptRequest?.nonce]);
+
+  useEffect(() => {
+    if (!streamingRunId && !activeRunSessionRef.current && queuedRequest) {
+      const next = queuedRequest;
+      setQueuedRequest(null);
+      setQueueNotice(null);
+      if (next.workspaceDir) {
+        setWorkspaceDir(next.workspaceDir);
+      }
+      void sendPrompt(next.prompt, next.workspaceDir);
+    }
+  }, [streamingRunId, queuedRequest]);
 
   const handleNewSession = () => {
     const fresh: ChatSessionMeta = {
@@ -443,6 +532,28 @@ export const AgyChatPane: React.FC<AgyChatPaneProps> = ({
             borderColor: 'var(--border-subtle)',
           }}
         >
+          {queueNotice && (
+            <div
+              className="max-w-3xl mx-auto mb-2 px-3 py-2 rounded-md border text-xs flex items-center justify-between gap-2"
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                borderColor: 'var(--accent)',
+                color: 'var(--text-secondary)',
+              }}
+            >
+              <span>{queueNotice}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setQueuedRequest(null);
+                  setQueueNotice(null);
+                }}
+                className="underline text-[11px]"
+              >
+                Cancel Queue
+              </button>
+            </div>
+          )}
           <div
             className="max-w-3xl mx-auto rounded-lg border p-3"
             style={{
@@ -514,8 +625,12 @@ export const AgyChatPane: React.FC<AgyChatPaneProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    void window.bobDesktop.abortAgyRun(streamingRunId);
+                    const id = streamingRunId;
+                    streamingRunIdRef.current = null;
+                    activeRunSessionRef.current = null;
                     setStreamingRunId(null);
+                    setLiveTools([]);
+                    void window.bobDesktop.abortAgyRun(id);
                   }}
                   className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium text-white"
                   style={{ backgroundColor: 'var(--status-err)' }}

@@ -15,18 +15,76 @@ const GITHUB_REPO = process.env.GITHUB_REPO || 'nikhilrawat2005/BoB';
 const GITHUB_BRANCH = process.env.GITHUB_BRANCH || 'main';
 const GITHUB_WORKFLOW = process.env.GITHUB_TESTER_WORKFLOW || 'website-tester.yml';
 
-// In-memory zero-leak transient storage for authConfig
-// Kept in memory only until worker pulls it via worker_ready (or expires)
-const pendingAuthConfigs = new Map(); // testId -> { authConfig, expiresAt }
+// Encrypted Firestore-persisted transient storage for authConfig
+// Works across Vercel serverless instances and deletes immediately once consumed.
+const _localAuthFallback = new Map();
 
-setInterval(() => {
-  const now = Date.now();
-  for (const [testId, entry] of pendingAuthConfigs.entries()) {
-    if (entry.expiresAt && entry.expiresAt < now) {
-      pendingAuthConfigs.delete(testId);
+function getAuthCipherKey() {
+  const seed = WORKER_SECRET || process.env.CRON_SECRET || process.env.FIREBASE_PRIVATE_KEY || 'bob-tester-ephemeral-key';
+  return crypto.createHash('sha256').update(String(seed)).digest();
+}
+
+function encryptAuthPayload(authConfig) {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', getAuthCipherKey(), iv);
+  const enc = Buffer.concat([cipher.update(JSON.stringify(authConfig), 'utf8'), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return {
+    iv: iv.toString('base64'),
+    tag: tag.toString('base64'),
+    data: enc.toString('base64'),
+  };
+}
+
+function decryptAuthPayload(record) {
+  if (!record || !record.data || !record.iv || !record.tag) return null;
+  const decipher = crypto.createDecipheriv(
+    'aes-256-gcm',
+    getAuthCipherKey(),
+    Buffer.from(record.iv, 'base64')
+  );
+  decipher.setAuthTag(Buffer.from(record.tag, 'base64'));
+  const dec = Buffer.concat([
+    decipher.update(Buffer.from(record.data, 'base64')),
+    decipher.final(),
+  ]);
+  return JSON.parse(dec.toString('utf8'));
+}
+
+async function savePendingAuthConfig(testId, authConfig) {
+  const expiresAt = Date.now() + 10 * 60 * 1000;
+  if (db) {
+    const encrypted = encryptAuthPayload(authConfig);
+    await db.collection('websiteTesterPendingAuth').doc(testId).set({
+      ...encrypted,
+      expiresAt,
+      createdAt: Date.now(),
+    });
+    return;
+  }
+  _localAuthFallback.set(testId, { authConfig, expiresAt });
+}
+
+async function consumePendingAuthConfig(testId) {
+  if (db) {
+    try {
+      const ref = db.collection('websiteTesterPendingAuth').doc(testId);
+      const snap = await ref.get();
+      if (!snap.exists) return null;
+      const doc = snap.data();
+      await ref.delete().catch(() => {});
+      if (!doc || (doc.expiresAt && doc.expiresAt < Date.now())) return null;
+      return decryptAuthPayload(doc);
+    } catch (err) {
+      console.warn('[websiteTester] Failed to consume transient auth config:', err.message);
+      return null;
     }
   }
-}, 60 * 1000);
+  const entry = _localAuthFallback.get(testId);
+  _localAuthFallback.delete(testId);
+  if (!entry || (entry.expiresAt && entry.expiresAt < Date.now())) return null;
+  return entry.authConfig;
+}
 
 /**
  * Resilient JSON repair and parser for Phase 5 synthesis output.
@@ -403,8 +461,7 @@ async function tryWakeAndDispatchWorker(testId, userId, targetUrl, baseUrl) {
         return { ok: true, queued: true, busy: true };
       }
 
-      const pendingEntry = pendingAuthConfigs.get(testId);
-      const authConfig = pendingEntry ? pendingEntry.authConfig : null;
+      const authConfig = await consumePendingAuthConfig(testId);
 
       console.log(`[websiteTester] Render worker is awake. Dispatching POST /worker/run for test ${testId}...`);
       const runRes = await fetch(`${WORKER_URL}/worker/run`, {
@@ -423,7 +480,6 @@ async function tryWakeAndDispatchWorker(testId, userId, targetUrl, baseUrl) {
       });
 
       if (runRes.status === 202 || runRes.ok) {
-        pendingAuthConfigs.delete(testId);
         if (db) {
           await db.collection('users').doc(userId).collection('website_tests').doc(testId).update({
             status: 'running',
@@ -492,11 +548,8 @@ async function startWebsiteTest(userId, rawUrl, baseUrl, rawAuthConfig = null) {
       localStorageInput: rawAuthConfig.localStorageInput || '',
       bearerToken: rawAuthConfig.bearerToken || ''
     };
-    // Store raw secrets in transient in-memory map ONLY (expires in 10 minutes)
-    pendingAuthConfigs.set(testId, {
-      authConfig: sanitizedAuthConfig,
-      expiresAt: Date.now() + 10 * 60 * 1000
-    });
+    // Store encrypted credentials in transient Firestore doc (10-minute TTL, deleted on worker_ready)
+    await savePendingAuthConfig(testId, sanitizedAuthConfig);
   }
 
   const authSummary = {
@@ -539,8 +592,8 @@ async function startWebsiteTest(userId, rawUrl, baseUrl, rawAuthConfig = null) {
     await db.collection('users').doc(userId).collection('website_tests').doc(testId).set(initialRecord);
   }
 
-  tryWakeAndDispatchWorker(testId, userId, url, baseUrl).catch((e) => {
-    console.warn('[websiteTester] Non-blocking dispatch notice:', e.message);
+  await tryWakeAndDispatchWorker(testId, userId, url, baseUrl).catch((e) => {
+    console.warn('[websiteTester] Dispatch warning:', e.message);
   });
 
   return initialRecord;
@@ -582,7 +635,12 @@ async function listWebsiteTests(userId, limit = 20) {
 
   for (const rec of allRecords) {
     if (!rec || !rec.url) continue;
-    const norm = normalizeUrl(rec.url);
+    let norm;
+    try {
+      norm = normalizeUrl(rec.url);
+    } catch {
+      continue;
+    }
     if (!seenUrls.has(norm)) {
       seenUrls.add(norm);
       uniqueRecords.push(rec);
@@ -592,17 +650,15 @@ async function listWebsiteTests(userId, limit = 20) {
   }
 
   if (duplicateIdsToDelete.length > 0) {
-    (async () => {
-      try {
-        const batch = db.batch();
-        duplicateIdsToDelete.forEach((id) => {
-          batch.delete(db.collection('users').doc(userId).collection('website_tests').doc(id));
-        });
-        await batch.commit();
-      } catch (err) {
-        console.warn('[websiteTester] Duplicate purge notice:', err.message);
-      }
-    })();
+    try {
+      const batch = db.batch();
+      duplicateIdsToDelete.forEach((id) => {
+        batch.delete(db.collection('users').doc(userId).collection('website_tests').doc(id));
+      });
+      await batch.commit();
+    } catch (err) {
+      console.warn('[websiteTester] Duplicate purge notice:', err.message);
+    }
   }
 
   return uniqueRecords.slice(0, limit);
@@ -638,13 +694,8 @@ async function handleWorkerWebhook(payload) {
   // ─────────────────────────────────────────────────────────────
   if (event === 'worker_ready') {
     console.log(`[websiteTesterWebhook] Worker ready for test ${testId}. Delivering one-time authConfig...`);
-    const pendingEntry = pendingAuthConfigs.get(testId);
-    let authConfig = { mode: 'guest' };
-    if (pendingEntry && pendingEntry.authConfig) {
-      authConfig = pendingEntry.authConfig;
-      // Zero-leak: immediately clear from memory
-      pendingAuthConfigs.delete(testId);
-    }
+    const consumedAuth = await consumePendingAuthConfig(testId);
+    const authConfig = consumedAuth || { mode: 'guest' };
 
     await docRef.update({
       'progress.phase': 1,
@@ -917,12 +968,29 @@ Respond ONLY with a JSON object in this exact format:
   // EVENT: PHASE 3 COMPLETE → TRIGGER PHASES 4, 5, AND 6
   // ─────────────────────────────────────────────────────────────
   if (event === 'phase3_complete') {
-    await docRef.update({
-      'progress.phase': 4,
-      'progress.label': 'Phase 4: Running OpenRouter Vision AI & backend forensics triage...',
-      'progress.done': 4
+    const phase3Start = Date.now();
+    const lock = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(docRef);
+      const d = snap.exists ? snap.data() : {};
+      const activeProcessing = d.phase3Processing && d.phase3StartedAt && (Date.now() - d.phase3StartedAt < 90000);
+      if (d.status === 'done' || activeProcessing) {
+        return { skip: true, status: d.status };
+      }
+      tx.set(docRef, {
+        phase3Processing: true,
+        phase3StartedAt: Date.now(),
+        'progress.phase': 4,
+        'progress.label': 'Phase 4: Running OpenRouter Vision AI & backend forensics triage...',
+        'progress.done': 4
+      }, { merge: true });
+      return { skip: false };
     });
 
+    if (lock.skip) {
+      return { ok: true, skippedDuplicate: true, status: lock.status };
+    }
+
+    try {
     const refreshedDoc = await docRef.get();
     const testData = refreshedDoc.data() || {};
     const purpose = testData.purpose || {};
@@ -938,6 +1006,10 @@ Respond ONLY with a JSON object in this exact format:
       .slice(0, 6);
 
     const triageFindings = [];
+    const withPhase4Cap = (promise) => Promise.race([
+      promise,
+      new Promise((resolve) => setTimeout(() => resolve([]), 15000))
+    ]);
 
     // Task 1: Multimodal Visual UI/UX Inspection via OpenRouter Vision
     const runVisionTask = async () => {
@@ -948,6 +1020,8 @@ Respond ONLY with a JSON object in this exact format:
           role: 'vision',
           model: 'google/gemini-3.8-flash',
           persona: 'builder',
+          timeoutMs: 12000,
+          totalBudgetMs: 14000,
           messages: [
             {
               role: 'user',
@@ -994,8 +1068,8 @@ Identify backend and API defects. Return ONLY a JSON array:
 [{"title": "...", "severity": "critical"|"high"|"medium"|"low", "actual": "...", "expected": "...", "url": "...", "category": "backend-api"}]`;
 
         const res = await geminiPool.callGeminiWithFallback(
-          { messages: [{ role: 'user', content: forensicsPrompt }], temperature: 0.2 },
-          async (opts) => llmService.callLLM({ role: 'seo', persona: 'builder', preferOpenRouter: true, ...opts })
+          { messages: [{ role: 'user', content: forensicsPrompt }], temperature: 0.2, timeoutMs: 12000, totalBudgetMs: 14000 },
+          async (opts) => llmService.callLLM({ role: 'seo', persona: 'builder', preferOpenRouter: true, timeoutMs: 10000, totalBudgetMs: 12000, ...opts })
         );
         const text = res?.choices?.[0]?.message?.content || res?.text || '';
         const match = text.match(/\[[\s\S]*\]/);
@@ -1030,8 +1104,8 @@ Identify confirmed accessibility, interactive, and form validation defects. Retu
 [{"title": "...", "severity": "high"|"medium"|"low", "actual": "...", "expected": "...", "url": "...", "category": "accessibility-interactive"}]`;
 
         const res = await geminiPool.callGeminiWithFallback(
-          { messages: [{ role: 'user', content: a11yPrompt }], temperature: 0.2 },
-          async (opts) => llmService.callLLM({ role: 'seo', persona: 'builder', preferOpenRouter: true, ...opts })
+          { messages: [{ role: 'user', content: a11yPrompt }], temperature: 0.2, timeoutMs: 12000, totalBudgetMs: 14000 },
+          async (opts) => llmService.callLLM({ role: 'seo', persona: 'builder', preferOpenRouter: true, timeoutMs: 10000, totalBudgetMs: 12000, ...opts })
         );
         const text = res?.choices?.[0]?.message?.content || res?.text || '';
         const match = text.match(/\[[\s\S]*\]/);
@@ -1062,8 +1136,8 @@ Identify contradictory numbers (e.g. 60 LPA vs 45 LPA, differing placement count
 [{"title": "...", "severity": "medium"|"low"|"ux", "actual": "...", "expected": "...", "url": "...", "category": "contradiction-hygiene"}]`;
 
         const res = await geminiPool.callGeminiWithFallback(
-          { messages: [{ role: 'user', content: hygienePrompt }], temperature: 0.2 },
-          async (opts) => llmService.callLLM({ role: 'seo', persona: 'builder', preferOpenRouter: true, ...opts })
+          { messages: [{ role: 'user', content: hygienePrompt }], temperature: 0.2, timeoutMs: 12000, totalBudgetMs: 14000 },
+          async (opts) => llmService.callLLM({ role: 'seo', persona: 'builder', preferOpenRouter: true, timeoutMs: 10000, totalBudgetMs: 12000, ...opts })
         );
         const text = res?.choices?.[0]?.message?.content || res?.text || '';
         const match = text.match(/\[[\s\S]*\]/);
@@ -1079,10 +1153,10 @@ Identify contradictory numbers (e.g. 60 LPA vs 45 LPA, differing placement count
 
     try {
       const [vShots, bForensics, aInteractive, cContradictions] = await Promise.all([
-        runVisionTask(),
-        runBackendForensicsTask(),
-        runAxeInteractiveTask(),
-        runContentContradictionsTask()
+        withPhase4Cap(runVisionTask()),
+        withPhase4Cap(runBackendForensicsTask()),
+        withPhase4Cap(runAxeInteractiveTask()),
+        withPhase4Cap(runContentContradictionsTask())
       ]);
 
       triageFindings.push(...vShots, ...bForensics, ...aInteractive, ...cContradictions);
@@ -1201,7 +1275,9 @@ Respond ONLY with a valid JSON object in this format:
         preferOpenRouter: true,
         messages: [{ role: 'user', content: claimPrompt }],
         max_tokens: 8192,
-        temperature: 0.2
+        temperature: 0.2,
+        timeoutMs: 18000,
+        totalBudgetMs: 22000
       });
 
       const rawText = phase5Res?.choices?.[0]?.message?.content || phase5Res?.text || '';
@@ -1215,10 +1291,15 @@ Respond ONLY with a valid JSON object in this format:
       console.warn('[websiteTester] Phase 5 synthesis fallback (trying Gemini direct):', phase5Err.message);
 
       try {
+        if (Date.now() - phase3Start > 36000) {
+          throw new Error('Phase 3 time budget nearly exhausted, using deterministic fallback');
+        }
         const geminiDirectRes = await geminiPool.callGeminiDirect({
           messages: [{ role: 'user', content: claimPrompt }],
           max_tokens: 8192,
-          temperature: 0.2
+          temperature: 0.2,
+          timeoutMs: 12000,
+          totalBudgetMs: 14000
         });
         const geminiText = geminiDirectRes?.choices?.[0]?.message?.content || geminiDirectRes?.text || '';
         const parsedGemini = parseResilientJson(geminiText);
@@ -1304,7 +1385,7 @@ Respond ONLY with a valid JSON object in this format:
 
     // Guarantee claimMatrix is populated whenever explicitClaims exist
     const claimsToVerify = purpose.explicitClaims || [];
-    if ((!synthesizedResult.claimMatrix || synthesizedResult.claimMatrix.length === 0) && claimsToVerify.length > 0) {
+    if ((!synthesizedResult.claimMatrix || synthesizedResult.claimMatrix.length === 0) && claimsToVerify.length > 0 && (Date.now() - phase3Start < 42000)) {
       console.log(`[websiteTester] Running dedicated claim verification pass for ${claimsToVerify.length} claims...`);
       try {
         const claimPassPrompt = `Analyze these specific claims against the site discovery & findings:
@@ -1321,8 +1402,8 @@ Evaluate each claim and return a JSON array:
 [{"claim": "...", "verdict": "VERIFIED"|"DISPROVEN"|"CONTRADICTED"|"LIKELY"|"INCONCLUSIVE", "reasoning": "...", "businessImpact": "..."}]`;
 
         const claimRes = await geminiPool.callGeminiWithFallback(
-          { messages: [{ role: 'user', content: claimPassPrompt }], temperature: 0.2 },
-          async (opts) => llmService.callLLM({ role: 'builder', max_tokens: 4096, ...opts })
+          { messages: [{ role: 'user', content: claimPassPrompt }], temperature: 0.2, timeoutMs: 8000, totalBudgetMs: 9000 },
+          async (opts) => llmService.callLLM({ role: 'builder', max_tokens: 4096, timeoutMs: 8000, totalBudgetMs: 9000, ...opts })
         );
         const claimText = claimRes?.choices?.[0]?.message?.content || claimRes?.text || '';
         const claimMatch = claimText.match(/\[[\s\S]*\]/);
@@ -1357,12 +1438,14 @@ Evaluate each claim and return a JSON array:
       synthesizedResult.claimMatrix = dedupedMatrix;
     }
 
+    const validShotUrls = new Set((evidence.screenshots || []).map(s => s && s.url).filter(Boolean));
     const finalFindings = (synthesizedResult.findings || []).map((finding, idx) => {
       const matchedShotUrl = matchScreenshotForUrl(finding.url, evidence.screenshots || []);
+      const hasValidShot = typeof finding.screenshotUrl === 'string' && validShotUrls.has(finding.screenshotUrl);
       return {
         ...finding,
         id: finding.id || `bug_${idx + 1}`,
-        screenshotUrl: finding.screenshotUrl !== undefined ? finding.screenshotUrl : matchedShotUrl
+        screenshotUrl: hasValidShot ? finding.screenshotUrl : matchedShotUrl
       };
     });
 
@@ -1410,6 +1493,7 @@ Evaluate each claim and return a JSON array:
 
     await docRef.update({
       status: 'done',
+      phase3Processing: false,
       finishedAt: new Date().toISOString(),
       summary: synthesizedResult.summary || 'Audit completed successfully.',
       claimMatrix: synthesizedResult.claimMatrix || [],
@@ -1421,6 +1505,9 @@ Evaluate each claim and return a JSON array:
 
     console.log(`[websiteTester] Completed test ${testId} with ${finalFindings.length} findings.`);
     return { ok: true, completed: true, findingsCount: finalFindings.length };
+    } finally {
+      await docRef.update({ phase3Processing: false }).catch(() => {});
+    }
   }
 
   // ─────────────────────────────────────────────────────────────

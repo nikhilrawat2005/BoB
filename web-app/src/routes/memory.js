@@ -105,6 +105,7 @@ router.put('/facts/:id', requireAuth, async (req, res) => {
   }
   try {
     const updated = await memory.updateFact(req.userId, req.params.id, text.trim(), category, { sourceTitle, sourceType, sessionId });
+    if (!updated) return res.status(404).json({ error: 'Fact not found' });
     res.json({ success: true, fact: updated });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -117,6 +118,7 @@ router.put('/facts/:id/category', requireAuth, async (req, res) => {
   if (!category) return res.status(400).json({ error: 'category is required' });
   try {
     const updated = await memory.updateFactCategory(req.userId, req.params.id, category);
+    if (!updated) return res.status(404).json({ error: 'Fact not found' });
     res.json({ success: true, fact: updated });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -212,7 +214,7 @@ router.get('/months', requireAuth, async (req, res) => {
   try {
     const [months, files] = await Promise.all([
       memory.listMonthMemory(req.userId, 12),
-      memory.listMonthlyFiles(req.userId, 12),
+      memory.listMonthlyFiles(req.userId, 12, { includeContent: false }),
     ]);
     const enriched = months.map(m => ({
       monthId: m.id,

@@ -99,7 +99,8 @@ async function fetchLiveData(message) {
 async function fetchWebpage(message) {
   const urlMatch = String(message || '').match(/https?:\/\/[^\s]+/);
   if (!urlMatch) return null;
-  const url = urlMatch[0];
+  const url = urlMatch[0].replace(/[),.;:!?'"\]>]+$/, '');
+  if (!/^https?:\/\/[^/\s]+/i.test(url)) return null;
   if (/(youtube\.com|youtu\.be|instagram\.com|instagr\.am)/i.test(url)) return null;
 
   const wantsArchitecture = /(?:inspect|kaise bani|architecture|tech stack|libraries|framework|reverse engineer|how it is built|how it is made)/i.test(message);
@@ -393,28 +394,87 @@ router.get('/proactive-greeting', requireAuth, async (req, res) => {
   }
 });
 
+function withTimeout(promise, ms, label = 'task') {
+  let timer;
+  return Promise.race([
+    Promise.resolve(promise).finally(() => clearTimeout(timer)),
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
+    }),
+  ]);
+}
+
+async function fetchDocumentBuffer(targetUrl, maxBytes = 10 * 1024 * 1024, timeoutMs = 10000) {
+  let currentUrl = targetUrl;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    let response = null;
+    for (let hop = 0; hop <= 3; hop++) {
+      await crawler.validatePublicUrl(currentUrl);
+      response = await fetch(currentUrl, { signal: ctrl.signal, redirect: 'manual' });
+      if (response.status >= 300 && response.status < 400) {
+        const loc = response.headers.get('location');
+        if (!loc) throw new Error('Redirect without Location header');
+        currentUrl = new URL(loc, currentUrl).href;
+        continue;
+      }
+      break;
+    }
+    if (!response || !response.ok) {
+      throw new Error(`Document download failed: HTTP ${response ? response.status : 'unknown'}`);
+    }
+    if (response.status >= 300 && response.status < 400) {
+      throw new Error('Too many redirects');
+    }
+    const contentLen = Number(response.headers.get('content-length') || 0);
+    if (contentLen > maxBytes) {
+      throw new Error(`Document exceeds max size of ${maxBytes} bytes`);
+    }
+    const chunks = [];
+    let total = 0;
+    for await (const chunk of response.body) {
+      const bufChunk = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      total += bufChunk.length;
+      if (total > maxBytes) {
+        ctrl.abort();
+        throw new Error(`Document exceeds max size of ${maxBytes} bytes`);
+      }
+      chunks.push(bufChunk);
+    }
+    return Buffer.concat(chunks);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // POST /api/chat  { sessionId, message, model?, imageUrls?, documents? }
 router.post('/', requireAuth, async (req, res) => {
   const { sessionId, message, model, imageUrls, documents } = req.body;
-  if (!sessionId || !message) {
-    return res.status(400).json({ error: 'sessionId and message are required' });
+  if (!sessionId || typeof sessionId !== 'string' || !sessionId.trim() || sessionId.includes('/') || sessionId === '.' || sessionId === '..') {
+    return res.status(400).json({ error: 'Valid sessionId (non-empty string without "/") is required' });
   }
-  if (typeof message !== 'string') {
-    return res.status(400).json({ error: 'message must be a string' });
+  if (!message || typeof message !== 'string') {
+    return res.status(400).json({ error: 'message must be a non-empty string' });
   }
+  const cleanSessionId = sessionId.trim();
 
   // 📊 DATA BLOCK SUPPORT — user can paste ```csv / ```data / ```table blocks.
   // Exact statistics are computed server-side (no LLM guesswork) and injected
   // into Bob's context, while the LLM prompt stays small via a placeholder.
   const dataBlock = message.match(/```(?:csv|data|table)\s*\n([\s\S]*?)```/i);
-  const maxMessageLen = dataBlock ? 100000 : 8000;
-  if (message.length > maxMessageLen) {
-    return res.status(400).json({ error: dataBlock ? 'Data payload too large (max 100,000 chars)' : 'message must be a string under 8000 characters' });
+  const hasNonEmptyData = Boolean(dataBlock && dataBlock[1] && dataBlock[1].trim().length > 0);
+  const nonDataLen = hasNonEmptyData ? (message.length - dataBlock[0].length) : message.length;
+  if (nonDataLen > 8000) {
+    return res.status(400).json({ error: 'message must be a string under 8000 characters' });
+  }
+  if (hasNonEmptyData && message.length > 100000) {
+    return res.status(400).json({ error: 'Data payload too large (max 100,000 chars)' });
   }
 
   let autoStats = '';
   let promptMessage = message;
-  if (dataBlock) {
+  if (hasNonEmptyData) {
     try {
       const stats = statsService.analyzeCSV(dataBlock[1]);
       if (stats.error) {
@@ -464,21 +524,18 @@ router.post('/', requireAuth, async (req, res) => {
         }
       }
 
-      // 3. Download binary from Cloudinary / URL and extract text using documentReader
+      // 3. Download binary from validated public URL (SSRF-safe, 10s timeout, 10MB cap) and extract text
       if (targetUrl) {
         try {
-          const res = await fetch(targetUrl);
-          if (res.ok) {
-            const buf = await res.buffer();
-            const extResult = await documentReader.extractText(buf, d.name);
-            if (extResult.supported && extResult.text) {
-              return {
-                name: d.name,
-                extractedText: extResult.text,
-                textExtracted: true,
-                extractionError: null,
-              };
-            }
+          const buf = await fetchDocumentBuffer(targetUrl, 10 * 1024 * 1024, 10000);
+          const extResult = await documentReader.extractText(buf, d.name);
+          if (extResult.supported && extResult.text) {
+            return {
+              name: d.name,
+              extractedText: extResult.text,
+              textExtracted: true,
+              extractionError: null,
+            };
           }
         } catch (e) {
           console.warn('[chat] on-the-fly doc extract failed:', e.message);
@@ -511,23 +568,25 @@ router.post('/', requireAuth, async (req, res) => {
 
 
   try {
-    // 1. Behavior Profiler + Intent Router + Media Detection run in parallel
-    //    (they are independent, so we don't serialise their latency)
-    behaviorEngine.updateBehaviorProfile(req.userId, promptMessage).catch(err => console.error(err));
+    // 1. Behavior Profiler + Session lookup + Media/Live/Web/GitHub enrichment
+    const behaviorTask = withTimeout(
+      behaviorEngine.updateBehaviorProfile(req.userId, promptMessage),
+      5000,
+      'behaviorProfile'
+    ).catch(err => console.error('[Chat] behaviorProfile notice:', err.message));
 
     // Fetch session title for page-linked memory
-    const sessionSnap = await require('../config/firebase').db.collection('users').doc(req.userId).collection('sessions').doc(sessionId).get().catch(() => null);
+    const sessionSnap = await require('../config/firebase').db.collection('users').doc(req.userId).collection('sessions').doc(cleanSessionId).get().catch(() => null);
     const sessionTitle = (sessionSnap && sessionSnap.exists && sessionSnap.data()?.title) || 'Main Chat';
 
-    // Comprehensive Memory Command & Intent Check:
-    // Matches: "yaad rakh", "yaad rakhna", "remember this", "save in memory", "memory me update/store/rakh",
-    // "store akrdo memory me" (typos), "store/save ... memory me", "memory me ... store/save", "track rakho", etc.
-    const isExplicitMemoryCommand = /(?:yaad\s*(?:rakh|rakhna|kar\s*lo|karo)|remember\s*(?:this|that|to)?|note\s*(?:this|down)?|save\s*in\s*memory|memory\s*me\s*(?:update|add|save|rakh|daal|store|kr|kar)|(?:store|save|rakh|daal)\s*\w*\s*memory\s*me|memory\s*me\s*\w*\s*(?:store|save|rakh|daal|kr|kar)|track\s*(?:rakh|rakho|karo|karte\s*chalo)|(?:store|save)\s*(?:kar\s*(?:do|lo|dena)|[a-z]*do|[a-z]*lo)\s*memory|memory\s*(?:update|mein|me))/i.test(promptMessage);
+    // Explicit Memory Command & Intent Check (excludes interrogative memory questions)
+    const isQuestion = /\?\s*$/.test(promptMessage.trim()) && !/(?:remember\s+(?:this|that)|yaad\s*(?:rakh|rakhna)|save\s+in\s+memory|memory\s+update\s*[:\-])/i.test(promptMessage);
+    const isExplicitMemoryCommand = !isQuestion && /(?:yaad\s*(?:rakh|rakhna|kar\s*lo|karo)|remember\s+(?:this|that|to\b)|note\s+(?:this|down)\b|save\s+(?:this\s+|it\s+)?(?:in|to|into)\s+memory|memory\s+(?:mein|me)\s+(?:update|add|save|rakh|daal|store|kr|kar)\b|(?:store|save|rakh|daal)\s+\w*\s*(?:in\s+)?memory\s*(?:me|mein)?\b|track\s*(?:rakh|rakho|karo|karte\s*chalo)|(?:store|save)\s*(?:kar\s*(?:do|lo|dena)|[a-z]*do|[a-z]*lo)\s*memory|memory\s+update\s*[:\-])/i.test(promptMessage);
     if (isExplicitMemoryCommand) {
       let cleanFact = promptMessage
         .replace(/^(?:bob|bhai|hey|please|bro|sun|suno)?[\s,:!-]*/i, '')
-        .replace(/(?:ye|yeh|isko|isse|apni|meri)?\s*memory\s*me\s*(?:update\s*karte\s*chalo|update\s*karo|save\s*kar\s*lo|add\s*karo|store\s*karo|rakho)\s*(?:ki|that|:|,)?\s*/i, '')
-        .replace(/(?:yaad\s*(?:rakh|rakhna|kar\s*lo|karo)|remember\s*(?:this|that|to)?|note\s*(?:this|down)?|save\s*in\s*memory)\s*(?:ki|that|:|,)?\s*/i, '')
+        .replace(/(?:ye|yeh|isko|isse|apni|meri)?\s*memory\s*(?:me|mein)\s*(?:update\s*karte\s*chalo|update\s*karo|save\s*kar\s*lo|add\s*karo|store\s*karo|rakho)\s*(?:ki|that|:|,)?\s*/i, '')
+        .replace(/(?:yaad\s*(?:rakh|rakhna|kar\s*lo|karo)|remember\s+(?:this|that|to\b)|note\s+(?:this|down)\b|save\s+(?:in|to|into)\s+memory|memory\s+update\s*[:\-])\s*(?:ki|that|:|,)?\s*/i, '')
         .trim();
 
       if (!cleanFact || cleanFact.length < 3) {
@@ -538,7 +597,7 @@ router.post('/', requireAuth, async (req, res) => {
         await memory.addFactUnique(req.userId, cleanFact, null, {
           sourceTitle: sessionTitle,
           sourceType: 'chat',
-          sessionId,
+          sessionId: cleanSessionId,
         }).catch(err => console.error('[Memory] addFactUnique explicit error:', err.message));
       }
     }
@@ -548,6 +607,7 @@ router.post('/', requireAuth, async (req, res) => {
       fetchLiveData(promptMessage),
       fetchWebpage(promptMessage),
       fetchGitHub(promptMessage, documentContext),
+      behaviorTask,
     ]);
 
     // Extract pre-built repo section (bypasses LLM hallucination entirely)
@@ -563,12 +623,12 @@ router.post('/', requireAuth, async (req, res) => {
 
     // 2. Pull recent history & Dynamic Scoped Memory (Habits + Current Chat Session Only)
     const [recent, scopedMem] = await Promise.all([
-      memory.getRecentMessages(req.userId, sessionId, 20),
-      memory.getDynamicScopedMemory(req.userId, { sessionId, sessionTitle }),
+      memory.getRecentMessages(req.userId, cleanSessionId, 20),
+      memory.getDynamicScopedMemory(req.userId, { sessionId: cleanSessionId, sessionTitle }),
     ]);
 
     // 3. Save user's message
-    await memory.addMessage(req.userId, sessionId, 'user', promptMessage);
+    await memory.addMessage(req.userId, cleanSessionId, 'user', promptMessage);
 
     let contextBlocks = [];
     if (liveBlock) {
@@ -617,8 +677,17 @@ router.post('/', requireAuth, async (req, res) => {
     const wantsSelfEdit = /improve (yourself|your code|khud)|self.?edit|self.?improve|apne aap ko|khud ko|code review karo|bug fix karo|better banao/i.test(promptMessage);
     if (wantsSelfEdit) {
       const selfEdit = require('../services/selfEditService');
-      selfEdit.runSelfReview(req.userId, { autoApply: false }).catch(err => console.error('Self-review error:', err.message));
-      contextBlocks.push(`🧬 SELF-EDIT MODE (Master asked you to improve yourself): a code self-review just started in the background. Tell Master it's running and that he'll get edit proposals as 🔔 notifications — he can approve/apply them in the HQ → Self-Edit workspace. Don't fabricate which edits were found yet.`);
+      try {
+        const reviewOut = await withTimeout(
+          selfEdit.runSelfReview(req.userId, { autoApply: false }),
+          25000,
+          'selfReview'
+        );
+        contextBlocks.push(`🧬 SELF-EDIT MODE (Master asked you to improve yourself): code self-review completed. Summary: ${reviewOut.summary}. Master can approve/apply proposals in the HQ → Self-Edit workspace.`);
+      } catch (err) {
+        console.error('Self-review error:', err.message);
+        contextBlocks.push(`🧬 SELF-EDIT MODE: self-review encountered an issue (${err.message}). Tell Master honestly and suggest running Self-Review directly from HQ → Self-Edit.`);
+      }
     }
     if (autoStats) {
       contextBlocks.push(`📊 AUTO-ANALYSIS of the data Master Nikhil just provided (exact computed values):\n${autoStats}`);
@@ -794,7 +863,7 @@ Auto-extracted media data is provided in context below. Read full transcript/cap
           await memory.addFactUnique(req.userId, factText.trim(), factCat, {
             sourceTitle: sessionTitle,
             sourceType: 'chat',
-            sessionId,
+            sessionId: cleanSessionId,
           });
           console.log(`[Chat] Auto-saved memory fact from Bob: "${factText.trim()}"`);
         }
@@ -807,7 +876,7 @@ Auto-extracted media data is provided in context below. Read full transcript/cap
     text = text.replace(/```memory\s*\n[\s\S]*?```\n?/g, '').trim();
 
     // Save assistant's reply
-    await memory.addMessage(req.userId, sessionId, 'assistant', text);
+    await memory.addMessage(req.userId, cleanSessionId, 'assistant', text);
 
 
 
@@ -829,7 +898,7 @@ Auto-extracted media data is provided in context below. Read full transcript/cap
     // 8. Smart Chat Naming: If session title is default or new, generate a 3-5 word descriptive title
     let updatedTitle = null;
     const isDefaultTitle = !sessionTitle || /^New Chat\b|^Main Chat$/i.test(sessionTitle.trim()) || sessionTitle.trim().length === 0;
-    if (isDefaultTitle || recent.length <= 2) {
+    if (isDefaultTitle) {
       try {
         const titleRes = await callLLM({
           role: 'chat',
@@ -851,7 +920,7 @@ Auto-extracted media data is provided in context below. Read full transcript/cap
       }
 
       // Fallback heuristic if LLM failed or returned invalid string
-      if (!updatedTitle && isDefaultTitle) {
+      if (!updatedTitle) {
         const cleanPrompt = promptMessage
           .replace(/[^\w\s\u0900-\u097F]/gi, ' ')
           .replace(/\s+/g, ' ')
@@ -867,18 +936,22 @@ Auto-extracted media data is provided in context below. Read full transcript/cap
       }
 
       if (updatedTitle) {
-        await memory.updateSessionTitle(req.userId, sessionId, updatedTitle);
-        await memory.syncSessionFactTitles(req.userId, sessionId, updatedTitle);
+        await memory.updateSessionTitle(req.userId, cleanSessionId, updatedTitle);
+        await memory.syncSessionFactTitles(req.userId, cleanSessionId, updatedTitle);
       }
     }
 
-    // 9. Background Memory Summarizer:
-    // Periodically and automatically rolls up long conversations into compact weekly summaries
-    // Runs in the background (non-blocking) so user response is never delayed.
+    // 9. Rolling Memory Summarizer (awaited with bounded timeout so serverless doesn't drop it)
     if (recent && recent.length >= 8) {
-      memoryManager.runWeeklyRollingSummarizer(req.userId).catch((sumErr) => {
-        console.warn('[Memory] Background rolling summarizer notice:', sumErr.message);
-      });
+      try {
+        await withTimeout(
+          memoryManager.runWeeklyRollingSummarizer(req.userId),
+          10000,
+          'weeklyRollingSummarizer'
+        );
+      } catch (sumErr) {
+        console.warn('[Memory] Rolling summarizer notice:', sumErr.message);
+      }
     }
 
     res.json({

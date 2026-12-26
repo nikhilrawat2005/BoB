@@ -35,12 +35,21 @@ const FEEDS = {
 
 const CACHE = new Map();
 const CACHE_TTL = 30 * 60 * 1000; // 30 min
+const MAX_CACHE_ENTRIES = 50;
 
 async function cached(key, fn) {
+  const now = Date.now();
   const hit = CACHE.get(key);
-  if (hit && hit.expires > Date.now()) return hit.value;
+  if (hit && hit.expires > now) return hit.value;
   const value = await fn();
-  CACHE.set(key, { value, expires: Date.now() + CACHE_TTL });
+  for (const [k, v] of CACHE.entries()) {
+    if (v.expires <= now) CACHE.delete(k);
+  }
+  while (CACHE.size >= MAX_CACHE_ENTRIES) {
+    const oldest = CACHE.keys().next().value;
+    CACHE.delete(oldest);
+  }
+  CACHE.set(key, { value, expires: now + CACHE_TTL });
   return value;
 }
 
@@ -74,12 +83,13 @@ function decodeEntities(str) {
 
 function parseRSS(xml) {
   const items = [];
-  const itemRe = /<item>([\s\S]*?)<\/item>/g;
+  const itemRe = /<item(?:\s[^>]*)?>([\s\S]*?)<\/item>/gi;
   let m;
   while ((m = itemRe.exec(xml)) !== null && items.length < 30) {
     const body = m[1];
-    const title = decodeEntities((body.match(/<title>([\s\S]*?)<\/title>/) || [, ''])[1]);
-    const link = ((body.match(/<link>([\s\S]*?)<\/link>/) || [, ''])[1]).trim();
+    const title = decodeEntities((body.match(/<title(?:\s[^>]*)?>([\s\S]*?)<\/title>/i) || [, ''])[1]);
+    const rawLink = (body.match(/<link(?:\s[^>]*)?>([\s\S]*?)<\/link>/i) || [, ''])[1];
+    const link = decodeEntities(rawLink);
     if (title && link) items.push({ title, link });
   }
   return items;

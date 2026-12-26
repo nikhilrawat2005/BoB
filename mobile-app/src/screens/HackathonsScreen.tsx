@@ -29,7 +29,7 @@ import {
   DiscoveredHackathon,
   DiscoveryMeta,
 } from '../lib/api';
-import { getCached, setCache, clearCachePrefix } from '../lib/cache';
+import { getCached, setCache, clearCache, clearCachePrefix } from '../lib/cache';
 
 const PLATFORM_CONFIG: Record<string, { label: string; color: string }> = {
   devpost:  { label: 'Devpost',  color: '#00a8cc' },
@@ -226,6 +226,9 @@ export default function HackathonsScreen() {
       const saved = await saveDiscoveredHackathon(selectedItem.id, participating);
       setDiscovered((prev) => prev.filter((h) => h.id !== selectedItem.id));
       setTracked((prev) => [saved, ...prev.filter((t) => t.id !== saved.id)]);
+      clearCachePrefix('hackathons');
+      clearCachePrefix('live_pulse');
+      clearCache('hq_summary');
       closeModal();
       Alert.alert(
         participating ? '🎉 Registered!' : '✅ Saved to Tracked!',
@@ -243,6 +246,9 @@ export default function HackathonsScreen() {
     try {
       await dismissDiscoveredHackathon(selectedItem.id);
       setDiscovered((prev) => prev.filter((h) => h.id !== selectedItem.id));
+      clearCachePrefix('hackathons');
+      clearCachePrefix('live_pulse');
+      clearCache('hq_summary');
       closeModal();
     } catch (e: any) {
       Alert.alert('Error', e.message || 'Could not dismiss.');
@@ -268,7 +274,10 @@ export default function HackathonsScreen() {
       setAddLink('');
       setAddPrize('');
       setShowAdd(false);
-      await loadAllData();
+      clearCachePrefix('hackathons');
+      clearCachePrefix('live_pulse');
+      clearCache('hq_summary');
+      await loadAllData(true);
     } catch (e: any) {
       Alert.alert('Error', e.message || 'Could not add event');
     } finally {
@@ -286,6 +295,9 @@ export default function HackathonsScreen() {
           try {
             await deleteHackathon(id);
             setTracked((prev) => prev.filter((h) => h.id !== id));
+            clearCachePrefix('hackathons');
+            clearCachePrefix('live_pulse');
+            clearCache('hq_summary');
           } catch (e: any) {
             Alert.alert('Error', e.message || 'Failed to delete');
           }
@@ -324,7 +336,7 @@ export default function HackathonsScreen() {
           style={styles.flexOne}
           contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 30 }]}
           refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadAllData(); }} tintColor="#8b5cf6" />
+            <RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadAllData(true); }} tintColor="#8b5cf6" />
           }
         >
           {/* Radar Hero Card */}
@@ -514,7 +526,7 @@ export default function HackathonsScreen() {
             keyExtractor={(item) => item.id}
             contentContainerStyle={[styles.trackedListContent, { paddingBottom: insets.bottom + 40 }]}
             refreshControl={
-              <RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadAllData(); }} tintColor="#38bdf8" />
+              <RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadAllData(true); }} tintColor="#38bdf8" />
             }
             ListEmptyComponent={
               <View style={styles.emptyCard}>
@@ -549,7 +561,7 @@ export default function HackathonsScreen() {
 
                   <View style={styles.trackedItemFooter}>
                     {item.link ? (
-                      <TouchableOpacity style={styles.openPortalBtn} onPress={() => Linking.openURL(item.link!)}>
+                      <TouchableOpacity style={styles.openPortalBtn} onPress={() => Linking.openURL(item.link!).catch(() => {})}>
                         <Text style={styles.openPortalBtnText}>Open Portal ↗</Text>
                       </TouchableOpacity>
                     ) : <View />}
@@ -668,7 +680,7 @@ export default function HackathonsScreen() {
                   {/* Official Portal Button */}
                   <TouchableOpacity
                     style={styles.openExternalPortalBtn}
-                    onPress={() => Linking.openURL(selectedItem.link)}
+                    onPress={() => Linking.openURL(selectedItem.link).catch(() => {})}
                     activeOpacity={0.8}
                   >
                     <Text style={styles.openExternalPortalText}>🔗 Open Official Registration Portal ↗</Text>

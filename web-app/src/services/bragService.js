@@ -19,6 +19,7 @@ const {
   listBragJobsFromSupabase,
 } = require('../config/supabase');
 const llmService = require('./llmService');
+const cloudinary = require('../config/cloudinary');
 const { masterBragPrompt } = require('./bragPromptMaster');
 const { renderBragSceneTemplates } = require('./bragTemplates');
 const bragDirector = require('./bragDirector');
@@ -145,8 +146,10 @@ async function dispatchGitHubBragWorkflow(job, baseUrl) {
       url: job.url,
       tone: job.tone,
       customTone: job.customTone || '',
-      customPrompt: String(job.customPrompt || '').slice(0, 600),
+      customPrompt: String(job.customPrompt || '').slice(0, 4000),
       format: job.format,
+      width: job.width ? String(job.width) : '',
+      height: job.height ? String(job.height) : '',
       duration: String(job.durationSec),
       noMusic: String(Boolean(job.noMusic)),
       noSfx: String(Boolean(job.noSfx)),
@@ -200,7 +203,7 @@ async function startBragJob(userId, body = {}, baseUrl = '') {
   const url = normalizeTargetUrl(body.url);
   const tone = normalizeTone(body.tone);
   const customTone = String(body.customTone || '').trim().slice(0, 200);
-  const customPrompt = String(body.customPrompt || body.description || '').trim().slice(0, 1000);
+  const customPrompt = String(body.customPrompt || body.description || '').trim().slice(0, 4000);
   const format = normalizeFormat(body.format);
   const customSpec = resolveFormatSpec({ format, width: body.width, height: body.height });
   const durationSec = normalizeDuration(body.duration);
@@ -243,7 +246,9 @@ async function startBragJob(userId, body = {}, baseUrl = '') {
 
   await persistJob(userId, jobId, initialRecord);
 
-  dispatchGitHubBragWorkflow(initialRecord, baseUrl).catch(async (err) => {
+  try {
+    await dispatchGitHubBragWorkflow(initialRecord, baseUrl);
+  } catch (err) {
     console.error('[bragService] Dispatch error:', err.message);
     await persistJob(userId, jobId, {
       status: 'failed',
@@ -251,9 +256,10 @@ async function startBragJob(userId, body = {}, baseUrl = '') {
       finishedAt: new Date().toISOString(),
       progress: { phase: 0, label: `Dispatch error: ${err.message}`, done: 0, total: 5 },
     });
-  });
+    throw err;
+  }
 
-  return initialRecord;
+  return { ...initialRecord, workerDispatched: true };
 }
 
 async function getBragJob(userId, jobId) {
@@ -292,7 +298,36 @@ async function listBragJobs(userId, limit = 20) {
   return [];
 }
 
+function extractCloudinaryPublicId(url) {
+  const m = String(url || '').match(/\/upload\/(?:v\d+\/)?(.+?)(?:\.[a-z0-9]+)?(?:\?.*)?$/i);
+  return m ? decodeURIComponent(m[1]) : null;
+}
+
 async function deleteBragJob(userId, jobId) {
+  const existing = await getBragJob(userId, jobId).catch(() => null);
+  const cloudinaryConfigured = Boolean(
+    process.env.CLOUDINARY_CLOUD_NAME &&
+    process.env.CLOUDINARY_API_KEY &&
+    process.env.CLOUDINARY_API_SECRET
+  );
+  const usedCloudinary =
+    existing?.storageProvider === 'cloudinary' ||
+    /res\.cloudinary\.com/i.test(existing?.videoUrl || '') ||
+    /res\.cloudinary\.com/i.test(existing?.posterUrl || '');
+
+  if (cloudinaryConfigured && (usedCloudinary || !isSupabaseConfigured())) {
+    const videoPublicId = extractCloudinaryPublicId(existing?.videoUrl) || `bob_brag/${userId}/brag_${jobId}`;
+    const posterPublicId = extractCloudinaryPublicId(existing?.posterUrl) || `bob_brag/${userId}/brag_poster_${jobId}`;
+    await Promise.all([
+      cloudinary.uploader.destroy(videoPublicId, { resource_type: 'video' }).catch((e) => {
+        console.warn('[bragService] Cloudinary video destroy warning:', e.message);
+      }),
+      cloudinary.uploader.destroy(posterPublicId, { resource_type: 'image' }).catch((e) => {
+        console.warn('[bragService] Cloudinary poster destroy warning:', e.message);
+      }),
+    ]);
+  }
+
   if (db) {
     try {
       await db.collection('users').doc(userId).collection('brag_jobs').doc(jobId).delete();
@@ -686,6 +721,8 @@ async function handleWorkerWebhook(payload = {}) {
       customTone: existing?.customTone || payload.customTone || '',
       customPrompt: existing?.customPrompt || payload.customPrompt || '',
       format: existing?.format || payload.format || 'landscape',
+      width: existing?.width || (Number(payload.width) || undefined),
+      height: existing?.height || (Number(payload.height) || undefined),
       durationSec: existing?.durationSec || Number(payload.durationSec || 20),
       noMusic: existing?.noMusic ?? Boolean(payload.noMusic),
       noSfx: existing?.noSfx ?? Boolean(payload.noSfx),
@@ -724,6 +761,8 @@ async function handleWorkerWebhook(payload = {}) {
         targetUrl: opts.url,
         tone: opts.tone,
         format: opts.format,
+        width: opts.width,
+        height: opts.height,
         durationSec: opts.durationSec,
         noMusic: opts.noMusic,
         noSfx: opts.noSfx,
@@ -772,6 +811,8 @@ async function handleWorkerWebhook(payload = {}) {
     const review = await bragDirector.reviewBragRenderWithVision({
       attempt: Number(payload.attempt || 1),
       format: existing?.format || payload.format || 'landscape',
+      width: existing?.width || (Number(payload.width) || undefined),
+      height: existing?.height || (Number(payload.height) || undefined),
       durationSec: existing?.durationSec || Number(payload.durationSec || 20),
       tone: existing?.tone || payload.tone || 'cinematic',
       checkReport: payload.checkReport || {},

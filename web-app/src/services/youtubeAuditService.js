@@ -112,9 +112,11 @@ async function auditRecentUploads(userId) {
     nicheAgg[key] = { count: 0, views: 0, likes: 0, comments: 0, samples: [] };
   }
 
+  let auditedCount = 0;
   for (const job of uploadedJobs) {
     const st = statsMap[job.youtubeVideoId];
     if (!st) continue;
+    auditedCount += 1;
     const rawNiche = job.niche || '';
     const niche = DEFAULT_NICHES[rawNiche]
       ? rawNiche
@@ -154,18 +156,20 @@ async function auditRecentUploads(userId) {
   const settings = settingsSnap.exists ? settingsSnap.data() : {};
 
   const nicheScores = {};
-  let totalPerf = 0;
   for (const [k, agg] of Object.entries(nicheAgg)) {
     const avgViews = agg.count > 0 ? agg.views / agg.count : 0;
     const avgLikes = agg.count > 0 ? agg.likes / agg.count : 0;
     const avgComments = agg.count > 0 ? agg.comments / agg.count : 0;
-    const perf = agg.count > 0 ? Math.max(1, avgViews + avgLikes * 10 + avgComments * 20) : 10;
+    // Uniform baseline prior (10) so 0-engagement recent clips never score worse than 0-clip niches
+    const perf = agg.count > 0 ? 10 + avgViews + avgLikes * 10 + avgComments * 20 : 10;
     nicheScores[k] = { ...agg, perfScore: Number(perf.toFixed(1)) };
-    totalPerf += perf;
   }
 
+  const totalMetricActivity = Object.values(nicheAgg).reduce((s, a) => s + a.views + a.likes + a.comments, 0);
+  const bothNichesSampled = (nicheAgg.podcasts?.count || 0) >= 1 && (nicheAgg.gaming?.count || 0) >= 1;
+
   let newWeights = {};
-  if (settings.autoOptimizeNiches !== false && uploadedJobs.length >= 2) {
+  if (settings.autoOptimizeNiches !== false && auditedCount >= 2 && bothNichesSampled && totalMetricActivity > 0) {
     // 30% equal exploration + 70% performance exploitation across Gaming & Podcasts
     const podScore = nicheScores.podcasts?.perfScore || 10;
     const gamScore = nicheScores.gaming?.perfScore || 10;
@@ -177,7 +181,6 @@ async function auditRecentUploads(userId) {
   }
 
   // Generate short human-readable insight via LLM only when there is engagement to analyze
-  const totalMetricActivity = Object.values(nicheAgg).reduce((s, a) => s + a.views + a.likes + a.comments, 0);
   let aiInsight = totalMetricActivity > 0
     ? `Podcasts: ${nicheAgg.podcasts?.views || 0} views (${nicheAgg.podcasts?.count || 0} clips) · Gaming: ${nicheAgg.gaming?.views || 0} views (${nicheAgg.gaming?.count || 0} clips).`
     : 'Collecting initial audience metrics across Podcasts & Gaming.';
@@ -204,7 +207,7 @@ async function auditRecentUploads(userId) {
   }
 
   const report = {
-    auditedCount: uploadedJobs.length,
+    auditedCount,
     nicheScores,
     nicheWeights: newWeights,
     aiInsight,

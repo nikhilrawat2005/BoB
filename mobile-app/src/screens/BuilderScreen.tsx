@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   View, Text, TextInput, TouchableOpacity, FlatList, StyleSheet,
-  ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, Image, Alert,
+  ActivityIndicator, KeyboardAvoidingView, Keyboard, Platform, ScrollView, Image, Alert,
 } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -22,6 +22,29 @@ const QUICK_PROMPTS = [
 export default function BuilderScreen() {
   const insets = useSafeAreaInsets();
   const listRef = useRef<FlatList>(null);
+  const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
+
+  const scheduleScrollToEnd = useCallback((delay: number) => {
+    if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
+    scrollTimerRef.current = setTimeout(() => {
+      scrollTimerRef.current = null;
+      listRef.current?.scrollToEnd({ animated: true });
+    }, delay);
+  }, []);
+
+  useEffect(() => {
+    const showSub = Keyboard.addListener("keyboardDidShow", () => setKeyboardVisible(true));
+    const hideSub = Keyboard.addListener("keyboardDidHide", () => setKeyboardVisible(false));
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+      if (scrollTimerRef.current) {
+        clearTimeout(scrollTimerRef.current);
+        scrollTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const [view, setView] = useState<"sessions" | "chat">("sessions");
   const [sessions, setSessions] = useState<BuilderSession[]>([]);
@@ -78,7 +101,7 @@ export default function BuilderScreen() {
     setInput(""); setSending(true);
     const userMsg: BuilderMessage = { role: "user", content: msg, sender: "user", createdAt: Date.now() };
     setMessages(prev => [...prev, userMsg]);
-    setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 100);
+    scheduleScrollToEnd(100);
     try {
       const data = await sendBuilderMessage(msg, currentSession?.id);
       if (!currentSession || currentSession.id !== data.sessionId) {
@@ -94,7 +117,7 @@ export default function BuilderScreen() {
       setMessages(prev => [...prev, { role: "assistant", content: "Error: " + e.message, sender: "builder", createdAt: Date.now() }]);
     } finally {
       setSending(false);
-      setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 150);
+      scheduleScrollToEnd(150);
     }
   }
 
@@ -157,7 +180,7 @@ export default function BuilderScreen() {
   }
 
   return (
-    <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+    <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === "ios" ? "padding" : "height"}>
       <View style={[styles.chatHeader, { paddingTop: insets.top + 8 }]}>
         <TouchableOpacity onPress={() => { setView("sessions"); loadSessions(); }} style={styles.backBtn}>
           <Text style={styles.backText}>Back</Text>
@@ -180,9 +203,10 @@ export default function BuilderScreen() {
       ) : (
         <FlatList
           ref={listRef}
+          style={{ flex: 1 }}
           data={messages}
-          keyExtractor={(item, i) => item.id || `builder-msg-${item.timestamp || item.createdAt || i}`}
-          contentContainerStyle={[styles.msgList, { paddingBottom: insets.bottom + 100 }]}
+          keyExtractor={(item, i) => `builder-msg-${item.createdAt ?? "na"}-${i}`}
+          contentContainerStyle={[styles.msgList, { paddingBottom: 16 }]}
           onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: false })}
           ListEmptyComponent={
             <View style={styles.emptyChat}>
@@ -220,7 +244,7 @@ export default function BuilderScreen() {
         </View>
       )}
 
-      <View style={[styles.inputWrap, { paddingBottom: Math.max(insets.bottom, 12), paddingLeft: insets.left + 12, paddingRight: insets.right + 12 }]}>
+      <View style={[styles.inputWrap, { paddingBottom: keyboardVisible ? 8 : Math.max(insets.bottom, 12), paddingLeft: insets.left + 12, paddingRight: insets.right + 12 }]}>
         <View style={styles.inputRow}>
           <TextInput
             style={styles.input}
@@ -303,7 +327,7 @@ const styles = StyleSheet.create({
   qpText: { color: "#38bdf8", fontSize: 12, fontWeight: "600" },
   typingBar: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 8, gap: 8 },
   typingText: { color: "#38bdf8", fontSize: 12, fontWeight: "600" },
-  inputWrap: { position: "absolute", bottom: 0, left: 0, right: 0, backgroundColor: "#040508", paddingTop: 6 },
+  inputWrap: { backgroundColor: "#040508", paddingTop: 6 },
   inputRow: { flexDirection: "row", alignItems: "flex-end", backgroundColor: "#0d111b", borderRadius: 24, borderWidth: 1, borderColor: "rgba(56,189,248,0.25)", paddingHorizontal: 14, paddingVertical: 6, gap: 8 },
   input: { flex: 1, color: "#f8fafc", fontSize: 14, maxHeight: 100, paddingTop: 8, paddingBottom: 8 },
   sendBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: "#00f2fe", alignItems: "center", justifyContent: "center", marginBottom: 2, shadowColor: "#00f2fe", shadowOpacity: 0.4, shadowRadius: 8 },

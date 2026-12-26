@@ -1,3 +1,6 @@
+const path = require('path');
+const fs = require('fs');
+const os = require('os');
 const express = require('express');
 const multer = require('multer');
 const resumeAuditEngine = require('../services/resumeAuditEngine');
@@ -5,12 +8,10 @@ const resumeMemoryService = require('../services/resumeMemoryService');
 const resumeBuilderService = require('../services/resumeBuilderService');
 const resumeStoreService = require('../services/resumeStoreService');
 const { requireAuth } = require('../middleware/auth');
-const { auth } = require('../config/firebase');
+const { db } = require('../config/firebase');
 
 const router = express.Router();
-
-// In-memory cache for downloaded PDFs
-const lastGeneratedPdfs = new Map();
+router.use(requireAuth);
 
 // Memory storage for immediate processing
 const upload = multer({
@@ -18,24 +19,58 @@ const upload = multer({
   limits: { fileSize: 25 * 1024 * 1024 } // 25MB limit
 });
 
-/**
- * Optional Auth helper: Extracts userId if Bearer token present
- */
-async function getUserIdFromRequest(req) {
-  try {
-    const authHeader = req.headers.authorization;
-    if (authHeader && authHeader.startsWith('Bearer ') && auth) {
-      const token = authHeader.split('Bearer ')[1].trim();
-      if (token) {
-        const decoded = await auth.verifyIdToken(token);
-        const sharedId = process.env.SHARED_ADMIN_ID || 'nikhil_master_workspace';
-        return sharedId || decoded.uid;
-      }
+function sanitizePdfFilename(raw, fallback = 'Nikhil_Rawat_ATS_Resume.pdf') {
+  const base = path.basename(String(raw || fallback)).replace(/[\r\n"\\/;]+/g, '_').replace(/[^a-zA-Z0-9._-]/g, '_');
+  const clean = base.replace(/^_+/, '') || fallback;
+  return clean.toLowerCase().endsWith('.pdf') ? clean : `${clean}.pdf`;
+}
+
+async function saveGeneratedPdf(userId, filename, pdfBuffer) {
+  const safeName = sanitizePdfFilename(filename);
+  const pdfBase64 = pdfBuffer.toString('base64');
+  if (db && userId) {
+    try {
+      const col = db.collection('users').doc(userId).collection('resume_generated');
+      const payload = { filename: safeName, pdfBase64, createdAt: Date.now() };
+      await Promise.all([
+        col.doc(safeName).set(payload),
+        col.doc('latest').set(payload),
+      ]);
+    } catch (e) {
+      console.warn('[ResumeRoute] Firestore PDF cache warning:', e.message);
     }
-  } catch (err) {
-    // Non-blocking if token missing or invalid
   }
-  return process.env.SHARED_ADMIN_ID || 'nikhil_master_workspace';
+  try {
+    const tmpPath = path.join(os.tmpdir(), `resume_${userId}_${safeName}`);
+    fs.writeFileSync(tmpPath, pdfBuffer);
+  } catch (_) {}
+  return { safeName, pdfBase64 };
+}
+
+async function loadGeneratedPdf(userId, filename) {
+  const safeName = sanitizePdfFilename(filename);
+  if (db && userId) {
+    try {
+      const col = db.collection('users').doc(userId).collection('resume_generated');
+      let snap = await col.doc(safeName).get();
+      if (!snap.exists) snap = await col.doc('latest').get();
+      if (snap.exists && snap.data()?.pdfBase64) {
+        return {
+          filename: sanitizePdfFilename(snap.data().filename || safeName),
+          buffer: Buffer.from(snap.data().pdfBase64, 'base64'),
+        };
+      }
+    } catch (e) {
+      console.warn('[ResumeRoute] Firestore PDF load warning:', e.message);
+    }
+  }
+  try {
+    const tmpPath = path.join(os.tmpdir(), `resume_${userId}_${safeName}`);
+    if (fs.existsSync(tmpPath)) {
+      return { filename: safeName, buffer: fs.readFileSync(tmpPath) };
+    }
+  } catch (_) {}
+  return null;
 }
 
 /**
@@ -50,7 +85,7 @@ async function getUserIdFromRequest(req) {
  */
 router.get('/profile', async (req, res) => {
   try {
-    const userId = await getUserIdFromRequest(req);
+    const userId = req.userId;
     const profileId = req.query.profileId || 'master';
     const profile = await resumeStoreService.getResumeProfile(userId, profileId);
     return res.json({ success: true, profile });
@@ -66,7 +101,7 @@ router.get('/profile', async (req, res) => {
  */
 router.post('/profile', async (req, res) => {
   try {
-    const userId = await getUserIdFromRequest(req);
+    const userId = req.userId;
     const profileId = req.query.profileId || req.body.profileId || 'master';
     const updated = await resumeStoreService.saveResumeProfile(userId, req.body, profileId);
     return res.json({ success: true, profile: updated });
@@ -82,7 +117,7 @@ router.post('/profile', async (req, res) => {
  */
 router.post('/document/upload', upload.array('files', 10), async (req, res) => {
   try {
-    const userId = await getUserIdFromRequest(req);
+    const userId = req.userId;
     const profileId = req.query.profileId || req.body.profileId || 'master';
 
     const uploaded = req.files || [];
@@ -119,7 +154,7 @@ router.post('/document/upload', upload.array('files', 10), async (req, res) => {
  */
 router.delete('/document/:docId', async (req, res) => {
   try {
-    const userId = await getUserIdFromRequest(req);
+    const userId = req.userId;
     const profileId = req.query.profileId || 'master';
     const { docId } = req.params;
 
@@ -137,7 +172,7 @@ router.delete('/document/:docId', async (req, res) => {
  */
 router.post('/links', express.json(), async (req, res) => {
   try {
-    const userId = await getUserIdFromRequest(req);
+    const userId = req.userId;
     const profileId = req.query.profileId || req.body.profileId || 'master';
     const { links } = req.body;
 
@@ -155,7 +190,7 @@ router.post('/links', express.json(), async (req, res) => {
  */
 router.delete('/links', express.json(), async (req, res) => {
   try {
-    const userId = await getUserIdFromRequest(req);
+    const userId = req.userId;
     const profileId = req.query.profileId || 'master';
     const { url } = req.body;
 
@@ -173,7 +208,7 @@ router.delete('/links', express.json(), async (req, res) => {
  */
 router.post('/github/sync', express.json(), async (req, res) => {
   try {
-    const userId = await getUserIdFromRequest(req);
+    const userId = req.userId;
     const profileId = req.query.profileId || req.body.profileId || 'master';
     const { username } = req.body;
 
@@ -195,7 +230,7 @@ router.post('/github/sync', express.json(), async (req, res) => {
  */
 router.post('/github/repo-toggle', express.json(), async (req, res) => {
   try {
-    const userId = await getUserIdFromRequest(req);
+    const userId = req.userId;
     const profileId = req.query.profileId || req.body.profileId || 'master';
     const { repoName, exclude } = req.body;
 
@@ -217,7 +252,7 @@ router.post('/github/repo-toggle', express.json(), async (req, res) => {
  */
 router.post('/github/repo-placement', express.json(), async (req, res) => {
   try {
-    const userId = await getUserIdFromRequest(req);
+    const userId = req.userId;
     const profileId = req.query.profileId || req.body.profileId || 'master';
     const { repoName, placement } = req.body || {};
 
@@ -239,7 +274,7 @@ router.post('/github/repo-placement', express.json(), async (req, res) => {
  */
 router.post('/preferences', express.json(), async (req, res) => {
   try {
-    const userId = await getUserIdFromRequest(req);
+    const userId = req.userId;
     const profileId = req.query.profileId || req.body.profileId || 'master';
     const { customInstructions, jobGoal, repoPlacements } = req.body || {};
 
@@ -261,7 +296,7 @@ router.post('/preferences', express.json(), async (req, res) => {
  */
 router.post('/github/reset', async (req, res) => {
   try {
-    const userId = await getUserIdFromRequest(req);
+    const userId = req.userId;
     const profileId = req.query.profileId || 'master';
 
     const result = await resumeStoreService.resetRepoExclusions(userId, profileId);
@@ -278,7 +313,7 @@ router.post('/github/reset', async (req, res) => {
  */
 router.post('/upload/documents', upload.array('files', 10), async (req, res) => {
   try {
-    const userId = await getUserIdFromRequest(req);
+    const userId = req.userId;
     const profileId = req.query.profileId || 'master';
     const uploaded = req.files || [];
     const addedDocs = [];
@@ -304,7 +339,7 @@ router.post('/upload/documents', upload.array('files', 10), async (req, res) => 
  */
 router.post('/sync/github', express.json(), async (req, res) => {
   try {
-    const userId = await getUserIdFromRequest(req);
+    const userId = req.userId;
     const profileId = req.query.profileId || req.body.profileId || 'master';
     const { username } = req.body;
     const result = await resumeStoreService.syncGitHubRepos(userId, username, profileId);
@@ -320,7 +355,7 @@ router.post('/sync/github', express.json(), async (req, res) => {
  */
 router.delete('/project/:title', async (req, res) => {
   try {
-    const userId = await getUserIdFromRequest(req);
+    const userId = req.userId;
     const profileId = req.query.profileId || 'master';
     const { title } = req.params;
     const result = await resumeStoreService.toggleRepoExclusion(userId, title, true, profileId);
@@ -336,7 +371,7 @@ router.delete('/project/:title', async (req, res) => {
  */
 router.post('/repos/reset', async (req, res) => {
   try {
-    const userId = await getUserIdFromRequest(req);
+    const userId = req.userId;
     const profileId = req.query.profileId || 'master';
     const result = await resumeStoreService.resetRepoExclusions(userId, profileId);
     return res.json({ success: true, projects: result.githubProjects });
@@ -371,7 +406,7 @@ router.post('/audit', upload.single('resume'), async (req, res) => {
     const auditReport = await resumeAuditEngine.auditResume(req.file.buffer, filename, { jobGoal });
 
     // Save to user audit memory history
-    const userId = await getUserIdFromRequest(req);
+    const userId = req.userId;
     let historyMeta = null;
     let pastAudits = [];
 
@@ -410,7 +445,7 @@ router.post('/audit', upload.single('resume'), async (req, res) => {
  */
 router.post('/build', upload.array('documents', 10), async (req, res) => {
   try {
-    const userId = await getUserIdFromRequest(req);
+    const userId = req.userId;
     const profileId = req.query.profileId || req.body.profileId || 'master';
 
     // Fetch existing stored evidence from Firestore
@@ -571,17 +606,14 @@ router.post('/build', upload.array('documents', 10), async (req, res) => {
       }
     }
 
-    // Cache compiled PDF for GET /download-generated
-    lastGeneratedPdfs.set(buildResult.filename, buildResult.pdfBuffer);
-
-    // Convert PDF buffer to Base64 so frontend can download directly or preview in iframe
-    const pdfBase64 = buildResult.pdfBuffer.toString('base64');
+    // Persist compiled PDF in Firestore/tmp so GET /download-generated works across instances
+    const { safeName, pdfBase64 } = await saveGeneratedPdf(userId, buildResult.filename, buildResult.pdfBuffer);
 
     return res.json({
       success: true,
-      filename: buildResult.filename,
+      filename: safeName,
       pdfBase64,
-      downloadUrl: `/api/resume/download-generated?fn=${encodeURIComponent(buildResult.filename)}`,
+      downloadUrl: `/api/resume/download-generated?fn=${encodeURIComponent(safeName)}`,
       report: buildResult.auditReport,
       resumeSpec: buildResult.resumeSpec,
       historyMeta,
@@ -600,18 +632,18 @@ router.post('/build', upload.array('documents', 10), async (req, res) => {
  * GET /api/resume/download-generated
  * Download the most recently generated PDF by filename
  */
-router.get('/download-generated', (req, res) => {
+router.get('/download-generated', async (req, res) => {
   try {
-    const filename = req.query.fn || 'Nikhil_Rawat_ATS_Resume.pdf';
-    const pdfBuffer = lastGeneratedPdfs.get(filename);
+    const requestedName = sanitizePdfFilename(req.query.fn || 'Nikhil_Rawat_ATS_Resume.pdf');
+    const found = await loadGeneratedPdf(req.userId, requestedName);
 
-    if (!pdfBuffer) {
+    if (!found || !found.buffer) {
       return res.status(404).send('Generated PDF not found or expired. Please rebuild.');
     }
 
     res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-    return res.send(pdfBuffer);
+    res.setHeader('Content-Disposition', `attachment; filename="${found.filename}"`);
+    return res.send(found.buffer);
   } catch (err) {
     return res.status(500).send('Failed to stream generated PDF');
   }
@@ -626,9 +658,10 @@ router.post('/download-pdf-direct', express.json({ limit: '10mb' }), (req, res) 
     const { pdfBase64, filename = 'resume.pdf' } = req.body;
     if (!pdfBase64) return res.status(400).send('No PDF data provided');
 
+    const safeFilename = sanitizePdfFilename(filename, 'resume.pdf');
     const pdfBuffer = Buffer.from(pdfBase64, 'base64');
     res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Content-Disposition', `attachment; filename="${safeFilename}"`);
     return res.send(pdfBuffer);
   } catch (err) {
     return res.status(500).send('Failed to generate PDF download');
@@ -641,7 +674,7 @@ router.post('/download-pdf-direct', express.json({ limit: '10mb' }), (req, res) 
  */
 router.get('/history', async (req, res) => {
   try {
-    const userId = await getUserIdFromRequest(req);
+    const userId = req.userId;
     if (!userId) {
       return res.json({ success: true, history: [] });
     }

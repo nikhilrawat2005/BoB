@@ -222,23 +222,36 @@ function AppShell() {
       return;
     }
 
-    // Show immediate optimistic feedback & open ReelWeb if user is already signed in
-    setShareBanner({
-      tone: 'success',
-      title: 'Received Instagram Reel',
-      subtitle: 'Sending straight to Bob Stock Queue...',
-      urls,
-    });
-
     persistPendingShareUrls(urls)
       .then(() => {
         resetShareIntent();
+        setShareBanner({
+          tone: 'success',
+          title: 'Received Instagram Reel',
+          subtitle: 'Sending straight to Bob Stock Queue...',
+          urls,
+        });
         setPendingSignal((n) => n + 1);
       })
-      .catch(() => {
-        resetShareIntent();
+      .catch((err) => {
+        setShareBanner({
+          tone: 'error',
+          title: 'Could not save shared Reel',
+          subtitle: err?.message || 'Storage error while saving Reel URL.',
+          urls,
+        });
       });
   }, [hasShareIntent, shareIntent, resetShareIntent]);
+
+  const navigateToReelWebSafely = useCallback(
+    (params: Record<string, unknown>) => {
+      if (!user || !navigationRef.isReady()) return;
+      const rootState = navigationRef.getRootState();
+      if (!rootState?.routeNames?.includes('ReelWeb')) return;
+      navigationRef.navigate('ReelWeb', params);
+    },
+    [user]
+  );
 
   // Drain pending shared URLs once user is signed in and NavigationContainer is ready
   const drainPendingShares = useCallback(async () => {
@@ -249,29 +262,25 @@ function AppShell() {
     consumingRef.current = true;
     try {
       // Navigate straight to ReelWeb with optimistic pendingUrls so user sees instant queue state
-      if (navigationRef.isReady()) {
-        navigationRef.navigate('ReelWeb', {
-          fromShare: true,
-          pendingUrls: pending,
-          refreshTs: Date.now(),
-        });
-      }
+      navigateToReelWebSafely({
+        fromShare: true,
+        pendingUrls: pending,
+        refreshTs: Date.now(),
+      });
 
       const result = await consumePendingShareUrls();
       if (result) {
         setShareBanner(result);
-        if (navigationRef.isReady()) {
-          navigationRef.navigate('ReelWeb', {
-            fromShare: true,
-            pendingUrls: [],
-            refreshTs: Date.now(),
-          });
-        }
+        navigateToReelWebSafely({
+          fromShare: true,
+          pendingUrls: [],
+          refreshTs: Date.now(),
+        });
       }
     } finally {
       consumingRef.current = false;
     }
-  }, [ready, user, navReady]);
+  }, [ready, user, navReady, navigateToReelWebSafely]);
 
   useEffect(() => {
     drainPendingShares();
@@ -410,13 +419,14 @@ function AppShell() {
         banner={shareBanner}
         onOpenReelWeb={() => {
           setShareBanner(null);
-          if (navigationRef.isReady() && user) {
-            navigationRef.navigate('ReelWeb', { refreshTs: Date.now() });
-          }
+          navigateToReelWebSafely({ refreshTs: Date.now() });
         }}
         onDismiss={async () => {
+          const isError = shareBanner?.tone === 'error';
           setShareBanner(null);
-          await clearPendingShareUrls();
+          if (!isError) {
+            await clearPendingShareUrls();
+          }
         }}
         onRetry={() => {
           setShareBanner(null);

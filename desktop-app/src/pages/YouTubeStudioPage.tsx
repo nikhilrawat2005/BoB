@@ -71,18 +71,21 @@ interface StudioOverview {
     clipVideoUrl?: string;
     youtubeVideoId?: string;
     views?: number;
+    audit?: { views?: number };
     error?: string | null;
   }>;
 }
 
 interface BragJob {
-  id: string;
+  id?: string;
+  jobId?: string;
   url?: string;
   status?: string;
   format?: string;
   tone?: string;
   videoUrl?: string;
   createdAt?: string;
+  startedAt?: string;
   error?: string;
 }
 
@@ -124,6 +127,8 @@ export const YouTubeStudioPage: React.FC<YouTubeStudioPageProps> = ({
     const res = await apiCall<{ jobs: BragJob[] }>('/api/brag');
     if (res.ok && Array.isArray(res.data?.jobs)) {
       setBragJobs(res.data.jobs);
+    } else if (!res.ok && res.error) {
+      setBanner({ type: 'err', text: res.error });
     }
   };
 
@@ -602,7 +607,9 @@ export const YouTubeStudioPage: React.FC<YouTubeStudioPageProps> = ({
                 </h2>
 
                 <div className="space-y-2 max-h-72 overflow-y-auto">
-                  {(overview?.recentClips || []).map((c) => (
+                  {(overview?.recentClips || []).map((c) => {
+                    const clipViews = c.audit?.views ?? c.views;
+                    return (
                     <div
                       key={c.jobId}
                       className="p-2.5 rounded border text-xs flex items-center justify-between gap-2"
@@ -615,7 +622,7 @@ export const YouTubeStudioPage: React.FC<YouTubeStudioPageProps> = ({
                         <div className="font-medium truncate">{c.title || c.jobId}</div>
                         <div className="text-[11px] tabular-nums" style={{ color: 'var(--text-muted)' }}>
                           Status: {c.status}
-                          {typeof c.views === 'number' ? ` · ${c.views} views` : ''}
+                          {typeof clipViews === 'number' ? ` · ${clipViews} views` : ''}
                         </div>
                       </div>
 
@@ -638,7 +645,8 @@ export const YouTubeStudioPage: React.FC<YouTubeStudioPageProps> = ({
                         </button>
                       )}
                     </div>
-                  ))}
+                    );
+                  })}
                   {(!overview?.recentClips || overview.recentClips.length === 0) && (
                     <div className="text-xs py-4 text-center" style={{ color: 'var(--text-muted)' }}>
                       No clips queued yet.
@@ -709,9 +717,12 @@ export const YouTubeStudioPage: React.FC<YouTubeStudioPageProps> = ({
                     }}
                   >
                     <option value="cinematic">Cinematic</option>
-                    <option value="editorial">Editorial</option>
-                    <option value="minimal">Minimal</option>
-                    <option value="product">Product Demo</option>
+                    <option value="default">Default</option>
+                    <option value="polished">Polished</option>
+                    <option value="yc-parody">YC Parody</option>
+                    <option value="chaotic">Chaotic</option>
+                    <option value="deadpan">Deadpan</option>
+                    <option value="app-store">App Store</option>
                   </select>
                 </div>
 
@@ -719,7 +730,7 @@ export const YouTubeStudioPage: React.FC<YouTubeStudioPageProps> = ({
                   <label className="block text-xs font-medium mb-1">Duration (sec)</label>
                   <input
                     type="number"
-                    min={10}
+                    min={15}
                     max={60}
                     value={bragDuration}
                     onChange={(e) => setBragDuration(Number(e.target.value))}
@@ -799,9 +810,11 @@ export const YouTubeStudioPage: React.FC<YouTubeStudioPageProps> = ({
             >
               <h2 className="text-sm font-semibold">Recent Video Renders ({bragJobs.length})</h2>
               <div className="space-y-2 max-h-[420px] overflow-y-auto">
-                {bragJobs.map((job) => (
+                {bragJobs.map((job, idx) => {
+                  const jid = job.jobId || job.id || job.url || String(idx);
+                  return (
                   <div
-                    key={job.id}
+                    key={jid}
                     className="p-3 rounded border text-xs space-y-1"
                     style={{
                       backgroundColor: 'var(--bg-canvas)',
@@ -809,7 +822,7 @@ export const YouTubeStudioPage: React.FC<YouTubeStudioPageProps> = ({
                     }}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono truncate">{job.url || job.id}</span>
+                      <span className="font-mono truncate">{job.url || jid}</span>
                       <span className="font-mono text-[11px]">{job.status || 'pending'}</span>
                     </div>
                     {job.videoUrl && (
@@ -829,7 +842,8 @@ export const YouTubeStudioPage: React.FC<YouTubeStudioPageProps> = ({
                       </div>
                     )}
                   </div>
-                ))}
+                  );
+                })}
                 {bragJobs.length === 0 && (
                   <div className="text-xs py-6 text-center" style={{ color: 'var(--text-muted)' }}>
                     No rendered launch videos yet.

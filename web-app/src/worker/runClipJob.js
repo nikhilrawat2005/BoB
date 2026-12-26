@@ -921,7 +921,7 @@ async function main() {
 
     function buildSegmentFilterStages({ suffix, inputLabel, outputLabel, seg }) {
       const stages = [];
-      const bgCrop = isLandscape ? 'crop=ih*9/16:ih:(iw-ih*9/16)/2:0' : 'crop=iw:iw*16/9:0:(ih-iw*16/9)/2';
+      const bgCrop = "crop='min(iw,ih*9/16)':'min(ih,iw*16/9)':(iw-ow)/2:(ih-oh)/2";
 
       if (seg.hasFacecam) {
         let camW = Math.min(srcWidth, Math.max(160, even((srcWidth * Number(seg.wPct || 19)) / 100)));

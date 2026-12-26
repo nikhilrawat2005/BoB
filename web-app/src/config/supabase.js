@@ -27,20 +27,29 @@ function isSupabaseConfigured() {
 }
 
 /**
- * Ensures the target Storage bucket exists (best-effort; ignores if already created).
+ * Ensures the target Storage bucket exists (best-effort; cached per process).
  */
+let _bragBucketReady = false;
+let _clipsBucketReady = false;
+
 async function ensureBragBucket(client) {
   if (!client) return false;
+  if (_bragBucketReady) return true;
   try {
     const { data: buckets, error } = await client.storage.listBuckets();
     if (!error && Array.isArray(buckets)) {
-      if (buckets.some((b) => b.name === SUPABASE_BRAG_BUCKET)) return true;
+      if (buckets.some((b) => b.name === SUPABASE_BRAG_BUCKET)) {
+        _bragBucketReady = true;
+        return true;
+      }
       const { error: createErr } = await client.storage.createBucket(SUPABASE_BRAG_BUCKET, {
         public: true,
         fileSizeLimit: 104857600, // 100 MB
       });
       if (createErr && !/already exists/i.test(createErr.message || '')) {
         console.warn('[supabase] createBucket warning:', createErr.message);
+      } else {
+        _bragBucketReady = true;
       }
       return true;
     }
@@ -216,14 +225,19 @@ async function listBragJobsFromSupabase(userId, limit = 20) {
 
 async function ensureClipsBucket(client) {
   if (!client) return false;
+  if (_clipsBucketReady) return true;
   try {
     const { data: buckets, error } = await client.storage.listBuckets();
     if (!error && Array.isArray(buckets)) {
-      if (buckets.some((b) => b.name === SUPABASE_CLIPS_BUCKET)) return true;
+      if (buckets.some((b) => b.name === SUPABASE_CLIPS_BUCKET)) {
+        _clipsBucketReady = true;
+        return true;
+      }
       await client.storage.createBucket(SUPABASE_CLIPS_BUCKET, {
         public: true,
         fileSizeLimit: 104857600,
       }).catch(() => {});
+      _clipsBucketReady = true;
       return true;
     }
   } catch (err) {
@@ -320,17 +334,22 @@ function extractClipStoragePath(url) {
   const marker = `/storage/v1/object/public/${SUPABASE_CLIPS_BUCKET}/`;
   const idx = raw.indexOf(marker);
   if (idx === -1) return null;
-  return decodeURIComponent(raw.slice(idx + marker.length).split('?')[0]);
+  const encodedPath = raw.slice(idx + marker.length).split('?')[0];
+  try {
+    return decodeURIComponent(encodedPath);
+  } catch {
+    return encodedPath;
+  }
 }
 
 async function deleteClipAssetsFromSupabase(urls = []) {
   const client = getSupabaseAdmin();
   if (!client) return false;
-  const paths = (Array.isArray(urls) ? urls : [urls])
-    .map(extractClipStoragePath)
-    .filter(Boolean);
-  if (!paths.length) return false;
   try {
+    const paths = (Array.isArray(urls) ? urls : [urls])
+      .map(extractClipStoragePath)
+      .filter(Boolean);
+    if (!paths.length) return false;
     const { error } = await client.storage.from(SUPABASE_CLIPS_BUCKET).remove(paths);
     if (error) {
       console.warn('[supabase] clip asset remove warning:', error.message);

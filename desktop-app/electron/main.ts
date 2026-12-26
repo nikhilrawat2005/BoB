@@ -1,11 +1,12 @@
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { abortAllAgyRuns, abortAgyRun, checkAgyStatus, runAgyPrompt } from './agy-bridge';
 import { proxyBackendApi } from './backend-client';
 import { DesktopStore } from './settings-store';
-import { runTasteBuilderAudit } from './taste-runner';
+import { abortAllTasteRuns, runTasteBuilderAudit } from './taste-runner';
 import type {
   AgyPromptRequest,
   ApiProxyRequest,
@@ -14,8 +15,80 @@ import type {
   TasteRunOptions,
 } from './types';
 
+const ALLOWED_IMAGE_MIME: Record<string, string> = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+};
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+const BLOCKED_OPEN_EXTS = new Set([
+  '.exe',
+  '.bat',
+  '.cmd',
+  '.ps1',
+  '.vbs',
+  '.vbe',
+  '.js',
+  '.jse',
+  '.wsf',
+  '.wsh',
+  '.msi',
+  '.msp',
+  '.com',
+  '.scr',
+  '.pif',
+  '.hta',
+  '.cpl',
+  '.lnk',
+]);
+
 let mainWindow: BrowserWindow | null = null;
 let store: DesktopStore;
+let lastTasteTargetDir: string | null = null;
+const pickedFolders = new Set<string>();
+
+function resolveCanonical(targetPath: string): string {
+  const abs = path.resolve(targetPath);
+  try {
+    return fs.realpathSync(abs);
+  } catch {
+    return abs;
+  }
+}
+
+function isPathInside(candidate: string, root: string): boolean {
+  const normCand = process.platform === 'win32' ? candidate.toLowerCase() : candidate;
+  const normRoot = process.platform === 'win32' ? root.toLowerCase() : root;
+  const rel = path.relative(normRoot, normCand);
+  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+}
+
+function getAllowedImageRoots(): string[] {
+  const roots = [os.tmpdir()];
+  const s = store?.getSettings();
+  if (s?.defaultWorkspace) roots.push(s.defaultWorkspace);
+  if (lastTasteTargetDir) roots.push(lastTasteTargetDir);
+  for (const dir of pickedFolders) roots.push(dir);
+  return roots.map(resolveCanonical);
+}
+
+function getAllowedOpenRoots(): string[] {
+  const roots = [...getAllowedImageRoots(), app.getPath('userData')];
+  try {
+    roots.push(app.getPath('documents'));
+  } catch {
+    // ignore if documents unavailable
+  }
+  return roots.map(resolveCanonical);
+}
+
+function sendToMainWindow(channel: string, payload: unknown) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send(channel, payload);
+  }
+}
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -31,7 +104,7 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true,
     },
   });
 
@@ -60,26 +133,39 @@ function registerIpc() {
   ipcMain.handle('settings:save', (_e, patch: Partial<DesktopSettings>) => store.saveSettings(patch));
 
   ipcMain.handle('dialog:pickFolder', async (_e, defaultPath?: string) => {
-    const res = await dialog.showOpenDialog(mainWindow!, {
+    if (!mainWindow || mainWindow.isDestroyed()) return null;
+    const res = await dialog.showOpenDialog(mainWindow, {
       defaultPath: defaultPath && fs.existsSync(defaultPath) ? defaultPath : undefined,
       properties: ['openDirectory'],
     });
     if (res.canceled || res.filePaths.length === 0) return null;
+    pickedFolders.add(res.filePaths[0]);
     return res.filePaths[0];
   });
 
   ipcMain.handle('shell:openPath', async (_e, targetPath: string) => {
-    if (targetPath && fs.existsSync(targetPath)) {
-      await shell.openPath(path.resolve(targetPath));
-    }
+    if (!targetPath || typeof targetPath !== 'string') return;
+    const resolved = resolveCanonical(targetPath);
+    if (!fs.existsSync(resolved)) return;
+    const ext = path.extname(resolved).toLowerCase();
+    if (BLOCKED_OPEN_EXTS.has(ext)) return;
+    const allowed = getAllowedOpenRoots().some((root) => isPathInside(resolved, root));
+    if (!allowed) return;
+    await shell.openPath(resolved);
   });
 
   ipcMain.handle('fs:readImageDataUrl', async (_e, filePath: string) => {
     try {
-      const resolved = path.resolve(filePath);
+      if (!filePath || typeof filePath !== 'string') return null;
+      const resolved = resolveCanonical(filePath);
+      const ext = path.extname(resolved).toLowerCase();
+      const mime = ALLOWED_IMAGE_MIME[ext];
+      if (!mime) return null;
+      const allowed = getAllowedImageRoots().some((root) => isPathInside(resolved, root));
+      if (!allowed) return null;
       if (!fs.existsSync(resolved)) return null;
-      const ext = path.extname(resolved).toLowerCase().replace('.', '') || 'png';
-      const mime = ext === 'jpg' ? 'image/jpeg' : `image/${ext}`;
+      const stat = fs.statSync(resolved);
+      if (!stat.isFile() || stat.size > MAX_IMAGE_BYTES) return null;
       const buf = fs.readFileSync(resolved);
       return `data:${mime};base64,${buf.toString('base64')}`;
     } catch {
@@ -95,7 +181,7 @@ function registerIpc() {
   ipcMain.handle('agy:prompt', (_e, req: AgyPromptRequest) => {
     const s = store.getSettings();
     const { runId } = runAgyPrompt(req, s.agyExecutable, (ev) => {
-      mainWindow?.webContents.send('agy:stream', ev);
+      sendToMainWindow('agy:stream', ev);
     });
     return { runId };
   });
@@ -108,8 +194,11 @@ function registerIpc() {
 
   ipcMain.handle('taste:run', (_e, opts: TasteRunOptions) => {
     const s = store.getSettings();
+    if (opts?.targetDir) {
+      lastTasteTargetDir = path.resolve(opts.targetDir);
+    }
     return runTasteBuilderAudit(opts, s.tasteBuilderPath, (line) => {
-      mainWindow?.webContents.send('taste:log', line);
+      sendToMainWindow('taste:log', line);
     });
   });
 
@@ -119,6 +208,16 @@ function registerIpc() {
   });
 
   ipcMain.handle('seo:openScreamingFrog', async (_e, targetUrl: string) => {
+    let parsedUrl: URL;
+    try {
+      parsedUrl = new URL(String(targetUrl || '').trim());
+    } catch {
+      return { launched: false, error: 'Invalid URL provided.' };
+    }
+    if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
+      return { launched: false, error: 'Only http:// and https:// URLs are supported.' };
+    }
+
     const candidates = [
       'C:\\Program Files (x86)\\Screaming Frog SEO Spider\\ScreamingFrogSEOSpider.exe',
       'C:\\Program Files\\Screaming Frog SEO Spider\\ScreamingFrogSEOSpider.exe',
@@ -128,10 +227,11 @@ function registerIpc() {
       return { launched: false, error: 'Screaming Frog SEO Spider not found on this PC.' };
     }
     try {
-      const child = spawn(exe, ['--crawl', targetUrl], {
+      const child = spawn(exe, ['--crawl', parsedUrl.toString()], {
         detached: true,
         stdio: 'ignore',
       });
+      child.on('error', () => {});
       child.unref();
       return { launched: true, exe };
     } catch (err) {
@@ -152,6 +252,7 @@ app.whenReady().then(() => {
 
 app.on('before-quit', () => {
   abortAllAgyRuns();
+  abortAllTasteRuns();
 });
 
 app.on('window-all-closed', () => {

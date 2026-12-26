@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { X, Lock } from 'lucide-react';
-import { setPasswordAndSignInDesktopUser, signInDesktopUser } from '../lib/firebaseClient';
+import { sendPasswordResetDesktopUser, signInDesktopUser } from '../lib/firebaseClient';
 
 interface AuthModalProps {
   initialEmail?: string;
@@ -13,28 +13,32 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   onClose,
   onSuccess,
 }) => {
-  const [mode, setMode] = useState<'signin' | 'set-password'>('signin');
+  const [mode, setMode] = useState<'signin' | 'reset-password'>('signin');
   const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
     setError(null);
+    setNotice(null);
     try {
-      const user =
-        mode === 'signin'
-          ? await signInDesktopUser(email, password)
-          : await setPasswordAndSignInDesktopUser(email, password);
-      onSuccess(user.email || email);
-      onClose();
+      if (mode === 'signin') {
+        const user = await signInDesktopUser(email, password);
+        onSuccess(user.email || email);
+        onClose();
+      } else {
+        await sendPasswordResetDesktopUser(email);
+        setNotice(`Password reset email sent to ${email.trim()}. Set your password via the link and sign in.`);
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Sign-in failed';
       if (mode === 'signin' && /invalid-credential|wrong-password|user-not-found/i.test(msg)) {
         setError(
-          'Invalid email or password. If you normally sign in with Google on Web/Mobile, click "Set / Link Password" below.',
+          'Invalid email or password. If you normally sign in with Google on Web/Mobile, use "Send Password Reset Email" below.',
         );
       } else {
         setError(msg);
@@ -54,7 +58,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           <div className="flex items-center gap-2">
             <Lock size={15} style={{ color: 'var(--accent)' }} />
             <h2 className="text-sm font-semibold">
-              {mode === 'signin' ? 'Connect Bob Firebase Account' : 'Set / Link Account Password'}
+              {mode === 'signin' ? 'Connect Bob Firebase Account' : 'Reset / Link Account Password'}
             </h2>
           </div>
           <button type="button" onClick={onClose} className="p-1 rounded" aria-label="Close">
@@ -80,28 +84,34 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             />
           </div>
 
-          <div>
-            <label className="block text-xs font-medium mb-1">
-              {mode === 'signin' ? 'Password' : 'New Password (min 6 chars)'}
-            </label>
-            <input
-              type="password"
-              required
-              minLength={6}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full px-3 py-1.5 rounded border text-xs outline-none"
-              style={{
-                backgroundColor: 'var(--bg-canvas)',
-                borderColor: 'var(--border-subtle)',
-                color: 'var(--text-primary)',
-              }}
-            />
-          </div>
+          {mode === 'signin' && (
+            <div>
+              <label className="block text-xs font-medium mb-1">Password</label>
+              <input
+                type="password"
+                required
+                minLength={6}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="w-full px-3 py-1.5 rounded border text-xs outline-none"
+                style={{
+                  backgroundColor: 'var(--bg-canvas)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-primary)',
+                }}
+              />
+            </div>
+          )}
 
           {error && (
             <div className="text-xs leading-relaxed" style={{ color: 'var(--status-err)' }}>
               {error}
+            </div>
+          )}
+
+          {notice && (
+            <div className="text-xs leading-relaxed" style={{ color: 'var(--status-ok)' }}>
+              {notice}
             </div>
           )}
 
@@ -114,10 +124,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             {busy
               ? mode === 'signin'
                 ? 'Signing in…'
-                : 'Linking password…'
+                : 'Sending reset link…'
               : mode === 'signin'
                 ? 'Sign In'
-                : 'Set Password & Connect'}
+                : 'Send Password Reset Email'}
           </button>
         </form>
 
@@ -126,13 +136,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             type="button"
             onClick={() => {
               setError(null);
-              setMode((m) => (m === 'signin' ? 'set-password' : 'signin'));
+              setNotice(null);
+              setMode((m) => (m === 'signin' ? 'reset-password' : 'signin'));
             }}
             className="text-xs underline"
             style={{ color: 'var(--text-secondary)' }}
           >
             {mode === 'signin'
-              ? 'Use Google on Web? Set / Link Password for this Email'
+              ? 'Use Google on Web? Send Password Reset Email'
               : 'Back to Sign In'}
           </button>
         </div>

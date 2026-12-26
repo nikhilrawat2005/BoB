@@ -4,6 +4,8 @@ function normalizeBaseUrl(raw: string): string {
   return String(raw || 'http://localhost:3000').trim().replace(/\/+$/, '');
 }
 
+const BACKEND_TIMEOUT_MS = 45000;
+
 export async function proxyBackendApi<T = unknown>(
   baseUrl: string,
   req: ApiProxyRequest,
@@ -17,6 +19,9 @@ export async function proxyBackendApi<T = unknown>(
     headers.Authorization = `Bearer ${req.token}`;
   }
 
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), BACKEND_TIMEOUT_MS);
+
   try {
     const response = await fetch(url, {
       method: req.method || 'GET',
@@ -25,12 +30,16 @@ export async function proxyBackendApi<T = unknown>(
         req.body !== undefined && req.method && req.method !== 'GET'
           ? JSON.stringify(req.body)
           : undefined,
+      signal: controller.signal,
     });
 
     const contentType = response.headers.get('content-type') || '';
-    const data = contentType.includes('application/json')
-      ? ((await response.json()) as T)
-      : ((await response.text()) as unknown as T);
+    const data =
+      response.status === 204
+        ? (null as unknown as T)
+        : contentType.includes('application/json')
+          ? ((await response.json()) as T)
+          : ((await response.text()) as unknown as T);
 
     if (!response.ok) {
       const errMsg =
@@ -42,11 +51,18 @@ export async function proxyBackendApi<T = unknown>(
 
     return { ok: true, status: response.status, data };
   } catch (err) {
+    const isTimeout = err instanceof Error && err.name === 'AbortError';
     return {
       ok: false,
       status: 0,
       data: null as unknown as T,
-      error: err instanceof Error ? err.message : 'Network error connecting to backend',
+      error: isTimeout
+        ? `Request timed out after ${Math.round(BACKEND_TIMEOUT_MS / 1000)}s`
+        : err instanceof Error
+          ? err.message
+          : 'Network error connecting to backend',
     };
+  } finally {
+    clearTimeout(timer);
   }
 }

@@ -1,4 +1,5 @@
 const express = require('express');
+const crypto  = require('crypto');
 const router  = express.Router();
 const { requireAuth } = require('../middleware/auth');
 const scheduler = require('../services/schedulerService');
@@ -84,18 +85,22 @@ if (!process.env.CRON_SECRET) {
   );
 }
 
+function safeSecretEqual(a, b) {
+  if (!a || !b) return false;
+  const bufA = Buffer.from(String(a), 'utf8');
+  const bufB = Buffer.from(String(b), 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
 function tickAuth(req, res, next) {
   const cronSecret = (process.env.CRON_SECRET || '').trim();
   const authHeader = req.headers['authorization'] || '';
-  const provided = authHeader.replace(/^Bearer\s+/i, '').trim();
+  const provided = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
   const headerSecret = (req.headers['x-cron-secret'] || '').trim();
-  const querySecret = (req.query.cron_secret || req.query.key || '').trim();
-  const isVercelCron = req.headers['x-vercel-cron'] === '1';
 
-  // If Vercel Cron invoked it directly or valid secret matches
-  if (isVercelCron) return next();
-
-  if (cronSecret && (provided === cronSecret || headerSecret === cronSecret || querySecret === cronSecret)) {
+  if (cronSecret && (safeSecretEqual(provided, cronSecret) || safeSecretEqual(headerSecret, cronSecret))) {
+    req.userId = process.env.PRIMARY_USER_ID || process.env.SHARED_ADMIN_ID || 'nikhil_master_workspace';
     return next();
   }
 
@@ -115,21 +120,24 @@ router.post('/tick', tickAuth, async (req, res) => {
 
     // Run memory consolidation ONLY during the 4 AM - 6 AM IST window, not on every tick!
     const memoryManager = require('../services/memoryManager');
-    const targetUserId = req.userId || process.env.PRIMARY_USER_ID;
+    const targetUserId = req.userId || process.env.PRIMARY_USER_ID || process.env.SHARED_ADMIN_ID || 'nikhil_master_workspace';
     if (targetUserId) {
       const now = Date.now();
       const currentHourIST = parseInt(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata', hour: 'numeric', hour12: false }), 10);
       if (currentHourIST >= 4 && currentHourIST <= 6) {
-        memoryManager.runDailyConsolidation(targetUserId).catch(e => console.warn('[Scheduler tick] daily consolidation:', e.message));
+        try {
+          await memoryManager.runDailyConsolidation(targetUserId);
+        } catch (e) {
+          console.warn('[Scheduler tick] daily consolidation:', e.message);
+        }
       }
 
       const { db } = require('../config/firebase');
       const throttleRef = db ? db.collection('systemMeta').doc('throttles') : null;
-      let persisted = {};
       if (throttleRef && (now - lastHackDiscoveryRun > HACK_RUN_THROTTLE_MS || now - lastHackExpireRun > HACK_EXPIRE_THROTTLE_MS)) {
         try {
           const tSnap = await throttleRef.get();
-          persisted = tSnap.exists ? (tSnap.data() || {}) : {};
+          const persisted = tSnap.exists ? (tSnap.data() || {}) : {};
           if (persisted.hackDiscoveryTs) lastHackDiscoveryRun = Math.max(lastHackDiscoveryRun, Number(persisted.hackDiscoveryTs));
           if (persisted.hackExpireTs) lastHackExpireRun = Math.max(lastHackExpireRun, Number(persisted.hackExpireTs));
         } catch (_) {}
@@ -139,20 +147,30 @@ router.post('/tick', tickAuth, async (req, res) => {
       const hackDiscovery = require('../services/hackathonDiscoveryService');
       const throttlePatch = {};
       if (now - lastHackDiscoveryRun > HACK_RUN_THROTTLE_MS) {
-        lastHackDiscoveryRun = now;
-        throttlePatch.hackDiscoveryTs = now;
-        hackDiscovery.runDiscovery(targetUserId).catch(e => console.warn('[Scheduler tick] hackDiscovery:', e.message));
+        try {
+          await hackDiscovery.runDiscovery(targetUserId);
+          const doneTs = Date.now();
+          lastHackDiscoveryRun = doneTs;
+          throttlePatch.hackDiscoveryTs = doneTs;
+        } catch (e) {
+          console.warn('[Scheduler tick] hackDiscovery:', e.message);
+        }
       }
 
       // ── Hackathon Auto-expire: strictly throttled (max 1 run per 6h) ──
       if (now - lastHackExpireRun > HACK_EXPIRE_THROTTLE_MS) {
-        lastHackExpireRun = now;
-        throttlePatch.hackExpireTs = now;
-        hackDiscovery.autoExpireDiscovery(targetUserId).catch(e => console.warn('[Scheduler tick] hackDiscoveryExpire:', e.message));
+        try {
+          await hackDiscovery.autoExpireDiscovery(targetUserId);
+          const doneTs = Date.now();
+          lastHackExpireRun = doneTs;
+          throttlePatch.hackExpireTs = doneTs;
+        } catch (e) {
+          console.warn('[Scheduler tick] hackDiscoveryExpire:', e.message);
+        }
       }
 
       if (throttleRef && Object.keys(throttlePatch).length > 0) {
-        throttleRef.set(throttlePatch, { merge: true }).catch(() => {});
+        await throttleRef.set(throttlePatch, { merge: true }).catch(() => {});
       }
     }
 

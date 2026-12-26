@@ -46,27 +46,52 @@ export function describeRawShareText(intent: ShareIntent | null | undefined): st
   return raw.length > 120 ? `${raw.slice(0, 117)}...` : raw;
 }
 
+let storageQueue: Promise<unknown> = Promise.resolve();
+
+function enqueueStorageOp<T>(fn: () => Promise<T>): Promise<T> {
+  const next = storageQueue.then(fn, fn);
+  storageQueue = next.catch(() => {});
+  return next;
+}
+
 export async function getPendingShareUrls(): Promise<string[]> {
-  try {
-    const raw = await AsyncStorage.getItem(PENDING_SHARE_URLS_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter((u) => typeof u === 'string' && u.length > 0) : [];
-  } catch {
-    return [];
-  }
+  return enqueueStorageOp(async () => {
+    try {
+      const raw = await AsyncStorage.getItem(PENDING_SHARE_URLS_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed.filter((u) => typeof u === 'string' && u.length > 0) : [];
+    } catch {
+      return [];
+    }
+  });
 }
 
 export async function persistPendingShareUrls(urls: string[]): Promise<string[]> {
-  if (!urls.length) return getPendingShareUrls();
-  const existing = await getPendingShareUrls();
-  const merged = Array.from(new Set([...existing, ...urls]));
-  await AsyncStorage.setItem(PENDING_SHARE_URLS_KEY, JSON.stringify(merged));
-  return merged;
+  return enqueueStorageOp(async () => {
+    const raw = await AsyncStorage.getItem(PENDING_SHARE_URLS_KEY).catch(() => null);
+    let existing: string[] = [];
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          existing = parsed.filter((u) => typeof u === 'string' && u.length > 0);
+        }
+      } catch {
+        existing = [];
+      }
+    }
+    if (!urls.length) return existing;
+    const merged = Array.from(new Set([...existing, ...urls]));
+    await AsyncStorage.setItem(PENDING_SHARE_URLS_KEY, JSON.stringify(merged));
+    return merged;
+  });
 }
 
 export async function clearPendingShareUrls(): Promise<void> {
-  await AsyncStorage.removeItem(PENDING_SHARE_URLS_KEY).catch(() => {});
+  return enqueueStorageOp(async () => {
+    await AsyncStorage.removeItem(PENDING_SHARE_URLS_KEY).catch(() => {});
+  });
 }
 
 export type ShareConsumeBanner = {

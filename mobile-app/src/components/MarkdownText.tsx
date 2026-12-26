@@ -155,7 +155,17 @@ export default function MarkdownText({
   textColor?: string;
 }) {
   const [copiedIdx, setCopiedIdx] = React.useState<number | null>(null);
+  const copyTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const blocks = React.useMemo(() => parseBlocks(content), [content]);
+
+  React.useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) {
+        clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = null;
+      }
+    };
+  }, []);
 
   if (!content || !content.trim()) return null;
 
@@ -172,7 +182,11 @@ export default function MarkdownText({
                   onPress={async () => {
                     await Clipboard.setStringAsync(block.code);
                     setCopiedIdx(idx);
-                    setTimeout(() => setCopiedIdx((cur) => (cur === idx ? null : cur)), 1500);
+                    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+                    copyTimerRef.current = setTimeout(() => {
+                      copyTimerRef.current = null;
+                      setCopiedIdx((cur) => (cur === idx ? null : cur));
+                    }, 1500);
                   }}
                 >
                   <Text style={styles.copyBtnText}>

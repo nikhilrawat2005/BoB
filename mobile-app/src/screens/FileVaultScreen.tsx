@@ -32,8 +32,13 @@ export default function FileVaultScreen() {
   const loadData = useCallback(async () => {
     try {
       const data = await listFiles();
-      setFiles(data.files || []);
-      setTotalBytes(data.totalBytes || 0);
+      const list = data.files || [];
+      setFiles(list);
+      const computedBytes =
+        typeof data.totalBytes === 'number'
+          ? data.totalBytes
+          : list.reduce((s, f) => s + (f.sizeBytes || 0), 0);
+      setTotalBytes(computedBytes);
     } catch (e) {
       console.error('[FileVaultScreen] Load error:', e);
     } finally {
@@ -56,7 +61,11 @@ export default function FileVaultScreen() {
         onPress: async () => {
           try {
             await deleteFile(id);
-            setFiles((prev) => prev.filter((f) => f.id !== id));
+            setFiles((prev) => {
+              const next = prev.filter((f) => f.id !== id);
+              setTotalBytes(next.reduce((s, f) => s + (f.sizeBytes || 0), 0));
+              return next;
+            });
           } catch (e: any) {
             Alert.alert('Error', e.message || 'Failed to delete file');
           }
@@ -151,7 +160,7 @@ export default function FileVaultScreen() {
             {item.url ? (
               <TouchableOpacity
                 style={styles.downloadBtn}
-                onPress={() => Linking.openURL(item.url!)}
+                onPress={() => Linking.openURL(item.url!).catch(() => {})}
               >
                 <Text style={styles.downloadBtnText}>Inspect File ↗</Text>
               </TouchableOpacity>

@@ -100,6 +100,11 @@ async function compileResumePdf(resumeData, options = {}) {
       });
       doc.on('error', reject);
 
+      const safeLink = (x, y, w, h, url) => {
+        const clampedW = Math.max(0, Math.min(w, PAGE_WIDTH_PT - margin - x));
+        if (clampedW > 0) doc.link(x, y, clampedW, h, url);
+      };
+
       // ── HELPER: Section Heading with Full-Width Horizontal Rule ──
       function renderSectionHeading(title) {
         doc.y += 4 * scale;
@@ -214,8 +219,8 @@ async function compileResumePdf(resumeData, options = {}) {
           doc.font('Helvetica-Bold').fontSize(fontSubSize).fillColor('#1d4ed8')
             .text(link.label, linkX, linksY, { lineBreak: false });
 
-          // Attach PDF link annotation with explicit coordinates
-          doc.link(linkX, linksY, itemWidth, fontSubSize + 2, safeUrl);
+          // Attach PDF link annotation clamped to right page margin
+          safeLink(linkX, linksY, itemWidth, fontSubSize + 2, safeUrl);
           linkX += itemWidth;
 
           if (idx < links.length - 1) {
@@ -287,14 +292,17 @@ async function compileResumePdf(resumeData, options = {}) {
             const safeUrl = String(projectLink).startsWith('http') ? String(projectLink) : `https://${projectLink}`;
             
             doc.font('Helvetica-Bold').fontSize(fontSubSize);
-            const urlWidth = doc.widthOfString(cleanUrl);
+            const urlWidth = Math.min(doc.widthOfString(cleanUrl), contentWidth);
 
-            doc.fillColor('#1d4ed8').text(cleanUrl, margin, metaY, { lineBreak: false });
-            doc.link(margin, metaY, urlWidth, fontSubSize + 2, safeUrl);
+            doc.fillColor('#1d4ed8').text(cleanUrl, margin, metaY, { width: urlWidth, lineBreak: false, ellipsis: true });
+            safeLink(margin, metaY, urlWidth, fontSubSize + 2, safeUrl);
 
             const sepX = margin + urlWidth;
-            doc.font('Helvetica').fontSize(fontSubSize).fillColor('#4b5563')
-              .text(`  |  ${cleanStack}`, sepX, metaY, { width: contentWidth - urlWidth, lineBreak: false, ellipsis: true });
+            const remainingW = Math.max(0, contentWidth - urlWidth);
+            if (remainingW > 12) {
+              doc.font('Helvetica').fontSize(fontSubSize).fillColor('#4b5563')
+                .text(`  |  ${cleanStack}`, sepX, metaY, { width: remainingW, lineBreak: false, ellipsis: true });
+            }
           } else {
             doc.font('Helvetica').fontSize(fontSubSize).fillColor('#4b5563')
               .text(cleanStack, margin, metaY, { width: contentWidth, lineBreak: false, ellipsis: true });
@@ -333,18 +341,19 @@ async function compileResumePdf(resumeData, options = {}) {
             const expMetaY = doc.y;
 
             doc.font('Helvetica-Bold').fontSize(fontSubSize);
-            const expUrlWidth = doc.widthOfString(cleanExpUrl);
+            const expUrlWidth = Math.min(doc.widthOfString(cleanExpUrl), contentWidth);
 
-            doc.fillColor('#1d4ed8').text(cleanExpUrl, margin, expMetaY, { lineBreak: false });
-            doc.link(margin, expMetaY, expUrlWidth, fontSubSize + 2, safeExpUrl);
+            doc.fillColor('#1d4ed8').text(cleanExpUrl, margin, expMetaY, { width: expUrlWidth, lineBreak: false, ellipsis: true });
+            safeLink(margin, expMetaY, expUrlWidth, fontSubSize + 2, safeExpUrl);
 
             const expStackStr = Array.isArray(exp.techStack) && exp.techStack.length
               ? `  |  ${sanitizeAscii(exp.techStack.slice(0, 5).join(', '))}`
               : '';
-            if (expStackStr) {
+            const remainingExpW = Math.max(0, contentWidth - expUrlWidth);
+            if (expStackStr && remainingExpW > 12) {
               const sepX = margin + expUrlWidth;
               doc.font('Helvetica').fontSize(fontSubSize).fillColor('#4b5563')
-                .text(expStackStr, sepX, expMetaY, { width: contentWidth - expUrlWidth, lineBreak: false, ellipsis: true });
+                .text(expStackStr, sepX, expMetaY, { width: remainingExpW, lineBreak: false, ellipsis: true });
             }
             doc.y = expMetaY + fontSubSize + (1.5 * scale);
           }
@@ -451,30 +460,44 @@ function toStandaloneBytes(buffer) {
  */
 async function compileVerifiedAtsPdf(resumeData, options = {}) {
   const pdfParse = require('pdf-parse');
-  
+
+  const countPages = async (buf) => {
+    try {
+      const parsed = await pdfParse(toStandaloneBytes(buf));
+      const num = Number(parsed?.numpages);
+      if (!Number.isFinite(num) || num < 1) {
+        return { pageCount: null, verified: false, error: 'pdfParse returned invalid numpages' };
+      }
+      return { pageCount: num, verified: true, error: null };
+    } catch (err) {
+      console.error('[resumePdfCompiler] pdfParse error:', err.message);
+      return { pageCount: null, verified: false, error: err.message };
+    }
+  };
+
   // Try default scale first
   let scale = 1.0;
   let margin = 30.0;
   let buffer = await compileResumePdf(resumeData, { margin, scale });
 
-  let parsed = await pdfParse(toStandaloneBytes(buffer)).catch(() => ({ numpages: 1 }));
-  let pageCount = parsed.numpages || 1;
+  let check = await countPages(buffer);
+  let pageCount = check.pageCount;
 
   // If spilled onto page 2, progressively compress font scale until strictly 1 page
   const scaleAttempts = [0.96, 0.92, 0.88, 0.84];
   let attempt = 0;
-  while (pageCount > 1 && attempt < scaleAttempts.length) {
+  while (pageCount !== null && pageCount > 1 && attempt < scaleAttempts.length) {
     scale = scaleAttempts[attempt];
     margin = 26; // tighter margins
     console.log(`[resumePdfCompiler] PDF spilled onto ${pageCount} pages. Compacting scale to ${scale}...`);
     buffer = await compileResumePdf(resumeData, { margin, scale });
-    parsed = await pdfParse(toStandaloneBytes(buffer)).catch(() => ({ numpages: 1 }));
-    pageCount = parsed.numpages || 1;
+    check = await countPages(buffer);
+    pageCount = check.pageCount;
     attempt++;
   }
 
-  console.log(`[resumePdfCompiler] Final compiled PDF verified: ${pageCount} page(s) at scale ${scale}.`);
-  return { buffer, pageCount, scale };
+  console.log(`[resumePdfCompiler] Final compiled PDF: ${pageCount ?? 'unknown'} page(s) at scale ${scale} (verified=${check.verified}).`);
+  return { buffer, pageCount: pageCount ?? 1, pageCountVerified: check.verified, parseError: check.error, scale };
 }
 
 module.exports = {

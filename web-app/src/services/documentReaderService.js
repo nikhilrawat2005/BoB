@@ -128,18 +128,64 @@ async function extractFromDocx(buffer) {
 }
 
 const ExcelJS = require('exceljs');
+const JSZip = require('jszip');
+
+const MAX_ZIP_ENTRIES = 500;
+const MAX_ZIP_UNCOMPRESSED_BYTES = 50 * 1024 * 1024;
+const MAX_XLSX_BUFFER_BYTES = 20 * 1024 * 1024;
+const MAX_XLSX_SHEETS = 25;
+const MAX_XLSX_ROWS_PER_SHEET = 5000;
+const MAX_XLSX_TOTAL_CELLS = 100000;
+const MAX_PPTX_SLIDES = 200;
+const MAX_PPTX_TOTAL_XML_CHARS = 20 * 1024 * 1024;
+
+async function loadSafeZip(buffer, { maxEntries = MAX_ZIP_ENTRIES, maxUncompressedBytes = MAX_ZIP_UNCOMPRESSED_BYTES } = {}) {
+  const zip = await JSZip.loadAsync(buffer);
+  const names = Object.keys(zip.files);
+  if (names.length > maxEntries) {
+    throw new Error(`Archive exceeds max entry limit (${names.length} > ${maxEntries})`);
+  }
+  let totalUncompressed = 0;
+  for (const name of names) {
+    const entry = zip.files[name];
+    const size = Number(entry?._data?.uncompressedSize || 0);
+    if (size > maxUncompressedBytes) {
+      throw new Error(`Archive entry "${name}" exceeds max uncompressed size`);
+    }
+    totalUncompressed += size;
+    if (totalUncompressed > maxUncompressedBytes) {
+      throw new Error(`Archive total uncompressed size exceeds limit (${maxUncompressedBytes} bytes)`);
+    }
+  }
+  return zip;
+}
 
 async function extractFromExcel(buffer) {
+  if (buffer.length > MAX_XLSX_BUFFER_BYTES) {
+    throw new Error(`Excel file exceeds max buffer size (${MAX_XLSX_BUFFER_BYTES} bytes)`);
+  }
+  await loadSafeZip(buffer);
+
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(buffer);
   const sheetTexts = [];
+  let totalCells = 0;
+  let totalChars = 0;
 
-  workbook.eachSheet((worksheet) => {
+  const sheets = (workbook.worksheets || []).slice(0, MAX_XLSX_SHEETS);
+  for (const worksheet of sheets) {
     const sheetName = worksheet.name || 'Sheet';
     const rows = [];
+    let rowCount = 0;
+
     worksheet.eachRow((row) => {
+      if (rowCount >= MAX_XLSX_ROWS_PER_SHEET || totalCells >= MAX_XLSX_TOTAL_CELLS || totalChars >= MAX_EXTRACTED_CHARS * 2) {
+        return;
+      }
+      rowCount++;
       // values array in ExcelJS is 1-indexed (values[0] is undefined)
       const values = Array.isArray(row.values) ? row.values.slice(1) : [];
+      totalCells += values.length;
       const cleanRow = values.map(v => {
         if (v == null) return '';
         if (typeof v === 'object') {
@@ -151,14 +197,19 @@ async function extractFromExcel(buffer) {
         return String(v).replace(/\r?\n/g, ' ');
       });
       if (cleanRow.some(cell => cell.trim().length > 0)) {
-        rows.push('| ' + cleanRow.join(' | ') + ' |');
+        const line = '| ' + cleanRow.join(' | ') + ' |';
+        rows.push(line);
+        totalChars += line.length;
       }
     });
 
     if (rows.length > 0) {
       sheetTexts.push(`### Sheet: ${sheetName}\n${rows.join('\n')}`);
     }
-  });
+    if (totalCells >= MAX_XLSX_TOTAL_CELLS || totalChars >= MAX_EXTRACTED_CHARS * 2) {
+      break;
+    }
+  }
 
   return { text: truncate(sheetTexts.join('\n\n')), pageCount: workbook.worksheets.length };
 }
@@ -173,8 +224,10 @@ async function extractFromExcel(buffer) {
  * "text extraction not implemented yet".
  */
 async function extractFromPowerpoint(buffer) {
-  const JSZip = require('jszip');
-  const zip = await JSZip.loadAsync(buffer);
+  if (buffer.length > MAX_XLSX_BUFFER_BYTES) {
+    throw new Error(`PowerPoint file exceeds max buffer size (${MAX_XLSX_BUFFER_BYTES} bytes)`);
+  }
+  const zip = await loadSafeZip(buffer);
 
   // Sort numerically (slide2 before slide10) — default string sort gets this wrong.
   const slideNames = Object.keys(zip.files)
@@ -183,11 +236,17 @@ async function extractFromPowerpoint(buffer) {
       const na = Number(a.match(/(\d+)\.xml$/)[1]);
       const nb = Number(b.match(/(\d+)\.xml$/)[1]);
       return na - nb;
-    });
+    })
+    .slice(0, MAX_PPTX_SLIDES);
 
   const slideTexts = [];
+  let totalXmlChars = 0;
   for (let i = 0; i < slideNames.length; i++) {
     const xml = await zip.files[slideNames[i]].async('string');
+    totalXmlChars += xml.length;
+    if (totalXmlChars > MAX_PPTX_TOTAL_XML_CHARS) {
+      throw new Error('PowerPoint XML content exceeds safety size limit');
+    }
     // Pull every <a:t>…</a:t> run, then de-entity the XML escapes.
     const runs = [...xml.matchAll(/<a:t[^>]*>([\s\S]*?)<\/a:t>/g)]
       .map(m => m[1]

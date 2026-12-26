@@ -183,69 +183,92 @@ const _autoPumpThrottle = new Map(); // userId -> lastRunMs
  */
 async function pumpReelQueue(userId, fallbackBaseUrl = '') {
   const col = jobCol(userId);
-  const snap = await col.orderBy('createdAt', 'desc').limit(30).get().catch(() => col.limit(30).get());
-  const allJobs = snap.docs
-    .map((d) => ({ id: d.id, ...d.data() }))
-    .sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
-
   const nowMs = Date.now();
   const nowIso = new Date(nowMs).toISOString();
-  let hasLiveActive = false;
-  let lastFinishedMs = 0;
+  const baseFromEnv = (process.env.PUBLIC_BOB_BASE_URL || '').replace(/\/$/, '');
 
-  for (const j of allJobs) {
-    if (j.status === 'done' || j.status === 'error' || j.status === 'needs_mp4_fallback') {
-      const ts = Date.parse(j.updatedAt || j.createdAt || '');
-      if (Number.isFinite(ts) && ts > lastFinishedMs) lastFinishedMs = ts;
-      continue;
+  const txResult = await db.runTransaction(async (tx) => {
+    let snap;
+    try {
+      snap = await tx.get(col.orderBy('createdAt', 'desc').limit(30));
+    } catch {
+      snap = await tx.get(col.limit(30));
     }
-    if (ACTIVE_JOB_STATUSES.has(j.status)) {
-      const updatedMs = Date.parse(j.updatedAt || j.createdAt || '');
-      const staleLimit = j.status === 'booting' ? BOOTING_STALE_MS : STALE_ACTIVE_MS;
-      if (Number.isFinite(updatedMs) && (nowMs - updatedMs) > staleLimit) {
-        const mins = Math.round(staleLimit / 60000);
-        await col.doc(j.id).update({
-          status: 'error',
-          stepMessage: `Worker stalled (>${mins}m in ${j.status}) — stock queue moved to next reel.`,
-          error: `Stale job timeout (>${mins}m)`,
-          updatedAt: nowIso,
-        }).catch(() => {});
-      } else {
-        hasLiveActive = true;
+
+    const allJobs = snap.docs
+      .map((d) => ({ id: d.id, ...d.data() }))
+      .sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
+
+    let hasLiveActive = false;
+    let lastFinishedMs = 0;
+
+    for (const j of allJobs) {
+      if (j.status === 'done' || j.status === 'error' || j.status === 'needs_mp4_fallback') {
+        const ts = Date.parse(j.updatedAt || j.createdAt || '');
+        if (Number.isFinite(ts) && ts > lastFinishedMs) lastFinishedMs = ts;
+        continue;
+      }
+      if (ACTIVE_JOB_STATUSES.has(j.status)) {
+        const updatedMs = Date.parse(j.updatedAt || j.createdAt || '');
+        const staleLimit = j.status === 'booting' ? BOOTING_STALE_MS : STALE_ACTIVE_MS;
+        if (Number.isFinite(updatedMs) && (nowMs - updatedMs) > staleLimit) {
+          const mins = Math.round(staleLimit / 60000);
+          tx.update(col.doc(j.id), {
+            status: 'error',
+            stepMessage: `Worker stalled (>${mins}m in ${j.status}) — stock queue moved to next reel.`,
+            error: `Stale job timeout (>${mins}m)`,
+            updatedAt: nowIso,
+          });
+        } else {
+          hasLiveActive = true;
+        }
       }
     }
-  }
 
-  const queuedJobs = allJobs.filter((j) => j.status === 'queued');
-  if (hasLiveActive) {
-    return { dispatched: false, reason: 'worker_busy', queuedCount: queuedJobs.length };
-  }
-  if (queuedJobs.length === 0) {
-    return { dispatched: false, reason: 'queue_empty', queuedCount: 0 };
-  }
+    const queuedJobs = allJobs.filter((j) => j.status === 'queued');
+    if (hasLiveActive) {
+      return { dispatched: false, reason: 'worker_busy', queuedCount: queuedJobs.length };
+    }
+    if (queuedJobs.length === 0) {
+      return { dispatched: false, reason: 'queue_empty', queuedCount: 0 };
+    }
 
-  const nextJob = queuedJobs[0];
-  const baseFromEnv = (process.env.PUBLIC_BOB_BASE_URL || '').replace(/\/$/, '');
-  const resolvedCallback = nextJob.callbackUrl
-    || (fallbackBaseUrl ? `${fallbackBaseUrl.replace(/\/$/, '')}/api/reel-web/webhook` : '')
-    || (baseFromEnv ? `${baseFromEnv}/api/reel-web/webhook` : '');
+    const nextJob = queuedJobs[0];
+    const resolvedCallback = nextJob.callbackUrl
+      || (fallbackBaseUrl ? `${fallbackBaseUrl.replace(/\/$/, '')}/api/reel-web/webhook` : '')
+      || (baseFromEnv ? `${baseFromEnv}/api/reel-web/webhook` : '');
 
-  if (!resolvedCallback) {
-    return { dispatched: false, reason: 'missing_callback_url', queuedCount: queuedJobs.length };
-  }
+    if (!resolvedCallback) {
+      return { dispatched: false, reason: 'missing_callback_url', queuedCount: queuedJobs.length };
+    }
 
-  // Cooldown 6-10s if previous reel finished very recently (anti-block pacing)
-  const recentlyFinished = lastFinishedMs > 0 && (nowMs - lastFinishedMs) < 15000;
-  const paceDelaySeconds = recentlyFinished ? (6 + Math.floor(Math.random() * 5)) : 0;
+    // Cooldown 6-10s if previous reel finished very recently (anti-block pacing)
+    const recentlyFinished = lastFinishedMs > 0 && (nowMs - lastFinishedMs) < 15000;
+    const paceDelaySeconds = recentlyFinished ? (6 + Math.floor(Math.random() * 5)) : 0;
 
-  await col.doc(nextJob.id).update({
-    status: 'booting',
-    callbackUrl: resolvedCallback,
-    stepMessage: paceDelaySeconds > 0
-      ? `Dispatching from stock queue (pacing ${paceDelaySeconds}s)...`
-      : 'Dispatching ephemeral media worker from stock...',
-    updatedAt: nowIso,
+    tx.update(col.doc(nextJob.id), {
+      status: 'booting',
+      callbackUrl: resolvedCallback,
+      stepMessage: paceDelaySeconds > 0
+        ? `Dispatching from stock queue (pacing ${paceDelaySeconds}s)...`
+        : 'Dispatching ephemeral media worker from stock...',
+      updatedAt: nowIso,
+    });
+
+    return {
+      claimed: true,
+      nextJob,
+      resolvedCallback,
+      paceDelaySeconds,
+      remainingQueued: queuedJobs.length - 1,
+    };
   });
+
+  if (!txResult.claimed) {
+    return txResult;
+  }
+
+  const { nextJob, resolvedCallback, paceDelaySeconds, remainingQueued } = txResult;
 
   const dispatch = await dispatchGitHubReelWorker({
     jobId: nextJob.id,
@@ -264,10 +287,10 @@ async function pumpReelQueue(userId, fallbackBaseUrl = '') {
       error: dispatch.error,
       updatedAt: new Date().toISOString(),
     });
-    return { dispatched: false, reason: 'dispatch_failed', error: dispatch.error, jobId: nextJob.id, queuedCount: queuedJobs.length - 1 };
+    return { dispatched: false, reason: 'dispatch_failed', error: dispatch.error, jobId: nextJob.id, queuedCount: remainingQueued };
   }
 
-  return { dispatched: true, jobId: nextJob.id, shortcode: nextJob.shortcode, remainingQueued: queuedJobs.length - 1 };
+  return { dispatched: true, jobId: nextJob.id, shortcode: nextJob.shortcode, remainingQueued };
 }
 
 /**
@@ -511,26 +534,41 @@ async function handleWorkerWebhook(payload) {
   }
 
   if (event === 'finalize_extraction') {
-    const prevSnap = await ref.get().catch(() => null);
-    const prevData = prevSnap?.exists ? prevSnap.data() : null;
-    const prevCallback = prevData?.callbackUrl || '';
-    const callbackBase = prevCallback ? prevCallback.replace(/\/api\/reel-web\/webhook$/, '') : '';
+    const lockResult = await db.runTransaction(async (tx) => {
+      const prevSnap = await tx.get(ref);
+      const prevData = prevSnap.exists ? prevSnap.data() : null;
+      const prevCallback = prevData?.callbackUrl || '';
+      const callbackBase = prevCallback ? prevCallback.replace(/\/api\/reel-web\/webhook$/, '') : '';
 
-    if (prevData?.status === 'done' || prevData?.status === 'merging') {
+      if (prevData && (prevData.status === 'done' || prevData.status === 'merging' || prevData.status === 'enriching')) {
+        return {
+          skip: true,
+          callbackBase,
+          sourceId: prevData.sourceId || null,
+          linkedNodeIds: prevData.linkedNodeIds || [],
+        };
+      }
+
+      tx.set(ref, {
+        status: 'enriching',
+        stepMessage: 'Researching mentioned GitHub repos & websites...',
+        mediaDeleted: true,
+        updatedAt: now,
+      }, { merge: true });
+
+      return { skip: false, callbackBase };
+    });
+
+    if (lockResult.skip) {
       return {
         ok: true,
         skippedDuplicateWebhook: true,
-        sourceId: prevData.sourceId || null,
-        linkedNodeIds: prevData.linkedNodeIds || [],
+        sourceId: lockResult.sourceId,
+        linkedNodeIds: lockResult.linkedNodeIds,
       };
     }
 
-    await ref.set({
-      status: 'enriching',
-      stepMessage: 'Researching mentioned GitHub repos & websites...',
-      mediaDeleted: true,
-      updatedAt: now,
-    }, { merge: true });
+    const { callbackBase } = lockResult;
 
     try {
       const enriched = await reelEnrichment.enrichReelResources({

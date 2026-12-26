@@ -85,7 +85,7 @@ export default function ResumeScreen() {
   const [phone, setPhone] = useState('');
   const [location, setLocation] = useState('');
   const [githubUsername, setGithubUsername] = useState('');
-  const [resumeNotes, setResumeNotes] = useState('');
+  const [customInstructions, setCustomInstructions] = useState('');
   const [linksPasteText, setLinksPasteText] = useState('');
   const [smartLinks, setSmartLinks] = useState<ResumeSmartLink[]>([]);
   const [githubProjects, setGithubProjects] = useState<ResumeGitHubProject[]>([]);
@@ -125,7 +125,7 @@ export default function ResumeScreen() {
     setPhone(p.phone || '');
     setLocation(p.location || '');
     setGithubUsername(p.githubUsername || '');
-    setResumeNotes(p.resumeNotes || '');
+    setCustomInstructions(p.customInstructions ?? p.resumeNotes ?? '');
     const links: ResumeSmartLink[] = Array.isArray(p.smartLinks) ? p.smartLinks : [];
     setSmartLinks(links);
     setLinksPasteText(links.map((l) => l.url).filter(Boolean).join('\n'));
@@ -166,7 +166,7 @@ export default function ResumeScreen() {
           phone: phone.trim(),
           location: location.trim(),
           githubUsername: githubUsername.trim(),
-          resumeNotes: resumeNotes.trim(),
+          customInstructions: customInstructions.trim(),
         },
         'master'
       );
@@ -442,7 +442,7 @@ export default function ResumeScreen() {
   return (
     <KeyboardAvoidingView
       style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       <ScrollView
         style={styles.container}
@@ -570,11 +570,11 @@ export default function ResumeScreen() {
               </View>
 
               <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>CUSTOM RESUME NOTES</Text>
+                <Text style={styles.fieldLabel}>CUSTOM RESUME INSTRUCTIONS</Text>
                 <TextInput
                   style={[styles.input, styles.textArea]}
-                  value={resumeNotes}
-                  onChangeText={setResumeNotes}
+                  value={customInstructions}
+                  onChangeText={setCustomInstructions}
                   placeholder="Optional custom instructions or project highlights..."
                   placeholderTextColor="#475569"
                   multiline

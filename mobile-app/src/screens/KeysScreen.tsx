@@ -47,8 +47,11 @@ export default function KeysScreen() {
 
   const bob = data?.bobBag || { name: 'BOB', totalKeys: 0, queueACount: 0, queueBCount: 0, queueA: [], queueB: [] };
   const builder = data?.builderBag || { name: 'BUILDER', totalKeys: 0, queueACount: 0, queueBCount: 0, queueA: [], queueB: [] };
-  const gemini = data?.geminiBag || data?.gemini || { keys: [], totalKeys: 11, activeCount: 11, totalRequestsToday: 0, dailyCapacity: 11000 };
+  const gemini = data?.geminiBag || data?.gemini || { keys: [], totalKeys: 0, activeCount: 0, totalRequestsToday: 0, dailyCapacity: 0 };
   const geminiKeys: GeminiKeyItem[] = gemini.keys || [];
+  const geminiTotalKeys = gemini.totalKeys ?? geminiKeys.length;
+  const geminiActiveCount = gemini.activeCount ?? geminiKeys.filter((k) => k.status === 'active').length;
+  const geminiDailyCap = gemini.dailyCapacity ?? 0;
 
   return (
     <ScrollView
@@ -196,13 +199,15 @@ export default function KeysScreen() {
             <Text style={styles.sectionSub}>Bursty: SEO, Web Scrapers, Hackathons & Radar</Text>
           </View>
           <View style={[styles.statusPill, { backgroundColor: 'rgba(168, 85, 247, 0.15)' }]}>
-            <Text style={[styles.statusPillText, { color: '#c084fc' }]}>{gemini.activeCount} / 11</Text>
+            <Text style={[styles.statusPillText, { color: '#c084fc' }]}>
+              {geminiActiveCount} / {geminiTotalKeys}
+            </Text>
           </View>
         </View>
 
         <View style={styles.statsRow}>
           <View style={styles.statBox}>
-            <Text style={styles.statVal}>{gemini.totalKeys || 11}</Text>
+            <Text style={styles.statVal}>{geminiTotalKeys}</Text>
             <Text style={styles.statLbl}>TOTAL KEYS</Text>
           </View>
           <View style={styles.statBox}>
@@ -210,7 +215,7 @@ export default function KeysScreen() {
             <Text style={styles.statLbl}>USED TODAY</Text>
           </View>
           <View style={styles.statBox}>
-            <Text style={[styles.statVal, { color: '#facc15' }]}>{(gemini.dailyCapacity || 11000).toLocaleString()}</Text>
+            <Text style={[styles.statVal, { color: '#facc15' }]}>{geminiDailyCap.toLocaleString()}</Text>
             <Text style={styles.statLbl}>DAILY CAP</Text>
           </View>
           <View style={styles.statBox}>
@@ -219,7 +224,9 @@ export default function KeysScreen() {
           </View>
         </View>
 
-        <Text style={styles.chipsHeading}>ROTATING 11-SLOT BURST POOL ({geminiKeys.length || 11}):</Text>
+        <Text style={styles.chipsHeading}>
+          ROTATING {geminiTotalKeys}-SLOT BURST POOL ({geminiKeys.length}):
+        </Text>
         <View style={styles.chipsGrid}>
           {geminiKeys.map((gk) => {
             const isOk = gk.status === 'active';

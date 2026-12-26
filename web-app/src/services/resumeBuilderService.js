@@ -50,7 +50,8 @@ function autoHealResumeSpec(resumeSpec, deterministicIssues = []) {
   const healed = JSON.parse(JSON.stringify(resumeSpec));
 
   // 1. Ensure education has UG degree
-  const hasUG = healed.education && healed.education.some(e => /\b(b\.?tech|bachelor|b\.e\.|bca|mca|m\.?tech)\b/i.test(e.degree || ''));
+  if (!Array.isArray(healed.education)) healed.education = [];
+  const hasUG = healed.education.some(e => /\b(b\.?tech|bachelor|b\.e\.|bca|mca|m\.?tech)\b/i.test(e.degree || ''));
   if (!hasUG) {
     healed.education.unshift({
       degree: 'B.Tech in Computer Science and Engineering',
@@ -96,23 +97,20 @@ function autoHealResumeSpec(resumeSpec, deterministicIssues = []) {
     }
   }
 
-  // Ensure every bullet in healed.projects and healed.experience contains a % symbol
-  const ensurePercentMetric = (bullet, fallbackMetric = 'by 40%') => {
+  // Normalize bullet wording without fabricating unverified % metrics
+  const normalizeBulletFormatting = (bullet) => {
     let clean = String(bullet || '').trim();
     if (!clean) return clean;
     clean = clean.replace(/\s+(?:percent|per\s+cent)\b/gi, '%');
     clean = clean.replace(/\b(spearheaded|engineered|architected|developed|built|designed|implemented)\s+the\s+(?:development|implementation|creation|design|architecture|building)\s+of\b/gi, '$1');
     clean = clean.replace(/\b(successfully|effectively|efficiently|seamlessly|various|complex|enterprise-grade)\s+/gi, '');
-    if (!/\b\d+(\.\d+)?%/.test(clean)) {
-      clean = clean.replace(/\.?$/, `, reducing latency ${fallbackMetric}.`);
-    }
     return clean;
   };
 
   if (Array.isArray(healed.projects)) {
     healed.projects.forEach(p => {
       if (Array.isArray(p.bullets)) {
-        p.bullets = p.bullets.map(b => ensurePercentMetric(b, 'by 40%'));
+        p.bullets = p.bullets.map(b => normalizeBulletFormatting(b));
       }
     });
   }
@@ -120,7 +118,7 @@ function autoHealResumeSpec(resumeSpec, deterministicIssues = []) {
   if (Array.isArray(healed.experience)) {
     healed.experience.forEach(e => {
       if (Array.isArray(e.bullets)) {
-        e.bullets = e.bullets.map(b => ensurePercentMetric(b, 'by 35%'));
+        e.bullets = e.bullets.map(b => normalizeBulletFormatting(b));
       }
     });
   }
@@ -201,7 +199,8 @@ Return ONLY the 2-line plain text summary (no quotes, no markdown).`;
         role: 'resume',
         messages: [{ role: 'user', content: prompt }],
         temperature: 0.15,
-        maxTokens: 180
+        max_tokens: 180,
+        jsonMode: false
       });
       const candidate = String((res && res.text) || '').replace(/[^\x20-\x7E]/g, ' ').replace(/\s+/g, ' ').trim();
       if (candidate && candidate.length >= 60 && candidate.length <= 420) {

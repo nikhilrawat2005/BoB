@@ -174,8 +174,10 @@ async function addFact(userId, text, category = null, options = {}) {
   const sourceType = options.sourceType || (cat === 'stalker' ? 'stalker' : cat === 'hackathons' ? 'hackathon' : 'chat');
   const sessionId = options.sessionId || null;
 
+  const trimmedText = String(text).trim();
   const factData = {
-    text: String(text).trim(),
+    text: trimmedText,
+    textLower: trimmedText.toLowerCase(),
     category: cat,
     sourceTitle: String(sourceTitle).trim(),
     sourceType,
@@ -190,11 +192,21 @@ async function addFact(userId, text, category = null, options = {}) {
 // Adds a fact only if an identical one doesn't already exist (case-insensitive).
 // Returns null when skipped — used by auto-extraction paths to avoid duplicates.
 async function addFactUnique(userId, text, category = null, options = {}) {
-  const snap = await db.collection('users').doc(userId).collection('facts').get();
-  const needle = String(text).trim().toLowerCase();
-  const exists = snap.docs.some(d => (String(d.data().text || '').trim().toLowerCase() === needle));
+  const factsColl = db.collection('users').doc(userId).collection('facts');
+  const trimmed = String(text).trim();
+  const needle = trimmed.toLowerCase();
+
+  // Fast indexed equality checks before falling back to a bounded projection scan
+  const [exactSnap, lowerSnap] = await Promise.all([
+    factsColl.where('text', '==', trimmed).limit(1).get(),
+    factsColl.where('textLower', '==', needle).limit(1).get(),
+  ]);
+  if (!exactSnap.empty || !lowerSnap.empty) return null;
+
+  const fallbackSnap = await factsColl.select('text').orderBy('createdAt', 'desc').limit(500).get();
+  const exists = fallbackSnap.docs.some(d => String(d.data().text || '').trim().toLowerCase() === needle);
   if (exists) return null;
-  return addFact(userId, text, category, options);
+  return addFact(userId, trimmed, category, options);
 }
 
 async function syncSessionFactTitles(userId, sessionId, newTitle) {
@@ -242,24 +254,43 @@ async function getDynamicScopedMemory(userId, options = {}) {
 }
 
 
+function mapFactDoc(d) {
+  const data = d.data() || {};
+  const text = data.text || '';
+  const category = detectCategory(text, data.category);
+  const defaultTitle = category === 'stalker' ? 'Deep Research' : category === 'hackathons' ? 'Hackathons' : category === 'habits' ? 'Habits & Preferences' : 'Main Memory';
+  return {
+    id: d.id,
+    text,
+    category,
+    sourceTitle: data.sourceTitle || defaultTitle,
+    sourceType: data.sourceType || (category === 'stalker' ? 'stalker' : category === 'hackathons' ? 'hackathon' : 'chat'),
+    sessionId: data.sessionId || null,
+    createdAt: data.createdAt || 0,
+    updatedAt: data.updatedAt || data.createdAt || 0,
+  };
+}
+
+async function listAllFacts(userId, maxFacts = 2000) {
+  const factsColl = db.collection('users').doc(userId).collection('facts');
+  const pageSize = 400;
+  const all = [];
+  let lastDoc = null;
+
+  while (all.length < maxFacts) {
+    let q = factsColl.orderBy('createdAt', 'asc').limit(Math.min(pageSize, maxFacts - all.length));
+    if (lastDoc) q = q.startAfter(lastDoc);
+    const snap = await q.get();
+    if (snap.empty) break;
+    snap.docs.forEach(d => all.push(mapFactDoc(d)));
+    if (snap.docs.length < pageSize) break;
+    lastDoc = snap.docs[snap.docs.length - 1];
+  }
+  return all;
+}
+
 async function listFacts(userId) {
-  const snap = await db.collection('users').doc(userId).collection('facts').orderBy('createdAt', 'asc').limit(200).get();
-  return snap.docs.map(d => {
-    const data = d.data() || {};
-    const text = data.text || '';
-    const category = detectCategory(text, data.category);
-    const defaultTitle = category === 'stalker' ? 'Deep Research' : category === 'hackathons' ? 'Hackathons' : category === 'habits' ? 'Habits & Preferences' : 'Main Memory';
-    return {
-      id: d.id,
-      text,
-      category,
-      sourceTitle: data.sourceTitle || defaultTitle,
-      sourceType: data.sourceType || (category === 'stalker' ? 'stalker' : category === 'hackathons' ? 'hackathon' : 'chat'),
-      sessionId: data.sessionId || null,
-      createdAt: data.createdAt || 0,
-      updatedAt: data.updatedAt || data.createdAt || 0,
-    };
-  });
+  return listAllFacts(userId, 1000);
 }
 
 async function deleteFact(userId, factId) {
@@ -268,14 +299,17 @@ async function deleteFact(userId, factId) {
 
 async function updateFact(userId, factId, text, category = null, options = {}) {
   const ref = db.collection('users').doc(userId).collection('facts').doc(factId);
+  const snap = await ref.get();
+  if (!snap.exists) return null;
   const now = Date.now();
   const cat = detectCategory(text, category);
-  const updateData = { text: String(text).trim(), category: cat, updatedAt: now };
+  const trimmedText = String(text).trim();
+  const updateData = { text: trimmedText, textLower: trimmedText.toLowerCase(), category: cat, updatedAt: now };
   if (options.sourceTitle) updateData.sourceTitle = String(options.sourceTitle).trim();
   if (options.sourceType) updateData.sourceType = options.sourceType;
   if (options.sessionId !== undefined) updateData.sessionId = options.sessionId;
   await ref.set(updateData, { merge: true });
-  return { id: factId, ...updateData };
+  return { id: factId, ...snap.data(), ...updateData };
 }
 
 async function updateFactCategory(userId, factId, category) {
@@ -283,9 +317,11 @@ async function updateFactCategory(userId, factId, category) {
     throw new Error(`Invalid category: ${category}`);
   }
   const ref = db.collection('users').doc(userId).collection('facts').doc(factId);
+  const snap = await ref.get();
+  if (!snap.exists) return null;
   const now = Date.now();
   await ref.set({ category, updatedAt: now }, { merge: true });
-  return { id: factId, category, updatedAt: now };
+  return { id: factId, ...snap.data(), category, updatedAt: now };
 }
 
 /**
@@ -301,14 +337,14 @@ async function saveCategoryFacts(userId, category, points) {
     .map(p => p.replace(/^[-*•\d.)\s]+/, '').trim())
     .filter(p => p.length > 0);
 
-  // Fetch all existing facts
-  const existingFacts = await listFacts(userId);
+  // Paginate through all existing facts so >200 facts are never dropped
+  const existingFacts = await listAllFacts(userId);
   
   // Find docs that currently belong to this category
   const toDelete = existingFacts.filter(f => f.category === category);
   
   // Delete old docs of this category
-  const batchSize = 100;
+  const batchSize = 400;
   for (let i = 0; i < toDelete.length; i += batchSize) {
     const chunk = toDelete.slice(i, i + batchSize);
     const batch = db.batch();
@@ -334,6 +370,7 @@ async function saveCategoryFacts(userId, category, points) {
       const ref = db.collection('users').doc(userId).collection('facts').doc();
       const docData = {
         text: finalPoint,
+        textLower: finalPoint.toLowerCase(),
         category,
         sourceTitle: defaultTitle,
         sourceType: category === 'stalker' ? 'stalker' : category === 'hackathons' ? 'hackathon' : 'chat',
@@ -347,7 +384,7 @@ async function saveCategoryFacts(userId, category, points) {
     await batch.commit();
   }
 
-  const updatedAll = await listFacts(userId);
+  const updatedAll = await listAllFacts(userId);
   return {
     category,
     savedCount: added.length,
@@ -366,10 +403,10 @@ async function savePageFacts(userId, { category = 'main', sourceTitle, sourceTyp
     .map(p => p.replace(/^[-*•\d.)\s]+/, '').trim())
     .filter(p => p.length > 0);
 
-  const existingFacts = await listFacts(userId);
+  const existingFacts = await listAllFacts(userId);
   const toDelete = existingFacts.filter(f => f.sourceTitle.toLowerCase() === title.toLowerCase());
 
-  const batchSize = 100;
+  const batchSize = 400;
   for (let i = 0; i < toDelete.length; i += batchSize) {
     const chunk = toDelete.slice(i, i + batchSize);
     const batch = db.batch();
@@ -392,6 +429,7 @@ async function savePageFacts(userId, { category = 'main', sourceTitle, sourceTyp
       const ref = db.collection('users').doc(userId).collection('facts').doc();
       const docData = {
         text: finalPoint,
+        textLower: finalPoint.toLowerCase(),
         category: cat,
         sourceTitle: title,
         sourceType,
@@ -405,7 +443,7 @@ async function savePageFacts(userId, { category = 'main', sourceTitle, sourceTyp
     await batch.commit();
   }
 
-  const updatedAll = await listFacts(userId);
+  const updatedAll = await listAllFacts(userId);
   return {
     sourceTitle: title,
     category: cat,
@@ -498,19 +536,49 @@ async function getMessagesSince(userId, sessionId, afterTs, limit = 50) {
   return snap.docs.map(d => d.data());
 }
 
+const MAX_MONTHLY_DOC_BYTES = 850 * 1024; // Stay safely under Firestore's 1MB document limit
+
 async function saveMonthlyChunk(userId, monthId, points) {
   const ref = db.collection('users').doc(userId).collection('memoryMonths').doc(monthId);
   const now = Date.now();
-  const chunk = { ts: now, points };
-  await ref.set(
-    {
-      monthId,
-      chunks: firebaseAdmin.firestore.FieldValue.arrayUnion(chunk),
-      updatedAt: now,
-      lastChunkTs: now,
-    },
-    { merge: true }
-  );
+  const textPoints = String(points || '').slice(0, 200000);
+  const chunk = { ts: now, points: textPoints };
+
+  const existingSnap = await ref.get();
+  const existingData = existingSnap.exists ? (existingSnap.data() || {}) : {};
+  const currentChunks = Array.isArray(existingData.chunks) ? existingData.chunks.slice() : [];
+  currentChunks.push(chunk);
+
+  const estimatedBytes = Buffer.byteLength(JSON.stringify({ monthId, chunks: currentChunks }), 'utf8');
+  if (estimatedBytes <= MAX_MONTHLY_DOC_BYTES) {
+    await ref.set(
+      {
+        monthId,
+        chunks: firebaseAdmin.firestore.FieldValue.arrayUnion(chunk),
+        updatedAt: now,
+        lastChunkTs: now,
+      },
+      { merge: true }
+    );
+  } else {
+    // Archive oldest chunks into overflowChunks subcollection so main doc stays < 1MB
+    const trimmed = [];
+    while (currentChunks.length > 1 && Buffer.byteLength(JSON.stringify({ monthId, chunks: currentChunks }), 'utf8') > MAX_MONTHLY_DOC_BYTES) {
+      trimmed.push(currentChunks.shift());
+    }
+    if (trimmed.length > 0) {
+      await ref.collection('overflowChunks').add({ chunks: trimmed, archivedAt: now }).catch(() => {});
+    }
+    await ref.set(
+      {
+        monthId,
+        chunks: currentChunks,
+        updatedAt: now,
+        lastChunkTs: now,
+      },
+      { merge: true }
+    );
+  }
   return { monthId, chunk, updatedAt: now };
 }
 
@@ -543,13 +611,16 @@ async function saveMonthlyFile(userId, monthId, fileData) {
   return { id: monthId, ...fileData, createdAt: now };
 }
 
-async function listMonthlyFiles(userId, limit = 12) {
-  const snap = await db
+async function listMonthlyFiles(userId, limit = 12, { includeContent = true } = {}) {
+  let query = db
     .collection('users').doc(userId)
     .collection('monthlyFiles')
     .orderBy('createdAt', 'desc')
-    .limit(limit)
-    .get();
+    .limit(limit);
+  if (!includeContent) {
+    query = query.select('filename', 'mime', 'monthId', 'createdAt');
+  }
+  const snap = await query.get();
   return snap.docs.map(d => ({ id: d.id, ...d.data() }));
 }
 
@@ -589,18 +660,22 @@ async function listNotifications(userId, limit = 20) {
 
 async function deleteSession(userId, sessionId) {
   const ref = db.collection('users').doc(userId).collection('sessions').doc(sessionId);
-  // Delete all messages inside session (chunked — batch max is 500 ops)
-  await deleteAllInCollection(ref.collection('messages'));
+  // Delete messages and rolling summaries subcollections (chunked — batch max is 500 ops)
+  await Promise.all([
+    deleteAllInCollection(ref.collection('messages')),
+    deleteAllInCollection(ref.collection('summaries')),
+  ]);
   await ref.delete();
 }
 
 async function deleteAllInCollection(collectionRef, chunkSize = 400) {
-  const snap = await collectionRef.get();
-  const refs = snap.docs.map(d => d.ref);
-  for (let i = 0; i < refs.length; i += chunkSize) {
+  while (true) {
+    const snap = await collectionRef.limit(chunkSize).get();
+    if (snap.empty) break;
     const batch = db.batch();
-    refs.slice(i, i + chunkSize).forEach(r => batch.delete(r));
+    snap.docs.forEach(d => batch.delete(d.ref));
     await batch.commit();
+    if (snap.docs.length < chunkSize) break;
   }
 }
 

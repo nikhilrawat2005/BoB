@@ -28,6 +28,14 @@ on:
         required: false
         default: 'landscape'
         type: string
+      width:
+        required: false
+        default: ''
+        type: string
+      height:
+        required: false
+        default: ''
+        type: string
       duration:
         required: false
         default: '20'
@@ -51,11 +59,20 @@ jobs:
     steps:
       - name: Notify backend runner booted
         if: always()
+        env:
+          CALLBACK_URL: ${{ github.event.inputs.callbackUrl }}
+          WORKER_SECRET: ${{ secrets.BRAG_WORKER_SECRET || secrets.TESTER_WORKER_SECRET }}
+          JOB_ID: ${{ github.event.inputs.jobId }}
+          USER_ID: ${{ github.event.inputs.userId }}
         run: |
-          curl -sS -X POST "${{ github.event.inputs.callbackUrl }}" \
+          PAYLOAD=$(jq -n \
+            --arg jobId "$JOB_ID" \
+            --arg userId "$USER_ID" \
+            '{event:"progress",jobId:$jobId,userId:$userId,phase:1,stepMessage:"Phase 1: GitHub 16GB Runner booted — installing FFmpeg & Hyperframes..."}')
+          curl -sS -X POST "$CALLBACK_URL" \
             -H "Content-Type: application/json" \
-            -H "x-worker-secret: ${{ secrets.BRAG_WORKER_SECRET || secrets.TESTER_WORKER_SECRET }}" \
-            -d '{"event":"progress","jobId":"${{ github.event.inputs.jobId }}","userId":"${{ github.event.inputs.userId }}","phase":1,"stepMessage":"Phase 1: GitHub 16GB Runner booted — installing FFmpeg & Hyperframes..."}' || true
+            -H "x-worker-secret: $WORKER_SECRET" \
+            -d "$PAYLOAD" || true
 
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -71,8 +88,13 @@ jobs:
           sudo apt-get install -y -qq --no-install-recommends ffmpeg
 
       - name: Clone /brag bundled music and SFX assets
+        env:
+          BRAG_SKILL_SHA: 51a7c5adb8d8dbd766882b12aa35dd167dfa358f
         run: |
-          git clone --depth 1 https://github.com/latent-spaces/brag.git /tmp/brag-skill
+          git init /tmp/brag-skill
+          git -C /tmp/brag-skill remote add origin https://github.com/latent-spaces/brag.git
+          git -C /tmp/brag-skill fetch --depth 1 origin "$BRAG_SKILL_SHA"
+          git -C /tmp/brag-skill checkout --detach "$BRAG_SKILL_SHA"
 
       - name: Ensure Hyperframes Chrome browser
         run: |
@@ -88,6 +110,8 @@ jobs:
           CUSTOM_TONE: ${{ github.event.inputs.customTone }}
           CUSTOM_PROMPT: ${{ github.event.inputs.customPrompt }}
           FORMAT: ${{ github.event.inputs.format }}
+          WIDTH: ${{ github.event.inputs.width }}
+          HEIGHT: ${{ github.event.inputs.height }}
           DURATION_SEC: ${{ github.event.inputs.duration }}
           NO_MUSIC: ${{ github.event.inputs.noMusic }}
           NO_SFX: ${{ github.event.inputs.noSfx }}

@@ -263,6 +263,19 @@ function buildFallbackPlan({ targetUrl, toneProfile, customPrompt, durationSec, 
   };
 }
 
+function isLightHexColor(hex) {
+  const m = String(hex || '').trim().match(/^#?([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i);
+  if (!m) return false;
+  let h = m[1];
+  if (h.length === 3) h = h.split('').map((c) => c + c).join('');
+  const r = parseInt(h.slice(0, 2), 16) / 255;
+  const g = parseInt(h.slice(2, 4), 16) / 255;
+  const b = parseInt(h.slice(4, 6), 16) / 255;
+  const lin = (v) => (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
+  const lum = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  return lum >= 0.45;
+}
+
 function buildSingleFallbackScene({ scene, sceneIndex, totalScenes, width = 1920, height = 1080, palette = {}, fonts = {}, siteMeta = {} }) {
   const id = String(scene.id || `scene-${sceneIndex + 1}`).replace(/[^a-z0-9-_]/gi, '-').toLowerCase();
   const isVertical = height > width;
@@ -271,7 +284,7 @@ function buildSingleFallbackScene({ scene, sceneIndex, totalScenes, width = 1920
   const bg = scene.groundBg || palette.primaryBg || '#0E1420';
   const text = scene.textColor || palette.text || '#F6EFE2';
   const accent = scene.accentColor || palette.accent || '#DF7F25';
-  const isLightGround = /^#?[def]|^#?[89a-f][89a-f]/i.test(bg.replace('#', ''));
+  const isLightGround = isLightHexColor(bg);
   const surfaceBg = isLightGround ? 'rgba(255, 255, 255, 0.88)' : 'rgba(18, 25, 38, 0.86)';
   const surfaceBorder = isLightGround ? 'rgba(15, 23, 42, 0.16)' : 'rgba(255, 255, 255, 0.22)';
   const btnText = isLightGround ? '#FFFFFF' : '#0E1420';
@@ -354,7 +367,7 @@ function buildSingleFallbackScene({ scene, sceneIndex, totalScenes, width = 1920
     .${id}-pill { font-size: 28px; font-weight: 600; padding: 14px 20px; border-radius: 10px; background: rgba(255,255,255,0.06); border: 1px solid ${surfaceBorder}; color: ${text}; display: flex; align-items: center; justify-content: space-between; }
     .${id}-preview { display: grid; grid-template-columns: repeat(${isVertical ? 1 : 3}, 1fr); gap: 14px; }
     .${id}-mini-card { background: ${surfaceBg}; border: 1px solid ${surfaceBorder}; border-radius: 12px; overflow: hidden; padding: 10px; display: flex; flex-direction: ${isVertical ? 'row' : 'column'}; align-items: center; gap: 10px; }
-    .${id}-mini-card img { width: ${isVertical ? 76 : 100}%; height: ${isVertical ? 76 : 160}px; object-fit: cover; border-radius: 8px; flex-shrink: 0; }
+    .${id}-mini-card img { width: ${isVertical ? '76px' : '100%'}; height: ${isVertical ? 76 : 160}px; object-fit: cover; border-radius: 8px; flex-shrink: 0; }
     .${id}-mini-label { font-size: 28px; font-weight: 600; color: ${text}; text-align: center; }
     .${id}-action-btn { margin-top: 6px; padding: 16px 26px; border-radius: 10px; background: ${accent}; color: ${btnText}; font-size: 28px; font-weight: 700; text-align: center; }
     .${id}-cursor { position: absolute; width: 34px; height: 34px; left: 260px; top: 150px; z-index: 10; pointer-events: none; filter: drop-shadow(0 4px 10px rgba(0,0,0,0.45)); }`;

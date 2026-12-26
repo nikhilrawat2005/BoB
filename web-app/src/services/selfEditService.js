@@ -24,27 +24,16 @@ const BLOCKED_FILES = [
   'src/services/llmService.js',
   'package.json', 'package-lock.json', 'package-lock.json5',
 ];
+const BLOCKED_FILES_LOWER = new Set(BLOCKED_FILES.map(f => f.toLowerCase()));
 
-// FIX: previously the ONLY gate on self-edit paths was isBlocked() — a deny-list
-// enforced deep inside the service layer, with no positive whitelist and no cap
-// on how big a single auto-applied change could be. That meant any new/renamed
-// sensitive file that wasn't explicitly added to BLOCKED_FILES was implicitly
-// allowed, and a single autoApply run could rewrite an entire large file in one
-// shot with no size guard. Adding two route-level, allow-list style guards:
-//   - ALLOWED_PATH_PREFIXES: only files under these prefixes may ever be
-//     proposed/applied, regardless of isBlocked(). This is enforced in the
-//     ROUTE (src/routes/selfEdit.js) before the service is even called, so it's
-//     a second independent check, not just a rename of the existing deny-list.
-//   - MAX_DIFF_CHARS: caps how much a single self-edit (especially autoApply)
-//     is allowed to change in one go. Computed from actual old/new content size,
-//     not from the truncated display diff.
 const ALLOWED_PATH_PREFIXES = ['src/routes/', 'src/services/', 'src/middleware/', 'public/'];
+const ALLOWED_PATH_PREFIXES_LOWER = ALLOWED_PATH_PREFIXES.map(p => p.toLowerCase());
 const MAX_DIFF_CHARS = Number(process.env.SELF_EDIT_MAX_DIFF_CHARS || 4000);
 
 function isAllowedPath(rel) {
-  const r = normalizeFile(rel);
+  const r = normalizeFile(rel).toLowerCase();
   if (!r) return false;
-  return ALLOWED_PATH_PREFIXES.some(p => r.startsWith(p));
+  return ALLOWED_PATH_PREFIXES_LOWER.some(p => r.startsWith(p));
 }
 
 function diffCharSize(oldCode, newCode) {
@@ -63,12 +52,13 @@ function isBlocked(rel) {
   if (!rel) return true;
   if (rel.startsWith('../') || rel.startsWith('/') || rel.includes('\\')) return true;
   if (rel.split('/').includes('..')) return true;
-  if (rel.startsWith('.env')) return true;
-  if (rel.startsWith('.github/')) return true;
-  if (rel.startsWith('node_modules/')) return true;
-  if (BLOCKED_FILES.includes(rel)) return true;
-  if (rel.startsWith('src/config/')) return true;
-  if (/firebase/i.test(rel)) return true;
+  const lower = rel.toLowerCase();
+  if (lower.startsWith('.env')) return true;
+  if (lower.startsWith('.github/')) return true;
+  if (lower.startsWith('node_modules/')) return true;
+  if (BLOCKED_FILES_LOWER.has(lower)) return true;
+  if (lower.startsWith('src/config/')) return true;
+  if (/firebase/i.test(lower)) return true;
   return false;
 }
 
@@ -102,7 +92,10 @@ async function getEdit(userId, editId) {
 }
 
 async function setStatus(userId, editId, status) {
-  await coll(userId).doc(editId).set({ status, updatedAt: Date.now() }, { merge: true });
+  const ref = coll(userId).doc(editId);
+  const snap = await ref.get();
+  if (!snap.exists) return null;
+  await ref.set({ status, updatedAt: Date.now() }, { merge: true });
   return getEdit(userId, editId);
 }
 
@@ -113,10 +106,12 @@ async function proposeEdit(userId, { title, file, oldCode, newCode, category = '
   if (!fs.existsSync(abs)) throw new Error(`File not found in repo: ${rel}`);
 
   const current = fs.readFileSync(abs, 'utf8');
-  if (oldCode && !current.includes(oldCode)) {
+  if (!oldCode || typeof oldCode !== 'string') {
+    throw new Error('oldCode is required when editing an existing file (full-file overwrite is not allowed)');
+  }
+  if (!current.includes(oldCode)) {
     throw new Error('oldCode not found in current file (stale proposal) — re-propose with exact code');
   }
-  if (!oldCode && !newCode) throw new Error('nothing to change (need oldCode or newCode)');
 
   const type = category === 'manual' ? 'manual' : 'auto';
   const ref = coll(userId).doc();
@@ -127,10 +122,10 @@ async function proposeEdit(userId, { title, file, oldCode, newCode, category = '
     file: rel,
     reason: String(reason || '').slice(0, 1000),
     type,
-    oldCode: oldCode || null,
-    newCode: newCode || null,
+    oldCode,
+    newCode: newCode == null ? '' : String(newCode),
     diff: buildDiff(oldCode, newCode),
-    status: type === 'manual' ? 'pending' : 'pending',
+    status: 'pending',
     backup: null,
     gitLog: null,
     error: null,
@@ -170,11 +165,10 @@ async function bootSmokeTest(changedRel) {
   const needsBoot = rel.startsWith('src/') || rel.startsWith('server.js');
   if (!needsBoot) return; // frontend-only or docs — node --check already covered JS
   const port = 3199 + Math.floor(Math.random() * 200);
-  const oldPort = process.env.PORT;
-  process.env.PORT = String(port);
   const child = spawn(process.execPath, ['src/server.js'], {
+    cwd: ROOT,
     stdio: ['ignore', 'pipe', 'pipe'],
-    env: process.env,
+    env: { ...process.env, PORT: String(port) },
   });
   try {
     const ok = await new Promise((resolve, reject) => {
@@ -194,7 +188,6 @@ async function bootSmokeTest(changedRel) {
   } finally {
     try { child.kill('SIGTERM'); } catch (e) {}
     await new Promise(r => setTimeout(r, 400));
-    process.env.PORT = oldPort;
   }
 }
 
@@ -217,16 +210,22 @@ async function applyEdit(userId, editId) {
   await coll(userId).doc(editId).set({ status: 'applying', updatedAt: Date.now() }, { merge: true });
 
   try {
-    let next = backup;
-    if (doc.oldCode) {
-      if (!next.includes(doc.oldCode)) throw new Error('stale proposal — oldCode no longer present in file');
-      next = next.replace(doc.oldCode, doc.newCode == null ? '' : doc.newCode);
-    } else if (doc.newCode) {
-      next = doc.newCode;
-    } else {
-      throw new Error('nothing to apply');
+    if (!doc.oldCode) {
+      throw new Error('oldCode is required — refusing to overwrite entire existing file');
     }
-    fs.writeFileSync(abs, next, 'utf8');
+    let next = backup;
+    if (!next.includes(doc.oldCode)) throw new Error('stale proposal — oldCode no longer present in file');
+    const replacement = doc.newCode == null ? '' : String(doc.newCode);
+    next = next.replace(doc.oldCode, () => replacement);
+
+    try {
+      fs.writeFileSync(abs, next, 'utf8');
+    } catch (writeErr) {
+      if (writeErr && (writeErr.code === 'EROFS' || writeErr.code === 'EACCES' || writeErr.code === 'EPERM')) {
+        throw new Error(`Filesystem is read-only (${writeErr.code}) — self-edit apply is unavailable on this deployment.`);
+      }
+      throw writeErr;
+    }
 
     if (rel.endsWith('.js')) {
       const chk = runCmd('node', ['--check', abs]);
@@ -236,11 +235,19 @@ async function applyEdit(userId, editId) {
     await bootSmokeTest(rel);
 
     let gitLog = null;
-    try { gitLog = gitCommitAndPush(rel, doc.title); }
-    catch (e) { gitLog = '(git skipped) ' + e.message; }
+    let gitPushed = false;
+    try {
+      gitLog = gitCommitAndPush(rel, doc.title);
+      gitPushed = true;
+    } catch (e) {
+      gitLog = '(git skipped) ' + e.message;
+    }
 
     await coll(userId).doc(editId).set({ status: 'applied', backup, gitLog, error: null, appliedAt: Date.now(), updatedAt: Date.now() }, { merge: true });
-    await memory.addNotification(userId, `✅ Self-edit applied: ${doc.title}`, `File: ${rel} — verified & pushed.`, 'success', doc.title);
+    const statusMsg = gitPushed
+      ? `File: ${rel} — verified & pushed.`
+      : `File: ${rel} — applied & verified locally (git push skipped: ${gitLog}).`;
+    await memory.addNotification(userId, `✅ Self-edit applied: ${doc.title}`, statusMsg, 'success', doc.title);
     return getEdit(userId, editId);
   } catch (err) {
     try { fs.writeFileSync(abs, backup, 'utf8'); } catch (e) {}

@@ -36,15 +36,28 @@ export const App: React.FC = () => {
   };
 
   useEffect(() => {
+    let cancelled = false;
     let unsubAuth: (() => void) | undefined;
     void (async () => {
       const s = await window.bobDesktop.getSettings();
+      if (cancelled) return;
       setSettings(s);
       document.documentElement.setAttribute('data-theme', s.theme || 'dark');
       await refreshAgyStatus();
-      unsubAuth = await subscribeAuthUser((u) => setUserEmail(u?.email || null));
+      if (cancelled) return;
+      const unsub = await subscribeAuthUser((u) => {
+        if (!cancelled) setUserEmail(u?.email || null);
+      });
+      if (cancelled) {
+        unsub();
+      } else {
+        unsubAuth = unsub;
+      }
     })();
-    return () => unsubAuth?.();
+    return () => {
+      cancelled = true;
+      unsubAuth?.();
+    };
   }, []);
 
   if (!settings) {
@@ -115,6 +128,8 @@ export const App: React.FC = () => {
             subtitle="Direct streaming chat with your local agy CLI and project workspace context."
             defaultWorkspace={settings.defaultWorkspace}
             initialMode={settings.agyMode}
+            initialEffort={settings.agyEffort}
+            defaultModel={settings.agyModel}
             externalPromptRequest={externalChatPrompt}
           />
         )}

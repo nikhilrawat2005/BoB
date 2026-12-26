@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { FolderOpen, Save, Check } from 'lucide-react';
-import type { DesktopSettings } from '../../electron/types';
+import type { AgyEffort, AgyExecutionMode, DesktopSettings } from '../../electron/types';
 
 interface SettingsPageProps {
   settings: DesktopSettings;
@@ -18,6 +18,19 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [form, setForm] = useState<DesktopSettings>(settings);
   const [saving, setSaving] = useState(false);
   const [savedToast, setSavedToast] = useState(false);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    setForm(settings);
+  }, [settings]);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -26,7 +39,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     await onTestAgy();
     setSaving(false);
     setSavedToast(true);
-    setTimeout(() => setSavedToast(false), 2000);
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = setTimeout(() => setSavedToast(false), 2000);
   };
 
   return (
@@ -142,6 +158,61 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 <FolderOpen size={13} />
                 <span>Browse</span>
               </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-xs font-medium mb-1">Default AGY Mode</label>
+              <select
+                value={form.agyMode}
+                onChange={(e) => setForm({ ...form, agyMode: e.target.value as AgyExecutionMode })}
+                className="w-full px-2.5 py-1.5 rounded border text-xs outline-none"
+                style={{
+                  backgroundColor: 'var(--bg-canvas)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                <option value="plan">Plan</option>
+                <option value="accept-edits">Accept Edits</option>
+                <option value="auto">Auto</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium mb-1">Default AGY Effort</label>
+              <select
+                value={form.agyEffort}
+                onChange={(e) => setForm({ ...form, agyEffort: e.target.value as AgyEffort })}
+                className="w-full px-2.5 py-1.5 rounded border text-xs outline-none"
+                style={{
+                  backgroundColor: 'var(--bg-canvas)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                <option value="low">Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+                <option value="xhigh">XHigh</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium mb-1">Default AGY Model (optional)</label>
+              <input
+                type="text"
+                value={form.agyModel}
+                onChange={(e) => setForm({ ...form, agyModel: e.target.value })}
+                placeholder="Default CLI model"
+                className="w-full px-3 py-1.5 rounded border text-xs font-mono outline-none"
+                style={{
+                  backgroundColor: 'var(--bg-canvas)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-primary)',
+                }}
+              />
             </div>
           </div>
 

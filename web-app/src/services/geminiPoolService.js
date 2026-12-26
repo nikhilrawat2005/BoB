@@ -291,13 +291,28 @@ function formatOpenAiToGemini(messages = []) {
   return { systemInstruction, contents: mergedContents };
 }
 
+function _shouldUseJsonMode(jsonMode, messages = []) {
+  if (jsonMode === true) return true;
+  if (jsonMode === false) return false;
+  const combined = (messages || [])
+    .map(m => (typeof m?.content === 'string' ? m.content : ''))
+    .join('\n');
+  return /\b(?:valid json|only json|clean json|json array|json only|return(?: only)? json|reply(?: with)?(?: only)? json)\b/i.test(combined);
+}
+
+function _resolveTemperature(temp, fallback = 0.2) {
+  if (temp === undefined || temp === null || temp === '') return fallback;
+  const n = Number(temp);
+  return Number.isFinite(n) ? n : fallback;
+}
+
 // ── Call Gemini Direct REST API ──────────────────────────────
 async function callGeminiDirect({
   messages,
   model,
-  temperature = 0.2,
+  temperature,
   max_tokens = 2048,
-  jsonMode = true,
+  jsonMode,
   timeoutMs = 45000,
   totalBudgetMs = 0,
   preferredKey = null,
@@ -332,12 +347,12 @@ async function callGeminiDirect({
     triedKeys.add(keyObj.key);
 
     const { systemInstruction, contents } = formatOpenAiToGemini(messages);
-    const requestedMaxTokens = Number(max_tokens) || 4096;
+    const requestedMaxTokens = Number(max_tokens) > 0 ? Number(max_tokens) : 2048;
     const generationConfig = {
-      temperature: Number(temperature) || 0.2,
-      maxOutputTokens: Math.max(requestedMaxTokens, 4096),
+      temperature: _resolveTemperature(temperature, 0.2),
+      maxOutputTokens: requestedMaxTokens,
     };
-    if (jsonMode !== false) {
+    if (_shouldUseJsonMode(jsonMode, messages)) {
       generationConfig.responseMimeType = 'application/json';
     }
     const body = {
@@ -369,13 +384,12 @@ async function callGeminiDirect({
         });
         clearTimeout(timer);
 
+        const rawText = await res.text().catch(() => '');
         let data;
         try {
-          data = await res.json();
+          data = JSON.parse(rawText);
         } catch (jsonErr) {
-          // Google sometimes returns an HTML error page (malformed model id).
-          const raw = await res.text().catch(() => '');
-          throw new Error(`Gemini API returned non-JSON response (HTTP ${res.status}): ${String(raw).slice(0, 200)}`);
+          throw new Error(`Gemini API returned non-JSON response (HTTP ${res.status}): ${String(rawText).slice(0, 200)}`);
         }
 
         if (!res.ok || data.error) {
@@ -457,7 +471,7 @@ async function callGeminiMultimodal({
   model = 'gemini-3.8-flash',
   temperature = 0.1,
   max_tokens = 4096,
-  jsonMode = true,
+  jsonMode,
   timeoutMs = 50000,
   preferredKey = null,
   openRouterFallbackFn = null,
@@ -516,7 +530,7 @@ async function callGeminiMultimodal({
 // served because every key is busy / rate-limited / exhausted.
 async function runParallelGemini(
   tasks,
-  { model, temperature = 0.2, max_tokens = 2048, concurrencyPerKey = 2, fallbackFn } = {}
+  { model, temperature = 0.2, max_tokens = 2048, jsonMode, concurrencyPerKey = 2, fallbackFn } = {}
 ) {
   checkDailyReset();
   const results = new Array(tasks.length);
@@ -547,14 +561,17 @@ async function runParallelGemini(
     const requestedModel = (rawTaskModel && /^gemini/i.test(rawTaskModel) && !DEAD_GEMINI_MODELS.has(rawTaskModel)) ? rawTaskModel : null;
     const modelsToTry = _buildModelsToTry(requestedModel, keyObj.key);
     const { systemInstruction, contents } = formatOpenAiToGemini(task.messages || []);
-    const requestedMaxTokens = Number(task.max_tokens) || Number(max_tokens) || 4096;
+    const requestedMaxTokens = Number(task.max_tokens ?? max_tokens) > 0 ? Number(task.max_tokens ?? max_tokens) : 2048;
+    const generationConfig = {
+      temperature: _resolveTemperature(task.temperature ?? temperature, 0.2),
+      maxOutputTokens: requestedMaxTokens,
+    };
+    if (_shouldUseJsonMode(task.jsonMode ?? jsonMode, task.messages || [])) {
+      generationConfig.responseMimeType = 'application/json';
+    }
     const body = {
       contents,
-      generationConfig: {
-        temperature: Number(task.temperature) || Number(temperature) || 0.2,
-        maxOutputTokens: Math.max(requestedMaxTokens, 4096),
-        responseMimeType: 'application/json',
-      },
+      generationConfig,
     };
     if (systemInstruction) body.systemInstruction = systemInstruction;
 
@@ -573,12 +590,12 @@ async function runParallelGemini(
           signal: ctrl.signal,
         });
         clearTimeout(tm);
+        const rawText = await res.text().catch(() => '');
         let data;
         try {
-          data = await res.json();
+          data = JSON.parse(rawText);
         } catch (jsonErr) {
-          const raw = await res.text().catch(() => '');
-          throw new Error(`Gemini API returned non-JSON response (HTTP ${res.status}): ${String(raw).slice(0, 200)}`);
+          throw new Error(`Gemini API returned non-JSON response (HTTP ${res.status}): ${String(rawText).slice(0, 200)}`);
         }
 
         if (!res.ok || data.error) {

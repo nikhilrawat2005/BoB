@@ -39,29 +39,30 @@ export async function initFirebase(): Promise<Auth> {
   if (getApps().length > 0) {
     app = getApp();
     try {
-      auth = getAuth(app);
-    } catch {
       auth = initializeAuth(app, {
         persistence: getReactNativePersistence(AsyncStorage),
       });
+    } catch {
+      auth = getAuth(app);
     }
     return auth;
   }
 
   let firebaseConfig = FALLBACK_FIREBASE_CONFIG;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3500);
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 3500);
     const res = await fetch(`${BACKEND_URL}/api/config`, { signal: controller.signal });
-    clearTimeout(timer);
     if (res.ok) {
       const remoteConfig = await res.json();
       if (remoteConfig && remoteConfig.apiKey) {
         firebaseConfig = remoteConfig;
       }
     }
-  } catch (err) {
+  } catch {
     console.log('[Firebase] Backend /api/config fetch timed out or offline, using fallback client config');
+  } finally {
+    clearTimeout(timer);
   }
 
   app = initializeApp(firebaseConfig);

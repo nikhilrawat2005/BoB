@@ -7,6 +7,7 @@ import type { AgyPromptRequest, AgyStreamEvent } from './types';
 interface ActiveRun {
   child: ChildProcess;
   sessionId: string;
+  aborted: boolean;
 }
 
 const activeRuns = new Map<string, ActiveRun>();
@@ -44,9 +45,13 @@ export async function checkAgyStatus(
 export function abortAgyRun(runId: string): boolean {
   const run = activeRuns.get(runId);
   if (!run) return false;
+  run.aborted = true;
   try {
     if (process.platform === 'win32' && run.child.pid) {
-      spawn('taskkill', ['/PID', String(run.child.pid), '/T', '/F'], { windowsHide: true });
+      const killer = spawn('taskkill', ['/PID', String(run.child.pid), '/T', '/F'], {
+        windowsHide: true,
+      });
+      killer.on('error', () => {});
     } else {
       run.child.kill('SIGTERM');
     }
@@ -93,8 +98,14 @@ export function runAgyPrompt(
     args.push('--add-dir', workspaceDir);
   }
 
-  // Note: -p=<prompt> syntax avoids agy mis-parsing flags as prompt text
-  args.push(`-p=${req.prompt}`);
+  const useStdin = req.prompt.length > 8000;
+  if (useStdin) {
+    // Pass long prompts via stdin to avoid OS command-line length limits (ENAMETOOLONG)
+    args.push('--print');
+  } else {
+    // Note: -p=<prompt> syntax avoids agy mis-parsing flags as prompt text
+    args.push(`-p=${req.prompt}`);
+  }
 
   const child = spawn(executable || 'agy', args, {
     cwd: workspaceDir || process.cwd(),
@@ -103,7 +114,16 @@ export function runAgyPrompt(
     env: { ...process.env },
   });
 
-  activeRuns.set(runId, { child, sessionId: req.sessionId });
+  if (child.stdin) {
+    child.stdin.on('error', () => {});
+    if (useStdin) {
+      child.stdin.write(req.prompt, 'utf8');
+    }
+    child.stdin.end();
+  }
+
+  const runEntry: ActiveRun = { child, sessionId: req.sessionId, aborted: false };
+  activeRuns.set(runId, runEntry);
   onEvent({ runId, sessionId: req.sessionId, type: 'start' });
 
   const done = new Promise<void>((resolve) => {
@@ -194,6 +214,10 @@ export function runAgyPrompt(
 
     child.on('error', (err) => {
       activeRuns.delete(runId);
+      if (runEntry.aborted) {
+        resolve();
+        return;
+      }
       onEvent({
         runId,
         sessionId: req.sessionId,
@@ -205,6 +229,10 @@ export function runAgyPrompt(
 
     child.on('close', (code) => {
       activeRuns.delete(runId);
+      if (runEntry.aborted) {
+        resolve();
+        return;
+      }
       if (buffer.trim()) handleLine(buffer);
       if (!emittedFinal) {
         if (code === 0) {

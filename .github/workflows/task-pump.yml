@@ -14,19 +14,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Hit task pump endpoint
-        run: |
-          URL="${BOB_URL:-https://bob-backend.vercel.app}"
-          curl -sS -o /dev/null -w "task-pump HTTP %{http_code}\n" \
-            -X POST \
-            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
-            "$URL/api/builder/tasks/pump"
-          curl -sS -o /dev/null -w "routines-pump HTTP %{http_code}\n" \
-            -X POST \
-            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
-            "$URL/api/routines/pump"
-          curl -sS -o /dev/null -w "seo-pump HTTP %{http_code}\n" \
-            -X POST \
-            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
-            "$URL/api/seo/pump"
         env:
-          BOB_URL: ${{ secrets.BOB_URL }}
+          BASE_URL: ${{ vars.PUBLIC_BOB_BASE_URL || vars.BOB_URL || secrets.PUBLIC_BOB_BASE_URL || secrets.BOB_URL || 'https://bob-jade-tau.vercel.app' }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          curl -fsS -o /dev/null -w "task-pump HTTP %{http_code}\n" \
+            -X POST \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            "${BASE_URL%/}/api/builder/tasks/pump"
+          curl -fsS -o /dev/null -w "routines-pump HTTP %{http_code}\n" \
+            -X POST \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            "${BASE_URL%/}/api/routines/pump"
+          curl -fsS -o /dev/null -w "seo-pump HTTP %{http_code}\n" \
+            -X POST \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            "${BASE_URL%/}/api/seo/pump"

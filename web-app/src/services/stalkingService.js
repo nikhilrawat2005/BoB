@@ -969,5 +969,5 @@ async function chatList(userId, profId) {
 
 module.exports = {
   createProfile, getProfile, listProfiles, updateProfile, deleteProfile,
-  researchProfile, chatSend, chatList,
+  researchProfile, chatSend, chatList, ensureChatSession,
 };

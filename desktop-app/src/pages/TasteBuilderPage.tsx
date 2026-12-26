@@ -42,6 +42,10 @@ export const TasteBuilderPage: React.FC<TasteBuilderPageProps> = ({
   const [screenPreviews, setScreenPreviews] = useState<Record<string, string>>({});
 
   useEffect(() => {
+    setTargetDir(defaultWorkspace);
+  }, [defaultWorkspace]);
+
+  useEffect(() => {
     const unsub = window.bobDesktop.onTasteLog((line) => {
       setLogs((prev) => [...prev.slice(-150), line]);
     });
@@ -49,17 +53,31 @@ export const TasteBuilderPage: React.FC<TasteBuilderPageProps> = ({
   }, []);
 
   useEffect(() => {
-    if (!report?.screenshots?.length) return;
-    report.screenshots.forEach((s) => {
+    let cancelled = false;
+    const screens = report?.screenshots;
+    if (!screens?.length) {
+      setScreenPreviews({});
+      return;
+    }
+    screens.forEach((s) => {
       if (!screenPreviews[s.path]) {
         void window.bobDesktop.readImageDataUrl(s.path).then((dataUrl) => {
-          if (dataUrl) {
+          if (!cancelled && dataUrl) {
             setScreenPreviews((prev) => ({ ...prev, [s.path]: dataUrl }));
           }
         });
       }
     });
+    return () => {
+      cancelled = true;
+    };
   }, [report?.screenshots]);
+
+  useEffect(() => {
+    return () => {
+      setScreenPreviews({});
+    };
+  }, []);
 
   const handlePickDir = async () => {
     const dir = await window.bobDesktop.pickFolder(targetDir);
@@ -70,6 +88,7 @@ export const TasteBuilderPage: React.FC<TasteBuilderPageProps> = ({
     setRunning(true);
     setError(null);
     setLogs([]);
+    setScreenPreviews({});
     try {
       const res = await window.bobDesktop.runTasteAudit({
         targetDir,

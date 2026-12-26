@@ -1,10 +1,11 @@
-import { initializeApp, getApps, type FirebaseApp } from 'firebase/app';
+import { deleteApp, getApps, initializeApp, type FirebaseApp } from 'firebase/app';
 import {
   getAuth,
   onAuthStateChanged,
-  signInWithCustomToken,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signOut,
+  updatePassword,
   type Auth,
   type User,
 } from 'firebase/auth';
@@ -18,10 +19,16 @@ interface FirebaseClientConfig {
   appId: string;
 }
 
+const DESKTOP_APP_NAME = 'bob-desktop';
+let cachedApp: FirebaseApp | null = null;
 let cachedAuth: Auth | null = null;
 let initPromise: Promise<Auth | null> | null = null;
+let resetPromise: Promise<void> | null = null;
 
 export async function ensureFirebaseAuth(): Promise<Auth | null> {
+  if (resetPromise) {
+    await resetPromise;
+  }
   if (cachedAuth) return cachedAuth;
   if (initPromise) return initPromise;
 
@@ -36,8 +43,9 @@ export async function ensureFirebaseAuth(): Promise<Auth | null> {
       return null;
     }
 
-    const app: FirebaseApp =
-      getApps().length > 0 ? getApps()[0] : initializeApp(res.data);
+    const existing = getApps().find((a) => a.name === DESKTOP_APP_NAME);
+    const app: FirebaseApp = existing || initializeApp(res.data, DESKTOP_APP_NAME);
+    cachedApp = app;
     cachedAuth = getAuth(app);
     return cachedAuth;
   })();
@@ -46,8 +54,17 @@ export async function ensureFirebaseAuth(): Promise<Auth | null> {
 }
 
 export function resetFirebaseClient() {
+  const appToDelete = cachedApp || getApps().find((a) => a.name === DESKTOP_APP_NAME) || null;
+  cachedApp = null;
   cachedAuth = null;
   initPromise = null;
+  if (appToDelete) {
+    resetPromise = deleteApp(appToDelete)
+      .catch(() => {})
+      .finally(() => {
+        resetPromise = null;
+      });
+  }
 }
 
 export async function signInDesktopUser(email: string, password: string): Promise<User> {
@@ -61,26 +78,22 @@ export async function signInDesktopUser(email: string, password: string): Promis
   return cred.user;
 }
 
-export async function setPasswordAndSignInDesktopUser(
-  email: string,
-  password: string,
-): Promise<User> {
+export async function sendPasswordResetDesktopUser(email: string): Promise<void> {
   const auth = await ensureFirebaseAuth();
   if (!auth) {
     throw new Error(
       'Unable to fetch Firebase config from backend (/api/config). Check Backend URL in Settings.',
     );
   }
-  const res = await window.bobDesktop.apiRequest<{ customToken?: string; error?: string }>({
-    path: '/api/auth/set-password',
-    method: 'POST',
-    body: { email: email.trim(), password },
-  });
-  if (!res.ok || !res.data?.customToken) {
-    throw new Error(res.error || res.data?.error || 'Failed to set password on server.');
+  await sendPasswordResetEmail(auth, email.trim());
+}
+
+export async function updateAuthenticatedDesktopPassword(newPassword: string): Promise<void> {
+  const auth = await ensureFirebaseAuth();
+  if (!auth?.currentUser) {
+    throw new Error('Sign in first before updating your password.');
   }
-  const cred = await signInWithCustomToken(auth, res.data.customToken);
-  return cred.user;
+  await updatePassword(auth.currentUser, newPassword);
 }
 
 export async function signOutDesktopUser(): Promise<void> {

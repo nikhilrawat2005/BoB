@@ -25,12 +25,21 @@ const DEFAULT_SYMBOLS = [
 
 const CACHE = new Map();
 const CACHE_TTL = 15 * 60 * 1000; // 15 min
+const MAX_CACHE_ENTRIES = 100;
 
 async function cached(key, fn) {
+  const now = Date.now();
   const hit = CACHE.get(key);
-  if (hit && hit.expires > Date.now()) return hit.value;
+  if (hit && hit.expires > now) return hit.value;
   const value = await fn();
-  CACHE.set(key, { value, expires: Date.now() + CACHE_TTL });
+  for (const [k, v] of CACHE.entries()) {
+    if (v.expires <= now) CACHE.delete(k);
+  }
+  while (CACHE.size >= MAX_CACHE_ENTRIES) {
+    const oldest = CACHE.keys().next().value;
+    CACHE.delete(oldest);
+  }
+  CACHE.set(key, { value, expires: now + CACHE_TTL });
   return value;
 }
 
@@ -63,7 +72,7 @@ function cleanSymbols(input) {
  * Fetch quotes for one symbol from Yahoo's chart endpoint.
  */
 async function fetchQuote(symbol) {
-  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&range=5d`;
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&range=1d`;
   const data = await fetchJson(url);
 
   const result = data && data.chart && data.chart.result && data.chart.result[0];
@@ -71,7 +80,7 @@ async function fetchQuote(symbol) {
 
   const meta = result.meta;
   const price = meta.regularMarketPrice;
-  const prev = meta.chartPreviousClose ?? meta.previousClose ?? null;
+  const prev = meta.previousClose ?? meta.chartPreviousClose ?? null;
   const change = (price != null && prev != null) ? price - prev : null;
   const changePct = (change != null && prev) ? (change / prev) * 100 : null;
 

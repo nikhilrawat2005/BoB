@@ -479,17 +479,6 @@ async function mergeReelIntoGraph(userId, rawReel, enrichedData) {
     return matched.length ? matched : (spec.isParentDomain && !hasChildTopics ? externalResources : []);
   };
 
-  // Global cross-node exclusivity tracker so similar/sibling/hub nodes never share the same link or repo
-  const claimedResourceOwner = new Map();
-  for (const n of existingNodes) {
-    for (const r of (n.resources || [])) {
-      const k = normalizeResourceKey(r?.url);
-      if (k && !claimedResourceOwner.has(k)) {
-        claimedResourceOwner.set(k, n.id);
-      }
-    }
-  }
-
   const resolvedSpecs = await Promise.all(
     upsertSpecs.map(async (spec) => {
       const existing = resolveTargetNode(spec);
@@ -503,119 +492,12 @@ async function mergeReelIntoGraph(userId, rawReel, enrichedData) {
       const mergedSummary = existing
         ? await synthesizeMergedNodeSummary(existing, nodeNoteSeed, structured.title)
         : nodeNoteSeed;
-      return { spec, existing, slug, nodeId, mergedSummary };
+      return { spec, existing, slug, nodeId, mergedSummary, nodeNoteSeed };
     })
   );
 
-  // Claim resources for child topic nodes BEFORE parent hub so specific tools own their links/repos
-  const claimOrder = [
-    ...resolvedSpecs.filter((item) => !item.spec.isParentDomain),
-    ...resolvedSpecs.filter((item) => item.spec.isParentDomain),
-  ];
-  const assignedResourcesByNodeId = new Map();
-  for (const { spec, existing, nodeId } of claimOrder) {
-    const candidates = dedupeResources(existing?.resources || [], selectNodeResources(spec), 20);
-    const exclusive = [];
-    for (const r of candidates) {
-      const k = normalizeResourceKey(r.url);
-      if (!k) continue;
-      const owner = claimedResourceOwner.get(k);
-      if (owner && owner !== nodeId) continue;
-      claimedResourceOwner.set(k, nodeId);
-      exclusive.push(r);
-    }
-    assignedResourcesByNodeId.set(nodeId, exclusive);
-  }
-
-  const batch = db.batch();
-  const linkedNodeIds = [];
-  const affectedNodesForResponse = [];
-
-  for (const { spec, existing, slug, nodeId, mergedSummary } of resolvedSpecs) {
-    const nodeRef = cols.nodes.doc(nodeId);
-
-    const prevSources = Array.isArray(existing?.sourceIds) ? existing.sourceIds : [];
-    const nextSources = prevSources.includes(sourceId) ? prevSources : [...prevSources, sourceId];
-    const nodeResources = assignedResourcesByNodeId.get(nodeId) || [];
-
-    const updatedDoc = {
-      label: existing?.label || spec.label,
-      slug,
-      domain: existing?.domain || spec.domain,
-      isDomainHub: Boolean(existing?.isDomainHub || spec.isParentDomain),
-      aliases: dedupeStrings([...(existing?.aliases || []), ...(spec.aliases || [])], 14),
-      summary: mergedSummary,
-      keyConcepts: dedupeStrings([...(existing?.keyConcepts || []), ...(spec.keyConcepts || [])], spec.isParentDomain && hasChildTopics ? 8 : 35),
-      actionableSteps: dedupeStrings([...(existing?.actionableSteps || []), ...(spec.actionableSteps || [])], 25),
-      codeSnippets: dedupeCodeSnippets(existing?.codeSnippets || [], spec.codeSnippets || [], 20),
-      resources: dedupeResources(existing?.resources || [], nodeResources, 20),
-      sourceIds: nextSources,
-      reelCount: nextSources.length,
-      studyStatus: existing?.studyStatus || 'new',
-      userNotes: existing?.userNotes || '',
-      createdAt: existing?.createdAt || now,
-      updatedAt: now,
-    };
-
-    batch.set(nodeRef, updatedDoc, { merge: true });
-    linkedNodeIds.push(nodeId);
-    affectedNodesForResponse.push({ id: nodeId, ...updatedDoc });
-    labelToNodeId.set(spec.label.toLowerCase(), nodeId);
-    labelToNodeId.set(slug, nodeId);
-  }
-
-  // Resolve and upsert edges — strictly max 1 edge per undirected node pair (no duplicate parallel edges)
-  const existingEdgesSnap = await cols.edges.get();
-  const existingEdgeByPair = new Map();
-  existingEdgesSnap.docs.forEach((d) => {
-    const data = d.data();
-    if (!data?.fromNodeId || !data?.toNodeId) return;
-    const pairKey = [data.fromNodeId, data.toNodeId].sort().join('::');
-    if (!existingEdgeByPair.has(pairKey)) {
-      existingEdgeByPair.set(pairKey, { docId: d.id, data });
-    }
-  });
-
-  const edgesToApply = [...(plan.edges || [])];
-  const parentId = labelToNodeId.get(parentSpec.label.toLowerCase());
-  for (const spec of upsertSpecs) {
-    if (!spec.isParentDomain) {
-      edgesToApply.push({
-        fromLabel: spec.label,
-        toLabel: parentSpec.label,
-        relation: 'part_of',
-        reason: 'Topic cluster',
-      });
-    }
-  }
-
-  const seenBatchPairs = new Set();
-  for (const e of edgesToApply) {
-    if (!e || !e.fromLabel || !e.toLabel) continue;
-    const fromId = labelToNodeId.get(String(e.fromLabel).toLowerCase()) || labelToNodeId.get(slugifyTopic(e.fromLabel));
-    const toId = labelToNodeId.get(String(e.toLabel).toLowerCase()) || labelToNodeId.get(slugifyTopic(e.toLabel)) || parentId;
-    if (!fromId || !toId || fromId === toId) continue;
-
-    const pairKey = [fromId, toId].sort().join('::');
-    if (seenBatchPairs.has(pairKey)) continue;
-    seenBatchPairs.add(pairKey);
-
-    const existingPair = existingEdgeByPair.get(pairKey);
-    const relation = VALID_RELATIONS.has(e.relation) ? e.relation : 'related_to';
-    const edgeId = existingPair ? existingPair.docId : `${fromId}__${toId}`;
-    const edgeRef = cols.edges.doc(edgeId);
-    batch.set(edgeRef, {
-      fromNodeId: existingPair ? existingPair.data.fromNodeId : fromId,
-      toNodeId: existingPair ? existingPair.data.toNodeId : toId,
-      relation: existingPair ? existingPair.data.relation : relation,
-      reason: String(e.reason || existingPair?.data?.reason || '').slice(0, 80),
-      weight: (existingPair?.data?.weight || 0) + 1,
-      updatedAt: now,
-    }, { merge: true });
-  }
-
   // Persist ReelSource (zero video/audio binaries — text & references only)
-  const sourceDoc = {
+  const sourceBaseDoc = {
     url: rawReel.url,
     shortcode: sourceKey,
     author: rawReel.author || '',
@@ -628,23 +510,173 @@ async function mergeReelIntoGraph(userId, rawReel, enrichedData) {
     codeSnippets: structured.codeSnippets || [],
     mentionedTools: structured.mentionedTools || [],
     externalResources,
-    linkedNodeIds: [...new Set(linkedNodeIds)],
     extractMethod: rawReel.extractMethod || 'worker',
     frameCount: Number(rawReel.frameCount) || 0,
     mediaDeleted: true,
     createdAt: now,
     updatedAt: now,
   };
-  batch.set(cols.sources.doc(sourceId), sourceDoc, { merge: true });
 
-  await batch.commit();
+  return await db.runTransaction(async (tx) => {
+    const [txNodesSnap, txEdgesSnap] = await Promise.all([
+      tx.get(cols.nodes),
+      tx.get(cols.edges),
+    ]);
 
-  return {
-    sourceId,
-    source: { id: sourceId, ...sourceDoc },
-    linkedNodeIds: [...new Set(linkedNodeIds)],
-    affectedNodes: affectedNodesForResponse,
-  };
+    const txExistingNodes = txNodesSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    const txById = new Map(txExistingNodes.map((n) => [n.id, n]));
+    const txBySlug = new Map(txExistingNodes.map((n) => [n.slug || slugifyTopic(n.label), n]));
+
+    const txLabelToNodeId = new Map();
+    for (const n of txExistingNodes) {
+      txLabelToNodeId.set(String(n.label || '').toLowerCase(), n.id);
+      txLabelToNodeId.set(String(n.slug || '').toLowerCase(), n.id);
+    }
+
+    const claimedResourceOwner = new Map();
+    for (const n of txExistingNodes) {
+      for (const r of (n.resources || [])) {
+        const k = normalizeResourceKey(r?.url);
+        if (k && !claimedResourceOwner.has(k)) {
+          claimedResourceOwner.set(k, n.id);
+        }
+      }
+    }
+
+    const txResolvedSpecs = resolvedSpecs.map((item) => {
+      const latestExisting =
+        (item.spec.existingNodeId && txById.get(item.spec.existingNodeId)) ||
+        txById.get(item.nodeId) ||
+        txBySlug.get(item.slug) ||
+        null;
+      const nodeId = latestExisting ? latestExisting.id : item.nodeId;
+      let mergedSummary = item.mergedSummary;
+      if (latestExisting && (!item.existing || latestExisting.updatedAt !== item.existing.updatedAt)) {
+        const prevSummary = String(latestExisting.summary || '').trim();
+        mergedSummary = prevSummary
+          ? `${prevSummary}\n\n### ${structured.title}\n${item.nodeNoteSeed}`.slice(0, 12000)
+          : item.nodeNoteSeed;
+      }
+      return { ...item, existing: latestExisting, nodeId, mergedSummary };
+    });
+
+    // Claim resources for child topic nodes BEFORE parent hub so specific tools own their links/repos
+    const claimOrder = [
+      ...txResolvedSpecs.filter((item) => !item.spec.isParentDomain),
+      ...txResolvedSpecs.filter((item) => item.spec.isParentDomain),
+    ];
+    const assignedResourcesByNodeId = new Map();
+    for (const { spec, existing, nodeId } of claimOrder) {
+      const candidates = dedupeResources(existing?.resources || [], selectNodeResources(spec), 20);
+      const exclusive = [];
+      for (const r of candidates) {
+        const k = normalizeResourceKey(r.url);
+        if (!k) continue;
+        const owner = claimedResourceOwner.get(k);
+        if (owner && owner !== nodeId) continue;
+        claimedResourceOwner.set(k, nodeId);
+        exclusive.push(r);
+      }
+      assignedResourcesByNodeId.set(nodeId, exclusive);
+    }
+
+    const linkedNodeIds = [];
+    const affectedNodesForResponse = [];
+
+    for (const { spec, existing, slug, nodeId, mergedSummary } of txResolvedSpecs) {
+      const nodeRef = cols.nodes.doc(nodeId);
+      const prevSources = Array.isArray(existing?.sourceIds) ? existing.sourceIds : [];
+      const nextSources = prevSources.includes(sourceId) ? prevSources : [...prevSources, sourceId];
+      const nodeResources = assignedResourcesByNodeId.get(nodeId) || [];
+
+      const updatedDoc = {
+        label: existing?.label || spec.label,
+        slug,
+        domain: existing?.domain || spec.domain,
+        isDomainHub: Boolean(existing?.isDomainHub || spec.isParentDomain),
+        aliases: dedupeStrings([...(existing?.aliases || []), ...(spec.aliases || [])], 14),
+        summary: mergedSummary,
+        keyConcepts: dedupeStrings([...(existing?.keyConcepts || []), ...(spec.keyConcepts || [])], spec.isParentDomain && hasChildTopics ? 8 : 35),
+        actionableSteps: dedupeStrings([...(existing?.actionableSteps || []), ...(spec.actionableSteps || [])], 25),
+        codeSnippets: dedupeCodeSnippets(existing?.codeSnippets || [], spec.codeSnippets || [], 20),
+        resources: dedupeResources(existing?.resources || [], nodeResources, 20),
+        sourceIds: nextSources,
+        reelCount: nextSources.length,
+        studyStatus: existing?.studyStatus || 'new',
+        userNotes: existing?.userNotes || '',
+        createdAt: existing?.createdAt || now,
+        updatedAt: now,
+      };
+
+      tx.set(nodeRef, updatedDoc, { merge: true });
+      linkedNodeIds.push(nodeId);
+      affectedNodesForResponse.push({ id: nodeId, ...updatedDoc });
+      txLabelToNodeId.set(spec.label.toLowerCase(), nodeId);
+      txLabelToNodeId.set(slug, nodeId);
+    }
+
+    // Resolve and upsert edges — strictly max 1 edge per undirected node pair (no duplicate parallel edges)
+    const existingEdgeByPair = new Map();
+    txEdgesSnap.docs.forEach((d) => {
+      const data = d.data();
+      if (!data?.fromNodeId || !data?.toNodeId) return;
+      const pairKey = [data.fromNodeId, data.toNodeId].sort().join('::');
+      if (!existingEdgeByPair.has(pairKey)) {
+        existingEdgeByPair.set(pairKey, { docId: d.id, data });
+      }
+    });
+
+    const edgesToApply = [...(plan.edges || [])];
+    const parentId = txLabelToNodeId.get(parentSpec.label.toLowerCase());
+    for (const spec of upsertSpecs) {
+      if (!spec.isParentDomain) {
+        edgesToApply.push({
+          fromLabel: spec.label,
+          toLabel: parentSpec.label,
+          relation: 'part_of',
+          reason: 'Topic cluster',
+        });
+      }
+    }
+
+    const seenBatchPairs = new Set();
+    for (const e of edgesToApply) {
+      if (!e || !e.fromLabel || !e.toLabel) continue;
+      const fromId = txLabelToNodeId.get(String(e.fromLabel).toLowerCase()) || txLabelToNodeId.get(slugifyTopic(e.fromLabel));
+      const toId = txLabelToNodeId.get(String(e.toLabel).toLowerCase()) || txLabelToNodeId.get(slugifyTopic(e.toLabel)) || parentId;
+      if (!fromId || !toId || fromId === toId) continue;
+
+      const pairKey = [fromId, toId].sort().join('::');
+      if (seenBatchPairs.has(pairKey)) continue;
+      seenBatchPairs.add(pairKey);
+
+      const existingPair = existingEdgeByPair.get(pairKey);
+      const relation = VALID_RELATIONS.has(e.relation) ? e.relation : 'related_to';
+      const edgeId = existingPair ? existingPair.docId : `${fromId}__${toId}`;
+      const edgeRef = cols.edges.doc(edgeId);
+      tx.set(edgeRef, {
+        fromNodeId: existingPair ? existingPair.data.fromNodeId : fromId,
+        toNodeId: existingPair ? existingPair.data.toNodeId : toId,
+        relation: existingPair ? existingPair.data.relation : relation,
+        reason: String(e.reason || existingPair?.data?.reason || '').slice(0, 80),
+        weight: (existingPair?.data?.weight || 0) + 1,
+        updatedAt: now,
+      }, { merge: true });
+    }
+
+    const sourceDoc = {
+      ...sourceBaseDoc,
+      linkedNodeIds: [...new Set(linkedNodeIds)],
+    };
+    tx.set(cols.sources.doc(sourceId), sourceDoc, { merge: true });
+
+    return {
+      sourceId,
+      source: { id: sourceId, ...sourceDoc },
+      linkedNodeIds: [...new Set(linkedNodeIds)],
+      affectedNodes: affectedNodesForResponse,
+    };
+  });
 }
 
 async function getGraph(userId) {
@@ -1167,6 +1199,15 @@ async function getSummaryForHQ(userId) {
   }
 }
 
+async function commitBatchOps(ops = [], chunkSize = 450) {
+  for (let i = 0; i < ops.length; i += chunkSize) {
+    const batch = db.batch();
+    const chunk = ops.slice(i, i + chunkSize);
+    for (const applyOp of chunk) applyOp(batch);
+    await batch.commit();
+  }
+}
+
 /**
  * Wipe all nodes & edges while keeping saved reelSources intact so the graph can
  * be cleanly rebuilt with improved isolation/filtering without re-scraping Instagram.
@@ -1179,11 +1220,12 @@ async function resetGraphKeepSources(userId) {
     cols.sources.orderBy('createdAt', 'asc').get().catch(() => cols.sources.get()),
   ]);
 
-  const batch = db.batch();
-  nodesSnap.docs.forEach((d) => batch.delete(d.ref));
-  edgesSnap.docs.forEach((d) => batch.delete(d.ref));
-  sourcesSnap.docs.forEach((d) => batch.update(d.ref, { linkedNodeIds: [] }));
-  await batch.commit();
+  const ops = [
+    ...nodesSnap.docs.map((d) => (b) => b.delete(d.ref)),
+    ...edgesSnap.docs.map((d) => (b) => b.delete(d.ref)),
+    ...sourcesSnap.docs.map((d) => (b) => b.update(d.ref, { linkedNodeIds: [] })),
+  ];
+  await commitBatchOps(ops, 450);
 
   return {
     reset: true,

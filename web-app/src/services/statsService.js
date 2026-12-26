@@ -181,7 +181,7 @@ function analyzeCSV(text, opts = {}) {
   cols.forEach((col, ci) => {
     const values = dataRows.map(r => (r[ci] !== undefined ? r[ci] : ''));
     const nums = values.map(toNumber);
-    const isNumeric = nums.every(n => n !== null) && nums.length > 0;
+    const isNumeric = nums.filter(n => n !== null).length >= Math.max(1, dataRows.length * 0.6);
     columnsSummary[col] = isNumeric ? numericStats(values) : stringStats(values);
   });
 
@@ -190,8 +190,16 @@ function analyzeCSV(text, opts = {}) {
   for (let i = 0; i < numericCols.length; i++) {
     for (let j = i + 1; j < numericCols.length; j++) {
       const a = numericCols[i], b = numericCols[j];
-      const xs = dataRows.map(r => toNumber(r[cols.indexOf(a)]));
-      const ys = dataRows.map(r => toNumber(r[cols.indexOf(b)]));
+      const ai = cols.indexOf(a), bi = cols.indexOf(b);
+      const xs = [], ys = [];
+      for (const row of dataRows) {
+        const xv = toNumber(row[ai]);
+        const yv = toNumber(row[bi]);
+        if (xv !== null && yv !== null) {
+          xs.push(xv);
+          ys.push(yv);
+        }
+      }
       const r = pearson(xs, ys);
       if (r !== null) correlations.push({ x: a, y: b, r: round(r) });
     }
@@ -201,11 +209,18 @@ function analyzeCSV(text, opts = {}) {
   const trends = [];
   const histograms = [];
   numericCols.slice(0, 3).forEach(col => {
-    const nums = dataRows.map(r => toNumber(r[cols.indexOf(col)]));
-    const idx = nums.map((_, i) => i);
-    const reg = linearRegression(idx, nums);
+    const ci = cols.indexOf(col);
+    const xs = [], ys = [];
+    dataRows.forEach((r, idx) => {
+      const val = toNumber(r[ci]);
+      if (val !== null) {
+        xs.push(idx);
+        ys.push(val);
+      }
+    });
+    const reg = linearRegression(xs, ys);
     if (reg) trends.push({ column: col, slope: reg.slope, intercept: reg.intercept, r2: reg.r2 });
-    const h = histogram(nums, 8);
+    const h = histogram(ys, 8);
     if (h) histograms.push({ column: col, bins: h.bins, counts: h.counts });
   });
 

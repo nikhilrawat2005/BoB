@@ -19,16 +19,27 @@ function cleanSnippet(text) {
     .slice(0, 500);
 }
 
+async function fetchWithTimeout(url, options = {}, timeoutMs = 15000) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { ...options, signal: ctrl.signal });
+    const text = await res.text();
+    return { ok: res.ok, status: res.status, text };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function searchBrave(query, count) {
   const key = (process.env.BRAVE_API_KEY || '').trim();
   if (!key) return null;
   const url = `https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(query)}&count=${count}`;
-  const res = await fetch(url, {
+  const res = await fetchWithTimeout(url, {
     headers: { 'Accept': 'application/json', 'X-Subscription-Token': key, 'User-Agent': UA },
-    timeout: 15000,
-  });
+  }, 15000);
   if (!res.ok) return null;
-  const data = await res.json();
+  const data = JSON.parse(res.text);
   const results = (data.web && data.web.results || []).map(r => ({
     title: r.title || '',
     url: r.url || '',
@@ -39,12 +50,11 @@ async function searchBrave(query, count) {
 
 async function searchDuckDuckGo(query, count) {
   const url = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`;
-  const res = await fetch(url, {
+  const res = await fetchWithTimeout(url, {
     headers: { 'User-Agent': UA, 'Accept': 'text/html' },
-    timeout: 20000,
-  });
+  }, 20000);
   if (!res.ok) throw new Error(`DDG HTTP ${res.status}`);
-  const html = await res.text();
+  const html = res.text;
   const $ = cheerio.load(html);
   const results = [];
   $('.result').each((_, el) => {
@@ -68,12 +78,11 @@ async function searchDuckDuckGo(query, count) {
 
 async function searchBing(query, count) {
   const url = `https://www.bing.com/search?q=${encodeURIComponent(query)}&count=${count}`;
-  const res = await fetch(url, {
+  const res = await fetchWithTimeout(url, {
     headers: { 'User-Agent': UA, 'Accept': 'text/html' },
-    timeout: 20000,
-  });
+  }, 20000);
   if (!res.ok) throw new Error(`Bing HTTP ${res.status}`);
-  const html = await res.text();
+  const html = res.text;
   const $ = cheerio.load(html);
   const results = [];
   $('li.b_algo').each((_, el) => {
@@ -87,9 +96,9 @@ async function searchBing(query, count) {
       try {
         const uParam = new URL(href).searchParams.get('u');
         if (uParam) {
-          // 'u' parameter starts with 'a1' followed by base64-encoded URL
+          // 'u' parameter starts with 'a1' followed by base64url-encoded URL
           const rawB64 = uParam.startsWith('a1') ? uParam.slice(2) : uParam;
-          const decoded = Buffer.from(rawB64, 'base64').toString('utf-8');
+          const decoded = Buffer.from(rawB64, 'base64url').toString('utf-8');
           if (decoded.startsWith('http')) {
             href = decoded;
           }

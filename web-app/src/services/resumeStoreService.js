@@ -170,20 +170,29 @@ async function addDocument(userId, file, profileId = DEFAULT_PROFILE_ID) {
   };
 
   // 3. Atomically append or update in user's profile document list in Firestore
-  const profile = await getResumeProfile(userId, profileId);
-  const docs = profile.documents || [];
-
-  // If already exists with same hash or ID, replace; otherwise append
-  const existingIdx = docs.findIndex(d => (d.fileHash && d.fileHash === newDoc.fileHash) || d.id === newDoc.id);
-  if (existingIdx >= 0) {
-    docs[existingIdx] = newDoc;
-  } else {
-    docs.push(newDoc);
-  }
-
-  await getProfileDocRef(userId, profileId).update({
-    documents: docs,
-    updatedAt: Date.now()
+  const docRef = getProfileDocRef(userId, profileId);
+  const docs = await db.runTransaction(async (tx) => {
+    const snap = await tx.get(docRef);
+    const data = snap.exists ? snap.data() : {
+      userId,
+      profileId: cleanProfileId(profileId),
+      documents: [],
+    };
+    const currentDocs = Array.isArray(data.documents) ? [...data.documents] : [];
+    const existingIdx = currentDocs.findIndex(d => (d.fileHash && d.fileHash === newDoc.fileHash) || d.id === newDoc.id);
+    if (existingIdx >= 0) {
+      currentDocs[existingIdx] = newDoc;
+    } else {
+      currentDocs.push(newDoc);
+    }
+    tx.set(docRef, {
+      ...data,
+      userId,
+      profileId: cleanProfileId(profileId),
+      documents: currentDocs,
+      updatedAt: Date.now()
+    }, { merge: true });
+    return currentDocs;
   });
 
   return { addedDoc: newDoc, totalDocuments: docs.length, documents: docs };
@@ -194,12 +203,17 @@ async function addDocument(userId, file, profileId = DEFAULT_PROFILE_ID) {
  */
 async function removeDocument(userId, docId, profileId = DEFAULT_PROFILE_ID) {
   if (!userId) throw new Error('User ID required');
-  const profile = await getResumeProfile(userId, profileId);
-  const filtered = (profile.documents || []).filter(d => d.id !== docId && d.originalName !== docId);
-
-  await getProfileDocRef(userId, profileId).update({
-    documents: filtered,
-    updatedAt: Date.now()
+  const docRef = getProfileDocRef(userId, profileId);
+  const filtered = await db.runTransaction(async (tx) => {
+    const snap = await tx.get(docRef);
+    if (!snap.exists) return [];
+    const currentDocs = Array.isArray(snap.data().documents) ? snap.data().documents : [];
+    const nextDocs = currentDocs.filter(d => d.id !== docId && d.originalName !== docId);
+    tx.update(docRef, {
+      documents: nextDocs,
+      updatedAt: Date.now()
+    });
+    return nextDocs;
   });
 
   return { success: true, removedId: docId, remaining: filtered.length, documents: filtered };
@@ -251,32 +265,46 @@ async function syncGitHubRepos(userId, githubUsername, profileId = DEFAULT_PROFI
 
   const repos = await fetchUserRepositories(cleanUser);
 
-  // Preserve existing excluded & placement map
-  const profile = await getResumeProfile(userId, profileId);
-  const excludedSet = new Set(profile.excludedRepos || []);
-  const repoPlacements = { ...(profile.repoPlacements || {}) };
-
-  const repoRecords = repos.map(r => {
-    const placement = repoPlacements[r.name] || (excludedSet.has(r.name) ? 'excluded' : 'auto');
-    return {
-      name: r.name,
-      fullName: r.fullName,
-      description: r.description || '',
-      stars: r.stars || 0,
-      forks: r.forks || 0,
-      language: r.language || '',
-      homepage: r.homepage || '',
-      repoUrl: r.repoUrl || `https://github.com/${r.fullName}`,
-      placement,
-      isExcluded: placement === 'excluded',
-      pushedAt: r.pushedAt || ''
+  // Atomically update synced repos while preserving existing excluded & placement map
+  const docRef = getProfileDocRef(userId, profileId);
+  const repoRecords = await db.runTransaction(async (tx) => {
+    const snap = await tx.get(docRef);
+    const data = snap.exists ? snap.data() : {
+      userId,
+      profileId: cleanProfileId(profileId),
+      excludedRepos: [],
+      repoPlacements: {},
     };
-  });
+    const excludedSet = new Set(Array.isArray(data.excludedRepos) ? data.excludedRepos : []);
+    const repoPlacements = (data.repoPlacements && typeof data.repoPlacements === 'object' && !Array.isArray(data.repoPlacements))
+      ? data.repoPlacements
+      : {};
 
-  await getProfileDocRef(userId, profileId).update({
-    githubUsername: cleanUser,
-    githubProjects: repoRecords,
-    updatedAt: Date.now()
+    const nextRecords = repos.map(r => {
+      const placement = repoPlacements[r.name] || (excludedSet.has(r.name) ? 'excluded' : 'auto');
+      return {
+        name: r.name,
+        fullName: r.fullName,
+        description: r.description || '',
+        stars: r.stars || 0,
+        forks: r.forks || 0,
+        language: r.language || '',
+        homepage: r.homepage || '',
+        repoUrl: r.repoUrl || `https://github.com/${r.fullName}`,
+        placement,
+        isExcluded: placement === 'excluded',
+        pushedAt: r.pushedAt || ''
+      };
+    });
+
+    tx.set(docRef, {
+      userId,
+      profileId: cleanProfileId(profileId),
+      githubUsername: cleanUser,
+      githubProjects: nextRecords,
+      updatedAt: Date.now()
+    }, { merge: true });
+    return nextRecords;
   });
 
   return {

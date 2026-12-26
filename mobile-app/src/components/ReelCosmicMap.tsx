@@ -71,6 +71,7 @@ export default function ReelCosmicMap({
   onOpenNodeReader,
 }: Props) {
   const [size, setSize] = useState({ width: 340, height: 440 });
+  const [layoutMeasured, setLayoutMeasured] = useState(false);
   const [cam, setCam] = useState<Camera>({ x: 0, y: 0, scale: 1 });
   const camRef = useRef<Camera>(cam);
   const sizeRef = useRef(size);
@@ -78,7 +79,7 @@ export default function ReelCosmicMap({
   const selectedIdRef = useRef(selectedNodeId);
   const onSelectRef = useRef(onSelectNode);
   const onOpenReaderRef = useRef(onOpenNodeReader);
-  const lastFittedCountRef = useRef(-1);
+  const lastFittedRef = useRef({ count: -1, width: 0, height: 0 });
 
   const worldGroupRef = useRef<any>(null);
   const starsGroupRef = useRef<any>(null);
@@ -165,11 +166,20 @@ export default function ReelCosmicMap({
   }, [commitCamera]);
 
   useEffect(() => {
-    if (nodes.length > 0 && lastFittedCountRef.current !== nodes.length) {
-      lastFittedCountRef.current = nodes.length;
+    if (nodes.length === 0) {
+      lastFittedRef.current = { count: -1, width: 0, height: 0 };
+      return;
+    }
+    if (!layoutMeasured) return;
+    const prev = lastFittedRef.current;
+    const countChanged = prev.count !== nodes.length;
+    const sizeChanged =
+      Math.abs(prev.width - size.width) > 2 || Math.abs(prev.height - size.height) > 2;
+    if (countChanged || sizeChanged) {
+      lastFittedRef.current = { count: nodes.length, width: size.width, height: size.height };
       fitToScreen();
     }
-  }, [nodes.length, fitToScreen]);
+  }, [layoutMeasured, nodes.length, size.width, size.height, fitToScreen]);
 
   useEffect(() => {
     if (!focusTrigger?.nodeId) return;
@@ -334,7 +344,11 @@ export default function ReelCosmicMap({
 
   function handleLayout(e: LayoutChangeEvent) {
     const { width, height } = e.nativeEvent.layout;
-    if (width > 0 && height > 0 && (Math.abs(width - size.width) > 2 || Math.abs(height - size.height) > 2)) {
+    if (width <= 0 || height <= 0) return;
+    if (!layoutMeasured) {
+      setLayoutMeasured(true);
+    }
+    if (Math.abs(width - size.width) > 2 || Math.abs(height - size.height) > 2) {
       setSize({ width, height });
     }
   }

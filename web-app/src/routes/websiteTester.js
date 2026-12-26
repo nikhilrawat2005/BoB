@@ -23,11 +23,12 @@ function getRequestBaseUrl(req) {
  */
 router.post('/webhook', async (req, res) => {
   try {
-    if (WORKER_SECRET) {
-      const incomingSecret = req.headers['x-worker-secret'];
-      if (!incomingSecret || incomingSecret !== WORKER_SECRET) {
-        return res.status(401).json({ error: 'Unauthorized: invalid worker secret' });
-      }
+    if (!WORKER_SECRET) {
+      return res.status(503).json({ error: 'Worker secret not configured on server' });
+    }
+    const incomingSecret = req.headers['x-worker-secret'];
+    if (!incomingSecret || incomingSecret !== WORKER_SECRET) {
+      return res.status(401).json({ error: 'Unauthorized: invalid worker secret' });
     }
 
     const result = await testerService.handleWorkerWebhook(req.body);

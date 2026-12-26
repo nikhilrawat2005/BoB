@@ -10,8 +10,12 @@ const dns = require('dns').promises;
 
 // Blocks SSRF — no localhost, private, link-local, or CGNAT hosts.
 function isBlockedIp(ip) {
-  const v4 = ip.split('.').map(Number);
-  if (v4.length === 4 && v4.every(n => Number.isInteger(n))) {
+  let clean = String(ip || '').trim().replace(/^\[|\]$/g, '');
+  const zoneIdx = clean.indexOf('%');
+  if (zoneIdx !== -1) clean = clean.slice(0, zoneIdx);
+
+  const v4 = clean.split('.').map(Number);
+  if (v4.length === 4 && v4.every(n => Number.isInteger(n) && n >= 0 && n <= 255)) {
     if (v4[0] === 10) return true;                                   // 10.0.0.0/8
     if (v4[0] === 127) return true;                                  // loopback
     if (v4[0] === 0) return true;                                    // 0.0.0.0/8
@@ -19,10 +23,30 @@ function isBlockedIp(ip) {
     if (v4[0] === 172 && v4[1] >= 16 && v4[1] <= 31) return true;    // 172.16/12
     if (v4[0] === 192 && v4[1] === 168) return true;                 // 192.168/16
     if (v4[0] === 100 && v4[1] >= 64 && v4[1] <= 127) return true;   // CGNAT 100.64/10
+    if (v4[0] >= 224) return true;                                   // multicast / reserved
     return false;
   }
-  const lower = ip.toLowerCase();
-  return lower === '::1' || lower === '::' || lower.startsWith('fc') || lower.startsWith('fd') || lower.startsWith('fe80:');
+
+  const lower = clean.toLowerCase();
+  // IPv4-mapped IPv6 (e.g. ::ffff:127.0.0.1, ::ffff:7f00:1, 0:0:0:0:0:ffff:...)
+  const v4MappedDotted = lower.match(/^(?:::(?:ffff(?::0)?|0{1,4}):|(?:0{1,4}:){4}(?:ffff|0{1,4}):)(\d{1,3}(?:\.\d{1,3}){3})$/);
+  if (v4MappedDotted) {
+    return isBlockedIp(v4MappedDotted[1]);
+  }
+  const v4MappedHex = lower.match(/^(?:::ffff:|(?:0{1,4}:){5}ffff:)([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+  if (v4MappedHex) {
+    const hi = parseInt(v4MappedHex[1], 16);
+    const lo = parseInt(v4MappedHex[2], 16);
+    const dotted = `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
+    return isBlockedIp(dotted);
+  }
+  if (lower.includes('::ffff:')) return true;
+
+  if (lower === '::1' || lower === '::' || /^(?:0{1,4}:){7}0{0,3}[01]$/.test(lower)) return true;
+  if (lower.startsWith('fc') || lower.startsWith('fd')) return true; // ULA fc00::/7
+  if (/^fe[89ab][0-9a-f]?:/.test(lower) || lower.startsWith('fe80:')) return true; // link-local fe80::/10
+  if (lower.startsWith('ff')) return true; // multicast
+  return false;
 }
 
 async function validatePublicUrl(targetUrl) {
@@ -35,8 +59,8 @@ async function validatePublicUrl(targetUrl) {
   if (u.protocol !== 'http:' && u.protocol !== 'https:') {
     throw new Error('Only http:// and https:// URLs are allowed.');
   }
-  const host = u.hostname.toLowerCase();
-  if (host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal')) {
+  const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (!host || host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal')) {
     throw new Error('Local/private hosts are not allowed.');
   }
   if (net.isIP(host)) {
@@ -44,51 +68,75 @@ async function validatePublicUrl(targetUrl) {
     return;
   }
   const addrs = await dns.lookup(host, { all: true });
+  if (!addrs || !addrs.length) {
+    throw new Error('Could not resolve host.');
+  }
   for (const a of addrs) {
     if (isBlockedIp(a.address)) throw new Error('URL resolves to a private address.');
   }
 }
 
 /**
- * Fetch with a hard AbortController timeout (kills the request completely).
- * node-fetch's `timeout` option only covers initial connection, NOT full response.
+ * Fetch with a hard AbortController timeout and SSRF-safe manual redirect handling.
  */
-function fetchWithTimeout(url, options = {}, timeoutMs = 8000) {
+async function fetchWithTimeout(url, options = {}, timeoutMs = 8000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   const start = Date.now();
-  let ttfb = 0;
-  return fetch(url, { ...options, signal: controller.signal })
-    .then(async (res) => {
-      ttfb = Date.now() - start;
-      // Also abort if body takes too long — read text with a race
-      const bodyPromise = res.text();
-      const bodyTimer = new Promise((_, reject) =>
-        setTimeout(() => reject(new Error('Body read timeout')), timeoutMs)
-      );
-      const text = await Promise.race([bodyPromise, bodyTimer]);
-      const loadMs = Date.now() - start;
-      clearTimeout(timer);
-      const rawHeaders = {};
-      if (res.headers && typeof res.headers.entries === 'function') {
-        for (const [k, v] of res.headers.entries()) rawHeaders[k.toLowerCase()] = v;
+  let bodyTimerId = null;
+  let currentUrl = url;
+
+  try {
+    let res = null;
+    for (let hop = 0; hop <= 3; hop++) {
+      await validatePublicUrl(currentUrl);
+      res = await fetch(currentUrl, {
+        ...options,
+        redirect: 'manual',
+        signal: controller.signal,
+      });
+      if (res.status >= 300 && res.status < 400) {
+        const loc = res.headers && res.headers.get ? res.headers.get('location') : null;
+        if (!loc) throw new Error('Redirect without Location header');
+        currentUrl = new URL(loc, currentUrl).href;
+        continue;
       }
-      return {
-        ok: res.ok,
-        status: res.status,
-        statusText: res.statusText,
-        text,
-        headers: rawHeaders,
-        ttfb,
-        loadMs,
-        htmlBytes: Buffer.byteLength(text || '', 'utf8'),
-      };
-    })
-    .catch((err) => {
-      clearTimeout(timer);
-      if (err.name === 'AbortError') throw new Error(`Fetch timed out after ${timeoutMs}ms`);
-      throw err;
+      break;
+    }
+
+    if (!res) throw new Error('No HTTP response received');
+    if (res.status >= 300 && res.status < 400) {
+      throw new Error('Too many redirects');
+    }
+
+    const ttfb = Date.now() - start;
+    const bodyPromise = res.text();
+    const bodyTimer = new Promise((_, reject) => {
+      bodyTimerId = setTimeout(() => reject(new Error('Body read timeout')), timeoutMs);
     });
+    const text = await Promise.race([bodyPromise, bodyTimer]);
+    const loadMs = Date.now() - start;
+    const rawHeaders = {};
+    if (res.headers && typeof res.headers.entries === 'function') {
+      for (const [k, v] of res.headers.entries()) rawHeaders[k.toLowerCase()] = v;
+    }
+    return {
+      ok: res.ok,
+      status: res.status,
+      statusText: res.statusText,
+      text,
+      headers: rawHeaders,
+      ttfb,
+      loadMs,
+      htmlBytes: Buffer.byteLength(text || '', 'utf8'),
+    };
+  } catch (err) {
+    if (err.name === 'AbortError') throw new Error(`Fetch timed out after ${timeoutMs}ms`);
+    throw err;
+  } finally {
+    if (bodyTimerId) clearTimeout(bodyTimerId);
+    clearTimeout(timer);
+  }
 }
 
 // ── Link quality filters ───────────────────────────────────
@@ -404,8 +452,8 @@ function extractLinks($, baseUrl, maxLinks) {
       if (u.protocol !== 'http:' && u.protocol !== 'https:') return;
       const href = u.href.split('#')[0];
       if (seen.has(href)) return;
-      // Skip login/register/auth pages
-      if (isUselessUrl(href)) return;
+      // Skip login/register/auth/junk pages
+      if (isJunkUrl(href)) return;
       seen.add(href);
       const text = $(el).text().trim().replace(/\s+/g, ' ').slice(0, 120);
       if (!text) return;
@@ -452,20 +500,26 @@ function extractEventMeta(html) {
 async function deepCrawl(targetUrl, { maxLinks = 2, sameDomain = true } = {}) {
   const main = await scrapeURL(targetUrl, 10000);
 
-  // Collect links from already-fetched content (no extra fetch)
-  let links = [];
-  try {
-    const $ = cheerio.load(main.contentSnippet || '');
-    // We already have the parsed page — just extract links from headings/content
-    // But we need the raw HTML for link extraction; re-fetch is expensive.
-    // Instead, just return the main URL as the only link.
-    links = [targetUrl];
-  } catch { /* ignore */ }
+  let baseHost = '';
+  try { baseHost = new URL(main.url || targetUrl).hostname.toLowerCase(); } catch {}
+
+  const links = (main.links || [])
+    .map(l => (typeof l === 'string' ? l : l.url))
+    .filter(u => {
+      if (!u) return false;
+      if (!sameDomain || !baseHost) return true;
+      try {
+        return new URL(u).hostname.toLowerCase() === baseHost;
+      } catch {
+        return false;
+      }
+    })
+    .slice(0, maxLinks);
 
   return {
     main,
-    links: links.slice(0, maxLinks),
-    subPages: [],      // No sub-page crawling — keeps it fast
+    links,
+    subPages: [],
     scrapedCount: 0,
   };
 }

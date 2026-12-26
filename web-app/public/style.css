@@ -3199,7 +3199,32 @@ body.collab-on .collab-state { color: #fff; background: var(--green); }
 
 /* ── Tablets & Small Laptops (769px - 1024px) ───────── */
 @media (max-width: 1024px) {
-  .ws-mobile-tabs { display: none !important; }
+  .ws-mobile-tabs { display: flex !important; }
+  .ws-panel-toggle { display: none !important; }
+  .hack-workspace {
+    display: flex !important;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+  }
+  .hack-workspace .ws-col {
+    display: none !important;
+    width: 100%;
+    flex: 1;
+    min-height: 0;
+    border-right: none;
+    border-left: none;
+  }
+  .hack-workspace[data-active-tab="list"] .ws-list-col,
+  .hack-workspace:not([data-active-tab]) .ws-list-col {
+    display: flex !important;
+  }
+  .hack-workspace[data-active-tab="chat"] .ws-chat-col {
+    display: flex !important;
+  }
+  .hack-workspace[data-active-tab="knowledge"] .ws-knowledge-col {
+    display: flex !important;
+  }
 
   .message-bubble-wrapper { max-width: 86%; }
   .hq-grid-inner { grid-template-columns: repeat(2, 1fr); }
@@ -3349,11 +3374,6 @@ body.collab-on .collab-state { color: #fff; background: var(--green); }
     align-items: center;
     gap: 6px;
     flex-wrap: wrap;
-  }
-/* Workspace stays grid (laptop-first: no flex stacking below this size) */
-  .hack-workspace {
-    display: grid !important;
-    flex-direction: row;
   }
   .ws-list-col, .ws-chat-col, .ws-knowledge-col {
     max-height: none;
@@ -3745,44 +3765,46 @@ body.collab-on .collab-state { color: #fff; background: var(--green); }
    laptop size; the 3-lines toggle hides list AND knowledge (chat only).
    Declared last so it wins over any earlier responsive overrides.
    ══════════════════════════════════════════════════════════════════ */
-.hack-workspace {
-  display: grid !important;
-  grid-template-columns: 240px minmax(0, 1fr) minmax(300px, 42%) !important;
-}
-.hack-workspace .ws-col {
-  display: flex !important;
-  width: 100%;
-  flex: 1;
-  min-height: 0;
-}
-.hack-workspace.list-collapsed {
-  grid-template-columns: 0 minmax(0, 100%) 0 !important;
-  transition: none !important;
-}
-.hack-workspace.list-collapsed .ws-chat-col {
-  grid-column: 1 / -1 !important;
-  grid-row: 1 !important;
-  width: 100% !important;
-}
-.hack-workspace.list-collapsed .ws-list-col,
-.hack-workspace.list-collapsed .ws-knowledge-col {
-  display: none !important;
-  width: 0 !important;
-  min-width: 0 !important;
-  max-width: 0 !important;
-  padding: 0 !important;
-  margin: 0 !important;
-  overflow: hidden !important;
-  pointer-events: none !important;
-}
-.hack-workspace.list-collapsed .ws-mobile-tabs {
-  display: none !important;
-}
-.ws-panel-toggle {
-  display: inline-flex !important;
-}
-.ws-mobile-tabs {
-  display: none !important;
+@media (min-width: 1025px) {
+  .hack-workspace {
+    display: grid !important;
+    grid-template-columns: 240px minmax(0, 1fr) minmax(300px, 42%) !important;
+  }
+  .hack-workspace .ws-col {
+    display: flex !important;
+    width: 100%;
+    flex: 1;
+    min-height: 0;
+  }
+  .hack-workspace.list-collapsed {
+    grid-template-columns: 0 minmax(0, 100%) 0 !important;
+    transition: none !important;
+  }
+  .hack-workspace.list-collapsed .ws-chat-col {
+    grid-column: 1 / -1 !important;
+    grid-row: 1 !important;
+    width: 100% !important;
+  }
+  .hack-workspace.list-collapsed .ws-list-col,
+  .hack-workspace.list-collapsed .ws-knowledge-col {
+    display: none !important;
+    width: 0 !important;
+    min-width: 0 !important;
+    max-width: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: hidden !important;
+    pointer-events: none !important;
+  }
+  .hack-workspace.list-collapsed .ws-mobile-tabs {
+    display: none !important;
+  }
+  .ws-panel-toggle {
+    display: inline-flex !important;
+  }
+  .ws-mobile-tabs {
+    display: none !important;
+  }
 }
 
 /* ══════════════════════════════════════════════════════════════════
@@ -5486,10 +5508,6 @@ body.collab-on .collab-state { color: #fff; background: var(--green); }
 /* ═══════════════════════════════════════════════════════
    REEL KNOWLEDGE WEB — Obsidian Mind Map Workspace
    ═══════════════════════════════════════════════════════ */
-#view-reel-web {
-  padding-top: 78px;
-}
-
 #view-reel-web .view-header {
   flex-wrap: wrap;
   gap: 10px;
@@ -6276,9 +6294,9 @@ body.collab-on .collab-state { color: #fff; background: var(--green); }
 }
 
 @media (max-width: 768px) {
-  #view-reel-web { padding-top: 46px; }
   #view-reel-web .rw-body { padding: 10px 12px 14px; overflow-y: auto; }
-  #view-reel-web .rw-search-wrap input { width: 150px; font-size: 13px; }
+  .rw-search-wrap input { font-size: 16px; }
+  #view-reel-web .rw-search-wrap input { width: 150px; font-size: 16px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -6309,7 +6327,7 @@ body.collab-on .collab-state { color: #fff; background: var(--green); }
 
 .rw-grand-chat {
   position: absolute;
-  inset: 78px 0 0 0;
+  inset: 0;
   z-index: 15;
   background: rgba(3, 5, 10, 0.97);
   backdrop-filter: blur(14px);
@@ -6460,7 +6478,6 @@ body.collab-on .collab-state { color: #fff; background: var(--green); }
 }
 
 @media (max-width: 768px) {
-  .rw-grand-chat { inset: 46px 0 0 0; }
   .rw-grand-messages { padding: 12px; }
   .rw-grand-input-bar { padding: 10px 12px; }
 }
@@ -6469,7 +6486,7 @@ body.collab-on .collab-state { color: #fff; background: var(--green); }
 .rw-res-modal {
   position: fixed;
   inset: 0;
-  z-index: 60;
+  z-index: 120;
   background: rgba(5, 8, 15, 0.72);
   backdrop-filter: blur(6px);
   display: flex;
@@ -7290,6 +7307,19 @@ body.collab-on .collab-state { color: #fff; background: var(--green); }
   padding: 20px;
 }
 
+.tester-grid.yt-showcase-grid {
+  display: grid;
+  grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .tester-grid.yt-showcase-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .yt-studio-body > * {
   flex-shrink: 0;
 }
@@ -7974,6 +8004,7 @@ body.collab-on .collab-state { color: #fff; background: var(--green); }
   .studio-pipeline { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .studio-upload-slots { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .studio-video-row { grid-template-columns: 24px minmax(0, 1fr) 70px; }
+  .studio-video-row.has-remove { grid-template-columns: 24px minmax(0, 1fr) 70px 26px; }
   .studio-video-count { display: none; }
   .studio-loop-bar { flex-wrap: wrap; }
   .studio-loop-cta { width: 100%; text-align: center; }
@@ -8047,6 +8078,16 @@ body.collab-on .collab-state { color: #fff; background: var(--green); }
 }
 
 /* Cookies -> Base64 Converter Workspace */
+#view-cookies-b64 .view-body {
+  padding: 20px;
+}
+
+@media (max-width: 700px) {
+  #view-cookies-b64 .view-body {
+    padding: 14px;
+  }
+}
+
 .cookies-b64-shell {
   display: flex;
   flex-direction: column;
@@ -8097,7 +8138,7 @@ body.collab-on .collab-state { color: #fff; background: var(--green); }
 
 .cookies-b64-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
   gap: 14px;
 }
 

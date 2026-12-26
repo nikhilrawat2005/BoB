@@ -35,7 +35,7 @@ async function postWebhook(callbackUrl, payload, retries = 1) {
             'Content-Length': Buffer.byteLength(postData),
             'x-worker-secret': WORKER_SECRET || '',
           },
-          timeout: 25000,
+          timeout: 55000,
         },
         (res) => {
           let data = '';
@@ -56,7 +56,7 @@ async function postWebhook(callbackUrl, payload, retries = 1) {
 
       req.on('timeout', () => {
         req.destroy();
-        reject(new Error('Webhook request timed out after 25s'));
+        reject(new Error('Webhook request timed out after 55s'));
       });
       req.on('error', reject);
       req.write(postData);
@@ -808,14 +808,25 @@ async function discoverSpaInteractiveViews(page) {
 
       let selector = '';
       if (el.id) {
-        selector = `#${el.id}`;
+        selector = `#${CSS.escape(el.id)}`;
       } else if (el.getAttribute('role') === 'tab' && ariaLabel) {
-        selector = `[role="tab"][aria-label="${ariaLabel}"]`;
+        selector = `[role="tab"][aria-label="${ariaLabel.replace(/"/g, '\\"')}"]`;
       } else if (el.getAttribute('data-tab')) {
-        selector = `[data-tab="${el.getAttribute('data-tab')}"]`;
+        selector = `[data-tab="${el.getAttribute('data-tab').replace(/"/g, '\\"')}"]`;
       } else {
-        const idx = Array.from(el.parentElement ? el.parentElement.children : []).indexOf(el) + 1;
-        selector = `${el.tagName.toLowerCase()}:nth-child(${idx})`;
+        const parts = [];
+        let cur = el;
+        for (let depth = 0; cur && cur.nodeType === 1 && cur !== document.body && depth < 4; depth++) {
+          if (cur.id) {
+            parts.unshift(`#${CSS.escape(cur.id)}`);
+            break;
+          }
+          const parent = cur.parentElement;
+          const idx = parent ? Array.from(parent.children).indexOf(cur) + 1 : 1;
+          parts.unshift(`${cur.tagName.toLowerCase()}:nth-child(${idx})`);
+          cur = parent;
+        }
+        selector = parts.join(' > ');
       }
 
       views.push({
@@ -1620,13 +1631,20 @@ async function executePlaywrightPipeline({ testId, userId, url, callbackUrl, aut
               Boolean(el.onclick);
 
             if (!hasInteractiveAttr && text.length > 0) {
-              let sel = el.id ? `#${el.id}` : '';
-              if (!sel) {
-                const parent = el.parentElement;
-                const childIdx = parent ? Array.from(parent.children).indexOf(el) + 1 : 1;
-                sel = `${el.tagName.toLowerCase()}:nth-child(${childIdx})`;
+              const parts = [];
+              let cur = el;
+              for (let depth = 0; cur && cur.nodeType === 1 && cur !== document.body && depth < 4; depth++) {
+                if (cur.id) {
+                  parts.unshift(`#${CSS.escape(cur.id)}`);
+                  break;
+                }
+                const parent = cur.parentElement;
+                const childIdx = parent ? Array.from(parent.children).indexOf(cur) + 1 : 1;
+                parts.unshift(`${cur.tagName.toLowerCase()}:nth-child(${childIdx})`);
+                cur = parent;
               }
-              suspiciousControls.push({ selector: sel, text, tag: el.tagName.toLowerCase(), checkIdx: idx });
+              const sel = parts.join(' > ');
+              suspiciousControls.push({ selector: sel, text, tag: el.tagName.toLowerCase() });
             }
           });
 
@@ -1671,84 +1689,11 @@ async function executePlaywrightPipeline({ testId, userId, url, callbackUrl, aut
           };
         }, { failedUrls: failedUrlList, httpErrors: httpErrorList }).catch(() => null);
 
-        // Real click verification on up to 5 suspicious dead buttons
-        const verifiedDeadButtons = [];
-        if (domAudit && Array.isArray(domAudit.suspiciousControls)) {
-          for (let cIdx = 0; cIdx < Math.min(domAudit.suspiciousControls.length, 5); cIdx++) {
-            const ctrl = domAudit.suspiciousControls[cIdx];
-            try {
-              const clickResult = await page.evaluate(async (ctrlItem) => {
-                const el = document.querySelectorAll('a, button, [role="button"], [role="tab"]')[ctrlItem.checkIdx];
-                if (!el) return { changed: true };
-
-                // Re-verify visibility and modal/form guard
-                const rect = el.getBoundingClientRect();
-                const style = window.getComputedStyle(el);
-                if (rect.width === 0 || rect.height === 0 || style.display === 'none' || style.visibility === 'hidden' || parseFloat(style.opacity || '1') === 0) {
-                  return { changed: true };
-                }
-                if (el.closest('[aria-hidden="true"], .modal:not(.show):not(.open):not(.active), [class*="modal" i][style*="display: none"], [class*="modal" i][style*="display:none"], [class*="drawer" i][style*="display: none"]')) {
-                  return { changed: true };
-                }
-
-                const urlBefore = window.location.href;
-                const bodyLenBefore = document.body ? document.body.innerHTML.length : 0;
-                const scrollYBefore = window.scrollY;
-
-                try { el.click(); } catch { return { changed: true }; }
-                await new Promise(r => setTimeout(r, 450));
-
-                const urlAfter = window.location.href;
-                const bodyLenAfter = document.body ? document.body.innerHTML.length : 0;
-                const scrollYAfter = window.scrollY;
-
-                const hasUrlChange = urlBefore !== urlAfter;
-                const hasDomMutation = Math.abs(bodyLenAfter - bodyLenBefore) > 10;
-                const hasScrollChange = Math.abs(scrollYAfter - scrollYBefore) > 50;
-
-                return { changed: hasUrlChange || hasDomMutation || hasScrollChange };
-              }, ctrl).catch(() => ({ changed: true }));
-
-              if (!clickResult.changed) {
-                verifiedDeadButtons.push(ctrl.text);
-              }
-            } catch {}
-          }
-          domAudit.deadButtons = verifiedDeadButtons;
-          delete domAudit.suspiciousControls;
-        }
-
-        // Safe Boundary Form Fuzzing on search/public forms
-        const formFuzzLog = await page.evaluate(async () => {
-          const searchInput = document.querySelector('input[type="search"], input[name*="search" i], input[placeholder*="search" i]');
-          if (!searchInput) return null;
-
-          const results = [];
-          try {
-            searchInput.focus();
-            searchInput.value = 'test\'"><';
-            searchInput.dispatchEvent(new Event('input', { bubbles: true }));
-            const form = searchInput.closest('form');
-            if (form) {
-              const submitBtn = form.querySelector('button[type="submit"], input[type="submit"]');
-              if (submitBtn) submitBtn.click();
-              results.push('Fuzzed search form with test\'"><');
-            }
-          } catch (e) {
-            results.push(`Fuzzing error: ${e.message}`);
-          }
-          return results;
-        }).catch(() => null);
-
-        if (formFuzzLog && domAudit) {
-          domAudit.formFuzzing = formFuzzLog;
-        }
-
         if (axeSummary && domAudit) {
           domAudit.axe = axeSummary;
         }
 
-        // Desktop screenshot
+        // Capture pristine Desktop & Mobile screenshots BEFORE interactive click/form-fuzzing mutations!
         const desktopPng = await page.screenshot({ fullPage: false, type: 'png' }).catch(() => null);
         desktopScreenshotBase64 = await compressScreenshotWebp(desktopPng);
 
@@ -1760,7 +1705,6 @@ async function executePlaywrightPipeline({ testId, userId, url, callbackUrl, aut
         }).catch(() => {});
         await page.waitForTimeout(300);
 
-        // Check if desktop JS marquee/GSAP inline styles caused fake overflow; if so, do a clean mobile reload
         const needsMobileReload = await page.evaluate(() => {
           return document.documentElement.scrollWidth > (window.innerWidth + 5);
         }).catch(() => false);
@@ -1788,6 +1732,92 @@ async function executePlaywrightPipeline({ testId, userId, url, callbackUrl, aut
 
         const mobilePng = await page.screenshot({ fullPage: false, type: 'png' }).catch(() => null);
         mobileScreenshotBase64 = await compressScreenshotWebp(mobilePng);
+
+        // Restore Desktop viewport before interactive mutations (dead button clicks + form fuzzing)
+        await page.setViewportSize({ width: 1280, height: 720 });
+
+        // Real click verification on up to 5 suspicious dead buttons using scoped selector (avoids stale DOM indices)
+        const verifiedDeadButtons = [];
+        if (domAudit && Array.isArray(domAudit.suspiciousControls)) {
+          for (let cIdx = 0; cIdx < Math.min(domAudit.suspiciousControls.length, 5); cIdx++) {
+            const ctrl = domAudit.suspiciousControls[cIdx];
+            try {
+              const clickResult = await page.evaluate(async (ctrlItem) => {
+                let el = null;
+                if (ctrlItem.selector) {
+                  try { el = document.querySelector(ctrlItem.selector); } catch {}
+                }
+                if (!el && ctrlItem.text) {
+                  const list = Array.from(document.querySelectorAll(ctrlItem.tag || 'a, button, [role="button"], [role="tab"]'));
+                  el = list.find(cand => ((cand.innerText || cand.textContent || '').trim().slice(0, 60)) === ctrlItem.text) || null;
+                }
+                if (!el) return { changed: true };
+
+                // Re-verify visibility and modal/form guard
+                const rect = el.getBoundingClientRect();
+                const style = window.getComputedStyle(el);
+                if (rect.width === 0 || rect.height === 0 || style.display === 'none' || style.visibility === 'hidden' || parseFloat(style.opacity || '1') === 0) {
+                  return { changed: true };
+                }
+                if (el.closest('[aria-hidden="true"], .modal:not(.show):not(.open):not(.active), [class*="modal" i][style*="display: none"], [class*="modal" i][style*="display:none"], [class*="drawer" i][style*="display: none"]')) {
+                  return { changed: true };
+                }
+
+                const urlBefore = window.location.href;
+                const bodyLenBefore = document.body ? document.body.innerHTML.length : 0;
+                const scrollYBefore = window.scrollY;
+
+                try { el.click(); } catch { return { changed: true }; }
+                await new Promise(r => setTimeout(r, 450));
+
+                const urlAfter = window.location.href;
+                const bodyLenAfter = document.body ? document.body.innerHTML.length : 0;
+                const scrollYAfter = window.scrollY;
+
+                const hasUrlChange = urlBefore !== urlAfter;
+                const hasDomMutation = Math.abs(bodyLenAfter - bodyLenBefore) > 10;
+                const hasScrollChange = Math.abs(scrollYAfter - scrollYBefore) > 50;
+
+                return { changed: hasUrlChange || hasDomMutation || hasScrollChange, navigated: hasUrlChange };
+              }, ctrl).catch(() => ({ changed: true }));
+
+              if (!clickResult.changed) {
+                verifiedDeadButtons.push(ctrl.text);
+              }
+              if (clickResult.navigated && !isSpaTab) {
+                await page.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: 12000 }).catch(() => {});
+              }
+            } catch {}
+          }
+          domAudit.deadButtons = verifiedDeadButtons;
+          delete domAudit.suspiciousControls;
+        }
+
+        // Safe Boundary Form Fuzzing on search/public forms (run AFTER screenshots are captured)
+        const formFuzzLog = await page.evaluate(async () => {
+          const searchInput = document.querySelector('input[type="search"], input[name*="search" i], input[placeholder*="search" i]');
+          if (!searchInput) return null;
+
+          const results = [];
+          try {
+            searchInput.focus();
+            searchInput.value = 'test\'"><';
+            searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+            const form = searchInput.closest('form');
+            if (form) {
+              const submitBtn = form.querySelector('button[type="submit"], input[type="submit"]');
+              if (submitBtn) submitBtn.click();
+              results.push('Fuzzed search form with test\'"><');
+            }
+          } catch (e) {
+            results.push(`Fuzzing error: ${e.message}`);
+          }
+          return results;
+        }).catch(() => null);
+
+        if (formFuzzLog && domAudit) {
+          domAudit.formFuzzing = formFuzzLog;
+        }
 
       } catch (pageErr) {
         pageErrors.push({ type: 'page_nav_error', text: pageErr.message });

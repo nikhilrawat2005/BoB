@@ -16,8 +16,8 @@ import * as Google from 'expo-auth-session/providers/google';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   signInWithGoogleIdToken,
+  signInWithCustomToken,
   signInWithEmail,
-  setPasswordAndLogin,
   sendPasswordReset,
 } from '../lib/firebase';
 import {
@@ -117,10 +117,14 @@ export default function LoginScreen() {
 
       if (result.type === 'success' && result.url) {
         const urlObj = new URL(result.url);
-        const token = urlObj.searchParams.get('token');
-        if (token) {
-          await signInWithGoogleIdToken(token);
-          setLoading(false);
+        const customToken = urlObj.searchParams.get('customToken');
+        const idToken = urlObj.searchParams.get('token') || urlObj.searchParams.get('idToken');
+        if (customToken) {
+          await signInWithCustomToken(customToken);
+          return;
+        }
+        if (idToken) {
+          await signInWithGoogleIdToken(idToken);
           return;
         }
       }
@@ -153,7 +157,7 @@ export default function LoginScreen() {
   return (
     <KeyboardAvoidingView
       style={styles.keyboardContainer}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       <ScrollView
         contentContainerStyle={[

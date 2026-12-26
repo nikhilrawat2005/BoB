@@ -32,11 +32,20 @@ jobs:
     steps:
       - name: Notify backend runner booted
         if: always()
+        env:
+          CALLBACK_URL: ${{ github.event.inputs.callbackUrl }}
+          WORKER_SECRET: ${{ secrets.REEL_WORKER_SECRET || secrets.TESTER_WORKER_SECRET }}
+          JOB_ID: ${{ github.event.inputs.jobId }}
+          USER_ID: ${{ github.event.inputs.userId }}
         run: |
-          curl -sS -X POST "${{ github.event.inputs.callbackUrl }}" \
+          PAYLOAD=$(jq -n \
+            --arg jobId "$JOB_ID" \
+            --arg userId "$USER_ID" \
+            '{event:"progress",jobId:$jobId,userId:$userId,status:"booting",stepMessage:"Runner booted — preparing media tools..."}')
+          curl -sS -X POST "$CALLBACK_URL" \
             -H "Content-Type: application/json" \
-            -H "x-worker-secret: ${{ secrets.REEL_WORKER_SECRET || secrets.TESTER_WORKER_SECRET }}" \
-            -d '{"event":"progress","jobId":"${{ github.event.inputs.jobId }}","userId":"${{ github.event.inputs.userId }}","status":"booting","stepMessage":"Runner booted — preparing media tools..."}' || true
+            -H "x-worker-secret: $WORKER_SECRET" \
+            -d "$PAYLOAD" || true
 
       - name: Checkout repository
         uses: actions/checkout@v4

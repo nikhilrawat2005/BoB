@@ -10,12 +10,12 @@ jobs:
   tick:
     runs-on: ubuntu-latest
     env:
-      BOB_URL: ${{ secrets.BOB_URL }}
+      BASE_URL: ${{ vars.PUBLIC_BOB_BASE_URL || vars.BOB_URL || secrets.PUBLIC_BOB_BASE_URL || secrets.BOB_URL || 'https://bob-jade-tau.vercel.app' }}
+      CRON_SECRET: ${{ secrets.CRON_SECRET }}
     steps:
       - name: Trigger Bob scheduler tick
         run: |
-          URL="${BOB_URL:-https://bob-backend.vercel.app}"
-          curl -sS -o /dev/null -w "tick HTTP %{http_code}\n" \
+          curl -fsS -o /dev/null -w "tick HTTP %{http_code}\n" \
             -X POST \
-            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
-            "$URL/api/scheduler/tick"
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            "${BASE_URL%/}/api/scheduler/tick"

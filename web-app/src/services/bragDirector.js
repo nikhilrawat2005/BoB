@@ -47,6 +47,29 @@ function extractJsonObject(rawText) {
   }
 }
 
+function resolveDimensions(format, customWidth, customHeight) {
+  const base = getFormatDimensions(format);
+  const wNum = Number(customWidth);
+  const hNum = Number(customHeight);
+  if (Number.isFinite(wNum) && Number.isFinite(hNum) && wNum >= 480 && hNum >= 480) {
+    const clampEven = (n) => Math.max(480, Math.min(2160, Math.round(n / 2) * 2));
+    const width = clampEven(wNum);
+    const height = clampEven(hNum);
+    const isVertical = height > width;
+    const isSquare = Math.abs(width - height) < 40;
+    return {
+      ...base,
+      width,
+      height,
+      isVertical,
+      isSquare,
+      isLandscape: !isVertical && !isSquare,
+      aspectLabel: `${width}x${height}`,
+    };
+  }
+  return base;
+}
+
 async function callVisionMultimodal({ systemPrompt, userText, images = [], max_tokens = 4096, temperature = 0.25 }) {
   const userContent = [{ type: 'text', text: userText }];
   // Cap attached visual sheets to 3 crisp images to prevent payload bloat/timeouts on burst keys
@@ -75,8 +98,8 @@ async function callVisionMultimodal({ systemPrompt, userText, images = [], max_t
       temperature,
       max_tokens,
       jsonMode: true,
-      timeoutMs: 34000,
-      totalBudgetMs: 75000
+      timeoutMs: 25000,
+      totalBudgetMs: 30000
     },
     () =>
       llmService.callLLM({
@@ -86,8 +109,8 @@ async function callVisionMultimodal({ systemPrompt, userText, images = [], max_t
         messages,
         temperature,
         max_tokens: Math.min(max_tokens, 3600),
-        timeoutMs: 32000,
-        totalBudgetMs: 36000
+        timeoutMs: 14000,
+        totalBudgetMs: 15000
       })
   );
 
@@ -233,6 +256,8 @@ async function planBragFilm({
   customTone = '',
   customPrompt = '',
   format = 'landscape',
+  width: customWidth,
+  height: customHeight,
   durationSec = 20,
   noMusic = false,
   noSfx = false,
@@ -240,7 +265,7 @@ async function planBragFilm({
   musicCuesMap = {}
 }) {
   const toneProfile = getToneProfile(tone);
-  const dim = getFormatDimensions(format);
+  const dim = resolveDimensions(format, customWidth, customHeight);
   const { width, height, isVertical, isSquare } = dim;
   const tier = getDurationTier(durationSec, toneProfile);
   const archetype = selectStoryArchetype(toneProfile.id, durationSec, dim.format, customPrompt);
@@ -602,6 +627,8 @@ async function composeBragScenesInParallel({
   targetUrl,
   tone = 'cinematic',
   format = 'landscape',
+  width: customWidth,
+  height: customHeight,
   durationSec = 20,
   noMusic = false,
   noSfx = false,
@@ -611,7 +638,7 @@ async function composeBragScenesInParallel({
   plan = {}
 }) {
   const toneProfile = getToneProfile(tone);
-  const dim = getFormatDimensions(format);
+  const dim = resolveDimensions(format, customWidth, customHeight);
   const { width, height } = dim;
   const sceneSpecs = Array.isArray(plan.sceneSpecs) && plan.sceneSpecs.length
     ? plan.sceneSpecs
@@ -647,8 +674,8 @@ async function composeBragScenesInParallel({
         temperature: task.temperature ?? 0.4,
         max_tokens: 5600,
         jsonMode: true,
-        timeoutMs: 42000,
-        totalBudgetMs: 60000
+        timeoutMs: 26000,
+        totalBudgetMs: 30000
       },
       () =>
         llmService.callLLM({
@@ -658,8 +685,8 @@ async function composeBragScenesInParallel({
           messages: task.messages,
           max_tokens: 5200,
           temperature: 0.35,
-          timeoutMs: 32000,
-          totalBudgetMs: 36000
+          timeoutMs: 14000,
+          totalBudgetMs: 15000
         })
     );
   };
@@ -778,6 +805,8 @@ async function composeBragScenesInParallel({
 async function reviewBragRenderWithVision({
   attempt = 1,
   format = 'landscape',
+  width: customWidth,
+  height: customHeight,
   durationSec = 20,
   tone = 'cinematic',
   checkReport = {},
@@ -791,7 +820,7 @@ async function reviewBragRenderWithVision({
   currentScenes = []
 }) {
   const toneProfile = getToneProfile(tone);
-  const dim = getFormatDimensions(format);
+  const dim = resolveDimensions(format, customWidth, customHeight);
   const { width, height, isVertical, isSquare } = dim;
 
   const flatCheck = flattenCheckFindings(checkReport);
@@ -996,8 +1025,8 @@ ${scene.html}`
               temperature: 0.15,
               max_tokens: 4800,
               jsonMode: true,
-              timeoutMs: 36000,
-              totalBudgetMs: 48000
+              timeoutMs: 26000,
+              totalBudgetMs: 30000
             },
             () =>
               llmService.callLLM({
@@ -1007,8 +1036,8 @@ ${scene.html}`
                 messages: task.messages,
                 max_tokens: 4600,
                 temperature: 0.15,
-                timeoutMs: 28000,
-                totalBudgetMs: 32000
+                timeoutMs: 14000,
+                totalBudgetMs: 15000
               })
           )
         )

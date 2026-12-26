@@ -40,13 +40,18 @@ router.post('/', requireAuth, async (req, res) => {
 // POST /api/seo/:id/analyze — re-audit
 router.post('/:id/analyze', requireAuth, async (req, res) => {
   try {
-    const site = await seo.reAudit(req.userId, req.params.id);
-    // Ranking refresh hook: after a re-audit, also re-check keyword positions.
-    // Fire-and-forget so a slow/absent keyword provider never blocks the audit.
+    let site = await seo.reAudit(req.userId, req.params.id);
+    // Ranking refresh hook: after a re-audit, also re-check keyword positions (bounded so Vercel stays under 60s).
     if (site && site.keywordData && Array.isArray(site.keywordData.keywords) && site.keywordData.keywords.length) {
-      keywords.refreshAllRankings(req.userId, req.params.id).catch(err => {
+      try {
+        await Promise.race([
+          keywords.refreshAllRankings(req.userId, req.params.id),
+          new Promise((_, rej) => setTimeout(() => rej(new Error('Ranking refresh timed out')), 10000)),
+        ]);
+        site = (await seo.getSite(req.userId, req.params.id)) || site;
+      } catch (err) {
         console.warn('[keywords] post-reaudit ranking refresh failed:', err.message);
-      });
+      }
     }
     res.json({ site });
   } catch (err) {
@@ -79,7 +84,7 @@ router.get('/:id', requireAuth, async (req, res) => {
 // POST /api/seo/pump — background re-audit worker (GitHub Actions, every 5 min)
 router.post('/pump', cronAuth, async (req, res) => {
   try {
-    const results = await seo.processDueReAudits(3);
+    const results = await seo.processDueReAudits(1);
     res.json({ ok: true, audited: results });
   } catch (err) {
     res.status(500).json({ error: err.message });

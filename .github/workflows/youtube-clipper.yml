@@ -40,11 +40,20 @@ jobs:
     steps:
       - name: Notify backend runner booted
         if: always()
+        env:
+          CALLBACK_URL: ${{ github.event.inputs.callbackUrl }}
+          WORKER_SECRET: ${{ secrets.CLIP_WORKER_SECRET || secrets.BRAG_WORKER_SECRET || secrets.TESTER_WORKER_SECRET }}
+          JOB_ID: ${{ github.event.inputs.jobId }}
+          USER_ID: ${{ github.event.inputs.userId }}
         run: |
-          curl -sS -X POST "${{ github.event.inputs.callbackUrl }}" \
+          PAYLOAD=$(jq -n \
+            --arg jobId "$JOB_ID" \
+            --arg userId "$USER_ID" \
+            '{event:"progress",jobId:$jobId,userId:$userId,phase:1,stepMessage:"Phase 1: GitHub 16GB Runner booted — installing FFmpeg & yt-dlp..."}')
+          curl -sS -X POST "$CALLBACK_URL" \
             -H "Content-Type: application/json" \
-            -H "x-worker-secret: ${{ secrets.CLIP_WORKER_SECRET || secrets.BRAG_WORKER_SECRET || secrets.TESTER_WORKER_SECRET }}" \
-            -d '{"event":"progress","jobId":"${{ github.event.inputs.jobId }}","userId":"${{ github.event.inputs.userId }}","phase":1,"stepMessage":"Phase 1: GitHub 16GB Runner booted — installing FFmpeg & yt-dlp..."}' || true
+            -H "x-worker-secret: $WORKER_SECRET" \
+            -d "$PAYLOAD" || true
 
       - name: Checkout repository
         uses: actions/checkout@v4

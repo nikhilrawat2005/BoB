@@ -8,6 +8,7 @@ import {
   StyleSheet,
   ActivityIndicator,
   KeyboardAvoidingView,
+  Keyboard,
   Platform,
   Modal,
   Image,
@@ -50,7 +51,30 @@ export default function ChatScreen({ route, navigation }: any) {
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
   const listRef = useRef<FlatList>(null);
+  const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const scheduleScrollToEnd = useCallback((delay: number) => {
+    if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
+    scrollTimerRef.current = setTimeout(() => {
+      scrollTimerRef.current = null;
+      listRef.current?.scrollToEnd({ animated: true });
+    }, delay);
+  }, []);
+
+  useEffect(() => {
+    const showSub = Keyboard.addListener('keyboardDidShow', () => setKeyboardVisible(true));
+    const hideSub = Keyboard.addListener('keyboardDidHide', () => setKeyboardVisible(false));
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+      if (scrollTimerRef.current) {
+        clearTimeout(scrollTimerRef.current);
+        scrollTimerRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     navigation.setOptions({
@@ -84,7 +108,7 @@ export default function ChatScreen({ route, navigation }: any) {
 
     const userMsg: Message = { role: 'user', content: text };
     setMessages((prev) => [...prev, userMsg]);
-    setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 80);
+    scheduleScrollToEnd(80);
 
     try {
       const res = await sendMessage(sessionId, text, selectedModel || undefined, persona);
@@ -102,7 +126,7 @@ export default function ChatScreen({ route, navigation }: any) {
       ]);
     } finally {
       setSending(false);
-      setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 100);
+      scheduleScrollToEnd(100);
     }
   }
 
@@ -111,7 +135,7 @@ export default function ChatScreen({ route, navigation }: any) {
   return (
     <KeyboardAvoidingView
       style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       keyboardVerticalOffset={Platform.OS === 'ios' ? 88 : 0}
     >
       {/* 1. Model & Persona Bar */}
@@ -143,11 +167,12 @@ export default function ChatScreen({ route, navigation }: any) {
       ) : (
         <FlatList
           ref={listRef}
+          style={{ flex: 1 }}
           data={messages}
-          keyExtractor={(item, index) => item.id || `chat-msg-${item.timestamp || item.createdAt || index}`}
+          keyExtractor={(item, index) => item.id || `chat-msg-${item.timestamp || item.createdAt || index}-${index}`}
           contentContainerStyle={[
             styles.messagesList,
-            { paddingBottom: insets.bottom + 80 },
+            { paddingBottom: 16 },
           ]}
           onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: false })}
           ListEmptyComponent={
@@ -208,7 +233,7 @@ export default function ChatScreen({ route, navigation }: any) {
         style={[
           styles.inputContainer,
           {
-            paddingBottom: Math.max(insets.bottom, 12),
+            paddingBottom: keyboardVisible ? 8 : Math.max(insets.bottom, 12),
             paddingLeft: insets.left + 12,
             paddingRight: insets.right + 12,
           },
@@ -366,10 +391,6 @@ const styles = StyleSheet.create({
   userMsgText: { color: '#f8fafc' },
   assistantMsgText: { color: '#e2e8f0' },
   inputContainer: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
     backgroundColor: '#040508',
     paddingTop: 6,
   },

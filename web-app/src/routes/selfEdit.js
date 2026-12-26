@@ -63,9 +63,9 @@ router.post('/propose', requireAuth, async (req, res) => {
 // POST /api/self-edit/run — Bob reviews the codebase and proposes edits (manual by default)
 router.post('/run', requireAuth, async (req, res) => {
   try {
-    const autoApply = Boolean(req.body.autoApply);
-    res.json({ started: true });
-    se.runSelfReview(req.userId, { autoApply }).catch(err => console.error('Self-review error:', err.message));
+    const autoApply = Boolean(req.body?.autoApply);
+    const result = await se.runSelfReview(req.userId, { autoApply });
+    res.json({ started: true, ...result });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -74,6 +74,8 @@ router.post('/run', requireAuth, async (req, res) => {
 // POST /api/self-edit/:id/approve — approve a manual edit (then apply separately)
 router.post('/:id/approve', requireAuth, async (req, res) => {
   try {
+    const existing = await se.getEdit(req.userId, req.params.id);
+    if (!existing) return res.status(404).json({ error: 'Edit not found' });
     const edit = await se.setStatus(req.userId, req.params.id, 'approved');
     if (!edit) return res.status(404).json({ error: 'Edit not found' });
     res.json({ edit });
@@ -85,6 +87,8 @@ router.post('/:id/approve', requireAuth, async (req, res) => {
 // POST /api/self-edit/:id/reject
 router.post('/:id/reject', requireAuth, async (req, res) => {
   try {
+    const existing = await se.getEdit(req.userId, req.params.id);
+    if (!existing) return res.status(404).json({ error: 'Edit not found' });
     const edit = await se.setStatus(req.userId, req.params.id, 'rejected');
     if (!edit) return res.status(404).json({ error: 'Edit not found' });
     res.json({ edit });
