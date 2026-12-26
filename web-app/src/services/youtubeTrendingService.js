@@ -63,8 +63,8 @@ function isAllowedPodcastOrGamingVideo(video = {}) {
   const hay = `${video.channelTitle || ''} ${video.title || ''} ${video.description || ''}`;
   const lower = hay.toLowerCase();
   const hasHindiScript = /[\u0900-\u097F]/.test(hay);
-  const hasHindiPodcastSignal = /\b(hindi|hinglish|india|indian|bharat|desi|pod|podcast|interview|unplugged|samdish|beerbiceps|shamani|dostcast|vaad|chavda|mensxp)\b/i.test(lower);
-  const hasPodcastForm = /\b(podcast|interview|conversation|episode|ep\.?\s*\d+|ft\.?|unfiltered|show|talk)\b/i.test(lower);
+  const hasHindiPodcastSignal = /\b(hindi|hinglish|india|indian|bharat|desi|bhojpuri|punjabi|marathi|urdu|unplugged|samdish|beerbiceps|shamani|dostcast|vaad|chavda|mensxp|realhit|lallantop|prakhar)\b/i.test(lower);
+  const hasPodcastForm = /\b(podcast|interview|conversation|episode|ep\.?\s*\d+|ft\.?|unfiltered|show|talk|clips?)\b/i.test(lower);
   return hasHindiScript || (hasHindiPodcastSignal && hasPodcastForm);
 }
 

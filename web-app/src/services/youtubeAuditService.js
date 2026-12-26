@@ -94,10 +94,14 @@ async function auditRecentUploads(userId) {
     .limit(80)
     .get();
 
+  const nowMs = Date.now();
   const uploadedJobs = [];
   snap.forEach((doc) => {
     const d = doc.data();
-    if (d?.youtubeVideoId) uploadedJobs.push(d);
+    if (!d?.youtubeVideoId) return;
+    // Skip pre-scheduled Shorts that have not gone public yet (0 views by design)
+    if (d.scheduledPublishAt && new Date(d.scheduledPublishAt).getTime() > nowMs) return;
+    uploadedJobs.push(d);
   });
 
   if (uploadedJobs.length === 0) {

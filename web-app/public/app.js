@@ -11297,7 +11297,14 @@ function renderStudioClips(clips) {
   }
   el.innerHTML = clips.map((j) => {
     const status = String(j.status || 'queued');
-    const statusClass = status === 'rendered' ? 'clips_ready' : (status === 'uploaded' || status === 'done') ? 'clips_ready' : status === 'error' ? 'error' : 'clipping';
+    const isSchedFuture = Boolean(j.scheduledPublishAt && new Date(j.scheduledPublishAt).getTime() > Date.now());
+    const statusClass = status === 'rendered'
+      ? 'clips_ready'
+      : isSchedFuture
+        ? 'clipping'
+        : (status === 'uploaded' || status === 'done')
+          ? 'clips_ready'
+          : status === 'error' ? 'error' : 'clipping';
     const thumb = j.posterUrl
       ? `<img src="${escHtml(j.posterUrl)}" alt="" loading="lazy" />`
       : j.clipVideoUrl
@@ -11308,11 +11315,13 @@ function renderStudioClips(clips) {
     const comments = Number(j.audit?.comments || 0);
     const statusLabel = status === 'rendered'
       ? 'ready'
-      : (status === 'uploaded' || status === 'done')
-        ? 'uploaded'
-        : ['running', 'queued', 'rendering'].includes(status) && j.progress?.phase
-          ? `phase ${j.progress.phase}/5`
-          : status.replace(/_/g, ' ');
+      : isSchedFuture
+        ? (j.scheduleSlotLabel ? `YT ${j.scheduleSlotLabel.replace(' IST', '')}` : 'scheduled')
+        : (status === 'uploaded' || status === 'done')
+          ? 'uploaded'
+          : ['running', 'queued', 'rendering'].includes(status) && j.progress?.phase
+            ? `phase ${j.progress.phase}/5`
+            : status.replace(/_/g, ' ');
     const actionEl = j.youtubeUrl && sanitizeHref(j.youtubeUrl) !== '#'
       ? `<a href="${escHtml(sanitizeHref(j.youtubeUrl))}" target="_blank" rel="noopener noreferrer">YouTube ↗</a>`
       : status === 'rendered'

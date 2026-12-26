@@ -94,6 +94,31 @@ async function recoverStaleClipJobs(userId, jobs = []) {
   const nowMs = Date.now();
   let recovered = 0;
   for (const job of jobs) {
+    if (job.status === 'uploading' && !job.youtubeVideoId) {
+      const upHeartbeatMs = toMs(job.updatedAt || job.startedAt || job.createdAt);
+      if (upHeartbeatMs && (nowMs - upHeartbeatMs) > 10 * MINUTE_MS) {
+        if (job.clipVideoUrl) {
+          job.status = 'rendered';
+          job.error = null;
+          job.progress = { phase: 5, label: 'Upload timed out — clip preserved in ready queue', done: 5, total: 5 };
+          if (db && userId && job.jobId) {
+            await db.collection('users').doc(userId).collection('clipJobs').doc(job.jobId).set({
+              status: 'rendered',
+              error: null,
+              updatedAt: new Date(nowMs).toISOString(),
+              progress: job.progress,
+            }, { merge: true }).catch(() => {});
+          }
+        } else {
+          const msg = 'Upload timed out (>10m) — click Retry to re-render.';
+          job.status = 'error';
+          job.error = msg;
+          await clipService.markClipJobStaleError(userId, job.jobId, msg).catch(() => {});
+        }
+        recovered += 1;
+      }
+      continue;
+    }
     if (!['queued', 'running', 'rendering'].includes(job.status)) continue;
     const heartbeatMs = toMs(job.updatedAt || job.startedAt || job.createdAt);
     if (!heartbeatMs || (nowMs - heartbeatMs) <= STALE_CLIP_JOB_MS) continue;
@@ -1305,8 +1330,8 @@ async function runLoopTick(userId, baseUrl, opts = {}) {
         state.status = 'uploading';
         state.step = 'uploading';
         state.stepLabel = `Cookies expired (clip making paused) · ${ready.length} stored clips uploading on schedule`;
-        state.nextActionAt = Math.max(startMs, next.at);
-        state.nextActionLabel = nowMs < startMs ? `Uploads start at ${formatIstTime(startMs)} IST` : next.label;
+        state.nextActionAt = next.preSchedule ? next.at : Math.max(startMs, next.at);
+        state.nextActionLabel = next.preSchedule ? next.label : (nowMs < startMs ? `Uploads start at ${formatIstTime(startMs)} IST` : next.label);
       } else {
         state.status = 'waiting';
         state.step = 'waiting';
@@ -1875,8 +1900,12 @@ async function getOverview(userId, opts = {}) {
     generatedCount: todayJobs.length,
     uploadedCount: uploadsToday,
     failedCount: videos.filter((v) => v.status === 'skipped' || v.status === 'error').length,
-    nextActionAt: state.enabled ? (state.nextActionAt || effectiveNextUploadAt) : null,
-    nextActionLabel: state.enabled ? (state.nextActionLabel || effectiveNextUploadLabel) : 'Loop is paused',
+    nextActionAt: state.enabled
+      ? (next.preSchedule && ready.length > 0 ? Date.now() : (state.nextActionAt || effectiveNextUploadAt))
+      : null,
+    nextActionLabel: state.enabled
+      ? (next.preSchedule && ready.length > 0 ? next.label : (state.nextActionLabel || effectiveNextUploadLabel))
+      : 'Loop is paused',
   };
 
   const overviewPayload = {
@@ -1933,7 +1962,7 @@ async function getOverview(userId, opts = {}) {
       .slice(0, 12),
     recentClips: Array.from(
       new Map(
-        [...todayJobs, ...ready, ...todayUploadedJobs, ...queuedJobs, ...renderingJobs]
+        [...todayJobs, ...ready, ...todayUploadedJobs, ...queuedJobs, ...renderingJobs, ...errorJobs.slice(0, 6)]
           .map((j) => [j.jobId, j])
       ).values()
     )
