@@ -199,7 +199,7 @@ function userCols(userId) {
 /**
  * Plan node mapping & cross-links against existing Mind Map nodes using LLM.
  */
-async function planGraphMerge(existingNodes, { structured, externalResources, author, caption }) {
+async function planGraphMerge(existingNodes, { structured, externalResources, author, caption, sourceType = 'reel' }) {
   const nodeIndex = existingNodes.slice(0, 120).map((n) => ({
     id: n.id,
     label: n.label,
@@ -207,28 +207,31 @@ async function planGraphMerge(existingNodes, { structured, externalResources, au
     aliases: (n.aliases || []).slice(0, 5),
   }));
 
+  const isRepoSource = sourceType === 'github';
+  const sourceLabel = isRepoSource ? 'GitHub Repository' : 'Reel';
+
   const prompt = `You are the Knowledge Graph Architect for an Obsidian-style personal learning "Reel Web" Mind Map.
-Map this newly ingested Reel into existing nodes whenever they match conceptually (e.g., if "Frontend", "Resume", "Books", or "React" already exists, REUSE its exact existingNodeId!). Create new category/topic nodes organically based on whatever the reel is ACTUALLY about — there are NO predefined domains.
+Map this newly ingested ${sourceLabel} into existing nodes whenever they match conceptually (e.g., if "Frontend", "Resume", "Books", "AI Agents", or "React" already exists, REUSE its exact existingNodeId!). Create new category/topic nodes organically based on whatever the ${sourceLabel.toLowerCase()} is ACTUALLY about — there are NO predefined domains.
 
 CRITICAL DATA ISOLATION RULE:
-If a reel introduces 2 or 3 distinct tools/topics (e.g. "DeepSeek V3", "CodeGeeX", and "ChatDev"), DO NOT copy the same points, code, or links into all 3 nodes!
+If a ${sourceLabel.toLowerCase()} introduces 2 or 3 distinct tools/topics (e.g. "DeepSeek V3", "CodeGeeX", and "ChatDev"), DO NOT copy the same points, code, or links into all 3 nodes!
 Each node must ONLY get:
-1) A brief 1-sentence context of the reel, PLUS
+1) A brief 1-sentence context of the ${sourceLabel.toLowerCase()}, PLUS
 2) The specific insights, takeaways, steps, code snippets, and GitHub/website URLs that belong EXCLUSIVELY to THAT node!
 
 EXISTING NODES IN GRAPH:
 ${JSON.stringify(nodeIndex)}
 
-NEW REEL KNOWLEDGE:
+NEW ${sourceLabel.toUpperCase()} KNOWLEDGE:
 Title: ${structured.title}
-Creator: ${author ? '@' + author : 'unknown'}
+${isRepoSource ? 'Source' : 'Creator'}: ${author ? (isRepoSource ? author : '@' + author) : 'unknown'}
 Overview: ${structured.summary}
 Detailed Guide: ${String(structured.detailedGuide || '').slice(0, 3500)}
 All Key Takeaways (${(structured.keyTakeaways || []).length}): ${JSON.stringify(structured.keyTakeaways)}
 Tools Mentioned: ${JSON.stringify(structured.mentionedTools)}
 Code Snippets: ${JSON.stringify(structured.codeSnippets)}
 Enriched Repos/Websites: ${JSON.stringify(externalResources.map((r) => ({ title: r.title, url: r.url, summary: r.summary })))}
-Caption Excerpt: ${String(caption || '').slice(0, 1200)}
+${isRepoSource ? 'Repository Context Excerpt' : 'Caption Excerpt'}: ${String(caption || '').slice(0, 1200)}
 
 Return STRICT JSON:
 {
@@ -383,9 +386,10 @@ async function mergeReelIntoGraph(userId, rawReel, enrichedData) {
   const { structured, externalResources = [] } = enrichedData;
   const now = new Date().toISOString();
 
-  // Source ID deterministic by shortcode so reprocessing updates cleanly
+  // Source ID deterministic by shortcode (or explicit sourceId for GitHub repos) so reprocessing updates cleanly
   const sourceKey = rawReel.shortcode || crypto.createHash('sha1').update(rawReel.url || String(Date.now())).digest('hex').slice(0, 12);
-  const sourceId = `reel_${sourceKey}`;
+  const sourceId = rawReel.sourceId || `reel_${sourceKey}`;
+  const sourceType = rawReel.sourceType || (String(sourceId).startsWith('gh_') ? 'github' : 'reel');
 
   // Load existing nodes
   const existingSnap = await cols.nodes.get();
@@ -398,6 +402,7 @@ async function mergeReelIntoGraph(userId, rawReel, enrichedData) {
     externalResources,
     author: rawReel.author,
     caption: rawReel.caption,
+    sourceType,
   });
 
   // Resolve or create parent domain node + topic nodes
@@ -498,6 +503,7 @@ async function mergeReelIntoGraph(userId, rawReel, enrichedData) {
 
   // Persist ReelSource (zero video/audio binaries — text & references only)
   const sourceBaseDoc = {
+    sourceType,
     url: rawReel.url,
     shortcode: sourceKey,
     author: rawReel.author || '',
@@ -704,6 +710,7 @@ async function getGraph(userId) {
       const data = d.data();
       return {
         id: d.id,
+        sourceType: data.sourceType || (String(d.id).startsWith('gh_') ? 'github' : 'reel'),
         url: data.url,
         shortcode: data.shortcode,
         title: data.title,
@@ -1253,6 +1260,8 @@ async function reprocessSavedSource(userId, sourceId, enrichFn) {
   });
 
   return await mergeReelIntoGraph(userId, {
+    sourceId,
+    sourceType: s.sourceType || (String(sourceId).startsWith('gh_') ? 'github' : 'reel'),
     url: s.url,
     shortcode: s.shortcode,
     author: s.author || '',
@@ -1331,6 +1340,8 @@ async function reprocessBatchSources(userId, sourceIds = [], enrichFn, { concurr
     }
     try {
       const merged = await mergeReelIntoGraph(userId, {
+        sourceId: entry.id,
+        sourceType: entry.s.sourceType || (String(entry.id).startsWith('gh_') ? 'github' : 'reel'),
         url: entry.s.url,
         shortcode: entry.s.shortcode,
         author: entry.s.author || '',
@@ -1354,6 +1365,82 @@ async function reprocessBatchSources(userId, sourceIds = [], enrichFn, { concurr
   };
 }
 
+/**
+ * Check if a GitHub repository (owner/repo) is already present in the user's Mind Map
+ * either as a standalone ingested source OR inside any live node's resources.
+ * Cleans up orphaned gh_* source docs if their linked nodes were previously deleted.
+ */
+async function findExistingGithubRepoInGraph(userId, owner, repo) {
+  const cols = userCols(userId);
+  const cleanOwner = String(owner || '').trim().toLowerCase();
+  const cleanRepo = String(repo || '').trim().replace(/\.git$/i, '').toLowerCase();
+  if (!cleanOwner || !cleanRepo) return { exists: false };
+
+  const targetKey = `github:${cleanOwner}/${cleanRepo}`;
+  const sourceId = `gh_${cleanOwner.replace(/[^a-z0-9._-]/g, '_')}__${cleanRepo.replace(/[^a-z0-9._-]/g, '_')}`;
+
+  const [nodesSnap, sourcesSnap] = await Promise.all([
+    cols.nodes.get(),
+    cols.sources.get(),
+  ]);
+
+  const liveNodes = nodesSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  const liveNodeMap = new Map(liveNodes.map((n) => [n.id, n]));
+
+  // 1. Check live nodes first (prefer non-hub child topic node over hub)
+  const orderedNodes = [
+    ...liveNodes.filter((n) => !n.isDomainHub),
+    ...liveNodes.filter((n) => n.isDomainHub),
+  ];
+  for (const node of orderedNodes) {
+    for (const r of (node.resources || [])) {
+      if (normalizeResourceKey(r?.url) === targetKey) {
+        return {
+          exists: true,
+          reason: 'already_in_node',
+          sourceId,
+          matchedNodeId: node.id,
+          matchedNodeLabel: node.label,
+          domain: node.domain || 'general',
+          title: r.title || `${owner}/${repo}`,
+          url: r.url || `https://github.com/${owner}/${repo}`,
+        };
+      }
+    }
+  }
+
+  // 2. Check reelSources (standalone repo source or source externalResources)
+  for (const doc of sourcesSnap.docs) {
+    const data = doc.data() || {};
+    const isMatch =
+      doc.id === sourceId ||
+      normalizeResourceKey(data.url) === targetKey ||
+      (data.externalResources || []).some((r) => normalizeResourceKey(r?.url) === targetKey);
+    if (!isMatch) continue;
+
+    const liveLinked = (data.linkedNodeIds || []).map((nid) => liveNodeMap.get(nid)).filter(Boolean);
+    if (liveLinked.length > 0) {
+      const primary = liveLinked.find((n) => !n.isDomainHub) || liveLinked[0];
+      return {
+        exists: true,
+        reason: 'already_in_sources',
+        sourceId: doc.id,
+        matchedNodeId: primary.id,
+        matchedNodeLabel: primary.label,
+        domain: primary.domain || 'general',
+        title: data.title || `${owner}/${repo}`,
+        url: data.url || `https://github.com/${owner}/${repo}`,
+      };
+    }
+
+    if (doc.id === sourceId) {
+      await cols.sources.doc(doc.id).delete().catch(() => {});
+    }
+  }
+
+  return { exists: false, sourceId, targetKey };
+}
+
 module.exports = {
   slugifyTopic,
   normalizeDomain,
@@ -1362,6 +1449,7 @@ module.exports = {
   unwrapChatMarkdown,
   dedupeStrings,
   dedupeResources,
+  findExistingGithubRepoInGraph,
   mergeReelIntoGraph,
   getGraph,
   getNodeDetail,

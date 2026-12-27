@@ -318,8 +318,9 @@ export default function ReelWebScreen({ route }: any) {
       setOptimisticJobs([]);
       clearCache('hq_summary');
       const jobs = res.jobs || [];
+      const repoResults = res.repoResults || [];
       const skipped = jobs.filter((j) => j.skippedDuplicate);
-      if (skipped.length > 0 && skipped.length === jobs.length) {
+      if (skipped.length > 0 && skipped.length === jobs.length && repoResults.length === 0) {
         const inQueue = skipped.filter((s) => s.reason === 'already_in_queue');
         if (inQueue.length === skipped.length) {
           Alert.alert(
@@ -332,11 +333,33 @@ export default function ReelWebScreen({ route }: any) {
             `Already mapped: ${skipped.map((s) => s.title || s.shortcode).join(', ')}. Toggle "Reprocess" to re-run.`
           );
         }
-      } else if (skipped.length > 0) {
+      } else if (skipped.length > 0 && jobs.length > 0) {
         Alert.alert(
           'Queued with Skips',
           `Added ${jobs.length - skipped.length} reel(s); skipped ${skipped.length} duplicate(s).`
         );
+      }
+
+      if (repoResults.length > 0) {
+        const addedRepos = repoResults.filter((r) => r.status === 'added');
+        const dupRepos = repoResults.filter((r) => r.status === 'duplicate');
+        const errRepos = repoResults.filter((r) => r.status === 'error');
+        const parts: string[] = [];
+        if (addedRepos.length) {
+          parts.push(addedRepos.map((r) => `Added ${r.repo} -> "${r.primaryNodeLabel || 'Mind Map'}"`).join('\n'));
+        }
+        if (dupRepos.length) {
+          parts.push(dupRepos.map((r) => `${r.repo}: ${r.message || 'Already present in Mind Map.'}`).join('\n'));
+        }
+        if (errRepos.length) {
+          parts.push(errRepos.map((r) => `${r.repo}: ${r.error}`).join('\n'));
+        }
+        if (parts.length) {
+          Alert.alert(
+            dupRepos.length && !addedRepos.length ? 'Already in Mind Map' : 'GitHub Repo Update',
+            parts.join('\n\n')
+          );
+        }
       }
       await loadGraph();
     } catch (err: any) {
@@ -638,12 +661,12 @@ export default function ReelWebScreen({ route }: any) {
 
         {/* 2. Stock Queue Ingest Bar */}
         <View style={styles.ingestCard}>
-          <Text style={styles.ingestTitle}>Add Instagram Tech Reels</Text>
+          <Text style={styles.ingestTitle}>Add Reels or GitHub Repos</Text>
           <TextInput
             style={styles.urlInput}
             value={urlInput}
             onChangeText={setUrlInput}
-            placeholder="Paste one or more Instagram Reel URLs..."
+            placeholder="Paste Instagram Reel URL(s) or GitHub Repo URL(s) (github.com/owner/repo)..."
             placeholderTextColor="#475569"
             autoCapitalize="none"
             autoCorrect={false}

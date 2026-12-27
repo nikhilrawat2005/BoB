@@ -9536,19 +9536,51 @@ async function submitReelUrls() {
       body: JSON.stringify({ urls: raw, force }),
     });
     if (input) input.value = '';
-    const skipped = (res.jobs || []).filter((j) => j.skippedDuplicate);
-    if (skipped.length && skipped.length === (res.jobs || []).length) {
-      const inQueue = skipped.filter((s) => s.reason === 'already_in_queue');
-      if (inQueue.length === skipped.length) {
+    const jobs = res.jobs || [];
+    const repoResults = res.repoResults || [];
+
+    const skippedReels = jobs.filter((j) => j.skippedDuplicate);
+    if (skippedReels.length && skippedReels.length === jobs.length && repoResults.length === 0) {
+      const inQueue = skippedReels.filter((s) => s.reason === 'already_in_queue');
+      if (inQueue.length === skippedReels.length) {
         alert(`Already queued in stock: ${inQueue.map((s) => s.shortcode).join(', ')}`);
       } else {
-        alert(`Already in Mind Map: ${skipped.map((s) => s.title).join(', ')}. Check "Reprocess" to re-run.`);
+        alert(`Already in Mind Map: ${skippedReels.map((s) => s.title).join(', ')}. Check "Reprocess" to re-run.`);
       }
     }
+
+    if (repoResults.length > 0) {
+      const addedRepos = repoResults.filter((r) => r.status === 'added');
+      const dupRepos = repoResults.filter((r) => r.status === 'duplicate');
+      const errRepos = repoResults.filter((r) => r.status === 'error');
+      const msgs = [];
+      if (addedRepos.length) {
+        msgs.push(addedRepos.map((r) => `Added ${r.repo} -> "${r.primaryNodeLabel || 'Mind Map'}"`).join('\n'));
+      }
+      if (dupRepos.length) {
+        msgs.push(dupRepos.map((r) => `${r.repo}: ${r.message} (Check "Reprocess" to re-analyze)`).join('\n'));
+      }
+      if (errRepos.length) {
+        msgs.push(errRepos.map((r) => `${r.repo} failed: ${r.error}`).join('\n'));
+      }
+      if (msgs.length) alert(msgs.join('\n\n'));
+    }
+
     await loadReelWebGraph();
-    startReelJobsPolling();
+    if (jobs.some((j) => !j.skippedDuplicate)) {
+      startReelJobsPolling();
+    }
+    const firstAddedRepo = repoResults.find((r) => r.status === 'added' && r.primaryNodeId);
+    if (firstAddedRepo && typeof openReelNodeInspector === 'function') {
+      openReelNodeInspector(firstAddedRepo.primaryNodeId);
+    } else {
+      const firstDupRepo = repoResults.find((r) => r.status === 'duplicate' && r.matchedNodeId);
+      if (firstDupRepo && typeof openReelNodeInspector === 'function') {
+        openReelNodeInspector(firstDupRepo.matchedNodeId);
+      }
+    }
   } catch (err) {
-    alert('Could not queue reel(s): ' + err.message);
+    alert('Could not process URL(s): ' + err.message);
   } finally {
     btn.disabled = false;
   }

@@ -14,6 +14,7 @@ const reelKeyRouter = require('./reelKeyRouter');
 const instagramService = require('./instagramService');
 const reelEnrichment = require('./reelEnrichmentService');
 const reelGraph = require('./reelGraphService');
+const repoService = require('./repoService');
 
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN || '';
 const GITHUB_REPO = process.env.GITHUB_REPO || 'nikhilrawat2005/BoB';
@@ -793,8 +794,250 @@ async function maybeRecoverAndPump(userId, jobs = [], baseUrl = '') {
   return null;
 }
 
+const GITHUB_NON_REPO_OWNERS = new Set([
+  'features', 'topics', 'explore', 'sponsors', 'settings', 'orgs', 'users',
+  'marketplace', 'trending', 'collections', 'events', 'about', 'pricing', 'security',
+  'login', 'signup', 'notifications', 'issues', 'pulls', 'search',
+]);
+
+function parseGithubReposInput(input, { allowBareSlug = false } = {}) {
+  const rawList = Array.isArray(input)
+    ? input
+    : String(input || '').split(/[\s,]+/);
+
+  const seen = new Set();
+  const repos = [];
+
+  for (const rawItem of rawList) {
+    const token = String(rawItem || '').trim().replace(/[.,;:!?"')>\]}]+$/g, '');
+    if (!token) continue;
+
+    let owner = '';
+    let repo = '';
+    const urlMatch = token.match(/^(?:https?:\/\/)?(?:www\.)?github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)/i);
+    if (urlMatch) {
+      owner = urlMatch[1];
+      repo = urlMatch[2].replace(/\.git$/i, '');
+    } else if (allowBareSlug && !token.includes('://') && /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(token)) {
+      const parts = token.split('/');
+      owner = parts[0];
+      repo = parts[1].replace(/\.git$/i, '');
+    }
+
+    if (!owner || !repo) continue;
+    if (GITHUB_NON_REPO_OWNERS.has(owner.toLowerCase())) continue;
+
+    const key = `${owner.toLowerCase()}/${repo.toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    repos.push({
+      owner,
+      repo,
+      fullName: `${owner}/${repo}`,
+      url: `https://github.com/${owner}/${repo}`,
+    });
+  }
+
+  return repos;
+}
+
+async function extractGithubRepoKnowledge(analysis, canonicalUrl) {
+  const repoInfo = analysis.repo || {};
+  const fallbackTitle = `${repoInfo.fullName || 'GitHub Repo'}${repoInfo.language ? ` (${repoInfo.language})` : ''}`;
+  const fallbackSummary = repoInfo.description || `Open-source ${repoInfo.language || 'software'} repository ${repoInfo.fullName}.`;
+
+  const prompt = `Analyze this GitHub repository for a developer's Obsidian-style Knowledge Graph ("Reel Web").
+Extract structured, practical engineering knowledge based ONLY on the repository metadata, README, and source files below.
+
+REPO: ${repoInfo.fullName}
+URL: ${canonicalUrl}
+LANGUAGE: ${repoInfo.language || 'unknown'}
+STARS: ${repoInfo.stars || 0} | FORKS: ${repoInfo.forks || 0}
+DESCRIPTION: ${repoInfo.description || 'none'}
+
+REPOSITORY CONTEXT:
+${String(analysis.context || '').slice(0, 14000)}
+
+Return STRICT JSON:
+{
+  "title": "Concise descriptive title (e.g. 'RepoName: What it does' under 60 chars)",
+  "summary": "2-3 crisp sentences explaining what this repo builds, how it works, and who/when to use it.",
+  "detailedGuide": "Clean Markdown guide with ### subheadings covering Architecture/How It Works, Key Features, and Quick Setup/Usage.",
+  "keyTakeaways": ["4 to 8 concrete technical insights, capabilities, or stack choices"],
+  "codeSnippets": [{ "label": "Install / Run / Usage", "language": "bash|js|py|ts|text", "code": "exact command or snippet from README" }],
+  "mentionedTools": ["key frameworks, libraries, APIs, or protocols used in this repo"],
+  "setupHint": "1-line quick install/run command if present (e.g. npm i ..., pip install ..., docker compose up)"
+}`;
+
+  try {
+    const res = await reelKeyRouter.callReelLLM('extract', {
+      role: 'research',
+      messages: [
+        { role: 'system', content: 'Return valid JSON only.' },
+        { role: 'user', content: prompt },
+      ],
+      temperature: 0.15,
+      max_tokens: 2200,
+      timeoutMs: 25000,
+    });
+    const cleaned = String(res.text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
+    const s = cleaned.indexOf('{');
+    const e = cleaned.lastIndexOf('}');
+    if (s !== -1 && e > s) {
+      const parsed = JSON.parse(cleaned.slice(s, e + 1));
+      if (parsed && (parsed.title || parsed.summary)) {
+        return {
+          title: String(parsed.title || fallbackTitle).slice(0, 120),
+          summary: String(parsed.summary || fallbackSummary).slice(0, 1200),
+          detailedGuide: String(parsed.detailedGuide || parsed.summary || fallbackSummary).slice(0, 8000),
+          keyTakeaways: Array.isArray(parsed.keyTakeaways) ? parsed.keyTakeaways.slice(0, 12) : [],
+          codeSnippets: Array.isArray(parsed.codeSnippets) ? parsed.codeSnippets.slice(0, 6) : [],
+          mentionedTools: Array.isArray(parsed.mentionedTools) ? parsed.mentionedTools.slice(0, 12) : [repoInfo.language].filter(Boolean),
+          setupHint: String(parsed.setupHint || '').slice(0, 200),
+        };
+      }
+    }
+  } catch (err) {
+    console.warn(`[reelWebService] extractGithubRepoKnowledge fallback for ${repoInfo.fullName}:`, err.message);
+  }
+
+  return {
+    title: fallbackTitle,
+    summary: fallbackSummary,
+    detailedGuide: `### ${repoInfo.fullName}\n${fallbackSummary}\n\n- **Primary Language:** ${repoInfo.language || 'n/a'}\n- **Files Read:** ${analysis.readCount || 0} of ${analysis.stats?.fileCount || 0}\n- **Top Directories:** ${analysis.stats?.topDirs || 'n/a'}`,
+    keyTakeaways: [
+      repoInfo.description ? `Purpose: ${repoInfo.description}` : null,
+      repoInfo.language ? `Built with ${repoInfo.language}` : null,
+      analysis.stats?.topDirs ? `Structure: ${analysis.stats.topDirs}` : null,
+    ].filter(Boolean),
+    codeSnippets: [],
+    mentionedTools: [repoInfo.language].filter(Boolean),
+    setupHint: '',
+  };
+}
+
+async function ingestSingleGithubRepo(userId, item, { force = false } = {}) {
+  const { owner, repo, url } = item;
+  if (!force) {
+    const existing = await reelGraph.findExistingGithubRepoInGraph(userId, owner, repo);
+    if (existing.exists) {
+      return {
+        type: 'github',
+        repo: `${owner}/${repo}`,
+        url: existing.url || url,
+        status: 'duplicate',
+        skippedDuplicate: true,
+        reason: existing.reason,
+        sourceId: existing.sourceId,
+        matchedNodeId: existing.matchedNodeId,
+        matchedNodeLabel: existing.matchedNodeLabel,
+        domain: existing.domain,
+        title: existing.title,
+        message: `Already present in Mind Map${existing.matchedNodeLabel ? ` under "${existing.matchedNodeLabel}"` : ''}.`,
+      };
+    }
+  }
+
+  const analysis = await repoService.analyzeRepo(url);
+  if (!analysis || analysis.status !== 'ok') {
+    return {
+      type: 'github',
+      repo: `${owner}/${repo}`,
+      url,
+      status: 'error',
+      error: analysis?.message || `Could not read GitHub repo "${owner}/${repo}".`,
+    };
+  }
+
+  const fullName = analysis.repo.fullName || `${owner}/${repo}`;
+  const canonicalUrl = `https://github.com/${fullName}`;
+  const [cleanOwner, cleanRepo] = fullName.toLowerCase().split('/');
+  const sourceId = `gh_${cleanOwner.replace(/[^a-z0-9._-]/g, '_')}__${cleanRepo.replace(/[^a-z0-9._-]/g, '_')}`;
+
+  const structured = await extractGithubRepoKnowledge(analysis, canonicalUrl);
+  const externalResources = [
+    {
+      type: 'github',
+      title: fullName,
+      url: canonicalUrl,
+      summary: structured.summary || analysis.repo.description || '',
+      stars: Number(analysis.repo.stars) || 0,
+      language: analysis.repo.language || '',
+      setupHint: structured.setupHint || '',
+    },
+  ];
+
+  const merged = await reelGraph.mergeReelIntoGraph(
+    userId,
+    {
+      sourceId,
+      sourceType: 'github',
+      url: canonicalUrl,
+      shortcode: `gh:${fullName}`,
+      author: analysis.repo.fullName.split('/')[0] || owner,
+      caption: analysis.repo.description || '',
+      transcript: String(analysis.context || '').slice(0, 8000),
+      frameAnalyses: [],
+      extractMethod: 'github_repo_api',
+      frameCount: 0,
+    },
+    { structured, externalResources }
+  );
+
+  const affectedNodes = merged.affectedNodes || [];
+  const primaryNode = affectedNodes.find((n) => !n.isDomainHub) || affectedNodes[0] || null;
+
+  return {
+    type: 'github',
+    repo: fullName,
+    url: canonicalUrl,
+    status: 'added',
+    sourceId: merged.sourceId,
+    linkedNodeIds: merged.linkedNodeIds || [],
+    topicLabels: affectedNodes.map((n) => n.label),
+    primaryNodeId: primaryNode?.id || null,
+    primaryNodeLabel: primaryNode?.label || 'Mind Map',
+    title: structured.title,
+    stars: Number(analysis.repo.stars) || 0,
+    language: analysis.repo.language || '',
+    message: primaryNode
+      ? `Added "${fullName}" to "${primaryNode.label}".`
+      : `Stored "${fullName}" in Mind Map.`,
+  };
+}
+
+async function ingestGithubRepos(userId, input, { force = false, allowBareSlug = true } = {}) {
+  const repos = parseGithubReposInput(input, { allowBareSlug });
+  if (repos.length === 0) {
+    throw new Error('Koi valid GitHub repository URL nahi mila (e.g. https://github.com/owner/repo).');
+  }
+  if (repos.length > 15) {
+    throw new Error('Ek baar me max 15 GitHub repos add kar sakte ho.');
+  }
+
+  const results = [];
+  for (const item of repos) {
+    try {
+      const res = await ingestSingleGithubRepo(userId, item, { force });
+      results.push(res);
+    } catch (err) {
+      results.push({
+        type: 'github',
+        repo: item.fullName,
+        url: item.url,
+        status: 'error',
+        error: err.message || 'GitHub repo ingestion failed',
+      });
+    }
+  }
+  return results;
+}
+
 module.exports = {
   enqueueReels,
+  ingestGithubRepos,
+  parseGithubReposInput,
   pumpReelQueue,
   pumpAllUsersQueues,
   maybeRecoverAndPump,

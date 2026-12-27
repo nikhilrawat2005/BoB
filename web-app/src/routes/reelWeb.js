@@ -71,17 +71,57 @@ router.post('/webhook', async (req, res) => {
 });
 
 // POST /api/reel-web/ingest  { url?, urls?, force? }
+// Supports Instagram Reel URLs, GitHub Repo URLs (or bare owner/repo), or a mix of both.
 router.post('/ingest', requireAuth, async (req, res) => {
   try {
     const input = req.body?.urls || req.body?.url;
     if (!input) {
-      return res.status(400).json({ error: 'Reel URL(s) required.' });
+      return res.status(400).json({ error: 'Reel URL(s) or GitHub repo URL(s) required.' });
     }
+    const force = Boolean(req.body?.force);
     const baseUrl = getRequestBaseUrl(req);
-    const jobs = await reelWeb.enqueueReels(req.userId, input, baseUrl, {
+    const tokens = Array.isArray(input)
+      ? input.map((x) => String(x || '').trim()).filter(Boolean)
+      : String(input || '').split(/[\s,]+/).filter(Boolean);
+
+    const hasInstagramToken = tokens.some((t) => /instagram\.com|instagr\.am/i.test(t));
+    const githubRepos = reelWeb.parseGithubReposInput(tokens, { allowBareSlug: !hasInstagramToken });
+    const reelTokens = tokens.filter((t) => /instagram\.com|instagr\.am/i.test(t));
+
+    if (githubRepos.length === 0 && reelTokens.length === 0) {
+      return res.status(400).json({
+        error: 'Koi valid Instagram Reel URL ya GitHub Repo URL (e.g. https://github.com/owner/repo) nahi mila.',
+      });
+    }
+
+    const [jobs, repoResults] = await Promise.all([
+      reelTokens.length > 0
+        ? reelWeb.enqueueReels(req.userId, reelTokens, baseUrl, { force })
+        : Promise.resolve([]),
+      githubRepos.length > 0
+        ? reelWeb.ingestGithubRepos(req.userId, githubRepos.map((r) => r.url), { force, allowBareSlug: false })
+        : Promise.resolve([]),
+    ]);
+
+    const statusCode = jobs.length > 0 ? 202 : 200;
+    res.status(statusCode).json({ jobs, repoResults });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// POST /api/reel-web/ingest-repo  { url?, urls?, repo?, force? }
+router.post('/ingest-repo', requireAuth, async (req, res) => {
+  try {
+    const input = req.body?.urls || req.body?.url || req.body?.repo;
+    if (!input) {
+      return res.status(400).json({ error: 'GitHub repository URL or owner/repo required.' });
+    }
+    const repoResults = await reelWeb.ingestGithubRepos(req.userId, input, {
       force: Boolean(req.body?.force),
+      allowBareSlug: true,
     });
-    res.status(202).json({ jobs });
+    res.json({ repoResults });
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
