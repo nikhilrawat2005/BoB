@@ -639,7 +639,7 @@ router.post('/', requireAuth, async (req, res) => {
         const host = req.headers['x-forwarded-host'] || req.get('host');
         const baseUrl = process.env.PUBLIC_BOB_BASE_URL || (host ? `${proto}://${host}` : '');
         const task = await agentTaskService.enqueueBeastTask(req.userId, {
-          prompt: promptMessage,
+          prompt: beastIntent.cleanPrompt || promptMessage,
           sessionId: cleanSessionId,
           mode: beastIntent.mode,
           baseUrl,
@@ -647,7 +647,9 @@ router.post('/', requireAuth, async (req, res) => {
 
         const modeLabels = {
           leads: 'Leads & Local Places Scraper',
+          competitors: 'Competitor, SEO & GEO Intelligence',
           repos: 'GitHub Repo Discovery & Technical Planner',
+          planning: 'Strategic Research & Action Planner',
           research: 'Deep Web Research & Planning Engine',
         };
         const ackText =

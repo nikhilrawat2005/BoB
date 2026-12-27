@@ -31,27 +31,38 @@ function taskCol(userId) {
 
 /**
  * Fast regex + heuristic intent detector for Beast Tasks in /api/chat.
- * Returns { matched: boolean, mode: 'leads'|'repos'|'research'|'planning' }
+ * Supports explicit `/task <prompt>` (or `/beast <prompt>`) slash command for 100% deterministic trigger.
+ * Returns { matched: boolean, mode: 'leads'|'repos'|'research'|'planning'|'competitors', forced?: boolean, cleanPrompt: string }
  */
 function detectBeastTaskIntent(message) {
-  const m = String(message || '').toLowerCase();
-  if (m.length < 10) return { matched: false, mode: null };
+  const trimmed = String(message || '').trim();
+  const isSlashTask = /^\/(?:task|beast)\b/i.test(trimmed);
+  const cleanPrompt = isSlashTask ? trimmed.replace(/^\/(?:task|beast)\s*/i, '').trim() : trimmed;
+  const m = cleanPrompt.toLowerCase();
 
-  const hasExplicitBackgroundCue =
-    /\b(note down|note kar|task le|background me|beast|scrape|scrapper|scraper|lead|leads|phone number|contact list|directory)\b/i.test(m);
+  if (m.length < 5) return { matched: false, mode: null, cleanPrompt };
+
   const hasPlaceLeadPattern =
     /\b(near|nearby|paas|around|in\s+[a-z]{3,})\b/i.test(m) &&
     /\b(cafe|cafes|coffee|restaurant|restaurants|gym|gyms|hotel|hotels|shop|shops|agency|agencies|company|companies|clinic|clinics|school|schools|list|numbers?|contacts?)\b/i.test(m);
-  const hasHeavyDeliverable =
-    /\b(excel|xlsx|spreadsheet|csv|pdf|report|list ready|sheet ready|research kar|plan ready|make a plan|prepare a plan|plan bana|roadmap|deep research|research report)\b/i.test(m) &&
-    /\b(find|search|dhund|dhoondh|nikal|scrape|list|collect|top \d+|repos?|github|competitors?|leads?|cafes?|planning|plan|research)\b/i.test(m);
 
-  if (!hasExplicitBackgroundCue && !hasPlaceLeadPattern && !hasHeavyDeliverable) {
-    return { matched: false, mode: null };
+  if (!isSlashTask) {
+    if (m.length < 10) return { matched: false, mode: null, cleanPrompt };
+    const hasExplicitBackgroundCue =
+      /\b(note down|note kar|task le|background me|beast|scrape|scrapper|scraper|lead|leads|phone number|contact list|directory)\b/i.test(m);
+    const hasHeavyDeliverable =
+      /\b(excel|xlsx|spreadsheet|csv|pdf|report|list ready|sheet ready|research kar|plan ready|make a plan|prepare a plan|plan bana|roadmap|deep research|research report)\b/i.test(m) &&
+      /\b(find|search|dhund|dhoondh|nikal|scrape|list|collect|top \d+|repos?|github|competitors?|leads?|cafes?|planning|plan|research)\b/i.test(m);
+
+    if (!hasExplicitBackgroundCue && !hasPlaceLeadPattern && !hasHeavyDeliverable) {
+      return { matched: false, mode: null, cleanPrompt };
+    }
   }
 
   let mode = 'research';
-  if (hasPlaceLeadPattern || /\b(cafe|cafes|restaurant|gym|hotel|phone|lead|leads|nearby|near me)\b/i.test(m)) {
+  if (/\b(competitor|competitors|seo|geo|domain age|rival|rivals)\b/i.test(m)) {
+    mode = 'competitors';
+  } else if (hasPlaceLeadPattern || /\b(cafe|cafes|restaurant|gym|hotel|phone|lead|leads|nearby|near me)\b/i.test(m)) {
     mode = 'leads';
   } else if (/\b(repo|repos|github|open source|library|libraries)\b/i.test(m)) {
     mode = 'repos';
@@ -59,7 +70,7 @@ function detectBeastTaskIntent(message) {
     mode = 'planning';
   }
 
-  return { matched: true, mode };
+  return { matched: true, mode, forced: isSlashTask, cleanPrompt };
 }
 
 /**
