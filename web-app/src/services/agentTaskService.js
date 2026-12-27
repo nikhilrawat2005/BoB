@@ -10,6 +10,7 @@
 
 const crypto = require('crypto');
 const fetch = require('node-fetch');
+const cheerio = require('cheerio');
 const { db } = require('../config/firebase');
 const { callLLM } = require('./llmService');
 const webSearch = require('./webSearchService');
@@ -71,6 +72,191 @@ function detectBeastTaskIntent(message) {
   }
 
   return { matched: true, mode, forced: isSlashTask, cleanPrompt };
+}
+
+/**
+ * Detect `/dump` or `/morning` brain-dump command.
+ */
+function detectBrainDumpIntent(message) {
+  const trimmed = String(message || '').trim();
+  if (!/^\/(?:dump|morning)\b/i.test(trimmed)) {
+    return { matched: false, cleanDump: '' };
+  }
+  const cleanDump = trimmed.replace(/^\/(?:dump|morning)\s*/i, '').trim();
+  return { matched: cleanDump.length >= 8, cleanDump };
+}
+
+/**
+ * Decode a messy morning brain-dump into clean, independent single-topic tasks.
+ */
+async function splitBrainDumpIntoTasks(cleanDump) {
+  try {
+    const res = await callLLM({
+      role: 'research',
+      messages: [
+        { role: 'system', content: 'Return strict valid JSON only. No markdown fences.' },
+        {
+          role: 'user',
+          content: `Decode the user's morning brain-dump into distinct, single-topic autonomous research/planning tasks.
+Group related points together; keep unrelated topics (e.g., Client SEO/GEO work vs College work vs Trip planning vs Coding) strictly separate.
+
+BRAIN DUMP:
+${cleanDump}
+
+Return STRICT JSON:
+{
+  "tasks": [
+    {
+      "title": "Concise 4-7 word task title",
+      "category": "Client | College | Personal | Trip | Startup | Tech | General",
+      "mode": "competitors | leads | repos | planning | research",
+      "sessionTitle": "Emoji + short chat title (max 38 chars)",
+      "prompt": "Clear, self-contained single-topic prompt preserving all URLs, locations, and goals for this item"
+    }
+  ]
+}`,
+        },
+      ],
+      temperature: 0.1,
+      max_tokens: 1400,
+    });
+
+    const cleaned = String(res.text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
+    const s = cleaned.indexOf('{');
+    const e = cleaned.lastIndexOf('}');
+    if (s !== -1 && e > s) {
+      const parsed = JSON.parse(cleaned.slice(s, e + 1));
+      if (Array.isArray(parsed.tasks) && parsed.tasks.length > 0) {
+        return parsed.tasks.slice(0, 8).map((t, idx) => ({
+          title: String(t.title || `Task ${idx + 1}`).slice(0, 80),
+          category: String(t.category || 'General').slice(0, 30),
+          mode: ['competitors', 'leads', 'repos', 'planning', 'research'].includes(t.mode) ? t.mode : 'research',
+          sessionTitle: String(t.sessionTitle || `📌 ${t.title || `Task ${idx + 1}`}`).slice(0, 48),
+          prompt: String(t.prompt || cleanDump).trim(),
+        }));
+      }
+    }
+  } catch (err) {
+    console.warn('[agentTask] splitBrainDumpIntoTasks fallback:', err.message);
+  }
+
+  return [{
+    title: cleanDump.slice(0, 60),
+    category: 'General',
+    mode: detectBeastTaskIntent(`/task ${cleanDump}`).mode || 'research',
+    sessionTitle: `📌 ${cleanDump.slice(0, 34)}`,
+    prompt: cleanDump,
+  }];
+}
+
+/**
+ * Free RDAP Domain Age + Wayback Machine history + SEO/GEO signal audit for any URL.
+ */
+async function auditDomainSignals(rawUrl) {
+  let normalizedUrl = String(rawUrl || '').trim();
+  if (!normalizedUrl) return null;
+  if (!/^https?:\/\//i.test(normalizedUrl)) normalizedUrl = `https://${normalizedUrl}`;
+
+  let hostname = '';
+  let origin = '';
+  try {
+    const u = new URL(normalizedUrl);
+    hostname = u.hostname.replace(/^www\./i, '');
+    origin = u.origin;
+  } catch {
+    return null;
+  }
+
+  const ua = 'Bob-Autonomous-Agent/1.0 (seo-geo-auditor)';
+  const fetchWithTimeout = async (url, ms = 7000) => {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), ms);
+    try {
+      return await fetch(url, { headers: { 'User-Agent': ua }, signal: ctrl.signal });
+    } finally {
+      clearTimeout(t);
+    }
+  };
+
+  const [rdapRes, wbRes, htmlRes, robotsRes, sitemapRes, llmsRes] = await Promise.allSettled([
+    fetchWithTimeout(`https://rdap.org/domain/${encodeURIComponent(hostname)}`, 7000).then((r) => (r.ok ? r.json() : null)),
+    fetchWithTimeout(`https://archive.org/cdx/search/cdx?url=${encodeURIComponent(hostname)}&output=json&limit=25&fl=timestamp,statuscode&collapse=timestamp:6`, 7000).then((r) => (r.ok ? r.json() : null)),
+    fetchWithTimeout(normalizedUrl, 8000).then(async (r) => ({ status: r.status, html: r.ok ? await r.text() : '' })),
+    fetchWithTimeout(`${origin}/robots.txt`, 4500).then((r) => r.ok),
+    fetchWithTimeout(`${origin}/sitemap.xml`, 4500).then((r) => r.ok),
+    fetchWithTimeout(`${origin}/llms.txt`, 4500).then((r) => r.ok),
+  ]);
+
+  let registeredAt = null;
+  let domainAgeDays = null;
+  if (rdapRes.status === 'fulfilled' && rdapRes.value?.events) {
+    const reg = rdapRes.value.events.find((e) => e.eventAction === 'registration');
+    if (reg?.eventDate) {
+      registeredAt = reg.eventDate.slice(0, 10);
+      const diffMs = Date.now() - new Date(reg.eventDate).getTime();
+      if (Number.isFinite(diffMs) && diffMs >= 0) {
+        domainAgeDays = Math.floor(diffMs / 86400000);
+      }
+    }
+  }
+
+  let firstArchivedYear = null;
+  let waybackSnapshots = 0;
+  if (wbRes.status === 'fulfilled' && Array.isArray(wbRes.value) && wbRes.value.length > 1) {
+    waybackSnapshots = wbRes.value.length - 1;
+    const firstTs = String(wbRes.value[1]?.[0] || '');
+    if (firstTs.length >= 4) firstArchivedYear = firstTs.slice(0, 4);
+  }
+
+  let httpStatus = null;
+  let title = '';
+  let metaDescription = '';
+  let h1Count = 0;
+  let bodyTextLen = 0;
+  let canonical = '';
+  const jsonLdTypes = [];
+
+  if (htmlRes.status === 'fulfilled' && htmlRes.value) {
+    httpStatus = htmlRes.value.status;
+    const html = htmlRes.value.html || '';
+    if (html) {
+      const $ = cheerio.load(html);
+      title = $('title').first().text().trim().slice(0, 140);
+      metaDescription = ($('meta[name="description"]').attr('content') || '').trim().slice(0, 220);
+      h1Count = $('h1').length;
+      canonical = ($('link[rel="canonical"]').attr('href') || '').trim();
+      $('script[type="application/ld+json"]').each((_, el) => {
+        try {
+          const obj = JSON.parse($(el).html() || '{}');
+          const t = obj['@type'] || (Array.isArray(obj['@graph']) ? obj['@graph'].map((g) => g['@type']).filter(Boolean).join(', ') : '');
+          if (t) jsonLdTypes.push(String(t));
+        } catch {}
+      });
+      $('script, style, noscript').remove();
+      bodyTextLen = $('body').text().replace(/\s+/g, ' ').trim().length;
+    }
+  }
+
+  return {
+    domain: hostname,
+    url: normalizedUrl,
+    registeredAt,
+    domainAgeDays,
+    domainAgeLabel: domainAgeDays === null ? 'unknown' : (domainAgeDays >= 365 ? `${(domainAgeDays / 365).toFixed(1)} yrs` : `${domainAgeDays} days`),
+    firstArchivedYear,
+    waybackSnapshots,
+    httpStatus,
+    likelyClientRenderedSpa: httpStatus === 200 && bodyTextLen < 120,
+    bodyTextLen,
+    title,
+    metaDescription,
+    h1Count,
+    hasCanonical: Boolean(canonical),
+    jsonLdTypes,
+    hasRobots: robotsRes.status === 'fulfilled' ? Boolean(robotsRes.value) : false,
+    hasSitemap: sitemapRes.status === 'fulfilled' ? Boolean(sitemapRes.value) : false,
+    hasLlmsTxt: llmsRes.status === 'fulfilled' ? Boolean(llmsRes.value) : false,
+  };
 }
 
 /**
@@ -197,6 +383,7 @@ async function searchLocalPlacesOSM(areaQuery, fullPrompt) {
  * Use LLM to extract clean search queries + area/location from user prompt.
  */
 async function planBeastSearch(prompt, mode) {
+  const inlineUrls = Array.from(new Set(String(prompt || '').match(/https?:\/\/[^\s)]+/gi) || []));
   try {
     const res = await callLLM({
       role: 'research',
@@ -204,33 +391,41 @@ async function planBeastSearch(prompt, mode) {
         { role: 'system', content: 'Return strict JSON only.' },
         {
           role: 'user',
-          content: `Plan research/scraping queries for this user request.
+          content: `Act as a Senior Strategic Planner. Before researching, think like a consultant and define what must be investigated for this user request.
 Mode: ${mode}
 Request: ${prompt}
 
 Return JSON:
 {
   "title": "Short 4-7 word task title",
+  "planningQuestions": ["3 to 5 deep strategic questions we must answer (e.g. easy wins vs tough rivals, constraints, alternatives, timeline)"],
+  "comparisonCriteria": ["3 to 5 criteria for comparing options/competitors"],
+  "targetUrls": ["Any URLs mentioned or primary domain to audit"],
   "area": "City/neighborhood name if local places query, else empty string",
-  "webQueries": ["2 to 4 crisp search queries to find real pages, directories, contacts, or insights"],
+  "webQueries": ["3 to 4 crisp search queries to find real competitors, directories, contacts, pricing, or insights"],
   "repoQuery": "GitHub search query if repos needed, else empty string"
 }`,
         },
       ],
       temperature: 0.1,
-      max_tokens: 450,
+      max_tokens: 650,
     });
     const cleaned = String(res.text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
     const s = cleaned.indexOf('{');
     const e = cleaned.lastIndexOf('}');
     if (s !== -1 && e > s) {
-      return JSON.parse(cleaned.slice(s, e + 1));
+      const parsed = JSON.parse(cleaned.slice(s, e + 1));
+      parsed.targetUrls = Array.from(new Set([...(parsed.targetUrls || []), ...inlineUrls]));
+      return parsed;
     }
   } catch (err) {
     console.warn('[agentTask] planBeastSearch fallback:', err.message);
   }
   return {
     title: prompt.slice(0, 50),
+    planningQuestions: ['What are the top real options/competitors?', 'Which path gives the fastest easy win?', 'What is the step-by-step execution roadmap?'],
+    comparisonCriteria: ['Difficulty / Competition', 'Cost / Effort', 'Time to Impact'],
+    targetUrls: inlineUrls,
     area: '',
     webQueries: [prompt.slice(0, 120)],
     repoQuery: mode === 'repos' ? prompt.slice(0, 80) : '',
@@ -250,7 +445,7 @@ async function scrapeCollectedData(prompt, mode, plan = null) {
     repoQuery: mode === 'repos' ? prompt.slice(0, 80) : '',
   };
 
-  const collected = { places: [], webPages: [], repos: [] };
+  const collected = { places: [], webPages: [], repos: [], domainAudits: [] };
 
   if (resolvedPlan.area || mode === 'leads') {
     const area = resolvedPlan.area || prompt.replace(/.*?\b(?:near|in|around|paas)\b\s+/i, '').split(/[.,;!?]/)[0].trim();
@@ -307,6 +502,23 @@ async function scrapeCollectedData(prompt, mode, plan = null) {
     }));
   }
 
+  // Run RDAP Domain Age + Wayback + SEO/GEO signal audits on target URLs & top discovered URLs
+  const candidateAuditUrls = Array.from(new Set([
+    ...(resolvedPlan.targetUrls || []),
+    ...searchHits.slice(0, 6).map((h) => h.url),
+  ])).filter(Boolean).slice(0, 7);
+
+  if (candidateAuditUrls.length) {
+    const auditResults = await Promise.allSettled(
+      candidateAuditUrls.map((u) => auditDomainSignals(u)),
+    );
+    for (const ar of auditResults) {
+      if (ar.status === 'fulfilled' && ar.value) {
+        collected.domainAudits.push(ar.value);
+      }
+    }
+  }
+
   return { plan: resolvedPlan, collected };
 }
 
@@ -321,20 +533,22 @@ async function finalizeScrapedTask(userId, taskId, { plan, collected }) {
 
   await ref.update({ stepMessage: 'Synthesizing findings & generating Excel + PDF...', updatedAt: new Date().toISOString() });
 
-  const synthPrompt = `You are Bob's Autonomous Research & Lead Generation Engine.
-Synthesize the REAL scraped data below into:
-1. A clean, concise Markdown summary for Master Nikhil (never invent phone numbers, emails, or URLs not present in the scraped data!).
-2. A structured Excel (.xlsx) table spec with crisp columns and ALL verified rows.
-3. A structured PDF (.pdf) executive report spec (with sections covering Overview, Key Findings / Top Picks, and Action Plan).
+  const synthPrompt = `You are Bob's 3-Stage Autonomous Strategy Team (Planner + Technical Researcher + Solution Creator).
+Synthesize the REAL scraped data below into a deep, consultant-grade plan (never invent phone numbers, emails, domain ages, or URLs not present in the scraped data!).
 
 USER REQUEST: ${task.prompt}
 TASK MODE: ${task.mode}
+PLANNER QUESTIONS: ${JSON.stringify(plan?.planningQuestions || [])}
+COMPARISON CRITERIA: ${JSON.stringify(plan?.comparisonCriteria || [])}
+
+DOMAIN / RDAP / WAYBACK / SEO-GEO AUDITS (${(collected.domainAudits || []).length}):
+${JSON.stringify(collected.domainAudits || []).slice(0, 5500)}
 
 SCRAPED OSM PLACES (${(collected.places || []).length}):
-${JSON.stringify(collected.places || []).slice(0, 7000)}
+${JSON.stringify(collected.places || []).slice(0, 5500)}
 
 SCRAPED WEB PAGES (${(collected.webPages || []).length}):
-${JSON.stringify(collected.webPages || []).slice(0, 7000)}
+${JSON.stringify(collected.webPages || []).slice(0, 5500)}
 
 GITHUB REPOS (${(collected.repos || []).length}):
 ${JSON.stringify(collected.repos || []).slice(0, 2500)}
@@ -342,26 +556,35 @@ ${JSON.stringify(collected.repos || []).slice(0, 2500)}
 Return STRICT JSON:
 {
   "title": "Descriptive Report Title",
-  "chatSummary": "Clean Markdown summary of key results + actionable next steps (include top 5-8 highlights directly)",
+  "step1_plan": "Markdown: Strategic Plan & Answers to the key planning questions (goals, constraints, what matters most)",
+  "step2_comparison": "Markdown: Research Findings, Domain Age/Wayback/SEO-GEO insights, Comparison Table (Options/Paths or Competitors ranked Easy Wins -> Hard Targets)",
+  "step3_roadmap": "Markdown: Solution & Phased Action Roadmap (Week 1 quick wins, Month 1, Quarter 1, exact next actions)",
   "xlsx": {
     "filename": "clean-slug.xlsx",
-    "sheets": [{ "name": "Results", "headers": ["Name", "Details", "Phone", "Email", "Website/URL"], "rows": [["..."]] }]
+    "sheets": [
+      { "name": "Comparison", "headers": ["Option/Competitor", "Age/History", "SEO/GEO Status", "Difficulty", "Priority / Strategy"], "rows": [["..."]] },
+      { "name": "Roadmap", "headers": ["Phase", "Action Item", "Impact", "Effort"], "rows": [["..."]] }
+    ]
   },
   "pdf": {
     "filename": "clean-slug.pdf",
     "title": "Report Title",
-    "sections": [{ "heading": "Section Heading", "body": "Clean narrative and bullet points" }]
+    "sections": [
+      { "heading": "1. Strategic Plan & Scope", "body": "..." },
+      { "heading": "2. Research & Comparison", "body": "..." },
+      { "heading": "3. Solution & Execution Roadmap", "body": "..." }
+    ]
   }
 }`;
 
   const llmRes = await callLLM({
     role: 'research',
     messages: [
-      { role: 'system', content: 'Return strict valid JSON only. Never fabricate phone numbers or URLs.' },
+      { role: 'system', content: 'Return strict valid JSON only. Never fabricate phone numbers, domain ages, or URLs.' },
       { role: 'user', content: synthPrompt },
     ],
     temperature: 0.15,
-    max_tokens: 3500,
+    max_tokens: 4000,
   });
 
   const cleaned = String(llmRes.text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
@@ -434,32 +657,71 @@ Return STRICT JSON:
         .join('\n')}`
     : '';
 
-  const finalReply = `**Task Completed: ${synthesized.title || plan?.title}**\n\n${synthesized.chatSummary || ''}${fileLinksMd}`;
+  const step1Body = synthesized.step1_plan || synthesized.chatSummary || `Plan ready for: ${task.prompt}`;
+  const step2Body = synthesized.step2_comparison || '';
+  const step3Body = `${synthesized.step3_roadmap || ''}${fileLinksMd}`.trim();
+  const title = synthesized.title || task.title || plan?.title || 'Autonomous Research Report';
 
-  if (task.sessionId) {
-    await memory.addMessage(userId, task.sessionId, 'assistant', finalReply);
+  let targetSessionId = task.sessionId || null;
+  if (task.deliverToNewSession) {
+    const createdSession = await memory.createSession(
+      userId,
+      task.sessionTitle || `📌 ${title.slice(0, 42)}`,
+      'chat',
+    );
+    targetSessionId = createdSession.id;
+    await memory.addMessage(userId, targetSessionId, 'user', task.prompt);
+  }
+
+  if (targetSessionId) {
+    if (step2Body || synthesized.step3_roadmap) {
+      await memory.addMessage(userId, targetSessionId, 'assistant', `### Step 1/3 — Planner & Strategy Scope (${title})\n\n${step1Body}`);
+      if (step2Body) {
+        await memory.addMessage(userId, targetSessionId, 'assistant', `### Step 2/3 — Research, Audits & Comparison\n\n${step2Body}`);
+      }
+      await memory.addMessage(userId, targetSessionId, 'assistant', `### Step 3/3 — Solution Roadmap & Deliverables\n\n${step3Body || fileLinksMd}`);
+    } else {
+      await memory.addMessage(userId, targetSessionId, 'assistant', `**Task Completed: ${title}**\n\n${step1Body}${fileLinksMd}`);
+    }
+  }
+
+  if (task.deliverToNewSession && task.sessionId && targetSessionId && task.sessionId !== targetSessionId) {
+    const batchTag = task.batchTotal ? ` (${(task.batchIndex || 0) + 1}/${task.batchTotal})` : '';
+    await memory.addMessage(
+      userId,
+      task.sessionId,
+      'assistant',
+      `✅ **Task Ready${batchTag}:** **${task.sessionTitle || title}**\nIski dedicated chat create ho gayi hai jahan step-by-step plan, comparison, roadmap aur Excel/PDF links ready hain.`,
+    );
   }
 
   await db.collection('users').doc(userId).collection('notifications').add({
     type: 'agent_task_done',
-    title: `Task Ready: ${synthesized.title || plan?.title}`,
-    body: finalReply.slice(0, 300),
+    title: `Task Ready: ${title}`,
+    body: step1Body.slice(0, 300),
     taskId,
-    sessionId: task.sessionId || null,
+    sessionId: targetSessionId,
     read: false,
     createdAt: Date.now(),
   });
 
   await ref.update({
     status: 'done',
-    title: synthesized.title || plan?.title,
-    stepMessage: 'Completed — Excel & PDF saved to File Vault and posted to chat.',
+    title,
+    deliveredSessionId: targetSessionId,
+    stepMessage: 'Completed — step-by-step output + Excel/PDF saved to File Vault and posted to chat.',
     generatedFiles: generatedFiles.map((f) => ({ id: f.id, format: f.format, name: f.originalName, url: f.url })),
     finishedAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   });
 
-  return { ok: true, taskId, generatedFiles };
+  if (task.batchId) {
+    await dispatchNextWaitingTaskInBatch(userId, task.batchId).catch((err) => {
+      console.warn('[agentTask] dispatchNextWaitingTaskInBatch warning:', err.message);
+    });
+  }
+
+  return { ok: true, taskId, deliveredSessionId: targetSessionId, generatedFiles };
 }
 
 /**
@@ -494,8 +756,11 @@ async function executeBeastTask(userId, taskId) {
         userId,
         task.sessionId,
         'assistant',
-        `Background task failed (${err.message}). Please retry or refine your query.`,
+        `Background task failed (${err.message}). Moving to next queued task if any.`,
       ).catch(() => {});
+    }
+    if (task.batchId) {
+      await dispatchNextWaitingTaskInBatch(userId, task.batchId).catch(() => {});
     }
     throw err;
   }
@@ -553,6 +818,96 @@ async function enqueueBeastTask(userId, { prompt, sessionId, mode, baseUrl }) {
   return record;
 }
 
+/**
+ * Trigger the next waiting task in a sequential `/dump` batch (turn-by-turn).
+ */
+async function dispatchNextWaitingTaskInBatch(userId, batchId) {
+  if (!batchId) return null;
+  const snap = await taskCol(userId).where('batchId', '==', batchId).get();
+  const waiting = snap.docs
+    .map((d) => d.data())
+    .filter((t) => t.status === 'waiting_turn')
+    .sort((a, b) => (a.batchIndex || 0) - (b.batchIndex || 0));
+
+  if (!waiting.length) return null;
+  const nextTask = waiting[0];
+  await taskCol(userId).doc(nextTask.taskId).update({
+    status: 'queued',
+    stepMessage: 'Turn started — dispatching autonomous worker...',
+    updatedAt: new Date().toISOString(),
+  });
+
+  const dispatched = await dispatchGitHubAgentWorker({
+    taskId: nextTask.taskId,
+    userId,
+    callbackUrl: nextTask.callbackUrl,
+  }).catch(() => ({ ok: false }));
+
+  if (!dispatched.ok) {
+    setImmediate(() => {
+      executeBeastTask(userId, nextTask.taskId).catch((err) => {
+        console.error(`[agentTask] Batch in-process task ${nextTask.taskId} failed:`, err.message);
+      });
+    });
+  }
+  return nextTask;
+}
+
+/**
+ * Enqueue a decoded `/dump` batch so tasks run strictly turn-by-turn (one completes -> next starts)
+ * and each delivers its step-by-step output into its own dedicated chat session.
+ */
+async function enqueueBrainDumpBatch(userId, { tasks, sourceSessionId, baseUrl }) {
+  const batchId = `batch_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`;
+  const callbackUrl = baseUrl ? `${baseUrl.replace(/\/$/, '')}/api/agent-tasks/webhook` : '';
+  const now = new Date().toISOString();
+  const records = [];
+
+  for (let i = 0; i < tasks.length; i++) {
+    const t = tasks[i];
+    const taskId = `at_${Date.now()}_${i}_${crypto.randomBytes(2).toString('hex')}`;
+    const record = {
+      taskId,
+      userId,
+      sessionId: sourceSessionId || null,
+      deliverToNewSession: true,
+      sessionTitle: t.sessionTitle || `📌 ${t.title}`,
+      title: t.title,
+      category: t.category || 'General',
+      batchId,
+      batchIndex: i,
+      batchTotal: tasks.length,
+      prompt: t.prompt,
+      mode: t.mode || 'research',
+      status: i === 0 ? 'queued' : 'waiting_turn',
+      stepMessage: i === 0 ? 'Turn 1 started — dispatching worker...' : `Waiting turn (${i + 1}/${tasks.length})...`,
+      callbackUrl,
+      createdAt: now,
+      updatedAt: now,
+    };
+    await taskCol(userId).doc(taskId).set(record);
+    records.push(record);
+  }
+
+  if (records.length > 0) {
+    const first = records[0];
+    const dispatched = await dispatchGitHubAgentWorker({
+      taskId: first.taskId,
+      userId,
+      callbackUrl,
+    }).catch(() => ({ ok: false }));
+    if (!dispatched.ok) {
+      setImmediate(() => {
+        executeBeastTask(userId, first.taskId).catch((err) => {
+          console.error(`[agentTask] First batch task ${first.taskId} failed:`, err.message);
+        });
+      });
+    }
+  }
+
+  return { batchId, tasks: records };
+}
+
 async function listTasks(userId, limit = 20) {
   const snap = await taskCol(userId).orderBy('createdAt', 'desc').limit(limit).get().catch(() => taskCol(userId).limit(limit).get());
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -560,7 +915,12 @@ async function listTasks(userId, limit = 20) {
 
 module.exports = {
   detectBeastTaskIntent,
+  detectBrainDumpIntent,
+  splitBrainDumpIntoTasks,
+  auditDomainSignals,
   enqueueBeastTask,
+  enqueueBrainDumpBatch,
+  dispatchNextWaitingTaskInBatch,
   executeBeastTask,
   planBeastSearch,
   scrapeCollectedData,

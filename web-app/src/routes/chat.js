@@ -631,13 +631,43 @@ router.post('/', requireAuth, async (req, res) => {
     // 3. Save user's message
     await memory.addMessage(req.userId, cleanSessionId, 'user', promptMessage);
 
-    // 3b. Autonomous Beast Scraper / Multi-Tool Background Task Routing (when no media/files attached)
+    // 3b. Autonomous Brain-Dump (`/dump`) + Beast Task (`/task`) Routing (when no media/files attached)
     if (allImageUrls.length === 0 && !documentContext) {
+      const proto = req.headers['x-forwarded-proto'] || req.protocol || 'https';
+      const host = req.headers['x-forwarded-host'] || req.get('host');
+      const baseUrl = process.env.PUBLIC_BOB_BASE_URL || (host ? `${proto}://${host}` : '');
+
+      const dumpIntent = agentTaskService.detectBrainDumpIntent(promptMessage);
+      if (dumpIntent.matched) {
+        const decodedTasks = await agentTaskService.splitBrainDumpIntoTasks(dumpIntent.cleanDump);
+        const batch = await agentTaskService.enqueueBrainDumpBatch(req.userId, {
+          tasks: decodedTasks,
+          sourceSessionId: cleanSessionId,
+          baseUrl,
+        });
+
+        const listMd = batch.tasks
+          .map((t, idx) => `${idx + 1}. **[${t.category}] ${t.title}** (\`${t.mode}\`) → Chat: *${t.sessionTitle}*`)
+          .join('\n');
+
+        const ackText =
+          `Brain-dump decode kar liya hai (**${batch.tasks.length} alag tasks**, Batch: \`${batch.batchId}\`):\n\n` +
+          `${listMd}\n\n` +
+          `**Turn-by-Turn Queue Started:** Abhi Task #1 run ho raha hai; jaise hi complete hoga, uski dedicated chat me 3-step output (Plan → Comparison → Roadmap + Excel/PDF) ready hokar Task #2 automatically start ho jayega.`;
+
+        await memory.addMessage(req.userId, cleanSessionId, 'assistant', ackText);
+        return res.json({
+          reply: ackText,
+          model: 'bob-agent-dump',
+          routing: [],
+          scheduledTasks: [],
+          updatedTitle: null,
+          batchQueued: { batchId: batch.batchId, count: batch.tasks.length },
+        });
+      }
+
       const beastIntent = agentTaskService.detectBeastTaskIntent(promptMessage);
       if (beastIntent.matched) {
-        const proto = req.headers['x-forwarded-proto'] || req.protocol || 'https';
-        const host = req.headers['x-forwarded-host'] || req.get('host');
-        const baseUrl = process.env.PUBLIC_BOB_BASE_URL || (host ? `${proto}://${host}` : '');
         const task = await agentTaskService.enqueueBeastTask(req.userId, {
           prompt: beastIntent.cleanPrompt || promptMessage,
           sessionId: cleanSessionId,

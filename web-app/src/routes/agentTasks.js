@@ -77,6 +77,9 @@ router.post('/webhook', async (req, res) => {
         stepMessage: `Failed: ${error || 'Worker failed'}`,
         updatedAt: new Date().toISOString(),
       });
+      if (task.batchId) {
+        await agentTaskService.dispatchNextWaitingTaskInBatch(userId, task.batchId).catch(() => {});
+      }
       return res.json({ ok: true });
     }
 
