@@ -518,6 +518,8 @@ export async function sendMessage(
   title?: string;
   updatedTitle?: string;
   scheduledTasks?: any[];
+  batchQueued?: { batchId: string; count: number };
+  taskQueued?: { taskId: string; mode: string };
 }> {
   const url = persona === 'builder' ? '/api/builder/chat' : '/api/chat';
   return authedFetch(url, {
@@ -528,6 +530,11 @@ export async function sendMessage(
       model,
     }),
   });
+}
+
+export async function listAgentTasks(): Promise<any[]> {
+  const data = await authedFetch('/api/agent-tasks');
+  return data.tasks || [];
 }
 
 // ─────────────────────────────────────────────────────────

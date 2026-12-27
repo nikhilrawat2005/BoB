@@ -15,7 +15,7 @@ import {
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { getMessages, sendMessage, Message } from '../lib/api';
+import { getMessages, sendMessage, listAgentTasks, Message } from '../lib/api';
 
 const MODELS = [
   { id: '', label: 'Auto (Smart Routing)', desc: 'Autonomous LLM switching' },
@@ -27,10 +27,10 @@ const MODELS = [
 ];
 
 const BOB_QUICK_PROMPTS = [
+  '/dump 1. Client SEO/GEO competitor plan 2. Trip planning',
+  '/task Find cafes near Hauz Khas with phone numbers and excel + pdf',
   'Run deep SEO audit on a website',
   'Show my habits & memory profile',
-  'Inspect active hackathons and prizes',
-  'Deep research on a tech topic',
 ];
 
 const BUILDER_QUICK_PROMPTS = [
@@ -93,10 +93,38 @@ export default function ChatScreen({ route, navigation }: any) {
     }
   }, [sessionId, persona]);
 
+  const [activeQueueText, setActiveQueueText] = useState<string | null>(null);
+  const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const pollQueue = useCallback(async () => {
+    try {
+      const tasks = await listAgentTasks();
+      const active = tasks.filter((t) => ['queued', 'running', 'waiting_turn'].includes(t.status));
+      if (active.length > 0) {
+        const current = active.find((t) => t.status === 'running') || active[0];
+        setActiveQueueText(`Queue: ${active.length} active (${current.title || current.mode})`);
+      } else {
+        setActiveQueueText(null);
+        if (pollTimerRef.current) {
+          clearInterval(pollTimerRef.current);
+          pollTimerRef.current = null;
+          load();
+        }
+      }
+    } catch {}
+  }, [load]);
+
+  useEffect(() => {
+    return () => {
+      if (pollTimerRef.current) clearInterval(pollTimerRef.current);
+    };
+  }, []);
+
   useFocusEffect(
     useCallback(() => {
       load();
-    }, [load])
+      pollQueue();
+    }, [load, pollQueue])
   );
 
   async function handleSend(textToSend?: string) {
@@ -118,6 +146,12 @@ export default function ChatScreen({ route, navigation }: any) {
       ]);
       if (res.updatedTitle) {
         setCurrentTitle(res.updatedTitle);
+      }
+      if (res.batchQueued || res.taskQueued) {
+        pollQueue();
+        if (!pollTimerRef.current) {
+          pollTimerRef.current = setInterval(pollQueue, 10000);
+        }
       }
     } catch (e: any) {
       setMessages((prev) => [
@@ -239,10 +273,31 @@ export default function ChatScreen({ route, navigation }: any) {
           },
         ]}
       >
+        {persona === 'bob' && (
+          <View style={styles.quickSlashRow}>
+            <TouchableOpacity
+              style={styles.quickSlashChip}
+              onPress={() => setInput((prev) => `/dump ${prev.replace(/^\/(?:dump|morning|task|beast)\s*/i, '')}`)}
+            >
+              <Text style={styles.quickSlashCode}>/dump</Text>
+              <Text style={styles.quickSlashSub}>Multi-Task</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.quickSlashChip}
+              onPress={() => setInput((prev) => `/task ${prev.replace(/^\/(?:dump|morning|task|beast)\s*/i, '')}`)}
+            >
+              <Text style={styles.quickSlashCode}>/task</Text>
+              <Text style={styles.quickSlashSub}>Deep Task</Text>
+            </TouchableOpacity>
+            {activeQueueText ? (
+              <Text style={styles.queueBadgeText} numberOfLines={1}>{activeQueueText}</Text>
+            ) : null}
+          </View>
+        )}
         <View style={styles.inputWrapper}>
           <TextInput
             style={styles.textInput}
-            placeholder={persona === 'builder' ? 'Prompt Bob the Builder...' : 'Message Bob...'}
+            placeholder={persona === 'builder' ? 'Prompt Bob the Builder...' : 'Message Bob... (/dump or /task)'}
             placeholderTextColor="#475569"
             value={input}
             onChangeText={setInput}
@@ -258,7 +313,7 @@ export default function ChatScreen({ route, navigation }: any) {
             {sending ? (
               <ActivityIndicator color="#ffffff" size="small" />
             ) : (
-              <Text style={styles.sendIcon}></Text>
+              <Text style={[styles.sendIcon, { color: '#ffffff', fontWeight: '700' }]}>↑</Text>
             )}
           </TouchableOpacity>
         </View>
@@ -393,6 +448,38 @@ const styles = StyleSheet.create({
   inputContainer: {
     backgroundColor: '#0b0d10',
     paddingTop: 6,
+  },
+  quickSlashRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 6,
+  },
+  quickSlashChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: '#222733',
+    backgroundColor: '#141820',
+  },
+  quickSlashCode: {
+    color: '#60a5fa',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  quickSlashSub: {
+    color: '#94a3b8',
+    fontSize: 11,
+  },
+  queueBadgeText: {
+    flex: 1,
+    textAlign: 'right',
+    color: '#93c5fd',
+    fontSize: 11,
   },
   inputWrapper: {
     flexDirection: 'row',

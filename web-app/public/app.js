@@ -1687,6 +1687,44 @@ messageInput.addEventListener('keydown', (e) => {
   }
 });
 
+// Quick /dump and /task slash chips
+document.querySelectorAll('.quick-slash-chip[data-slash]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const prefix = btn.getAttribute('data-slash') || '';
+    const cleaned = messageInput.value.replace(/^\/(?:dump|morning|task|beast)\s*/i, '');
+    messageInput.value = `${prefix}${cleaned}`;
+    adjustTextareaHeight(messageInput);
+    updateSendBtnState();
+    messageInput.focus();
+  });
+});
+
+let agentQueueTimer = null;
+async function pollAgentQueueStatus() {
+  const pill = document.getElementById('agent-queue-pill');
+  if (!pill) return;
+  try {
+    const data = await apiFetch('/api/agent-tasks');
+    const tasks = data.tasks || [];
+    const active = tasks.filter((t) => ['queued', 'running', 'waiting_turn'].includes(t.status));
+    if (active.length > 0) {
+      const running = active.find((t) => t.status === 'running') || active[0];
+      pill.textContent = `Queue: ${active.length} active (${running.title || running.mode})`;
+      pill.classList.remove('hidden');
+      if (!agentQueueTimer) {
+        agentQueueTimer = setInterval(pollAgentQueueStatus, 10000);
+      }
+    } else {
+      pill.classList.add('hidden');
+      if (agentQueueTimer) {
+        clearInterval(agentQueueTimer);
+        agentQueueTimer = null;
+        await loadSessions();
+      }
+    }
+  } catch {}
+}
+
 // ── Multi-File & Paste Support (Ctrl+V) ─────────────────
 let pendingFiles = [];
 let pendingPasteImages = [];
@@ -1977,6 +2015,11 @@ async function sendMessage() {
 
     removeTypingIndicator();
     appendMessage('assistant', data.reply);
+
+    if (data.batchQueued || data.taskQueued) {
+      pollAgentQueueStatus();
+      setTimeout(() => loadSessions().catch(() => {}), 3000);
+    }
 
     // Surface which model actually ran. `routing` is non-empty ONLY when the
     // server shifted off the requested model — e.g. an image attached while
