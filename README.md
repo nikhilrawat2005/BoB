@@ -276,12 +276,31 @@ The browser UI renders a deep-space starfield backdrop (`Space Grotesk` + `Plus 
 ### B. Backend Service Suites (`web-app/src/services/`)
 
 #### 0. Autonomous `/dump` & `/task` Teamwork Engine (`agentTaskService.js`)
-- **Routes**: `/api/chat` (intent detection) & `/api/agent-tasks` (`pull`, `complete`, `error` webhooks + `GET /api/agent-tasks`) + `.github/workflows/agent-task.yml` (`runAgentTask.js`).
-- **Morning Brain-Dump (`/dump` / `/morning`)**: Decodes one multi-topic message into clean single-topic tasks (`splitBrainDumpIntoTasks`), runs them **strictly turn-by-turn** (`waiting_turn` → `queued` → next task starts automatically on completion), and delivers each task into its **own dedicated chat session** (`memory.createSession`) as 3 step-by-step messages.
-- **3-Stage Teamwork Pipeline**:
-  1. **Planner (`planBeastSearch`)**: Generates strategic sub-questions, comparison criteria, and target URLs.
-  2. **Researcher & Technical Auditor (`scrapeCollectedData` + `auditDomainSignals`)**: Combines web search, page crawling, OSM Nominatim + Overpass local places & contact scraping, GitHub repo search, plus **free RDAP Domain Age + Wayback Machine CDX history + SEO/GEO readiness audits** (SPA empty-body detection, H1, canonical, JSON-LD Schema, `robots.txt`, `sitemap.xml`, `llms.txt`).
-  3. **Solution Creator (`finalizeScrapedTask`)**: Synthesizes path/competitor comparisons, Easy-Win vs Hard-Target rankings, phased roadmaps, and real multi-sheet **`.xlsx` + `.pdf`** deliverables in **File Vault**.
+
+```mermaid
+flowchart LR
+    IN["User Message in Web or Mobile Chat\n(/dump multi-task OR /task single)"] --> DEC{"Intent Router"}
+    DEC -->|"/dump"| SPLIT["Task Splitter (LLM)\nDecodes messy dump into N single-topic tasks"]
+    DEC -->|"/task"| ONE["Single Task Record\n(leads | competitors | repos | planning | research)"]
+    SPLIT --> Q["Turn-by-Turn Queue\nTask 1: queued | Task 2..N: waiting_turn"]
+    ONE --> W
+    Q -->|"Starts 1 at a time"| W["GitHub 16 GB Worker (agent-task.yml)"]
+
+    subgraph Team["3-Stage Autonomous Teamwork"]
+        S1["Stage 1: Planner\nStrategic questions + comparison criteria"]
+        S2["Stage 2: Researcher & Auditor\nWeb + OSM Places + Repos + RDAP Age + Wayback + SEO/GEO"]
+        S3["Stage 3: Solution Creator\nComparison + Roadmap + .xlsx & .pdf"]
+        S1 --> S2 --> S3
+    end
+
+    W --> Team
+    S3 --> FV["Save .xlsx + .pdf in File Vault"]
+    S3 --> CHAT["Create Dedicated Chat Session per /dump Task\nPost 3 Step-by-Step Messages + Download Links"]
+    CHAT -->|"Triggers next waiting_turn task"| Q
+```
+
+- **Routes**: `/api/chat` & `/api/agent-tasks` (`pull`, `complete`, `error` webhooks + `GET /api/agent-tasks`) + `.github/workflows/agent-task.yml` (`runAgentTask.js`).
+- **Real Domain & SEO/GEO Audit (`auditDomainSignals`)**: Checks free **RDAP** registration age, **Wayback Machine** snapshot history, SPA empty-body detection (`bodyTextLen`), H1, canonical, JSON-LD Schema, `robots.txt`, `sitemap.xml`, and `llms.txt`.
 
 #### 1. Multimodal Chat, Live Data & Document Generation
 - **Intent & Live Context Injection**: Detects weather (`weatherService` via Open-Meteo), news (`newsService` via RSS), and NSE/BSE stock queries (`stocksService` via Yahoo Finance) to inject real-time numbers.
@@ -304,17 +323,21 @@ The browser UI renders a deep-space starfield backdrop (`Space Grotesk` + `Plus 
   - **Phase 2 (Codebase Generation)**: Emits runnable multi-file `filename=...` blocks parsed by `extractPackFiles()` into `builderProjects` for **1-click `.zip` export** (`GET /api/builder/projects/:id/zip` via `jszip`).
 - **Repo Self-Read & Background Tasks**: Automatically inspects GitHub repo trees/files (with `GITHUB_TOKEN` support for private repos), queues background research tasks pumped by `task-pump.yml`, and collaborates with Bob via `POST /api/builder/delegate`.
 
-#### 4. Reel Knowledge Web (Zero-Retained-Media Mind Map)
-- **Routes**: `/api/reel-web` (`reelWebService`, `reelGraphService`, `reelEnrichmentService`, `reelKeyRouter`) + `.github/workflows/reel-ingest.yml` (`runReelIngest.js`).
-- **Pipeline**:
-  1. Normalizes `/reel/`, `/reels/`, `/p/`, `/tv/`, Android `/share/`, and `instagr.am` URLs.
-  2. GitHub Actions runner extracts compressed mono audio + deduplicated keyframes in ephemeral temp storage (`yt-dlp` + `ffmpeg`), streams to `/api/reel-web/webhook`, and deletes all media in `finally`. Also supports RAM-only `.mp4` fallback (`<= 4.5 MB`) and metadata-only fallback.
-  3. **7-Stage Key Router (`reelKeyRouter`)** spreads `transcribe`, `frames`, `extract`, `enrich`, `plan`, `merge`, and `chat` across Builder OpenRouter slots `1..7` and Gemini slots `1..7` with automatic cross-pool failover.
-  4. Enriches linked GitHub repos and websites (`reelEnrichmentService`), merges typed graph edges (`part_of`, `uses`, `integrates_with`, `alternative_to`, `builds_on`, `related_to`), and supports single-node and whole-graph Q&A.
+#### 4. Reel Knowledge Web (2-Level Mind Map: Reels + Repos + Websites)
 
-#### 5. Autonomous 6-Phase Website QA Tester
-- **Routes**: `/api/website-tester` (`websiteTesterService`) + `.github/workflows/website-tester.yml` (`runTesterJob.js`, `testerCore.js`) + Render Docker fallback (`Dockerfile.render`, `testerWorkerServer.js`).
-- **6 Phases**: Transient Auth (`mail.tm` OTP signup / credentials / cookie injection held in RAM only) → Chromium Boot & Route Discovery → Purpose & Journey Inference → Desktop & Mobile WebP Capture + `@axe-core/playwright` WCAG 2.1 AA + Click-Verified Dead Buttons + Form Fuzzing + Silent HTTP-200 Error Detection → 4-Lane Vision & Forensics Triage → `STRONG_MODEL` Claim Verification → On-Demand PDF Bug Report (`GET /api/website-tester/:id/pdf`).
+```mermaid
+flowchart LR
+    SRC["Inputs: IG Reel URL | GitHub Repo | Website URL"] --> ING["Ephemeral Worker (reel-ingest.yml)\nyt-dlp + ffmpeg -> zero retained media"]
+    ING --> K7["7-Stage Key Router (reelKeyRouter)\ntranscribe | frames | extract | enrich | plan | merge | chat"]
+    K7 --> ENR["Repo & Website Enrichment\nTopic Matching + Duplicate Detection"]
+    ENR --> MAP["2-Level Mind Map\nMain Topic Boxes -> Sub-Box Map on Click"]
+    MAP -->|"Purge used items"| CNT["Used vs Total Processed Counters"]
+```
+
+- **Routes**: `/api/reel-web` (`reelWebService`, `reelGraphService`, `reelEnrichmentService`, `reelKeyRouter`) + `.github/workflows/reel-ingest.yml` (`runReelIngest.js`).
+
+#### 5. Website QA & Cybersecurity Lab *(Moved to `desktop-app/`)*
+- Website Tester was moved out of the Web App into **Bob Studio (`desktop-app`)** so users can switch between **Local Project** and **External URL** audits, run **Exposure / Google Dork** checks, and launch the **PentAGI Docker Security Lab** directly on the workstation.
 
 #### 6. Cap-Free SEO Diagnostics & Keyword Research Engine
 - **Routes**: `/api/seo`, `/api/keywords` (`seoService`, `screamingFrogRules`, `keywordResearchService`).
@@ -343,22 +366,43 @@ The browser UI renders a deep-space starfield backdrop (`Space Grotesk` + `Plus 
 
 ## 6. Platform 2: `mobile-app/` — Expo Pocket Companion
 
-Built with **Expo 54 / React Native 0.81** (`bob-mobile`, `eas update` OTA on `preview`) and connected directly to the shared `web-app` backend (`BACKEND_URL` in `mobile-app/src/lib/constants.ts`) and Firebase Auth.
+Built with **Expo 54 / React Native 0.81** (`bob-mobile`, `eas update` OTA on `preview`), sharing the central `web-app` backend (`BACKEND_URL`) and Firebase Auth.
 
-- **Unified Single Bob Chat & `/dump` + `/task` Chips (`ChatScreen.tsx`, `SessionsScreen.tsx`)**: Single unified chat experience with `/dump` and `/task` quick-chips above the input bar, live background queue polling (`listAgentTasks`), and Android edge-to-edge keyboard height handling.
-- **Native Share-Intent Ingestion (`src/lib/shareHandler.ts`)**: Uses `expo-share-intent` and deep links (`bobmobile://`, `https://bob-jade-tau.vercel.app`) so sharing an Instagram Reel from the Instagram app directly opens Bob Mobile and queues it into **Reel Knowledge Web**.
-- **5-Minute In-Memory Cache (`src/lib/cache.ts`)**: Prevents redundant Firestore/API reads across tab switches while supporting pull-to-refresh.
-- **Unified HQ & Dedicated Screens (`mobile-app/src/screens/`)**:
-  - **Core**: `LoginScreen` (Email/Password + Google OAuth), `SessionsScreen`, `ChatScreen`
-  - **Reel Mind Map**: `ReelWebScreen` with interactive `ReelCosmicMap`, `ReelNodeReaderModal`, and `ReelGrandChatModal`
-  - **Career & Builder**: `ResumeScreen` (with `ResumeAuditReportView`), `ResearchScreen`, `BuilderScreen`
-  - **Unified HQ Command Center**: `HQScreen` (SEO card removed; focused on mobile workflows) + `HackathonsScreen`, `LivePulseScreen`, `StalkerScreen`, `MemoryScreen`, `FileVaultScreen`, `KeysScreen`
+```mermaid
+flowchart LR
+    IG["Instagram Share Sheet\n(expo-share-intent)"] --> RW["ReelWebScreen\n2-Level Cosmic Map"]
+    USER["Phone User"] --> CHAT["Unified ChatScreen\n/dump + /task Quick-Chips\n+ Live Queue Badge"]
+    USER --> HQ["Unified HQScreen\n(No SEO Card)"]
+    CHAT -->|"/api/chat & /api/agent-tasks"| API["Shared Backend (web-app)"]
+    RW -->|"/api/reel-web"| API
+    HQ -->|"Resume ATS | Hackathons | Dev Radar | Memory | File Vault | Keys"| API
+```
+
+- **Unified Single Bob Chat (`ChatScreen.tsx`, `SessionsScreen.tsx`)**: `/dump` and `/task` quick-chips above the input bar, live background queue polling (`listAgentTasks`), and Android edge-to-edge keyboard height handling.
+- **Native Share-Intent & 5-Min Cache (`shareHandler.ts`, `cache.ts`)**: Direct Reel sharing from Instagram + 5-minute TTL cache across tabs.
+- **Screens (`mobile-app/src/screens/`)**: `LoginScreen`, `SessionsScreen`, `ChatScreen`, `HQScreen`, `ReelWebScreen` (`ReelCosmicMap`), `ResumeScreen`, `ResearchScreen`, `BuilderScreen`, `HackathonsScreen`, `LivePulseScreen`, `StalkerScreen`, `MemoryScreen`, `FileVaultScreen`, `KeysScreen`.
 
 ---
 
 ## 7. Platform 3: `desktop-app/` — Bob Studio (`agy` CLI Workstation)
 
-Built with **Electron 35 + React 19 + Vite + Tailwind CSS v4** (`Bob Studio`), combining local OS/filesystem execution, local LLMs, and cybersecurity/QA labs with the shared cloud backend.
+Built with **Electron 35 + React 19 + Vite + Tailwind CSS v4** (`Bob Studio`), uniting local coding, local LLMs, UI taste-building, and cybersecurity auditing.
+
+```mermaid
+flowchart TB
+    SHELL["Bob Studio AppShell (Ctrl/Cmd+K Palette)"]
+    SHELL --> AGY["AGY Chat (agy-bridge.ts)\nLocal Repo Streaming CLI"]
+    SHELL --> BLD["Builder & Plan\n3-Mode Frontend Taste Stack\n(React Bits | Vanta | R3F)"]
+    SHELL --> OLL["Ollama + VS Code (ollama-bridge.ts)\nLocal Models + Roo Code Sync"]
+    SHELL --> SEC["Taste-Builder & Cybersecurity Lab\n(taste-runner.ts + security-lab.ts)"]
+    SHELL --> SEO["SEO Diagnostics\nCSV + AGY Fix"]
+    SHELL --> YT["YouTube & /brag Studio\nShorts Loop + Launch Video"]
+
+    SEC -->|"Local Project OR External URL"| QA["Playwright + SAST/AST/DAST Audit"]
+    SEC -->|"Public Exposure Check"| DORK["Exposure / Google Dork Scanner"]
+    SEC -->|"Auto-Launch Docker Desktop"| PENT["PentAGI Docker Security Lab"]
+    QA & DORK & PENT -->|"1-Click Remediate"| AGY
+```
 
 ### Electron IPC & Local Bridges (`desktop-app/electron/`)
 - `main.ts` & `preload.ts`: `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, canonical path containment checks for local image previews and file opening, and `BLOCKED_OPEN_EXTS` protection against launching executables.
