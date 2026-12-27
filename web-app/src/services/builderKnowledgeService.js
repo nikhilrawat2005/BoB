@@ -83,6 +83,20 @@ const ENGINEERING_FILES = [
   '01-Engineering-System/01-Design.md',
 ];
 
+const FRONTEND_MOTION_3D_RECIPES = `🎬 FRONTEND MOTION, REACT BITS & 3D WEBGL RECIPES (Verified Stack):
+1. Interactive UI Primitives (DavidHDev/react-bits):
+   - Pull only needed -TS-TW components via: \`npx shadcn@latest add @react-bits/<ComponentName>-TS-TW\` (or \`npx jsrepo@latest add https://reactbits.dev/r/<ComponentName>-TS-TW\`).
+   - High-signal picks: \`SplitText\`, \`BlurText\`, \`SpotlightCard\`, \`TiltedCard\`, \`MagneticButton\`, \`Dock\`, \`Aurora\`.
+   - Always sanitize: keep \`'use client'\` at leaf level, replace default AI-purple gradients with locked palette tokens, and honor \`prefers-reduced-motion\`.
+2. 3D WebGL Track Separation (Pick Track A OR Track B — NEVER install both in one package.json):
+   - Track A (True 3D — React Three Fiber / ITomPoland/portfolio-itom architecture):
+     * React 19: \`npm install three @react-three/fiber@^9 @react-three/drei@^10\` | React 18: \`@^8\` / \`@^9\`.
+     * Load dynamically (\`ssr: false\`), cap \`dpr={[1, 1.5]}\`, wrap in WebGL \`ErrorBoundary\` with static fallback, pause off-screen, use \`InstancedMesh\` / Draco \`.glb\`.
+   - Track B (Ambient Shader Backdrops — Vanta.js):
+     * \`npm install vanta three@0.134.2\` (strictly pin \`three@0.134.2\`; call \`effect.destroy()\` on unmount; add \`types/vanta.d.ts\`).
+3. Scroll Choreography (Lenis + GSAP):
+   - \`npm install lenis gsap @gsap/react motion\` — run \`new Lenis({ autoRaf: false })\` synced inside \`gsap.ticker\`.`;
+
 function aiWeosFile(rel) {
   return path.join(AI_WEOS_DIR, rel);
 }
@@ -138,6 +152,13 @@ function buildKnowledgeContext(prompt) {
   if (/stack|framework|tech|next|react|vite|node|express|database|db|postgres|mongo|auth|backend/i.test(p)) {
     const s = readExcerpt('03_Resource_Libraries/platform-stack-guide.md', 1000);
     if (s) blocks.push(`⚡ STACK & ARCHITECTURE GUIDE:\n${s}`);
+  }
+
+  if (
+    type === 'showcase' ||
+    /react[- ]?bits|vanta|r3f|three\.?js|webgl|3d|portfolio|landing|animation|motion|gsap|lenis|hero|ui/i.test(p)
+  ) {
+    blocks.push(FRONTEND_MOTION_3D_RECIPES);
   }
 
   if (blocks.length === 0 && !type) {
