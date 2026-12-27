@@ -1,127 +1,541 @@
-# Bob & Builder Monorepo (`BoB`)
+<div align="center">
 
-**One shared backend. Three purpose-built apps.**  
-Bob & Builder is structured as a three-client monorepo so each platform stays focused, fast, and clutter-free—exposing only the workflows that belong on that device while sharing a single Express + Firebase + Supabase backend.
+# Bob & Builder (`BoB`)
 
-```text
-bob-and-builder/
-├── web-app/        # Express API backend (for all 3 apps) + streamlined Web UI (Vercel)
-├── mobile-app/     # Expo / React Native pocket companion (Android & iOS)
-├── desktop-app/    # Windows Electron local workstation powered by `agy` CLI
-└── .github/        # Scheduled & on-demand 16 GB worker pipelines (Actions)
+### Autonomous Personal AI Companion, Engineering Workstation & Shorts Automation Monorepo
+
+**One unified backend. Three purpose-built clients. Eleven GitHub Actions workers.**  
+Personal AI Companion • Dual-Brain Key Routing • 5-Pillar Memory Hub • SHA-256 File Vault • 1-Page ATS Resume Builder • CTO Architect & ZIP Exporter • Reel Knowledge Web (Mind Map) • Autonomous Playwright Website Tester & Taste-Builder • Cap-Free SEO & Keyword Engine • `/brag` Launch Video Studio • Autonomous YouTube Shorts Studio
+
+[![Node.js](https://img.shields.io/badge/Node.js-18%2B-339933?logo=node.js&logoColor=white)](web-app/package.json)
+[![Express](https://img.shields.io/badge/Express-4.19-000000?logo=express&logoColor=white)](web-app/src/server.js)
+[![Electron](https://img.shields.io/badge/Electron-35-47848F?logo=electron&logoColor=white)](desktop-app/package.json)
+[![Expo](https://img.shields.io/badge/Expo-54%20%2F%20RN%200.81-000020?logo=expo&logoColor=white)](mobile-app/package.json)
+[![Firebase](https://img.shields.io/badge/Firebase-Auth%20%2B%20Firestore-FFCA28?logo=firebase&logoColor=black)](web-app/src/config/firebase.js)
+[![Supabase](https://img.shields.io/badge/Supabase-Postgres%20%2B%20Storage-3ECF8E?logo=supabase&logoColor=black)](web-app/src/config/supabase.js)
+[![Cloudinary](https://img.shields.io/badge/Cloudinary-Media%20%26%20File%20Vault-3448C5?logo=cloudinary&logoColor=white)](web-app/src/config/cloudinary.js)
+[![Playwright](https://img.shields.io/badge/Playwright-Autonomous%20QA-2EAD33?logo=playwright&logoColor=white)](web-app/src/worker/testerCore.js)
+[![Deploy](https://img.shields.io/badge/Deploy-Vercel%20%2B%20Render%20%2B%20GitHub%20Actions-black?logo=vercel&logoColor=white)](web-app/vercel.json)
+
+</div>
+
+---
+
+## Table of Contents
+
+- [1. Overview & Design Philosophy](#1-overview--design-philosophy)
+- [2. System Architecture](#2-system-architecture)
+- [3. Cross-Platform Feature Distribution](#3-cross-platform-feature-distribution)
+- [4. Monorepo Structure](#4-monorepo-structure)
+- [5. Platform 1: `web-app/` — Central Backend & Web Command Center](#5-platform-1-web-app--central-backend--web-command-center)
+- [6. Platform 2: `mobile-app/` — Expo Pocket Companion](#6-platform-2-mobile-app--expo-pocket-companion)
+- [7. Platform 3: `desktop-app/` — Bob Studio (`agy` CLI Workstation)](#7-platform-3-desktop-app--bob-studio-agy-cli-workstation)
+- [8. 3-Block AI Key Bag & Model Routing](#8-3-block-ai-key-bag--model-routing)
+- [9. Background Automation (`.github/workflows/`)](#9-background-automation-githubworkflows)
+- [10. Data Models & Storage Architecture](#10-data-models--storage-architecture)
+- [11. Complete REST API Reference](#11-complete-rest-api-reference)
+- [12. Design System (`DESIGN.md`)](#12-design-system-designmd)
+- [13. Security & Access Control](#13-security--access-control)
+- [14. Local Development & Deployment](#14-local-development--deployment)
+
+---
+
+## 1. Overview & Design Philosophy
+
+**Bob & Builder (`BoB`)** is a **single-owner personal AI operating system, software engineering workstation, and content automation pipeline**. Rather than building a generic multi-tenant SaaS template or stuffing every experimental tool into one cramped screen, `BoB` uses:
+
+1. **One Shared Backend (`web-app/src/`)**: An Express REST API + Dual-Brain AI orchestrator backed by Firebase Auth + Firestore, Supabase Postgres + Storage, and Cloudinary. All authorized accounts (`ALLOWED_EMAILS`) map to a single `SHARED_ADMIN_ID`, keeping chats, memory, files, audits, and pipelines synchronized across Web, Mobile, and Desktop.
+2. **Three Purpose-Built Clients**:
+   - **`web-app/public/`**: Fast cloud dashboard for everyday **Bob Chat**, **Bob HQ**, and **Automate HQ** (YouTube Studio Loop + Reel Knowledge Web + Cookies converter).
+   - **`mobile-app/`**: Expo / React Native pocket companion featuring native Android/iOS **Share-Intent** ingestion for Instagram Reels, on-the-go **Resume ATS Audits**, **SEO checks**, **Builder**, and full **HQ** modules.
+   - **`desktop-app/`**: Local-first Windows **Electron + React + Tailwind** workstation (`Bob Studio`) wired directly to the **`agy` CLI** for repository-aware engineering chat, **Taste-Builder** SAST/AST/DAST + UI audits, **SEO Diagnostics**, and **YouTube / `/brag` Video Studio**.
+3. **Offloaded 16 GB Compute Workers (`.github/workflows/`)**: Heavy tasks—4K `yt-dlp` + FFmpeg Shorts rendering, Hyperframes `/brag` video builds, ephemeral Instagram Reel audio/frame extraction, and headless Chromium Playwright QA—execute on GitHub Actions runners (with optional Render Docker fallback) and report results back via authenticated webhooks.
+
+---
+
+## 2. System Architecture
+
+### End-to-End Architecture Diagram
+
+```mermaid
+flowchart TB
+    subgraph Clients["1. Purpose-Built Clients"]
+        WEB["Web App SPA\n(web-app/public - Vercel)\nBob Chat | Bob HQ | Automate HQ"]
+        MOB["Mobile App\n(mobile-app - Expo RN)\nShare Intent | Reel Web | Resume | SEO | HQ"]
+        DESK["Desktop Workstation\n(desktop-app - Electron 35 + React 19)\nAGY CLI | Taste-Builder | Builder | SEO | YT Studio"]
+    end
+
+    subgraph Auth["2. Identity & Access Layer"]
+        FBA["Firebase Authentication\nEmail/Password + Google OAuth + Custom Tokens"]
+        MW["requireAuth Middleware\nALLOWED_EMAILS -> SHARED_ADMIN_ID"]
+    end
+
+    subgraph Core["3. Central Express Backend (web-app/src/server.js)"]
+        API["22 Express Route Modules\n(/api/chat, /builder, /clips, /studio, /reel-web,\n/website-tester, /seo, /keywords, /resume, /brag, ...)"]
+        SVC["40+ Domain Services\nLive Data | Crawler | Resume Engine | SEO/Keywords\nStudio Loop | Reel Graph | Document Gen | Self-Edit"]
+        KEYS["3-Block AI Key & Model Router\nBlock 1: Bob OpenRouter Bag (Queue A/B)\nBlock 2: Builder OpenRouter Bag (Queue A/B)\nBlock 3: Gemini 30-Key Burst Pool + resolveModel()"]
+    end
+
+    subgraph LocalTools["Local Desktop Binaries"]
+        AGY["agy CLI\n(--output-format stream-json)"]
+        TASTE["Taste-Builder CLI\n(taste-beast.mjs)"]
+    end
+
+    subgraph Workers["4. Ephemeral 16 GB Compute & Cron Workers (.github/workflows/)"]
+        GH_CRON["Scheduled Cron Workflows\ntick | briefing | task-pump | keyword-rankings\ndaily-clipper | studio-loop | youtube-audit"]
+        GH_DISP["On-Demand 16 GB Dispatch Workers\nyoutube-clipper (runClipJob.js)\nbrag-video (runBragJob.js)\nreel-ingest (runReelIngest.js)\nwebsite-tester (runTesterJob.js)"]
+        RENDER["Optional Render Fallback\nDockerfile.render (testerWorkerServer.js)\n+ bob-backend-orchestrator"]
+    end
+
+    subgraph Storage["5. Persistence & Media Stores"]
+        FS["Firebase Firestore\nusers/{SHARED_ADMIN_ID}/*\n(Sessions, 5-Pillar Memory, Builder, Reels, SEO, Clips, Studio)"]
+        SB["Supabase Postgres + Storage\nbrag_jobs + brag-videos bucket\nclip_jobs + clips bucket (100 MiB)"]
+        CLD["Cloudinary\nSHA-256 Deduplicated File Vault\nWebP QA Screenshots & Fallback Media"]
+        YT["YouTube Data API v3\nSingle Server-Configured Channel"]
+    end
+
+    WEB -->|Bearer Firebase ID Token| MW
+    MOB -->|Bearer Firebase ID Token| MW
+    DESK -->|Electron IPC -> backend-client| MW
+    DESK <-->|Child Process Stream| AGY
+    DESK <-->|Local Audit Runner| TASTE
+
+    WEB -.-> FBA
+    MOB -.-> FBA
+    DESK -.-> FBA
+    FBA --> MW --> API --> SVC --> KEYS
+
+    SVC -->|workflow_dispatch| GH_DISP
+    GH_CRON -->|CRON_SECRET Bearer| API
+    GH_DISP -->|x-worker-secret Webhooks| API
+    SVC -.->|TESTER_WORKER_MODE=render| RENDER
+
+    SVC <--> FS
+    SVC <--> SB
+    GH_DISP -->|MP4 + Poster Upload| SB
+    SVC <--> CLD
+    GH_DISP -->|Resumable Video Upload| YT
+    SVC <--> YT
+```
+
+### Dual-Brain + Automate Request Flow
+
+```mermaid
+sequenceDiagram
+    participant U as User (Web / Mobile / Desktop)
+    participant S as Express API (web-app/src)
+    participant K as 3-Block Key Router
+    participant W as GitHub 16 GB Runner
+    participant DB as Firestore / Supabase / Cloudinary
+
+    U->>S: Authenticated Request (Firebase ID Token)
+    alt Synchronous / Serverless (< 60s)
+        S->>S: Inject Live Data / Memory / Crawler / Resume Engine
+        S->>K: Route to Bob Bag, Builder Bag, or Gemini Pool
+        K-->>S: Structured LLM / Vision Response
+        S->>DB: Persist state & artifacts
+        S-->>U: JSON / File Download / Stream
+    else Heavy Compute (Clips, Brag Video, Reel Ingest, Playwright QA)
+        S->>DB: Create job record (status: queued)
+        S->>W: Trigger GitHub workflow_dispatch (inputs + callbackUrl)
+        S-->>U: Return jobId immediately
+        W->>W: Run yt-dlp / FFmpeg / Hyperframes / Chromium
+        W->>DB: Upload MP4 / WebP media to Supabase or Cloudinary
+        W->>S: POST /api/*/webhook (x-worker-secret)
+        S->>DB: Update job phase, findings, or YouTube URL
+        U->>S: Poll status / open result
+    end
 ```
 
 ---
 
-## 🎯 How Features Are Distributed Across Apps
+## 3. Cross-Platform Feature Distribution
 
-Instead of cramming every experimental tool into every screen, user-facing modules are intentionally separated by where they work best:
+Each client exposes only the workflows suited to its form factor, while `web-app/src/` hosts the full REST API for all three apps:
 
-| Capability | 🌐 `web-app` (Web UI) | 📱 `mobile-app` (Expo) | 🖥️ `desktop-app` (Electron) | ⚙️ `web-app/src` (Shared API) |
-|---|:---:|:---:|:---:|:---:|
-| **AI Chatbot & Sessions** | ✅ Bob Chat | ✅ Mobile Chat | ✅ `agy` CLI Chat | `/api/chat`, `/api/sessions` |
-| **Bob HQ Cards** *(Keys, Hackathons, Dev Radar, Routines, Memory, Files, Live Radar)* | ✅ Bob HQ | ✅ Mobile Screens | — *(focused on dev/studio)* | `/api/hq`, `/api/*` |
-| **YouTube Automation & Shorts Studio** | ✅ Automate HQ | — | ✅ YouTube Studio | `/api/clips`, `/api/studio` |
-| **YT Cookies → Base64 Manager** | ✅ Automate HQ | — | — | Client-side converter |
-| **Reel Knowledge Web** *(IG Reels → Mind Map)* | ✅ Automate HQ | ✅ Share-Intent + Map | ❌ Excluded by design | `/api/reel-web` |
-| **Resume Audit & 1-Page ATS Builder** | — | ✅ Resume Screen | — | `/api/resume` |
-| **SEO & Keyword Diagnostics** | — | ✅ SEO Screen | ✅ SEO Diagnostics | `/api/seo`, `/api/keywords` |
-| **Builder & Planning** | — | ✅ Builder Screen | ✅ Builder & Plan *(local repo)* | `/api/builder` |
-| **Taste-Builder / Autonomous Website QA** | — | — | ✅ Taste-Builder Lab | `/api/website-tester` |
-| **Launch Video (`/brag`) Studio** | — | — | ✅ Video Studio | `/api/brag` |
-
-> **Why keep all `/api/*` routes in `web-app/`?**  
-> `web-app/` serves a dual role: it hosts the lightweight Web UI on Vercel **and** acts as the central REST API for both `mobile-app` and `desktop-app`. Removing a card from the Web UI keeps the browser clean while keeping every mobile and desktop API endpoint fully operational.
+| Capability | `web-app` (Web UI) | `mobile-app` (Expo RN) | `desktop-app` (Electron) | Shared Backend (`web-app/src`) | Compute Worker |
+|---|---|---|---|---|---|
+| **AI Chatbot & Sessions** | Bob Chat (multimodal, TTS, `filespec`) | Mobile Chat & Sessions | `agy` CLI local repo chat | `/api/chat`, `/api/sessions` | — |
+| **Bob HQ** *(Keys, Hackathons, Dev Radar, Routines, Memory, Files, Radar)* | Bob HQ (`#bob-hq`) | HQ + dedicated screens | — *(focused on dev/studio)* | `/api/hq`, `/api/memory`, `/api/files`, `/api/hackathons`, `/api/stalking`, `/api/routines`, `/api/live`, `/api/keys` | `tick`, `briefing`, `task-pump` |
+| **YouTube Studio & Shorts Loop** | Automate HQ | — | YouTube Studio tab | `/api/clips`, `/api/studio` | `daily-clipper`, `studio-loop`, `youtube-clipper`, `youtube-audit` |
+| **YT Cookies → Base64 Converter** | Automate HQ (client-side) | — | — | Client-side converter | Used by `yt-dlp` workers |
+| **Reel Knowledge Web** *(IG Reels → Mind Map)* | Automate HQ | Native `expo-share-intent` + Cosmic Map | Excluded by design | `/api/reel-web` | `reel-ingest` |
+| **Resume Audit & 1-Page ATS Builder** | — *(API-backed)* | Resume Screen + Audit View | — | `/api/resume` | — |
+| **SEO & Keyword Diagnostics** | — *(API-backed)* | SEO Screen | SEO Diagnostics + CSV + AGY fix | `/api/seo`, `/api/keywords` | `keyword-rankings`, `task-pump` |
+| **Builder & Architecture Planning** | — *(API-backed)* | Builder Screen | Builder & Plan (local + cloud) | `/api/builder` | `task-pump` |
+| **Taste-Builder / Autonomous QA** | — *(API-backed)* | — | Taste-Builder Lab (local CLI + UI) | `/api/website-tester` | `website-tester` / Render |
+| **Launch Video (`/brag`) Studio** | — *(API-backed)* | — | YouTube & `/brag` Studio | `/api/brag` | `brag-video` |
 
 ---
 
-## 🌐 1. `web-app/` — Central Backend + Streamlined Web UI
+## 4. Monorepo Structure
 
-**Role:** Everyday cloud dashboard, YouTube/Reels automation control center, cookie refresh utility, and the shared Express API server (`web-app/src/server.js`).
-
-### Web UI Scope (`web-app/public/`)
-The Web UI has two top-level workspaces (`#hq-switch`) alongside the unified **Bob Chatbot**:
-- **🧑 Bob HQ (`Bob HQ`)**
-  - **Keys Limit** — OpenRouter & Gemini pool health and usage monitoring (`/api/keys`)
-  - **Hackathons** — Tracked competitions, deadlines, and isolated hackathon chat (`/api/hackathons`)
-  - **Developer Radar** — Profile intelligence and stack tracking (`/api/stalking`)
-  - **Routines** — Automated recurring prompts and tasks (`/api/routines`)
-  - **Memory** — 5-pillar persistent memory editor and monthly archives (`/api/memory`)
-  - **Files** — SHA-256 deduplicated Cloudinary File Vault + document generation (`/api/files`)
-  - **Hackathon Radar** — Automated Devpost / Unstop / Devfolio discovery feed (`/api/live`)
-- **⚡ Automate HQ (`Automate HQ`)**
-  - **YouTube Automate Studio** — Channel status, niche weights, batch runs, and scheduled Shorts pipeline (`/api/clips`, `/api/studio`)
-  - **Reel Knowledge Web** — Instagram Reel ingestion & Obsidian-style knowledge graph (`/api/reel-web`)
-  - **YT Cookies → Base64** — Quick Netscape `cookies.txt` to UTF-8 Base64 converter for `YT_COOKIES_B64`
-
-### Shared Express Backend (`web-app/src/`)
-Serves static `public/` assets plus all API routes used across Web, Mobile, and Desktop:
-- Core & HQ: `/api/health`, `/api/config`, `/api/auth/set-password`, `/api/hq`, `/api/chat`, `/api/sessions`, `/api/memory`, `/api/files`, `/api/research`, `/api/scheduler`, `/api/live`, `/api/hackathons`, `/api/stalking`, `/api/routines`, `/api/keys`, `/api/self-edit`
-- Mobile & Desktop Suites: `/api/builder`, `/api/resume`, `/api/seo`, `/api/keywords`, `/api/website-tester`, `/api/reel-web`, `/api/brag`, `/api/clips`, `/api/studio`
+```text
+bob-and-builder/
+├── DESIGN.md                           # Unified Obsidian Slate & Steel Indigo design tokens & guardrails
+├── README.md                           # Monorepo architecture & full documentation (this file)
+├── .gitignore                          # Excludes node_modules, .env, service accounts, cookies, local builds
+│
+├── .github/workflows/                  # 11 GitHub Actions cron pumps & 16 GB ephemeral compute runners
+│   ├── brag-video.yml                  # workflow_dispatch -> Hyperframes /brag launch video renderer
+│   ├── briefing.yml                    # Daily cron (03:30 UTC) -> morning briefing
+│   ├── daily-clipper.yml               # Daily cron (20:30 UTC) -> trending Shorts batch + audit
+│   ├── keyword-rankings.yml            # Daily cron (05:30 UTC) -> GSC/SerpAPI keyword rank refresh
+│   ├── reel-ingest.yml                 # workflow_dispatch -> ephemeral Instagram Reel extractor
+│   ├── studio-loop.yml                 # Recurring cron -> autonomous YouTube Studio Loop ticks
+│   ├── task-pump.yml                   # Periodic cron -> Builder tasks, routines & SEO re-audits
+│   ├── tick.yml                        # Periodic cron -> Scheduler reminders & proactive checks
+│   ├── website-tester.yml              # workflow_dispatch -> 6-phase Playwright + Axe QA runner
+│   ├── youtube-audit.yml               # Periodic cron -> YouTube Shorts performance analytics audit
+│   └── youtube-clipper.yml             # workflow_dispatch -> 4K yt-dlp + Vision facecam + FFmpeg Shorts worker
+│
+├── web-app/                            # Express API Backend (Vercel/Render) + Streamlined Web UI
+│   ├── public/                         # Web SPA (index.html, app.js, style.css, privacy.html, terms.html)
+│   ├── scripts/                        # Maintenance & UI patching helpers
+│   ├── supabase/
+│   │   ├── brag_schema.sql             # Postgres brag_jobs table + brag-videos public bucket + RLS
+│   │   └── clips_schema.sql            # Postgres clip_jobs table + clips public bucket (100 MiB) + RLS
+│   ├── src/
+│   │   ├── server.js                   # Express entrypoint, CORS, security headers, static SPA, 22 route mounts
+│   │   ├── config/                     # firebase.js, cloudinary.js, supabase.js
+│   │   ├── middleware/auth.js          # Firebase ID token verification & SHARED_ADMIN_ID mapping
+│   │   ├── routes/                     # 22 thin Express route modules
+│   │   ├── services/                   # 46 domain services (LLM, Gemini pool, Studio, Clips, Brag, QA, SEO, Resume, Reel Web...)
+│   │   ├── utils/hinglishTransliterate.js # Devanagari -> Roman Hinglish transliteration for Shorts karaoke
+│   │   └── worker/                     # Ephemeral compute scripts (excluded from Vercel serverless bundle)
+│   │       ├── package.json            # Worker-only deps (playwright, @axe-core/playwright, sharp, express)
+│   │       ├── runBragJob.js           # Hyperframes launch video worker
+│   │       ├── runClipJob.js           # 4K yt-dlp + Vision split-screen + FFmpeg ASS karaoke Shorts worker
+│   │       ├── runReelIngest.js        # Zero-retained-media Instagram Reel ingestion worker
+│   │       ├── runTesterJob.js         # GitHub Actions CLI runner for Website Tester
+│   │       ├── testerCore.js           # 6-phase Playwright crawler, WCAG 2.1 AA, form/button forensics
+│   │       └── testerWorkerServer.js   # Stateless HTTP server for Render Docker fallback
+│   ├── Dockerfile.render               # Playwright Docker image for Render worker
+│   ├── render.yaml                     # Render blueprint (orchestrator + Playwright tester services)
+│   ├── vercel.json                     # Vercel @vercel/node config (60s maxDuration, excludes src/worker/**)
+│   ├── AGENTS.md                       # Repository git workflow rules
+│   └── .env.example                    # Complete annotated environment variables reference
+│
+├── mobile-app/                         # Expo 54 / React Native 0.81 Pocket Companion (Android & iOS)
+│   ├── App.tsx                         # Navigation stack, deep linking & ShareIntentProvider overlay
+│   ├── app.config.js / app.json        # Expo app config & Android intent filters
+│   ├── eas.json                        # EAS Build profiles
+│   ├── SETUP.md                        # Mobile Google Sign-In & Expo Go setup guide
+│   └── src/
+│       ├── components/                 # ReelCosmicMap, ReelNodeReaderModal, ReelGrandChatModal, ResumeAuditReportView, MarkdownText, StarDotsBg
+│       ├── lib/                        # api.ts, cache.ts (5-min TTL), constants.ts, firebase.ts, reelWebUtils.ts, shareHandler.ts, theme.ts
+│       └── screens/                    # 14 screens (Login, Sessions, Chat, HQ, ReelWeb, Resume, Seo, Research, Builder, Hackathons, LivePulse, Stalker, Memory, FileVault, Keys)
+│
+└── desktop-app/                        # Bob Studio — Windows Electron 35 + React 19 + Tailwind v4 Workstation
+    ├── electron/
+    │   ├── main.ts                     # Window lifecycle, secure IPC, path sandboxing & file dialogs
+    │   ├── preload.ts                  # Context-isolated window.bobDesktop bridge
+    │   ├── agy-bridge.ts               # Streaming `agy` CLI process manager + taskkill cleanup
+    │   ├── taste-runner.ts             # Local Taste-Builder CLI (`taste-beast.mjs`) runner & report normalizer
+    │   ├── backend-client.ts           # Authenticated proxy to Bob cloud REST API
+    │   ├── settings-store.ts           # Persistent local desktop settings JSON store
+    │   └── types.ts                    # Shared TypeScript IPC & UI contracts
+    ├── scripts/build-electron.mjs      # esbuild bundler for Electron main & preload
+    └── src/
+        ├── App.tsx                     # Root tab shell & Firebase desktop auth state
+        ├── components/                 # AppShell (Ctrl/Cmd+K palette), AgyChatPane, AuthModal
+        ├── lib/                        # api.ts, firebaseClient.ts
+        ├── pages/                      # HomePage, BuilderPlannerPage, TasteBuilderPage, SeoPage, YouTubeStudioPage, SettingsPage
+        └── styles/tokens.css           # Desktop theme tokens (dark/light)
+```
 
 ---
 
-## 📱 2. `mobile-app/` — Pocket Companion & On-the-Go Audits
+## 5. Platform 1: `web-app/` — Central Backend & Web Command Center
 
-**Role:** Expo / React Native companion app (`bob-mobile`) built for quick mobile access, receiving shared Instagram Reels directly from your phone, and checking resumes or SEO on the go.
+`web-app/` serves a dual role: it hosts the streamlined **Web UI** on Vercel **and** acts as the central REST API backend (`src/server.js`) consumed by Web, Mobile, and Desktop.
 
-### Included Screens (`mobile-app/src/screens/`)
-- **Chat & Sessions:** `ChatScreen.tsx`, `SessionsScreen.tsx`, `LoginScreen.tsx`
-- **Reel Knowledge Web (`ReelWebScreen.tsx`):** Native `expo-share-intent` integration (`src/lib/shareHandler.ts`) so sharing an Instagram Reel to Bob on your phone immediately queues ingestion into your cosmic mind map (`ReelCosmicMap.tsx`, `ReelNodeReaderModal.tsx`, `ReelGrandChatModal.tsx`).
-- **Resume Audit & Builder (`ResumeScreen.tsx`):** Upload/audit resumes, view structured ATS findings (`ResumeAuditReportView.tsx`), sync GitHub/links, and compile 1-page ATS PDFs.
-- **SEO & Research (`SeoScreen.tsx`, `ResearchScreen.tsx`):** Run site SEO audits and inspect URL/repo research from mobile.
-- **Companion HQ (`HQScreen.tsx`):** `BuilderScreen.tsx`, `HackathonsScreen.tsx`, `LivePulseScreen.tsx`, `StalkerScreen.tsx`, `MemoryScreen.tsx`, `FileVaultScreen.tsx`, `KeysScreen.tsx`.
+### A. Web UI (`web-app/public/`)
+The browser UI renders a deep-space starfield backdrop (`Space Grotesk` + `Plus Jakarta Sans` + `JetBrains Mono`) organized around the unified **Bob Chat** and two workspace modes (`#hq-switch`):
+
+1. **Bob HQ (`Bob HQ`)**
+   - **Keys Limit**: Live health, rotation state, and usage telemetry for all 3 key bags (`/api/keys`).
+   - **Hackathons**: 3-column workspace with countdown badges, `Participate`/`Track` toggles, URL scraping, announcement paste-parser, and isolated per-hackathon AI chat (`/api/hackathons`).
+   - **Developer Radar**: Profile dossiers across GitHub, LinkedIn, X, Instagram, and portfolios with JSON-LD/stack extraction and per-profile Q&A (`/api/stalking`).
+   - **Routines**: Recurring self-prompt automations with configurable `intervalHours` and manual triggers (`/api/routines`).
+   - **Memory**: Full-page bulk editor and search across 5 isolated pillars (`habits`, `main`, `hackathons`, `stalker`, `builder`) + weekly summaries and monthly archives (`/api/memory`).
+   - **Files**: SHA-256 deduplicated Cloudinary File Vault with text extraction (`.pdf`, `.docx`, `.xlsx`, code) and binary generation (`/api/files`).
+   - **Hackathon Radar**: Automated discovery feed across Devpost, Unstop, and Devfolio + morning briefing pulse (`/api/live`).
+2. **Automate HQ (`Automate HQ`)**
+   - **YouTube Automate Studio**: Single-channel status, Studio Loop start/pause/resume/tick controls, collected source videos, generated Shorts previews, schedule slot labels, upload queue, and audience-response audit metrics (`/api/studio`, `/api/clips`).
+   - **Reel Knowledge Web**: Instagram Reel ingestion & interactive Mind Map Q&A (`/api/reel-web`).
+   - **YT Cookies → Base64**: Client-side Netscape `cookies.txt` to UTF-8 Base64 converter for `YT_COOKIES_B64`.
+
+### B. Backend Service Suites (`web-app/src/services/`)
+
+#### 1. Multimodal Chat, Live Data & Document Generation
+- **Intent & Live Context Injection**: Detects weather (`weatherService` via Open-Meteo), news (`newsService` via RSS), and NSE/BSE stock queries (`stocksService` via Yahoo Finance) to inject real-time numbers.
+- **Link & Media Intelligence**: SSRF-safe crawling (`crawlerService`), framework/media detection (`mediaDetector`), YouTube transcripts (`youtubeService`), and Instagram context (`instagramService`).
+- **Binary Document Creation**: Detects `filespec` requests to generate real `.xlsx` (`exceljs`), `.docx` (`docx`), `.pdf` (`pdfkit`), and `.pptx` (`pptxgenjs`) files (`documentGenerator`).
+- **Safe Self-Edit Engine (`selfEditService`)**: Proposes, reviews, approves, and applies bounded codebase diffs restricted by `ALLOWED_PATH_PREFIXES`, `BLOCKED_FILES`, `SELF_EDIT_MAX_DIFF_CHARS`, syntax checks, and automatic rollback.
+
+#### 2. Autonomous Resume Builder & 1-Page ATS Engine
+- **Routes**: `/api/resume` (`resumeBuilderService`, `resumeIngestionService`, `resumeSelectionEngine`, `resumeAuditEngine`, `resumePdfCompiler`, `resumeMemoryService`, `resumeStoreService`, `developerPlatformsService`).
+- **Capabilities**:
+  - Syncs owned GitHub repositories (`README` + tech stack inspection), parses uploaded marksheets/certificates, and pulls stats from LeetCode, Codeforces, HackerRank, and DEV.to.
+  - Supports **Key Projects** pinning, **Freelancing / Experience** placement overrides, free-text `customInstructions`, and first-priority `jobGoal` / JD tailoring.
+  - Synthesizes quantified **Google X-Y-Z** bullets with unique starting action verbs and compiles a strict **1-page single-column ATS PDF** via `PDFKit` with hanging-indent bullets and clickable URI links.
+  - Audits uploaded PDFs/DOCX or raw text deterministically against ATS and institutional rules.
+
+#### 3. Bob the Builder (2-Phase CTO Architect & Project Exporter)
+- **Routes**: `/api/builder` (`builderService`, `builderKnowledgeService`, `builderTaskService`, `repoService`).
+- **2-Phase Workflow**:
+  - **Phase 1 (Architectural Consultation)**: Proposes stack trade-offs, DB schemas, design tokens, and edge cases while recording `NOTE` / `DECISION` markers.
+  - **Phase 2 (Codebase Generation)**: Emits runnable multi-file `filename=...` blocks parsed by `extractPackFiles()` into `builderProjects` for **1-click `.zip` export** (`GET /api/builder/projects/:id/zip` via `jszip`).
+- **Repo Self-Read & Background Tasks**: Automatically inspects GitHub repo trees/files (with `GITHUB_TOKEN` support for private repos), queues background research tasks pumped by `task-pump.yml`, and collaborates with Bob via `POST /api/builder/delegate`.
+
+#### 4. Reel Knowledge Web (Zero-Retained-Media Mind Map)
+- **Routes**: `/api/reel-web` (`reelWebService`, `reelGraphService`, `reelEnrichmentService`, `reelKeyRouter`) + `.github/workflows/reel-ingest.yml` (`runReelIngest.js`).
+- **Pipeline**:
+  1. Normalizes `/reel/`, `/reels/`, `/p/`, `/tv/`, Android `/share/`, and `instagr.am` URLs.
+  2. GitHub Actions runner extracts compressed mono audio + deduplicated keyframes in ephemeral temp storage (`yt-dlp` + `ffmpeg`), streams to `/api/reel-web/webhook`, and deletes all media in `finally`. Also supports RAM-only `.mp4` fallback (`<= 4.5 MB`) and metadata-only fallback.
+  3. **7-Stage Key Router (`reelKeyRouter`)** spreads `transcribe`, `frames`, `extract`, `enrich`, `plan`, `merge`, and `chat` across Builder OpenRouter slots `1..7` and Gemini slots `1..7` with automatic cross-pool failover.
+  4. Enriches linked GitHub repos and websites (`reelEnrichmentService`), merges typed graph edges (`part_of`, `uses`, `integrates_with`, `alternative_to`, `builds_on`, `related_to`), and supports single-node and whole-graph Q&A.
+
+#### 5. Autonomous 6-Phase Website QA Tester
+- **Routes**: `/api/website-tester` (`websiteTesterService`) + `.github/workflows/website-tester.yml` (`runTesterJob.js`, `testerCore.js`) + Render Docker fallback (`Dockerfile.render`, `testerWorkerServer.js`).
+- **6 Phases**: Transient Auth (`mail.tm` OTP signup / credentials / cookie injection held in RAM only) → Chromium Boot & Route Discovery → Purpose & Journey Inference → Desktop & Mobile WebP Capture + `@axe-core/playwright` WCAG 2.1 AA + Click-Verified Dead Buttons + Form Fuzzing + Silent HTTP-200 Error Detection → 4-Lane Vision & Forensics Triage → `STRONG_MODEL` Claim Verification → On-Demand PDF Bug Report (`GET /api/website-tester/:id/pdf`).
+
+#### 6. Cap-Free SEO Diagnostics & Keyword Research Engine
+- **Routes**: `/api/seo`, `/api/keywords` (`seoService`, `screamingFrogRules`, `keywordResearchService`).
+- **Capabilities**: Sitemap-seeded parallel BFS crawl (`cheerio`) with Screaming-Frog-grade checks (pixel-width titles/metas, canonicals, robots, H1s, thin/duplicate/orphan pages), honest non-200 blocked-site handling (zero fabricated scores), 4-pillar 100-scale scoring (`technical`, `onpage`, `content`, `links`), HTML & Fix Plan exports, Google Ads Keyword Planner + Google Search Console + SerpAPI rank tracking, and Brave competitor gap insights.
+
+#### 7. Launch Video (`/brag`) Studio
+- **Routes**: `/api/brag` (`bragService`, `bragDirector`, `bragPromptMaster`, `bragSkillsKnowledge`, `bragTemplates`) + `.github/workflows/brag-video.yml` (`runBragJob.js`).
+- **Capabilities**: Converts rough prompts or live URLs into structured Director Briefs (`/api/brag/master-prompt`) and renders 15–60s `landscape`, `vertical`, or `square` launch videos using **Hyperframes** + headless Chromium + FFmpeg on 16 GB runners, storing MP4s and posters in Supabase `brag-videos` (or Cloudinary fallback).
+
+#### 8. Automate HQ — Autonomous YouTube Studio Loop & 4K Shorts Clipper
+- **Routes**: `/api/clips`, `/api/studio` (`studioService`, `clipService`, `youtubeTrendingService`, `youtubeSeoService`, `youtubeUploadService`, `youtubeAuditService`, `hinglishTransliterate`).
+- **Single Server-Configured Channel**: Uses `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`, and `YOUTUBE_REFRESH_TOKEN` server-side with automatic token refresh (`GET /api/clips/youtube/status`).
+- **Autonomous Studio Loop (`studioService.js`)**: State machine (`collect` → `generate-clips` → pre-scheduled `upload-next` slots in `Asia/Kolkata` IST → `audit`) driven by `.github/workflows/studio-loop.yml` and local background ticks (`setInterval` when `!process.env.VERCEL`), with concurrent upload locks, stale job recovery, cookie-expiry pause/resume, and automatic YouTube `quotaExceeded` / `uploadLimitExceeded` cooldown scheduling.
+- **YouTube SEO & Trend Mining (`youtubeSeoService.js`)**: Combines live YouTube autocomplete suggestions, competitor Shorts mining, and trending hashtags across 5 niches (`tech_ai`, `podcasts_business`, `finance_money`, `motivation_mindset`, `trending_culture`), plus ready-clip SEO refresh endpoints.
+- **4K Split-Screen Vertical Renderer (`runClipJob.js`)**:
+  1. Fetches metadata & VTT captions (`yt-dlp`), normalizes non-overlapping rolling segments (`clipService`).
+  2. Plans 32–54s mid-video highlight, hook banner, hashtags, and 1-to-1 **Roman Hinglish** karaoke chunks.
+  3. Downloads target slice via `yt-dlp --download-sections --force-keyframes-at-cuts` up to 4K (`2160p`).
+  4. Runs Vision AI webcam detection (`detectFacecamLayoutWithVision`):
+     - **Split-Screen Mode**: Gold-bordered top webcam (`688x404`, `hqdn3d` + `lanczos` + `unsharp`) + cyan-bordered bottom gameplay (`1008x810`, 3% safe gap) + blurred atmospheric backdrop + niche badge + hook banner + ASS karaoke subtitles + animated progress bar.
+     - **Single-Frame Mode**: Centered cyan-bordered dynamic crop (`996x780` landscape or `996x1240` vertical) for podcasts/interviews.
+  5. Encodes `1080x1920` broadcast H.264 (`libx264 -preset medium -crf 16 -maxrate 11M -bufsize 22M`, `bt709`, `loudnorm=I=-14`), uploads MP4 + poster to Supabase `clips` bucket (`< 100 MiB`), and publishes to YouTube.
+  6. **Public Response Audit (`youtubeAuditService.js`)**: Pulls live views/likes/comments, skips unpublished scheduled clips, scores engagement, and tunes `nicheWeights`.
 
 ---
 
-## 🖥️ 3. `desktop-app/` — Local-First Windows Studio Workstation
+## 6. Platform 2: `mobile-app/` — Expo Pocket Companion
 
-**Role:** Electron + React + Tailwind workstation (`Bob Studio`) powered locally by the **`agy` CLI** for engineering tasks that need direct filesystem, terminal, and local repo access.
+Built with **Expo 54 / React Native 0.81** (`bob-mobile`) and connected directly to the shared `web-app` backend (`BACKEND_URL` in `mobile-app/src/lib/constants.ts`) and Firebase Auth.
 
-### Included Tabs (`desktop-app/src/pages/` & `AppShell.tsx`)
-1. **Overview (`HomePage.tsx`)** — Workspace launcher, `agy` CLI status, and studio entry points.
-2. **AGY Chat (`AgyChatPane.tsx`)** — Direct local agent conversation tied to your selected project folder.
-3. **Builder & Plan (`BuilderPlannerPage.tsx`)** — Local engineering planning and architecture workspace *(without Instagram Reels)*.
-4. **Taste-Builder (`TasteBuilderPage.tsx`)** — QA & security testing lab backed by the autonomous website tester pipeline.
-5. **SEO Diagnostics (`SeoPage.tsx`)** — Screaming Frog-style SEO auditor with pixel-width title/meta checks, issue matrix, and CSV export.
-6. **YouTube Studio (`YouTubeStudioPage.tsx`)** — YouTube Automation controls, channel audit, and `/brag` launch video studio workflows.
-7. **Settings (`SettingsPage.tsx`)** — Default local workspace folder, backend URL, theme toggle (`dark`/`light`), and Firebase / `/api/auth/set-password` account linking (`AuthModal.tsx`).
-
----
-
-## ⚙️ 4. Background Automation (`.github/workflows/`)
-
-Heavy compute jobs (Playwright headless Chromium, `yt-dlp`, FFmpeg 4K rendering, Hyperframes video builds, and scheduled crons) run on GitHub Actions runners and write results back to Firestore / Supabase:
-- `daily-clipper.yml`, `youtube-clipper.yml`, `youtube-audit.yml`, `studio-loop.yml` — YouTube Shorts discovery, rendering & channel audit
-- `reel-ingest.yml` — Instagram Reel transcription & knowledge graph extraction
-- `website-tester.yml` — Autonomous Playwright browser QA worker
-- `brag-video.yml` — Hyperframes `/brag` launch video rendering
-- `keyword-rankings.yml`, `briefing.yml`, `task-pump.yml`, `tick.yml` — SEO rankings, morning briefings, routines & scheduler ticks
+- **Native Share-Intent Ingestion (`src/lib/shareHandler.ts`)**: Uses `expo-share-intent` and deep links (`bobmobile://`, `https://bob-jade-tau.vercel.app`) so sharing an Instagram Reel from the Instagram app directly opens Bob Mobile and queues it into **Reel Knowledge Web**.
+- **5-Minute In-Memory Cache (`src/lib/cache.ts`)**: Prevents redundant Firestore/API reads across tab switches while supporting pull-to-refresh.
+- **14 Dedicated Screens (`mobile-app/src/screens/`)**:
+  - **Core**: `LoginScreen` (Email/Password + Google OAuth), `SessionsScreen`, `ChatScreen`
+  - **Reel Mind Map**: `ReelWebScreen` with interactive `ReelCosmicMap`, `ReelNodeReaderModal`, and `ReelGrandChatModal`
+  - **Career & Growth**: `ResumeScreen` (with `ResumeAuditReportView`), `SeoScreen`, `ResearchScreen`, `BuilderScreen`
+  - **HQ Command Center**: `HQScreen` + `HackathonsScreen`, `LivePulseScreen`, `StalkerScreen`, `MemoryScreen`, `FileVaultScreen`, `KeysScreen`
 
 ---
 
-## 🚀 Deployment & Local Development
+## 7. Platform 3: `desktop-app/` — Bob Studio (`agy` CLI Workstation)
 
-### Vercel Deployment (`web-app/`)
-In **Vercel → Project Settings → General**:
-1. Set **Root Directory** to `web-app`.
-2. Enable **Skip deployments when there are no changes to the root directory or its dependencies** *(or use Ignored Build Step: `git diff --quiet HEAD^ HEAD -- web-app/`)*.
+Built with **Electron 35 + React 19 + Vite + Tailwind CSS v4** (`Bob Studio`), combining local OS/filesystem execution with the shared cloud backend.
+
+### Electron IPC & Security Boundary (`desktop-app/electron/`)
+- `main.ts` & `preload.ts`: `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, canonical path containment checks for local image previews and file opening, and `BLOCKED_OPEN_EXTS` protection against launching executables.
+- `agy-bridge.ts`: Spawns local `agy --output-format stream-json --add-dir <workspace>` child processes with streaming token/tool events and clean Windows `taskkill /T /F` abort handling.
+- `taste-runner.ts`: Executes the local **Taste-Builder** engine (`frontend-taste-stack/bin/taste-beast.mjs`), streams live logs, and normalizes `security`, `frontend`, `buildAssets`, and `browser` findings into a structured `TasteReport`.
+- `backend-client.ts`: Proxies authenticated REST calls from the desktop renderer to `web-app` using the desktop Firebase session.
+
+### 7 Studio Tabs (`desktop-app/src/pages/` & `AppShell.tsx`)
+1. **Overview (`HomePage.tsx`)**: Studio telemetry, active workspace selector, `agy` CLI status, and quick launchpad.
+2. **AGY Chat (`AgyChatPane.tsx`)**: Direct streaming `agy` CLI conversation bound to the active local repository folder (`--mode`, `--effort`, `--model`, `--conversation`).
+3. **Builder & Plan (`BuilderPlannerPage.tsx`)**: Architecture specs, local scaffolding, and cloud project sync *(Instagram Reels excluded by design)*.
+4. **Taste-Builder (`TasteBuilderPage.tsx`)**: Runs local SAST/AST/DAST security, responsiveness, and UI/UX taste audits with live Playwright screenshots, severity filters, and 1-click "Send to AGY" remediation.
+5. **SEO Diagnostics (`SeoPage.tsx`)**: Screaming-Frog-grade crawl diagnostics, pixel-width title/meta checks, CSV export, and direct AGY remediation prompts.
+6. **YouTube Studio (`YouTubeStudioPage.tsx`)**: Studio Loop automation controls, pipeline counters, ready/uploaded clip inspector, analytics audit metrics, and `/brag` Launch Video Studio workflows.
+7. **Settings (`SettingsPage.tsx`)**: Default local workspace, `agy` CLI path, Taste-Builder binary path, backend URL, dark/light theme toggle, `Ctrl/Cmd+K` Command Palette, and Firebase `AuthModal`.
+
+---
+
+## 8. 3-Block AI Key Bag & Model Routing
+
+Managed in `web-app/src/services/llmService.js` and `web-app/src/services/geminiPoolService.js` (inspectable via `GET /api/keys`):
+
+```mermaid
+flowchart LR
+    REQ["LLM / Vision Request\n(persona, role, attachments, prompt tokens)"] --> RES["resolveModel()\nChecks MODEL_CAPS + DEAD_MODELS"]
+    RES -->|persona = bob| BOB["Block 1: Bob OpenRouter Bag\nBOB_API_KEY + 1st half OPENROUTER_API_KEY1..99\nQueue A (Active) <-> Queue B (Cooldown)"]
+    RES -->|persona = builder / seo / clip / reel| BLD["Block 2: Builder OpenRouter Bag\nBUILDER_API_KEY1..99 + 2nd half OPENROUTER_API_KEY1..99\nQueue A (Active) <-> Queue B (Cooldown)"]
+    RES -->|Burst / Parallel / Fallback| GEM["Block 3: Gemini Burst Pool\nGEMINI_API_KEY1..30 (+ geminikeys.txt)\nPer-key RPM tracking + daily reset"]
+    BOB -.->|Pool exhausted| GEM
+    BLD -.->|Pool exhausted| GEM
+    GEM -.->|Fallback| BOB
+```
+
+- **Capability-Aware `resolveModel()`**: Inspects `MODEL_CAPS` (vision capability, up to 1M context window, cost tier) and `DEAD_MODELS`. Attaching images to a text-only model or exceeding context automatically shifts to a live capable slug.
+- **Role Lanes**: `CHAT_MODEL`, `FAST_MODEL`, `WRITER_MODEL`, `REVIEW_MODEL`, `AUDITOR_MODEL`, `RESUME_MODEL`, `REPO_MODEL`, `SEO_MODEL`, `RESEARCH_MODEL`, `VISION_MODEL`, `CHEAP_MODEL`, `BUILDER_MODEL`, `SEO_STRONG_MODEL`, and `STRONG_MODEL`.
+
+---
+
+## 9. Background Automation (`.github/workflows/`)
+
+All 11 workflows run on `ubuntu-latest` GitHub Actions runners:
+
+| Workflow | Trigger / Schedule (UTC) | Target | Purpose |
+|---|---|---|---|
+| `tick.yml` | `35 3,9,14,18 * * *` + manual | `POST /api/scheduler/tick` | Processes due reminders & proactive checks |
+| `briefing.yml` | `30 3 * * *` + manual | `POST /api/live/briefing` | Morning weather, news, markets & hackathon briefing |
+| `task-pump.yml` | `32 3,9,14,18 * * *` + manual | `/api/builder/tasks/pump`, `/api/routines/pump`, `/api/seo/pump` | Advances background repo research, routines & scheduled SEO audits |
+| `keyword-rankings.yml` | `30 5 * * *` + manual | `POST /api/keywords/refresh-all` | Refreshes GSC / SerpAPI keyword rankings |
+| `daily-clipper.yml` | `30 20 * * *` + manual | `POST /api/clips/cron-daily` | Triggers daily multi-niche trending Shorts batch |
+| `studio-loop.yml` | `30 0 * * *`, `15 6,8,10,12,14,16 * * *`, `*/30 * * * *` + manual | `POST /api/studio/cron-tick` | Drives autonomous YouTube Studio Loop state machine |
+| `youtube-audit.yml` | `30 3,9,14,18 * * *` + manual | `POST /api/clips/cron-audit` | Pulls live Shorts stats & updates niche weights |
+| `youtube-clipper.yml` | `workflow_dispatch` | `web-app/src/worker/runClipJob.js` | 4K `yt-dlp` + Vision facecam + FFmpeg ASS karaoke Shorts render & upload |
+| `brag-video.yml` | `workflow_dispatch` | `web-app/src/worker/runBragJob.js` | Hyperframes + Chromium + FFmpeg `/brag` launch video render |
+| `reel-ingest.yml` | `workflow_dispatch` | `web-app/src/worker/runReelIngest.js` | Ephemeral `yt-dlp` + `ffmpeg` Instagram Reel extraction & cleanup |
+| `website-tester.yml` | `workflow_dispatch` | `web-app/src/worker/runTesterJob.js` | Headless Playwright + `@axe-core/playwright` 6-phase QA audit |
+
+---
+
+## 10. Data Models & Storage Architecture
+
+### Firebase Firestore (`users/{SHARED_ADMIN_ID}/...`)
+
+```text
+users/{SHARED_ADMIN_ID}/
+├── sessions/{sessionId}/messages      # Bob chat history & rolling weekly summaries
+├── facts/{factId}                     # 5 domain-isolated Memory Hub pillars (habits, main, hackathons, stalker, builder)
+├── memoryMonths/{monthId}             # Consolidated monthly memory archives
+├── monthlyFiles/{fileId}              # Cloudinary file vault pointers + SHA-256 hashes
+├── hackathons/{hackId}                # Tracked hackathons, scraped rules & isolated chat
+├── stalking/{profileId}               # Developer Radar dossiers & per-profile chat
+├── routines/{routineId}               # Recurring self-prompt routines
+├── notifications/{notifId}            # Proactive alerts & delegated task outputs
+├── resume_profile/{profileId}         # Candidate profile, GitHub repos, smart links, credentials & build history
+├── builderSessions/{sessionId}        # Bob the Builder isolated chats + pinned decisions
+├── builderProjects/{sessionId}        # Extracted virtual files for 1-click ZIP download
+├── builderTasks/{taskId}              # Background GitHub research queue
+├── reelJobs/{jobId}                   # Reel Knowledge Web ingestion job progress
+├── reelSources/{sourceId}             # Saved transcripts, OCR & enriched GitHub/web links
+├── reelNodes/{nodeId}                 # Mind map entity/concept nodes + userNotes
+├── reelEdges/{edgeId}                 # Typed relationships between knowledge nodes
+├── websiteTests/{testId}              # Website Tester phases, WebP evidence, findings & PDF link
+├── seoSites/{siteId}                  # Crawl metrics, score history, keywordData & SEO chat
+├── bragJobs/{jobId}                   # /brag Launch Video Studio job state & media URLs
+├── clipJobs/{jobId}                   # Shorts clip job state, plan, schedule slot & YouTube URL
+├── clipSettings/config                # Batch limits, regionCode, privacyStatus & nicheWeights
+└── studioSettings / studioVideos      # Studio Loop state machine, collected videos & lock metadata
+```
+
+### Supabase (Postgres + Public Storage Buckets)
+- [`web-app/supabase/brag_schema.sql`](web-app/supabase/brag_schema.sql): `public.brag_jobs` table + RLS deny-anon policy + `brag-videos` public bucket (`100 MiB` limit).
+- [`web-app/supabase/clips_schema.sql`](web-app/supabase/clips_schema.sql): `public.clip_jobs` table + RLS deny-anon policy + `clips` public bucket (`100 MiB` limit).
+
+### Cloudinary
+- Stores deduplicated Vault documents (`SHA-256`), Website Tester desktop/mobile WebP screenshots, and serves as fallback media storage when Supabase is unconfigured.
+
+---
+
+## 11. Complete REST API Reference
+
+All `/api/*` routes require `Authorization: Bearer <firebase-id-token>` except `/api/health`, `/api/config`, public legal pages (`/privacy`, `/terms`), worker webhooks (`x-worker-secret`), and cron routes (`Authorization: Bearer <CRON_SECRET>`):
+
+| Route Mount | Source File | Capabilities |
+|---|---|---|
+| `GET /privacy`, `GET /terms` | `server.js` | Public Privacy Policy & Terms of Service pages |
+| `GET /api/health`, `GET /api/config` | `server.js` | Service health check & public Firebase Web SDK config |
+| `POST /api/auth/set-password`, `/mobile-handoff` | `server.js` | Password setup for `ALLOWED_EMAILS` & custom token minting for mobile handoff |
+| `/api/chat`, `/api/sessions` | `chat.js`, `sessions.js` | Multimodal chat, proactive greeting, session CRUD & rolling summaries |
+| `/api/hq` | `hq.js` | Aggregated Bob HQ & Builder HQ telemetry (`GET /api/hq/summary`) |
+| `/api/memory` | `memory.js` | 5-pillar facts CRUD, bulk page editor, consolidation & monthly archives |
+| `/api/files` | `files.js` | Cloudinary SHA-256 upload, view/download/delete & Office/PDF binary generation |
+| `/api/resume` | `resume.js` | GitHub/credential ingestion, preferences/job goal, ATS audit, 1-page PDF build & history |
+| `/api/hackathons`, `/api/live` | `hackathons.js`, `live.js` | Hackathon tracker, paste-parse, URL scrape, scoped chat, discovery feed & daily briefing |
+| `/api/stalking` | `stalking.js` | Developer Radar deep profile crawl & per-profile chat |
+| `/api/routines`, `/api/scheduler` | `routines.js`, `scheduler.js` | Recurring self-prompt routines, cron pumps & scheduled reminders |
+| `/api/research`, `/api/self-edit` | `research.js`, `selfEdit.js` | URL/GitHub study notes & safe path-restricted self-edit workflow |
+| `/api/keys` | `keys.js` | 3-Block Key Bag health, `/verify-models`, `/route-preview`, `/reset` |
+| `/api/builder` | `builder.js` | Builder sessions, `/chat`, `/delegate`, `/projects/:id/zip`, `/tasks` & `/tasks/pump` |
+| `/api/reel-web` | `reelWeb.js` | Reel ingestion, `/upload-fallback`, `/keys`, `/graph`, node/source CRUD, `/ask-all`, `/nodes/:id/ask` |
+| `/api/website-tester` | `websiteTester.js` | Start/list/status/rerun/delete browser QA audits, `/webhook`, `/:id/pdf` |
+| `/api/seo`, `/api/keywords` | `seo.js`, `keywords.js` | Cap-free SEO audits, action/fix plans, HTML report, chat, keyword research, GSC & competitors |
+| `/api/brag` | `brag.js` | Launch Video (`/brag`) Studio jobs, `/master-prompt`, `/webhook`, rerun & status |
+| `/api/clips`, `/api/studio` | `clips.js`, `studio.js` | Single-channel YouTube status, manual/daily Shorts jobs, Studio Loop control, `cron-tick` & response audit |
+
+---
+
+## 12. Design System (`DESIGN.md`)
+
+Unified aesthetic defined in [`DESIGN.md`](DESIGN.md) and applied across Web, Mobile, and Desktop:
+- **Design Tokens**: Deep Obsidian / Pitch-Black canvas (`#0b0d10` / `#000000`), elevated slate cards (`#141820`), crisp `1px` hairline borders (`#222733`), and Steel Indigo accent (`#4f7df3`).
+- **Typography**: `Space Grotesk` / `Inter` / `Plus Jakarta Sans` UI copy paired with `JetBrains Mono` (`tabular-nums`) for scores, counts, and timestamps.
+- **Guardrails**: Zero emojis as UI iconography (vector Lucide/SVG icons only), no neon glows, accessible `focus-visible:ring-2` outlines, `100dvh` layouts, and `4.5:1+` contrast.
+
+---
+
+## 13. Security & Access Control
+
+- **Single-Owner Allowlist**: `ALLOWED_EMAILS` strictly gates `requireAuth` (`web-app/src/middleware/auth.js`) and `/api/auth/set-password`, mapping authorized users to `SHARED_ADMIN_ID`.
+- **Timing-Safe Webhook & Cron Auth**: Cron triggers (`CRON_SECRET`) and worker callbacks (`TESTER_WORKER_SECRET`, `REEL_WORKER_SECRET`, `BRAG_WORKER_SECRET`, `CLIP_WORKER_SECRET`) use `crypto.timingSafeEqual` over SHA-256 digests.
+- **Zero-Persistence QA Credentials**: Website Tester `authConfig` login/OTP credentials stay transiently in memory until pulled by the worker and are never stored in Firestore.
+- **Self-Edit Guardrails**: `selfEditService` enforces `ALLOWED_PATH_PREFIXES`, blocks `.env*`, `auth.js`, `llmService.js`, `package*.json`, `.github/`, and `src/config/`, and automatically rolls back failed syntax/boot checks.
+- **Electron Sandboxing**: `desktop-app` isolates renderer context (`sandbox: true`, `contextIsolation: true`) and restricts local file access to active workspace/temp roots.
+- **Git Hygiene**: `.gitignore` blocks all `.env*`, Firebase admin JSONs, `google-services.json`, `geminikeys.txt`, `*cookies*.txt`, keys, and build artifacts.
+
+---
+
+## 14. Local Development & Deployment
+
+### Prerequisites
+- **Node.js 18+** and npm
+- **Firebase Project** (Auth + Firestore)
+- **Cloudinary** account (and optional **Supabase** project for `/brag` & `/clips` 100 MiB storage)
+- **OpenRouter** / **Google Gemini** API keys
+- **Desktop only**: `agy` CLI installed in `PATH` and optional `taste-beast.mjs` (`frontend-taste-stack`)
 
 ### Running Locally
 
 ```powershell
-# 1. Web App & Backend API
+# 1. Backend API + Web UI (http://localhost:3000)
 cd web-app
 npm install
+Copy-Item .env.example .env   # Fill Firebase, LLM keys, Cloudinary, Supabase, GitHub & YouTube env vars
 npm run dev
 
-# 2. Desktop App (Electron + Vite)
+# 2. Desktop Workstation (Vite :5179 + Electron)
 cd desktop-app
 npm install
 npm run dev
 
-# 3. Mobile App (Expo)
+# 3. Mobile Companion (Expo Go / Dev Client)
 cd mobile-app
 npm install
-npm start
+npx expo start
 ```
+
+### Building Desktop Windows Package
+
+```powershell
+cd desktop-app
+npm run typecheck
+npm run dist:win   # Outputs portable Windows build under desktop-app/release/
+```
+
+### Production Deployment Checklist
+1. **Vercel (`web-app`)**: Set Vercel **Root Directory** to `web-app` (configured via `web-app/vercel.json`, which sets `maxDuration: 60` and excludes `src/worker/**`). Add all `.env` variables plus `PUBLIC_BOB_BASE_URL=https://<your-domain>`.
+2. **Optional Render Services (`web-app/render.yaml`)**: Deploy `bob-backend-orchestrator` (avoids Vercel 60s timeout for long ticks) and `bob-playwright-tester` (`web-app/Dockerfile.render`) for Docker-based Playwright fallback.
+3. **Supabase SQL Setup**: Run [`web-app/supabase/brag_schema.sql`](web-app/supabase/brag_schema.sql) and [`web-app/supabase/clips_schema.sql`](web-app/supabase/clips_schema.sql) in the Supabase SQL Editor.
+4. **GitHub Actions Repository Secrets**: Configure `BOB_URL`, `CRON_SECRET`, `TESTER_WORKER_SECRET`, `REEL_WORKER_SECRET`, `BRAG_WORKER_SECRET`, `CLIP_WORKER_SECRET`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_BRAG_BUCKET`, `SUPABASE_CLIPS_BUCKET`, `CLOUDINARY_*`, and optional `IG_COOKIES_B64`.
+5. **YouTube Data API v3**: Enable **YouTube Data API v3** in Google Cloud Console for the OAuth credentials behind `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`, and `YOUTUBE_REFRESH_TOKEN`.
+
+---
+
+<div align="center">
+
+**Built for one master user. Engineered across Web, Mobile, Desktop, and Cloud Workers.**
+
+</div>
