@@ -2,22 +2,31 @@
 
 # Bob & Builder (`BoB`)
 
-### Autonomous Personal AI Companion, Engineering Workstation & Shorts Automation Monorepo
+### Distributed Personal AI OS, Multi-Client Engineering Workstation & Autonomous Pipeline Monorepo
 
-**One unified backend. Three purpose-built clients. Ten GitHub Actions workers.**  
-Personal AI Companion • `/dump` & `/task` Autonomous Teamwork Engine (Planner + Researcher + RDAP/Wayback/SEO-GEO Auditor + `.xlsx`/`.pdf` Vault Delivery) • Dual-Brain Key Routing • 5-Pillar Memory Hub • SHA-256 File Vault • 1-Page ATS Resume Builder • CTO Architect & ZIP Exporter • 2-Level Reel Knowledge Web (Reels + Repos + Websites) • Local/URL Website Tester & Cybersecurity PentAGI Docker Lab • 3-Mode Taste-Builder • Local Ollama + VS Code (Roo Code) • Cap-Free SEO & Keyword Engine • `/brag` Launch Video Studio • Autonomous YouTube Shorts Studio
+**1 Shared Backend • 3 Native/Web Clients (Web, Mobile, Desktop) • 10 Ephemeral 16 GB Cloud Workers**
 
 [![Node.js](https://img.shields.io/badge/Node.js-18%2B-339933?logo=node.js&logoColor=white)](web-app/package.json)
 [![Express](https://img.shields.io/badge/Express-4.19-000000?logo=express&logoColor=white)](web-app/src/server.js)
-[![Electron](https://img.shields.io/badge/Electron-35-47848F?logo=electron&logoColor=white)](desktop-app/package.json)
+[![Electron](https://img.shields.io/badge/Electron-35%20%2B%20React%2019-47848F?logo=electron&logoColor=white)](desktop-app/package.json)
 [![Expo](https://img.shields.io/badge/Expo-54%20%2F%20RN%200.81-000020?logo=expo&logoColor=white)](mobile-app/package.json)
 [![Firebase](https://img.shields.io/badge/Firebase-Auth%20%2B%20Firestore-FFCA28?logo=firebase&logoColor=black)](web-app/src/config/firebase.js)
 [![Supabase](https://img.shields.io/badge/Supabase-Postgres%20%2B%20Storage-3ECF8E?logo=supabase&logoColor=black)](web-app/src/config/supabase.js)
-[![Cloudinary](https://img.shields.io/badge/Cloudinary-Media%20%26%20File%20Vault-3448C5?logo=cloudinary&logoColor=white)](web-app/src/config/cloudinary.js)
-[![Playwright](https://img.shields.io/badge/Playwright-Autonomous%20QA-2EAD33?logo=playwright&logoColor=white)](web-app/src/worker/testerCore.js)
-[![Deploy](https://img.shields.io/badge/Deploy-Vercel%20%2B%20Render%20%2B%20GitHub%20Actions-black?logo=vercel&logoColor=white)](web-app/vercel.json)
+[![Docker](https://img.shields.io/badge/Docker-PentAGI%20Security%20Lab-2496ED?logo=docker&logoColor=white)](desktop-app/electron/security-lab.ts)
+[![Deploy](https://img.shields.io/badge/Deploy-Vercel%20%2B%20GitHub%20Actions%20%2B%20EAS%20OTA-black?logo=vercel&logoColor=white)](web-app/vercel.json)
 
 </div>
+
+---
+
+## Key Engineering Highlights *(At a Glance)*
+
+| Engineering Pillar | Problem Solved | Implementation |
+|---|---|---|
+| **Serverless-to-Runner Offloading** | Bypassed Vercel's 60s execution cap for scraping, 4K FFmpeg rendering & Playwright QA | Dispatches 16 GB GitHub Actions runners via `workflow_dispatch` with `crypto.timingSafeEqual` SHA-256 callback webhooks |
+| **3-Block LLM & Quota Resilience** | Eliminated single-key rate limits & vision/context mismatches across workflows | Dual OpenRouter queues + 30-key Gemini burst pool with capability-aware `resolveModel()` failover |
+| **Cross-Platform Sync (3 Clients)** | Unified state across Web, Android/iOS (`expo-updates` OTA + Share-Intent), and Windows Electron | Single `SHARED_ADMIN_ID` backend, sandboxed Electron IPC (`contextIsolation`, `sandbox: true`), and local `agy` / Ollama / Docker bridges |
+| **Autonomous Teamwork & Security** | Replaced manual multi-prompt research and ad-hoc site checks with repeatable pipelines | `/dump` turn-by-turn brain-dump splitter + RDAP/Wayback/SEO-GEO auditor + `.xlsx`/`.pdf` File Vault delivery + Desktop PentAGI Docker Lab |
 
 ---
 
