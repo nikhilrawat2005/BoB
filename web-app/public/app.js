@@ -9022,12 +9022,14 @@ function renderReelDomainPills(nodes = []) {
     btn.addEventListener('click', () => {
       rwFilterDomain = btn.dataset.domain || 'all';
       wrap.querySelectorAll('.rw-domain-pill').forEach((b) => b.classList.toggle('active', b === btn));
+      if (!rwActiveHubId) renderReelHubGrid();
     });
   });
 }
 
 let rwInitialized = false;
 let rwGraphData = { nodes: [], edges: [], sources: [], jobs: [], stats: {} };
+let rwActiveHubId = null;
 let rwSimNodes = [];
 let rwSimEdges = [];
 let rwSelectedNodeId = null;
@@ -9085,6 +9087,12 @@ function setupReelWebBindings() {
 
   searchInput?.addEventListener('input', (e) => {
     rwSearchTerm = String(e.target.value || '').trim().toLowerCase();
+    if (!rwActiveHubId) renderReelHubGrid();
+  });
+
+  document.getElementById('rw-hub-back-btn')?.addEventListener('click', exitReelMainBox);
+  document.getElementById('rw-hub-inspect-btn')?.addEventListener('click', () => {
+    if (rwActiveHubId) openReelNodeInspector(rwActiveHubId);
   });
 
   domainPills?.querySelectorAll('.rw-domain-pill').forEach((btn) => {
@@ -9637,7 +9645,12 @@ async function loadReelWebGraph() {
 
     renderReelDomainPills(rwGraphData.nodes || []);
     renderReelJobsStrip(rwGraphData.jobs || []);
-    syncSimGraph(rwGraphData.nodes || [], rwGraphData.edges || []);
+    if (rwActiveHubId && (rwGraphData.nodes || []).some((n) => n.id === rwActiveHubId)) {
+      enterReelMainBox(rwActiveHubId);
+    } else {
+      rwActiveHubId = null;
+      renderReelHubGrid();
+    }
 
     const hasActive = (rwGraphData.jobs || []).some((j) =>
       ['queued', 'booting', 'downloading', 'transcribing', 'reading_frames', 'cleaning_media', 'enriching', 'merging'].includes(j.status)
@@ -9808,6 +9821,181 @@ function renderReelJobsStrip(jobs) {
       await apiFetch(`/api/reel-web/jobs/${encodeURIComponent(btn.dataset.job)}`, { method: 'DELETE' }).catch(() => {});
       await apiFetch('/api/reel-web/pump', { method: 'POST' }).catch(() => {});
       await loadReelWebGraph();
+    });
+  });
+}
+
+// ── 2-Level Main Box -> Sub-Box Map Helpers ────────────────────────────────
+function buildReelHubHierarchy(nodes = [], edges = []) {
+  const hubs = nodes.filter((n) => n.isDomainHub);
+  const nonHubs = nodes.filter((n) => !n.isDomainHub);
+  const hubIds = new Set(hubs.map((h) => h.id));
+
+  const childToHub = new Map();
+  for (const e of (edges || [])) {
+    if (hubIds.has(e.toNodeId) && !hubIds.has(e.fromNodeId)) {
+      if (!childToHub.has(e.fromNodeId)) childToHub.set(e.fromNodeId, e.toNodeId);
+    } else if (hubIds.has(e.fromNodeId) && !hubIds.has(e.toNodeId)) {
+      if (!childToHub.has(e.toNodeId)) childToHub.set(e.toNodeId, e.fromNodeId);
+    }
+  }
+
+  const assigned = new Set();
+  const groups = hubs.map((hub) => {
+    const dom = String(hub.domain || 'general').toLowerCase();
+    const children = nonHubs.filter((n) => {
+      if (assigned.has(n.id)) return false;
+      const mapped = childToHub.get(n.id);
+      if (mapped === hub.id) return true;
+      if (!mapped && String(n.domain || 'general').toLowerCase() === dom) return true;
+      return false;
+    });
+    children.forEach((c) => assigned.add(c.id));
+    children.sort((a, b) => (b.reelCount || 0) - (a.reelCount || 0));
+    return { hub, children, domain: dom };
+  });
+
+  // Any remaining standalone nodes become their own Main Box
+  for (const n of nonHubs) {
+    if (assigned.has(n.id)) continue;
+    groups.push({ hub: n, children: [], domain: String(n.domain || 'general').toLowerCase() });
+  }
+
+  groups.sort((a, b) => (b.children.length - a.children.length) || ((b.hub.reelCount || 0) - (a.hub.reelCount || 0)));
+  return groups;
+}
+
+function enterReelMainBox(hubId) {
+  const nodes = rwGraphData.nodes || [];
+  const edges = rwGraphData.edges || [];
+  const groups = buildReelHubHierarchy(nodes, edges);
+  const group = groups.find((g) => g.hub.id === hubId);
+  if (!group) {
+    exitReelMainBox();
+    return;
+  }
+
+  rwActiveHubId = hubId;
+  rwLastFittedCount = -1;
+
+  const gridEl = document.getElementById('rw-hub-grid');
+  const canvasEl = document.getElementById('rw-graph-canvas');
+  const ctrlsEl = document.querySelector('#rw-graph-stage .rw-graph-controls');
+  const crumbEl = document.getElementById('rw-hub-breadcrumb');
+  const crumbTitleEl = document.getElementById('rw-hub-crumb-title');
+
+  if (gridEl) gridEl.classList.add('hidden');
+  if (canvasEl) canvasEl.classList.remove('hidden');
+  if (ctrlsEl) ctrlsEl.classList.remove('hidden');
+  if (crumbEl) crumbEl.classList.remove('hidden');
+  if (crumbTitleEl) {
+    crumbTitleEl.textContent = `${group.hub.label} · ${group.children.length} sub-box${group.children.length === 1 ? '' : 'es'}`;
+  }
+
+  const subNodes = [group.hub, ...group.children];
+  const subSet = new Set(subNodes.map((n) => n.id));
+  const subEdges = edges.filter((e) => subSet.has(e.fromNodeId) && subSet.has(e.toNodeId));
+  syncSimGraph(subNodes, subEdges);
+}
+
+function exitReelMainBox() {
+  rwActiveHubId = null;
+  renderReelHubGrid();
+}
+
+function renderReelHubGrid() {
+  const nodes = rwGraphData.nodes || [];
+  const edges = rwGraphData.edges || [];
+  const emptyEl = document.getElementById('rw-graph-empty');
+  const gridEl = document.getElementById('rw-hub-grid');
+  const canvasEl = document.getElementById('rw-graph-canvas');
+  const ctrlsEl = document.querySelector('#rw-graph-stage .rw-graph-controls');
+  const crumbEl = document.getElementById('rw-hub-breadcrumb');
+
+  if (crumbEl) crumbEl.classList.add('hidden');
+  if (canvasEl) canvasEl.classList.add('hidden');
+  if (ctrlsEl) ctrlsEl.classList.add('hidden');
+
+  if (emptyEl) emptyEl.classList.toggle('hidden', nodes.length > 0);
+  if (!gridEl) return;
+  if (nodes.length === 0) {
+    gridEl.classList.add('hidden');
+    gridEl.innerHTML = '';
+    return;
+  }
+
+  gridEl.classList.remove('hidden');
+  const groups = buildReelHubHierarchy(nodes, edges);
+
+  const visibleGroups = groups.filter((g) => {
+    if (rwFilterDomain !== 'all' && g.domain !== rwFilterDomain) return false;
+    if (!rwSearchTerm) return true;
+    if (nodeMatchesFilter(g.hub)) return true;
+    return g.children.some((c) => nodeMatchesFilter(c));
+  });
+
+  const matchingSubNodes = rwSearchTerm
+    ? nodes.filter((n) => !n.isDomainHub && nodeMatchesFilter(n))
+    : [];
+
+  const cardsHtml = visibleGroups.map((g) => {
+    const h = g.hub;
+    const color = rwDomainColor(g.domain);
+    const totalSources = new Set([
+      ...(h.sourceIds || []),
+      ...g.children.flatMap((c) => c.sourceIds || []),
+    ]).size || h.reelCount || 0;
+    const totalRes = (h.resources || []).length + g.children.reduce((s, c) => s + (c.resources || []).length, 0);
+    const preview = String(h.summary || '').replace(/[#*_`>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140);
+
+    return `
+      <div class="rw-hub-card" data-hub-id="${escHtml(h.id)}" style="border-left: 3px solid ${color};">
+        <div class="rw-hub-card-top">
+          <span class="rw-hub-card-badge">${escHtml(g.domain)}</span>
+          <span class="rw-hub-card-count">${g.children.length} sub-box${g.children.length === 1 ? '' : 'es'}</span>
+        </div>
+        <h3 class="rw-hub-card-title">${escHtml(h.label)}</h3>
+        <p class="rw-hub-card-desc">${escHtml(preview || 'Click to open sub-boxes map and study notes.')}</p>
+        <div class="rw-hub-card-foot">
+          <span>${totalSources} source${totalSources === 1 ? '' : 's'} · ${totalRes} link${totalRes === 1 ? '' : 's'}</span>
+          <span class="rw-hub-card-cta">${g.children.length > 0 ? 'Open Map →' : 'Inspect →'}</span>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  const subCardsHtml = matchingSubNodes.map((n) => {
+    const color = rwDomainColor(n.domain);
+    const preview = String(n.summary || '').replace(/[#*_`>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 110);
+    return `
+      <div class="rw-hub-card rw-sub-match-card" data-node-id="${escHtml(n.id)}" style="border-left: 3px solid ${color};">
+        <div class="rw-hub-card-top">
+          <span class="rw-hub-card-badge">sub-box · ${escHtml(n.domain || 'general')}</span>
+          <span class="rw-hub-card-count">${n.reelCount || 0} src</span>
+        </div>
+        <h3 class="rw-hub-card-title">${escHtml(n.label)}</h3>
+        <p class="rw-hub-card-desc">${escHtml(preview || 'Click to inspect notes & resources.')}</p>
+      </div>
+    `;
+  }).join('');
+
+  gridEl.innerHTML = cardsHtml + subCardsHtml || '<div style="color:#94a3b8;padding:12px;">No matching boxes found.</div>';
+
+  gridEl.querySelectorAll('.rw-hub-card[data-hub-id]').forEach((card) => {
+    card.addEventListener('click', () => {
+      const id = card.dataset.hubId;
+      const g = groups.find((x) => x.hub.id === id);
+      if (g && g.children.length > 0) {
+        enterReelMainBox(id);
+      } else if (id) {
+        openReelNodeInspector(id);
+      }
+    });
+  });
+
+  gridEl.querySelectorAll('.rw-sub-match-card[data-node-id]').forEach((card) => {
+    card.addEventListener('click', () => {
+      if (card.dataset.nodeId) openReelNodeInspector(card.dataset.nodeId);
     });
   });
 }

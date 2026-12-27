@@ -242,6 +242,23 @@ router.get('/graph', requireAuth, async (req, res) => {
   }
 });
 
+// GET /api/reel-web/export — clean structured dump of all topics, sub-nodes, repos, websites & takeaways
+router.get('/export', requireAuth, async (req, res) => {
+  try {
+    const graph = await reelGraph.getGraph(req.userId);
+    res.json({
+      exportedAt: new Date().toISOString(),
+      stats: graph.stats,
+      resourcesCatalog: graph.resourcesCatalog,
+      nodes: graph.nodes,
+      edges: graph.edges,
+      sources: graph.sources,
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // GET /api/reel-web/nodes/:nodeId
 router.get('/nodes/:nodeId', requireAuth, async (req, res) => {
   try {

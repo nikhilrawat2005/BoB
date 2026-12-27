@@ -143,6 +143,8 @@ export default function ReelWebScreen({ route }: any) {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
+  const [activeHubId, setActiveHubId] = useState<string | null>(null);
+
   // Ingestion
   const [urlInput, setUrlInput] = useState('');
   const [forceReprocess, setForceReprocess] = useState(false);
@@ -289,6 +291,30 @@ export default function ReelWebScreen({ route }: any) {
     () => buildHierarchicalTopics(filteredNodes, layout.edges),
     [filteredNodes, layout.edges]
   );
+
+  const activeGroup = useMemo(
+    () => (activeHubId ? topicGroups.find((g) => g.key === activeHubId) || null : null),
+    [activeHubId, topicGroups]
+  );
+
+  useEffect(() => {
+    if (activeHubId && !activeGroup) {
+      setActiveHubId(null);
+    }
+  }, [activeHubId, activeGroup]);
+
+  const subMapLayout = useMemo(() => {
+    if (!activeGroup) return layout;
+    const subNodesRaw = [
+      ...(activeGroup.hub ? [activeGroup.hub] : []),
+      ...activeGroup.children,
+    ];
+    const subSet = new Set(subNodesRaw.map((n) => n.id));
+    const subEdgesRaw = graph.edges.filter(
+      (e) => subSet.has(e.fromNodeId) && subSet.has(e.toNodeId)
+    );
+    return computeCosmicGraphLayout(subNodesRaw, subEdgesRaw, new Map());
+  }, [activeGroup, graph.edges, layout]);
 
   async function handleIngestUrls() {
     const raw = urlInput.trim();
@@ -983,18 +1009,119 @@ export default function ReelWebScreen({ route }: any) {
           </ScrollView>
         </View>
 
-        {/* 5. Explorer Body: Cosmic Map OR Topics List */}
+        {/* 5. Explorer Body: 2-Level Main Boxes -> Sub-Box Map OR Topics List */}
         {explorerMode === 'map' ? (
-          <ReelCosmicMap
-            nodes={layout.nodes as PositionedNode[]}
-            edges={layout.edges}
-            filterDomain={filterDomain}
-            searchTerm={searchTerm}
-            selectedNodeId={selectedNodeId}
-            focusTrigger={focusTrigger}
-            onSelectNode={(nid) => setSelectedNodeId(nid)}
-            onOpenNodeReader={(nid) => setReaderNodeId(nid)}
-          />
+          activeGroup ? (
+            <View style={{ gap: 10 }}>
+              <View style={styles.drillHeader}>
+                <TouchableOpacity
+                  style={styles.drillBackBtn}
+                  onPress={() => setActiveHubId(null)}
+                  activeOpacity={0.8}
+                >
+                  <Text style={styles.drillBackText}>← All Main Boxes</Text>
+                </TouchableOpacity>
+                <Text style={styles.drillTitle} numberOfLines={1}>
+                  {activeGroup.hub?.label || formatDomainLabel(activeGroup.domain)} ({activeGroup.children.length})
+                </Text>
+                {activeGroup.hub && (
+                  <TouchableOpacity
+                    style={styles.drillReadBtn}
+                    onPress={() => {
+                      setSelectedNodeId(activeGroup.hub!.id);
+                      setReaderNodeId(activeGroup.hub!.id);
+                    }}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={styles.drillReadText}>Notes</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+              <ReelCosmicMap
+                nodes={subMapLayout.nodes as PositionedNode[]}
+                edges={subMapLayout.edges}
+                filterDomain="all"
+                searchTerm={searchTerm}
+                selectedNodeId={selectedNodeId}
+                focusTrigger={focusTrigger}
+                onSelectNode={(nid) => setSelectedNodeId(nid)}
+                onOpenNodeReader={(nid) => setReaderNodeId(nid)}
+              />
+            </View>
+          ) : searchTerm.trim() ? (
+            <ReelCosmicMap
+              nodes={layout.nodes as PositionedNode[]}
+              edges={layout.edges}
+              filterDomain={filterDomain}
+              searchTerm={searchTerm}
+              selectedNodeId={selectedNodeId}
+              focusTrigger={focusTrigger}
+              onSelectNode={(nid) => setSelectedNodeId(nid)}
+              onOpenNodeReader={(nid) => setReaderNodeId(nid)}
+            />
+          ) : topicGroups.length === 0 ? (
+            <View style={styles.listEmptyCard}>
+              <Text style={styles.listEmptyTitle}>Your Knowledge Map is empty</Text>
+              <Text style={styles.listEmptySub}>
+                Paste an Instagram Reel, GitHub Repo, or Website URL above to create your first Main Box.
+              </Text>
+            </View>
+          ) : (
+            <View style={styles.mainBoxGrid}>
+              {topicGroups.map((grp) => {
+                const domColor = getDomainColor(grp.domain);
+                const title = grp.hub?.label || formatDomainLabel(grp.domain);
+                const summary = String(grp.hub?.summary || '')
+                  .replace(/[#*_`>]/g, ' ')
+                  .replace(/\s+/g, ' ')
+                  .trim();
+                const resCount =
+                  (grp.hub?.resources?.length || 0) +
+                  grp.children.reduce((acc, c) => acc + (c.resources?.length || 0), 0);
+
+                return (
+                  <TouchableOpacity
+                    key={grp.key}
+                    style={[styles.mainBoxCard, { borderLeftColor: domColor, borderLeftWidth: 3 }]}
+                    onPress={() => {
+                      if (grp.children.length > 0) {
+                        setActiveHubId(grp.key);
+                      } else if (grp.hub) {
+                        setSelectedNodeId(grp.hub.id);
+                        setReaderNodeId(grp.hub.id);
+                      }
+                    }}
+                    activeOpacity={0.85}
+                  >
+                    <View style={styles.mainBoxTop}>
+                      <View style={[styles.hubTag, { borderColor: domColor + '66' }]}>
+                        <Text style={[styles.hubTagText, { color: domColor }]}>
+                          {formatDomainLabel(grp.domain)}
+                        </Text>
+                      </View>
+                      <Text style={styles.mainBoxCount}>
+                        {grp.children.length} sub-box{grp.children.length === 1 ? '' : 'es'}
+                      </Text>
+                    </View>
+                    <Text style={styles.mainBoxTitle} numberOfLines={2}>
+                      {title}
+                    </Text>
+                    {!!summary && (
+                      <Text style={styles.mainBoxDesc} numberOfLines={2}>
+                        {summary}
+                      </Text>
+                    )}
+                    <View style={styles.mainBoxFoot}>
+                      <Text style={styles.mainBoxMeta}>{resCount} link(s)</Text>
+                      <Text style={[styles.mainBoxCta, { color: domColor }]}>
+                        {grp.children.length > 0 ? 'Open Sub-Boxes →' : 'Open Notes →'}
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          )
         ) : topicGroups.length === 0 ? (
           <View style={styles.listEmptyCard}>
             <Text style={styles.listEmptyTitle}>No matching topics</Text>
@@ -1497,4 +1624,62 @@ const styles = StyleSheet.create({
     backgroundColor: '#0f1217',
   },
   statusBadgeText: { fontSize: 10, fontWeight: '800' },
+  drillHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#141820',
+    borderWidth: 1,
+    borderColor: '#222733',
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  drillBackBtn: {
+    backgroundColor: '#1a1f29',
+    borderWidth: 1,
+    borderColor: '#2d3444',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  drillBackText: { color: '#93b4fa', fontSize: 12, fontWeight: '700' },
+  drillTitle: { flex: 1, color: '#f3f4f6', fontSize: 13, fontWeight: '700' },
+  drillReadBtn: {
+    backgroundColor: 'rgba(79, 125, 243, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(79, 125, 243, 0.4)',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  drillReadText: { color: '#93b4fa', fontSize: 12, fontWeight: '700' },
+  mainBoxGrid: { gap: 10 },
+  mainBoxCard: {
+    backgroundColor: '#141820',
+    borderWidth: 1,
+    borderColor: '#222733',
+    borderRadius: 14,
+    padding: 14,
+    gap: 8,
+  },
+  mainBoxTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  mainBoxCount: { color: '#94a3b8', fontSize: 11, fontWeight: '600' },
+  mainBoxTitle: { color: '#f3f4f6', fontSize: 15, fontWeight: '700' },
+  mainBoxDesc: { color: '#9ca3af', fontSize: 12.5, lineHeight: 18 },
+  mainBoxFoot: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#222733',
+  },
+  mainBoxMeta: { color: '#71717a', fontSize: 11.5 },
+  mainBoxCta: { fontSize: 12, fontWeight: '700' },
 });

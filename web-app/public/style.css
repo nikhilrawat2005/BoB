@@ -5926,6 +5926,120 @@ body.collab-on .collab-state { color: #fff; background: var(--green); }
   cursor: grabbing;
 }
 
+.rw-hub-breadcrumb {
+  position: absolute;
+  top: 56px;
+  left: 12px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  background: rgba(12, 16, 24, 0.9);
+  border: 1px solid var(--border2);
+  border-radius: 10px;
+  backdrop-filter: blur(8px);
+  z-index: 4;
+}
+
+.rw-hub-crumb-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: #f3f4f6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rw-hub-grid {
+  position: absolute;
+  inset: 0;
+  padding: 64px 16px 20px;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+  align-content: start;
+  z-index: 2;
+}
+
+.rw-hub-card {
+  background: rgba(16, 20, 28, 0.94);
+  border: 1px solid var(--border2);
+  border-radius: 12px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  cursor: pointer;
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.rw-hub-card:hover {
+  border-color: var(--accent, #4f7df3);
+  background: rgba(22, 27, 38, 0.98);
+}
+
+.rw-hub-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.rw-hub-card-badge {
+  font-size: 11px;
+  font-family: 'JetBrains Mono', monospace;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(79, 125, 243, 0.14);
+  color: #93b4fa;
+  border: 1px solid rgba(79, 125, 243, 0.3);
+}
+
+.rw-hub-card-count {
+  font-size: 11px;
+  font-family: 'JetBrains Mono', monospace;
+  color: #94a3b8;
+}
+
+.rw-hub-card-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: #f3f4f6;
+  line-height: 1.3;
+}
+
+.rw-hub-card-desc {
+  margin: 0;
+  font-size: 12.5px;
+  color: #9ca3af;
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.rw-hub-card-foot {
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: #94a3b8;
+}
+
+.rw-hub-card-cta {
+  color: #93b4fa;
+  font-weight: 600;
+}
+
 .rw-graph-toolbar {
   position: absolute;
   top: 12px;
