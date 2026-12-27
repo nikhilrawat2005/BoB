@@ -15,6 +15,7 @@ const instagramService = require('./instagramService');
 const reelEnrichment = require('./reelEnrichmentService');
 const reelGraph = require('./reelGraphService');
 const repoService = require('./repoService');
+const crawlerService = require('./crawlerService');
 
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN || '';
 const GITHUB_REPO = process.env.GITHUB_REPO || 'nikhilrawat2005/BoB';
@@ -1034,10 +1035,245 @@ async function ingestGithubRepos(userId, input, { force = false, allowBareSlug =
   return results;
 }
 
+function parseWebsiteUrlsInput(input, { allowBareDomain = false } = {}) {
+  const rawList = Array.isArray(input)
+    ? input
+    : String(input || '').split(/[\s,]+/);
+
+  const seen = new Set();
+  const websites = [];
+
+  for (const rawItem of rawList) {
+    let token = String(rawItem || '').trim().replace(/[.,;:!?"')>\]}]+$/g, '');
+    if (!token) continue;
+    if (allowBareDomain && !/^https?:\/\//i.test(token) && /^[a-z0-9.-]+\.[a-z]{2,}(?:\/.*)?$/i.test(token) && !token.includes('@')) {
+      token = `https://${token}`;
+    }
+
+    let u;
+    try {
+      u = new URL(token);
+    } catch {
+      continue;
+    }
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') continue;
+
+    const host = u.hostname.toLowerCase().replace(/^www\./, '');
+    // Skip Instagram (handled by reel queue) and GitHub repo URLs (handled by repo ingestion)
+    if (host === 'instagram.com' || host.endsWith('.instagram.com') || host === 'instagr.am') continue;
+    if (host === 'github.com' && /^\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+/i.test(u.pathname)) continue;
+
+    const normKey = reelGraph.normalizeResourceKey(u.href);
+    if (!normKey || seen.has(normKey)) continue;
+    seen.add(normKey);
+    websites.push(u.href);
+  }
+
+  return websites;
+}
+
+async function extractWebsiteKnowledge(scraped, canonicalUrl) {
+  let host = '';
+  try { host = new URL(canonicalUrl).hostname.replace(/^www\./, ''); } catch {}
+  const fallbackTitle = String(scraped.title || host || canonicalUrl).slice(0, 120);
+  const fallbackSummary = String(scraped.description || scraped.contentSnippet || `Web resource from ${host || canonicalUrl}`).slice(0, 600);
+
+  const prompt = `Analyze this webpage/documentation/article for a developer's Obsidian-style Knowledge Graph ("Reel Web").
+Extract structured, practical knowledge based ONLY on the scraped page content below.
+
+URL: ${canonicalUrl}
+HOST: ${host}
+TITLE: ${scraped.title || ''}
+DESCRIPTION: ${scraped.description || ''}
+
+PAGE CONTENT:
+${String(scraped.contentSnippet || '').slice(0, 14000)}
+
+Return STRICT JSON:
+{
+  "title": "Concise descriptive title (under 65 chars)",
+  "summary": "2-3 crisp sentences explaining what this page/tool/article covers and why it is useful.",
+  "detailedGuide": "Clean Markdown guide with ### subheadings summarizing the key concepts, workflows, or takeaways from this page.",
+  "keyTakeaways": ["4 to 8 concrete technical insights, rules, or features from this page"],
+  "codeSnippets": [{ "label": "Snippet / Command", "language": "bash|js|ts|py|html|css|text", "code": "exact code or command from page if present" }],
+  "mentionedTools": ["key tools, frameworks, APIs, or concepts discussed on this page"]
+}`;
+
+  try {
+    const res = await reelKeyRouter.callReelLLM('extract', {
+      role: 'research',
+      messages: [
+        { role: 'system', content: 'Return valid JSON only.' },
+        { role: 'user', content: prompt },
+      ],
+      temperature: 0.15,
+      max_tokens: 2200,
+      timeoutMs: 25000,
+    });
+    const cleaned = String(res.text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
+    const s = cleaned.indexOf('{');
+    const e = cleaned.lastIndexOf('}');
+    if (s !== -1 && e > s) {
+      const parsed = JSON.parse(cleaned.slice(s, e + 1));
+      if (parsed && (parsed.title || parsed.summary)) {
+        return {
+          title: String(parsed.title || fallbackTitle).slice(0, 120),
+          summary: String(parsed.summary || fallbackSummary).slice(0, 1200),
+          detailedGuide: String(parsed.detailedGuide || parsed.summary || fallbackSummary).slice(0, 8000),
+          keyTakeaways: Array.isArray(parsed.keyTakeaways) ? parsed.keyTakeaways.slice(0, 12) : [],
+          codeSnippets: Array.isArray(parsed.codeSnippets) ? parsed.codeSnippets.slice(0, 6) : [],
+          mentionedTools: Array.isArray(parsed.mentionedTools) ? parsed.mentionedTools.slice(0, 12) : [],
+        };
+      }
+    }
+  } catch (err) {
+    console.warn(`[reelWebService] extractWebsiteKnowledge fallback for ${canonicalUrl}:`, err.message);
+  }
+
+  return {
+    title: fallbackTitle,
+    summary: fallbackSummary,
+    detailedGuide: `### ${fallbackTitle}\n${fallbackSummary}`,
+    keyTakeaways: scraped.description ? [scraped.description] : [],
+    codeSnippets: [],
+    mentionedTools: [],
+  };
+}
+
+async function ingestSingleWebsite(userId, rawUrl, { force = false } = {}) {
+  if (!force) {
+    const existing = await reelGraph.findExistingWebsiteInGraph(userId, rawUrl);
+    if (existing.exists) {
+      return {
+        type: 'website',
+        url: existing.url || rawUrl,
+        status: 'duplicate',
+        skippedDuplicate: true,
+        reason: existing.reason,
+        sourceId: existing.sourceId,
+        matchedNodeId: existing.matchedNodeId,
+        matchedNodeLabel: existing.matchedNodeLabel,
+        domain: existing.domain,
+        title: existing.title,
+        message: `Already present in Mind Map${existing.matchedNodeLabel ? ` under "${existing.matchedNodeLabel}"` : ''}.`,
+      };
+    }
+  }
+
+  const scraped = await crawlerService.scrapeURL(rawUrl, 12000);
+  if (!scraped || scraped.error) {
+    return {
+      type: 'website',
+      url: rawUrl,
+      status: 'error',
+      error: scraped?.error || `Could not fetch website "${rawUrl}".`,
+    };
+  }
+
+  const canonicalUrl = scraped.url || rawUrl;
+  if (!force && canonicalUrl !== rawUrl) {
+    const existingCanon = await reelGraph.findExistingWebsiteInGraph(userId, canonicalUrl);
+    if (existingCanon.exists) {
+      return {
+        type: 'website',
+        url: existingCanon.url || canonicalUrl,
+        status: 'duplicate',
+        skippedDuplicate: true,
+        reason: existingCanon.reason,
+        sourceId: existingCanon.sourceId,
+        matchedNodeId: existingCanon.matchedNodeId,
+        matchedNodeLabel: existingCanon.matchedNodeLabel,
+        domain: existingCanon.domain,
+        title: existingCanon.title,
+        message: `Already present in Mind Map${existingCanon.matchedNodeLabel ? ` under "${existingCanon.matchedNodeLabel}"` : ''}.`,
+      };
+    }
+  }
+
+  let host = '';
+  try { host = new URL(canonicalUrl).hostname.replace(/^www\./, ''); } catch {}
+  const targetKey = reelGraph.normalizeResourceKey(canonicalUrl) || canonicalUrl.toLowerCase();
+  const sourceId = `web_${crypto.createHash('sha1').update(targetKey).digest('hex').slice(0, 14)}`;
+
+  const structured = await extractWebsiteKnowledge(scraped, canonicalUrl);
+  const externalResources = [
+    {
+      type: 'website',
+      title: String(scraped.title || structured.title || host || canonicalUrl).slice(0, 120),
+      url: canonicalUrl,
+      summary: structured.summary || scraped.description || '',
+    },
+  ];
+
+  const merged = await reelGraph.mergeReelIntoGraph(
+    userId,
+    {
+      sourceId,
+      sourceType: 'website',
+      url: canonicalUrl,
+      shortcode: `web:${host || sourceId}`,
+      author: host || 'website',
+      caption: scraped.description || '',
+      transcript: String(scraped.contentSnippet || '').slice(0, 8000),
+      frameAnalyses: [],
+      extractMethod: 'website_crawler',
+      frameCount: 0,
+    },
+    { structured, externalResources }
+  );
+
+  const affectedNodes = merged.affectedNodes || [];
+  const primaryNode = affectedNodes.find((n) => !n.isDomainHub) || affectedNodes[0] || null;
+
+  return {
+    type: 'website',
+    url: canonicalUrl,
+    host,
+    status: 'added',
+    sourceId: merged.sourceId,
+    linkedNodeIds: merged.linkedNodeIds || [],
+    topicLabels: affectedNodes.map((n) => n.label),
+    primaryNodeId: primaryNode?.id || null,
+    primaryNodeLabel: primaryNode?.label || 'Mind Map',
+    title: structured.title,
+    message: primaryNode
+      ? `Added "${structured.title}" to "${primaryNode.label}".`
+      : `Stored "${structured.title}" in Mind Map.`,
+  };
+}
+
+async function ingestWebsiteUrls(userId, input, { force = false, allowBareDomain = true } = {}) {
+  const urls = parseWebsiteUrlsInput(input, { allowBareDomain });
+  if (urls.length === 0) {
+    throw new Error('Koi valid website URL nahi mila (e.g. https://example.com).');
+  }
+  if (urls.length > 15) {
+    throw new Error('Ek baar me max 15 websites add kar sakte ho.');
+  }
+
+  const results = [];
+  for (const url of urls) {
+    try {
+      const res = await ingestSingleWebsite(userId, url, { force });
+      results.push(res);
+    } catch (err) {
+      results.push({
+        type: 'website',
+        url,
+        status: 'error',
+        error: err.message || 'Website ingestion failed',
+      });
+    }
+  }
+  return results;
+}
+
 module.exports = {
   enqueueReels,
   ingestGithubRepos,
   parseGithubReposInput,
+  ingestWebsiteUrls,
+  parseWebsiteUrlsInput,
   pumpReelQueue,
   pumpAllUsersQueues,
   maybeRecoverAndPump,

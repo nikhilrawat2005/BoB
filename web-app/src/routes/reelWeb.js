@@ -71,12 +71,12 @@ router.post('/webhook', async (req, res) => {
 });
 
 // POST /api/reel-web/ingest  { url?, urls?, force? }
-// Supports Instagram Reel URLs, GitHub Repo URLs (or bare owner/repo), or a mix of both.
+// Supports Instagram Reel URLs, GitHub Repo URLs (or bare owner/repo), Website URLs, or a mix.
 router.post('/ingest', requireAuth, async (req, res) => {
   try {
     const input = req.body?.urls || req.body?.url;
     if (!input) {
-      return res.status(400).json({ error: 'Reel URL(s) or GitHub repo URL(s) required.' });
+      return res.status(400).json({ error: 'Reel URL(s), GitHub repo URL(s), or website URL(s) required.' });
     }
     const force = Boolean(req.body?.force);
     const baseUrl = getRequestBaseUrl(req);
@@ -87,24 +87,28 @@ router.post('/ingest', requireAuth, async (req, res) => {
     const hasInstagramToken = tokens.some((t) => /instagram\.com|instagr\.am/i.test(t));
     const githubRepos = reelWeb.parseGithubReposInput(tokens, { allowBareSlug: !hasInstagramToken });
     const reelTokens = tokens.filter((t) => /instagram\.com|instagr\.am/i.test(t));
+    const websiteUrls = reelWeb.parseWebsiteUrlsInput(tokens, { allowBareDomain: !hasInstagramToken && githubRepos.length === 0 });
 
-    if (githubRepos.length === 0 && reelTokens.length === 0) {
+    if (githubRepos.length === 0 && reelTokens.length === 0 && websiteUrls.length === 0) {
       return res.status(400).json({
-        error: 'Koi valid Instagram Reel URL ya GitHub Repo URL (e.g. https://github.com/owner/repo) nahi mila.',
+        error: 'Koi valid Instagram Reel URL, GitHub Repo URL, ya Website URL nahi mila.',
       });
     }
 
-    const [jobs, repoResults] = await Promise.all([
+    const [jobs, repoResults, websiteResults] = await Promise.all([
       reelTokens.length > 0
         ? reelWeb.enqueueReels(req.userId, reelTokens, baseUrl, { force })
         : Promise.resolve([]),
       githubRepos.length > 0
         ? reelWeb.ingestGithubRepos(req.userId, githubRepos.map((r) => r.url), { force, allowBareSlug: false })
         : Promise.resolve([]),
+      websiteUrls.length > 0
+        ? reelWeb.ingestWebsiteUrls(req.userId, websiteUrls, { force, allowBareDomain: false })
+        : Promise.resolve([]),
     ]);
 
     const statusCode = jobs.length > 0 ? 202 : 200;
-    res.status(statusCode).json({ jobs, repoResults });
+    res.status(statusCode).json({ jobs, repoResults, websiteResults });
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
@@ -122,6 +126,23 @@ router.post('/ingest-repo', requireAuth, async (req, res) => {
       allowBareSlug: true,
     });
     res.json({ repoResults });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// POST /api/reel-web/ingest-website  { url?, urls?, force? }
+router.post('/ingest-website', requireAuth, async (req, res) => {
+  try {
+    const input = req.body?.urls || req.body?.url;
+    if (!input) {
+      return res.status(400).json({ error: 'Website URL(s) required.' });
+    }
+    const websiteResults = await reelWeb.ingestWebsiteUrls(req.userId, input, {
+      force: Boolean(req.body?.force),
+      allowBareDomain: true,
+    });
+    res.json({ websiteResults });
   } catch (err) {
     res.status(400).json({ error: err.message });
   }

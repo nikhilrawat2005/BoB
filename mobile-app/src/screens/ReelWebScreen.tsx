@@ -319,8 +319,10 @@ export default function ReelWebScreen({ route }: any) {
       clearCache('hq_summary');
       const jobs = res.jobs || [];
       const repoResults = res.repoResults || [];
+      const websiteResults = res.websiteResults || [];
+      const directResults = [...repoResults, ...websiteResults];
       const skipped = jobs.filter((j) => j.skippedDuplicate);
-      if (skipped.length > 0 && skipped.length === jobs.length && repoResults.length === 0) {
+      if (skipped.length > 0 && skipped.length === jobs.length && directResults.length === 0) {
         const inQueue = skipped.filter((s) => s.reason === 'already_in_queue');
         if (inQueue.length === skipped.length) {
           Alert.alert(
@@ -340,23 +342,23 @@ export default function ReelWebScreen({ route }: any) {
         );
       }
 
-      if (repoResults.length > 0) {
-        const addedRepos = repoResults.filter((r) => r.status === 'added');
-        const dupRepos = repoResults.filter((r) => r.status === 'duplicate');
-        const errRepos = repoResults.filter((r) => r.status === 'error');
+      if (directResults.length > 0) {
+        const added = directResults.filter((r) => r.status === 'added');
+        const dupes = directResults.filter((r) => r.status === 'duplicate');
+        const errs = directResults.filter((r) => r.status === 'error');
         const parts: string[] = [];
-        if (addedRepos.length) {
-          parts.push(addedRepos.map((r) => `Added ${r.repo} -> "${r.primaryNodeLabel || 'Mind Map'}"`).join('\n'));
+        if (added.length) {
+          parts.push(added.map((r) => `Added ${r.repo || r.title || r.url} -> "${r.primaryNodeLabel || 'Mind Map'}"`).join('\n'));
         }
-        if (dupRepos.length) {
-          parts.push(dupRepos.map((r) => `${r.repo}: ${r.message || 'Already present in Mind Map.'}`).join('\n'));
+        if (dupes.length) {
+          parts.push(dupes.map((r) => `${r.repo || r.title || r.url}: ${r.message || 'Already present in Mind Map.'}`).join('\n'));
         }
-        if (errRepos.length) {
-          parts.push(errRepos.map((r) => `${r.repo}: ${r.error}`).join('\n'));
+        if (errs.length) {
+          parts.push(errs.map((r) => `${r.repo || r.url}: ${r.error}`).join('\n'));
         }
         if (parts.length) {
           Alert.alert(
-            dupRepos.length && !addedRepos.length ? 'Already in Mind Map' : 'GitHub Repo Update',
+            dupes.length && !added.length ? 'Already in Mind Map' : 'Mind Map Update',
             parts.join('\n\n')
           );
         }
@@ -661,12 +663,12 @@ export default function ReelWebScreen({ route }: any) {
 
         {/* 2. Stock Queue Ingest Bar */}
         <View style={styles.ingestCard}>
-          <Text style={styles.ingestTitle}>Add Reels or GitHub Repos</Text>
+          <Text style={styles.ingestTitle}>Add Reels, Repos or Websites</Text>
           <TextInput
             style={styles.urlInput}
             value={urlInput}
             onChangeText={setUrlInput}
-            placeholder="Paste Instagram Reel URL(s) or GitHub Repo URL(s) (github.com/owner/repo)..."
+            placeholder="Paste Instagram Reel URL(s), GitHub Repo URL(s), or Website URL(s)..."
             placeholderTextColor="#475569"
             autoCapitalize="none"
             autoCorrect={false}

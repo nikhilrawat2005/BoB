@@ -1290,9 +1290,10 @@ export async function getReelWebGraph(): Promise<ReelWebGraphResponse> {
   return authedFetch('/api/reel-web/graph');
 }
 
-export type ReelRepoIngestResult = {
-  type: 'github';
-  repo: string;
+export type ReelDirectIngestResult = {
+  type: 'github' | 'website';
+  repo?: string;
+  host?: string;
   url: string;
   status: 'added' | 'duplicate' | 'error';
   skippedDuplicate?: boolean;
@@ -1310,7 +1311,11 @@ export type ReelRepoIngestResult = {
 export async function ingestReelUrls(
   urls: string | string[],
   force = false
-): Promise<{ jobs: ReelWebJob[]; repoResults?: ReelRepoIngestResult[] }> {
+): Promise<{
+  jobs: ReelWebJob[];
+  repoResults?: ReelDirectIngestResult[];
+  websiteResults?: ReelDirectIngestResult[];
+}> {
   return authedFetch('/api/reel-web/ingest', {
     method: 'POST',
     body: JSON.stringify({ urls, force }),

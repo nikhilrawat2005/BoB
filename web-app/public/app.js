@@ -9538,9 +9538,10 @@ async function submitReelUrls() {
     if (input) input.value = '';
     const jobs = res.jobs || [];
     const repoResults = res.repoResults || [];
+    const websiteResults = res.websiteResults || [];
 
     const skippedReels = jobs.filter((j) => j.skippedDuplicate);
-    if (skippedReels.length && skippedReels.length === jobs.length && repoResults.length === 0) {
+    if (skippedReels.length && skippedReels.length === jobs.length && repoResults.length === 0 && websiteResults.length === 0) {
       const inQueue = skippedReels.filter((s) => s.reason === 'already_in_queue');
       if (inQueue.length === skippedReels.length) {
         alert(`Already queued in stock: ${inQueue.map((s) => s.shortcode).join(', ')}`);
@@ -9549,19 +9550,20 @@ async function submitReelUrls() {
       }
     }
 
-    if (repoResults.length > 0) {
-      const addedRepos = repoResults.filter((r) => r.status === 'added');
-      const dupRepos = repoResults.filter((r) => r.status === 'duplicate');
-      const errRepos = repoResults.filter((r) => r.status === 'error');
+    const directResults = [...repoResults, ...websiteResults];
+    if (directResults.length > 0) {
+      const added = directResults.filter((r) => r.status === 'added');
+      const dupes = directResults.filter((r) => r.status === 'duplicate');
+      const errs = directResults.filter((r) => r.status === 'error');
       const msgs = [];
-      if (addedRepos.length) {
-        msgs.push(addedRepos.map((r) => `Added ${r.repo} -> "${r.primaryNodeLabel || 'Mind Map'}"`).join('\n'));
+      if (added.length) {
+        msgs.push(added.map((r) => `Added ${r.repo || r.title || r.url} -> "${r.primaryNodeLabel || 'Mind Map'}"`).join('\n'));
       }
-      if (dupRepos.length) {
-        msgs.push(dupRepos.map((r) => `${r.repo}: ${r.message} (Check "Reprocess" to re-analyze)`).join('\n'));
+      if (dupes.length) {
+        msgs.push(dupes.map((r) => `${r.repo || r.title || r.url}: ${r.message} (Check "Reprocess" to re-analyze)`).join('\n'));
       }
-      if (errRepos.length) {
-        msgs.push(errRepos.map((r) => `${r.repo} failed: ${r.error}`).join('\n'));
+      if (errs.length) {
+        msgs.push(errs.map((r) => `${r.repo || r.url} failed: ${r.error}`).join('\n'));
       }
       if (msgs.length) alert(msgs.join('\n\n'));
     }
@@ -9570,13 +9572,13 @@ async function submitReelUrls() {
     if (jobs.some((j) => !j.skippedDuplicate)) {
       startReelJobsPolling();
     }
-    const firstAddedRepo = repoResults.find((r) => r.status === 'added' && r.primaryNodeId);
-    if (firstAddedRepo && typeof openReelNodeInspector === 'function') {
-      openReelNodeInspector(firstAddedRepo.primaryNodeId);
+    const firstAdded = directResults.find((r) => r.status === 'added' && r.primaryNodeId);
+    if (firstAdded && typeof openReelNodeInspector === 'function') {
+      openReelNodeInspector(firstAdded.primaryNodeId);
     } else {
-      const firstDupRepo = repoResults.find((r) => r.status === 'duplicate' && r.matchedNodeId);
-      if (firstDupRepo && typeof openReelNodeInspector === 'function') {
-        openReelNodeInspector(firstDupRepo.matchedNodeId);
+      const firstDup = directResults.find((r) => r.status === 'duplicate' && r.matchedNodeId);
+      if (firstDup && typeof openReelNodeInspector === 'function') {
+        openReelNodeInspector(firstDup.matchedNodeId);
       }
     }
   } catch (err) {

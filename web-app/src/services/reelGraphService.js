@@ -208,7 +208,8 @@ async function planGraphMerge(existingNodes, { structured, externalResources, au
   }));
 
   const isRepoSource = sourceType === 'github';
-  const sourceLabel = isRepoSource ? 'GitHub Repository' : 'Reel';
+  const isWebsiteSource = sourceType === 'website';
+  const sourceLabel = isRepoSource ? 'GitHub Repository' : (isWebsiteSource ? 'Website / Article' : 'Reel');
 
   const prompt = `You are the Knowledge Graph Architect for an Obsidian-style personal learning "Reel Web" Mind Map.
 Map this newly ingested ${sourceLabel} into existing nodes whenever they match conceptually (e.g., if "Frontend", "Resume", "Books", "AI Agents", or "React" already exists, REUSE its exact existingNodeId!). Create new category/topic nodes organically based on whatever the ${sourceLabel.toLowerCase()} is ACTUALLY about — there are NO predefined domains.
@@ -224,14 +225,14 @@ ${JSON.stringify(nodeIndex)}
 
 NEW ${sourceLabel.toUpperCase()} KNOWLEDGE:
 Title: ${structured.title}
-${isRepoSource ? 'Source' : 'Creator'}: ${author ? (isRepoSource ? author : '@' + author) : 'unknown'}
+${isRepoSource || isWebsiteSource ? 'Source' : 'Creator'}: ${author ? (isRepoSource || isWebsiteSource ? author : '@' + author) : 'unknown'}
 Overview: ${structured.summary}
 Detailed Guide: ${String(structured.detailedGuide || '').slice(0, 3500)}
 All Key Takeaways (${(structured.keyTakeaways || []).length}): ${JSON.stringify(structured.keyTakeaways)}
 Tools Mentioned: ${JSON.stringify(structured.mentionedTools)}
 Code Snippets: ${JSON.stringify(structured.codeSnippets)}
 Enriched Repos/Websites: ${JSON.stringify(externalResources.map((r) => ({ title: r.title, url: r.url, summary: r.summary })))}
-${isRepoSource ? 'Repository Context Excerpt' : 'Caption Excerpt'}: ${String(caption || '').slice(0, 1200)}
+${isRepoSource ? 'Repository Context Excerpt' : (isWebsiteSource ? 'Page Content Excerpt' : 'Caption Excerpt')}: ${String(caption || '').slice(0, 1200)}
 
 Return STRICT JSON:
 {
@@ -389,7 +390,7 @@ async function mergeReelIntoGraph(userId, rawReel, enrichedData) {
   // Source ID deterministic by shortcode (or explicit sourceId for GitHub repos) so reprocessing updates cleanly
   const sourceKey = rawReel.shortcode || crypto.createHash('sha1').update(rawReel.url || String(Date.now())).digest('hex').slice(0, 12);
   const sourceId = rawReel.sourceId || `reel_${sourceKey}`;
-  const sourceType = rawReel.sourceType || (String(sourceId).startsWith('gh_') ? 'github' : 'reel');
+  const sourceType = rawReel.sourceType || (String(sourceId).startsWith('gh_') ? 'github' : (String(sourceId).startsWith('web_') ? 'website' : 'reel'));
 
   // Load existing nodes
   const existingSnap = await cols.nodes.get();
@@ -710,7 +711,7 @@ async function getGraph(userId) {
       const data = d.data();
       return {
         id: d.id,
-        sourceType: data.sourceType || (String(d.id).startsWith('gh_') ? 'github' : 'reel'),
+        sourceType: data.sourceType || (String(d.id).startsWith('gh_') ? 'github' : (String(d.id).startsWith('web_') ? 'website' : 'reel')),
         url: data.url,
         shortcode: data.shortcode,
         title: data.title,
@@ -1261,7 +1262,7 @@ async function reprocessSavedSource(userId, sourceId, enrichFn) {
 
   return await mergeReelIntoGraph(userId, {
     sourceId,
-    sourceType: s.sourceType || (String(sourceId).startsWith('gh_') ? 'github' : 'reel'),
+    sourceType: s.sourceType || (String(sourceId).startsWith('gh_') ? 'github' : (String(sourceId).startsWith('web_') ? 'website' : 'reel')),
     url: s.url,
     shortcode: s.shortcode,
     author: s.author || '',
@@ -1341,7 +1342,7 @@ async function reprocessBatchSources(userId, sourceIds = [], enrichFn, { concurr
     try {
       const merged = await mergeReelIntoGraph(userId, {
         sourceId: entry.id,
-        sourceType: entry.s.sourceType || (String(entry.id).startsWith('gh_') ? 'github' : 'reel'),
+        sourceType: entry.s.sourceType || (String(entry.id).startsWith('gh_') ? 'github' : (String(entry.id).startsWith('web_') ? 'website' : 'reel')),
         url: entry.s.url,
         shortcode: entry.s.shortcode,
         author: entry.s.author || '',
@@ -1365,19 +1366,9 @@ async function reprocessBatchSources(userId, sourceIds = [], enrichFn, { concurr
   };
 }
 
-/**
- * Check if a GitHub repository (owner/repo) is already present in the user's Mind Map
- * either as a standalone ingested source OR inside any live node's resources.
- * Cleans up orphaned gh_* source docs if their linked nodes were previously deleted.
- */
-async function findExistingGithubRepoInGraph(userId, owner, repo) {
+async function findExistingResourceInGraph(userId, { targetKey, sourceId, fallbackTitle, fallbackUrl }) {
   const cols = userCols(userId);
-  const cleanOwner = String(owner || '').trim().toLowerCase();
-  const cleanRepo = String(repo || '').trim().replace(/\.git$/i, '').toLowerCase();
-  if (!cleanOwner || !cleanRepo) return { exists: false };
-
-  const targetKey = `github:${cleanOwner}/${cleanRepo}`;
-  const sourceId = `gh_${cleanOwner.replace(/[^a-z0-9._-]/g, '_')}__${cleanRepo.replace(/[^a-z0-9._-]/g, '_')}`;
+  if (!targetKey) return { exists: false };
 
   const [nodesSnap, sourcesSnap] = await Promise.all([
     cols.nodes.get(),
@@ -1402,18 +1393,18 @@ async function findExistingGithubRepoInGraph(userId, owner, repo) {
           matchedNodeId: node.id,
           matchedNodeLabel: node.label,
           domain: node.domain || 'general',
-          title: r.title || `${owner}/${repo}`,
-          url: r.url || `https://github.com/${owner}/${repo}`,
+          title: r.title || fallbackTitle,
+          url: r.url || fallbackUrl,
         };
       }
     }
   }
 
-  // 2. Check reelSources (standalone repo source or source externalResources)
+  // 2. Check reelSources (standalone source or source externalResources)
   for (const doc of sourcesSnap.docs) {
     const data = doc.data() || {};
     const isMatch =
-      doc.id === sourceId ||
+      (sourceId && doc.id === sourceId) ||
       normalizeResourceKey(data.url) === targetKey ||
       (data.externalResources || []).some((r) => normalizeResourceKey(r?.url) === targetKey);
     if (!isMatch) continue;
@@ -1428,17 +1419,50 @@ async function findExistingGithubRepoInGraph(userId, owner, repo) {
         matchedNodeId: primary.id,
         matchedNodeLabel: primary.label,
         domain: primary.domain || 'general',
-        title: data.title || `${owner}/${repo}`,
-        url: data.url || `https://github.com/${owner}/${repo}`,
+        title: data.title || fallbackTitle,
+        url: data.url || fallbackUrl,
       };
     }
 
-    if (doc.id === sourceId) {
+    if (sourceId && doc.id === sourceId) {
       await cols.sources.doc(doc.id).delete().catch(() => {});
     }
   }
 
   return { exists: false, sourceId, targetKey };
+}
+
+/**
+ * Check if a GitHub repository (owner/repo) is already present in the user's Mind Map.
+ */
+async function findExistingGithubRepoInGraph(userId, owner, repo) {
+  const cleanOwner = String(owner || '').trim().toLowerCase();
+  const cleanRepo = String(repo || '').trim().replace(/\.git$/i, '').toLowerCase();
+  if (!cleanOwner || !cleanRepo) return { exists: false };
+
+  const targetKey = `github:${cleanOwner}/${cleanRepo}`;
+  const sourceId = `gh_${cleanOwner.replace(/[^a-z0-9._-]/g, '_')}__${cleanRepo.replace(/[^a-z0-9._-]/g, '_')}`;
+  return findExistingResourceInGraph(userId, {
+    targetKey,
+    sourceId,
+    fallbackTitle: `${owner}/${repo}`,
+    fallbackUrl: `https://github.com/${owner}/${repo}`,
+  });
+}
+
+/**
+ * Check if a Website URL is already present in the user's Mind Map.
+ */
+async function findExistingWebsiteInGraph(userId, urlStr) {
+  const targetKey = normalizeResourceKey(urlStr);
+  if (!targetKey) return { exists: false };
+  const sourceId = `web_${crypto.createHash('sha1').update(targetKey).digest('hex').slice(0, 14)}`;
+  return findExistingResourceInGraph(userId, {
+    targetKey,
+    sourceId,
+    fallbackTitle: urlStr,
+    fallbackUrl: urlStr,
+  });
 }
 
 module.exports = {
@@ -1450,6 +1474,7 @@ module.exports = {
   dedupeStrings,
   dedupeResources,
   findExistingGithubRepoInGraph,
+  findExistingWebsiteInGraph,
   mergeReelIntoGraph,
   getGraph,
   getNodeDetail,
