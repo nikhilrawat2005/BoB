@@ -24,6 +24,7 @@ const reelWebRoute       = require('./routes/reelWeb');
 const bragRoute          = require('./routes/brag');
 const clipsRoute         = require('./routes/clips');
 const studioRoute        = require('./routes/studio');
+const agentTasksRoute    = require('./routes/agentTasks');
 
 const app = express();
 
@@ -181,6 +182,7 @@ app.use('/api/reel-web',      reelWebRoute);
 app.use('/api/brag',          bragRoute);
 app.use('/api/clips',         clipsRoute);
 app.use('/api/studio',        studioRoute);
+app.use('/api/agent-tasks',   agentTasksRoute);
 
 // 404 handler for unknown API routes
 app.use('/api', (req, res) => {

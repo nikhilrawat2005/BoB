@@ -18,6 +18,7 @@ const crawler = require('../services/crawlerService');
 const repoService = require('../services/repoService');
 const fileService = require('../services/fileService');
 const documentReader = require('../services/documentReaderService');
+const agentTaskService = require('../services/agentTaskService');
 
 // ─────────────────────────────────────────────────────────
 // Binary-file intent detection — fast regex pre-check (no LLM call) that
@@ -629,6 +630,41 @@ router.post('/', requireAuth, async (req, res) => {
 
     // 3. Save user's message
     await memory.addMessage(req.userId, cleanSessionId, 'user', promptMessage);
+
+    // 3b. Autonomous Beast Scraper / Multi-Tool Background Task Routing (when no media/files attached)
+    if (allImageUrls.length === 0 && !documentContext) {
+      const beastIntent = agentTaskService.detectBeastTaskIntent(promptMessage);
+      if (beastIntent.matched) {
+        const proto = req.headers['x-forwarded-proto'] || req.protocol || 'https';
+        const host = req.headers['x-forwarded-host'] || req.get('host');
+        const baseUrl = process.env.PUBLIC_BOB_BASE_URL || (host ? `${proto}://${host}` : '');
+        const task = await agentTaskService.enqueueBeastTask(req.userId, {
+          prompt: promptMessage,
+          sessionId: cleanSessionId,
+          mode: beastIntent.mode,
+          baseUrl,
+        });
+
+        const modeLabels = {
+          leads: 'Leads & Local Places Scraper',
+          repos: 'GitHub Repo Discovery & Technical Planner',
+          research: 'Deep Web Research & Planning Engine',
+        };
+        const ackText =
+          `Task note kar liya hai (**${modeLabels[task.mode] || 'Autonomous Task'}** — ID: \`${task.taskId}\`).\n\n` +
+          `Main background me multi-source scraping, verification aur Excel (\`.xlsx\`) + PDF (\`.pdf\`) reports ready kar raha hoon. Complete hote hi dono files **File Vault** me save hongi aur yahi chat me summary + download links mil jayenge.`;
+
+        await memory.addMessage(req.userId, cleanSessionId, 'assistant', ackText);
+        return res.json({
+          reply: ackText,
+          model: 'bob-agent-task',
+          routing: [],
+          scheduledTasks: [],
+          updatedTitle: null,
+          taskQueued: { taskId: task.taskId, mode: task.mode },
+        });
+      }
+    }
 
     let contextBlocks = [];
     if (liveBlock) {

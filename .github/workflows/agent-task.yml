@@ -1,0 +1,42 @@
+name: Bob Autonomous Beast Task Worker
+
+on:
+  workflow_dispatch:
+    inputs:
+      taskId:
+        required: true
+        type: string
+      userId:
+        required: true
+        type: string
+      callbackUrl:
+        required: true
+        type: string
+
+jobs:
+  run-agent-task:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install web-app dependencies
+        working-directory: web-app
+        run: npm ci --omit=dev
+
+      - name: Run Autonomous Beast Task
+        working-directory: web-app
+        env:
+          TASK_ID: ${{ github.event.inputs.taskId }}
+          USER_ID: ${{ github.event.inputs.userId }}
+          CALLBACK_URL: ${{ github.event.inputs.callbackUrl }}
+          REEL_WORKER_SECRET: ${{ secrets.REEL_WORKER_SECRET || secrets.TESTER_WORKER_SECRET || secrets.CRON_SECRET }}
+          BRAVE_API_KEY: ${{ secrets.BRAVE_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node src/worker/runAgentTask.js
