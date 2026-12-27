@@ -6,12 +6,18 @@ import path from 'node:path';
 import { abortAllAgyRuns, abortAgyRun, checkAgyStatus, runAgyPrompt } from './agy-bridge';
 import { proxyBackendApi } from './backend-client';
 import { DesktopStore } from './settings-store';
-import { abortAllTasteRuns, runTasteBuilderAudit } from './taste-runner';
+import {
+  abortAllTasteRuns,
+  initTasteStackInProject,
+  runFrontendTastePlan,
+  runTasteBuilderAudit,
+} from './taste-runner';
 import type {
   AgyPromptRequest,
   ApiProxyRequest,
   ChatSessionMeta,
   DesktopSettings,
+  FrontendPlanOptions,
   TasteRunOptions,
 } from './types';
 
@@ -198,6 +204,26 @@ function registerIpc() {
       lastTasteTargetDir = path.resolve(opts.targetDir);
     }
     return runTasteBuilderAudit(opts, s.tasteBuilderPath, (line) => {
+      sendToMainWindow('taste:log', line);
+    });
+  });
+
+  ipcMain.handle('taste:plan', (_e, opts: FrontendPlanOptions) => {
+    const s = store.getSettings();
+    if (opts?.targetDir) {
+      lastTasteTargetDir = path.resolve(opts.targetDir);
+    }
+    return runFrontendTastePlan(opts, s.tasteBuilderPath, (line) => {
+      sendToMainWindow('taste:log', line);
+    });
+  });
+
+  ipcMain.handle('taste:init', (_e, targetDir: string) => {
+    const s = store.getSettings();
+    if (targetDir) {
+      lastTasteTargetDir = path.resolve(targetDir);
+    }
+    return initTasteStackInProject(targetDir, s.tasteBuilderPath, (line) => {
       sendToMainWindow('taste:log', line);
     });
   });

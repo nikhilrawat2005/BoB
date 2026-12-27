@@ -1,7 +1,14 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { TasteFinding, TasteReport, TasteRunOptions } from './types';
+import type {
+  FrontendPlanOptions,
+  FrontendPlanResult,
+  TasteFinding,
+  TasteInitResult,
+  TasteReport,
+  TasteRunOptions,
+} from './types';
 
 interface ActiveTasteRun {
   child: ChildProcess;
@@ -270,4 +277,134 @@ export async function runTasteBuilderAudit(
       });
     });
   });
+}
+
+function runTasteCliCommand(
+  args: string[],
+  cwd: string,
+  onLog?: (line: string) => void,
+): Promise<{ code: number | null; stdout: string; stderr: string }> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, args, {
+      cwd,
+      windowsHide: true,
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', FORCE_COLOR: '0' },
+    });
+    const runEntry: ActiveTasteRun = { child, aborted: false };
+    activeTasteRuns.add(runEntry);
+
+    let stdout = '';
+    let stderr = '';
+
+    child.stdout.on('data', (chunk) => {
+      const str = chunk.toString('utf8');
+      stdout += str;
+      onLog?.(str);
+    });
+    child.stderr.on('data', (chunk) => {
+      const str = chunk.toString('utf8');
+      stderr += str;
+      onLog?.(str);
+    });
+    child.on('error', (err) => {
+      activeTasteRuns.delete(runEntry);
+      if (runEntry.aborted) reject(new Error('Taste-Builder task aborted.'));
+      else reject(err);
+    });
+    child.on('close', (code) => {
+      activeTasteRuns.delete(runEntry);
+      if (runEntry.aborted) {
+        reject(new Error('Taste-Builder task aborted.'));
+        return;
+      }
+      resolve({ code, stdout, stderr });
+    });
+  });
+}
+
+export async function runFrontendTastePlan(
+  options: FrontendPlanOptions,
+  customCliPath?: string,
+  onLog?: (line: string) => void,
+): Promise<FrontendPlanResult> {
+  const cli = resolveTasteCli(customCliPath);
+  const targetDir = path.resolve(options.targetDir);
+  if (!fs.existsSync(targetDir)) {
+    throw new Error(`Target project folder does not exist: ${targetDir}`);
+  }
+
+  const { code, stdout, stderr } = await runTasteCliCommand(
+    [cli, 'plan', targetDir, '--json', '--no-npm-audit'],
+    targetDir,
+    onLog,
+  );
+
+  const trimmed = stdout.trim();
+  let parsed: Record<string, unknown> | null = null;
+  const s = trimmed.indexOf('{');
+  const e = trimmed.lastIndexOf('}');
+  if (s >= 0 && e > s) {
+    try {
+      parsed = JSON.parse(trimmed.slice(s, e + 1)) as Record<string, unknown>;
+    } catch {
+      parsed = null;
+    }
+  }
+
+  if (!parsed && code !== 0) {
+    throw new Error(stderr.trim() || `Taste-Builder plan exited with code ${code}`);
+  }
+
+  const planObj = (
+    parsed?.plan && typeof parsed.plan === 'object'
+      ? parsed.plan
+      : parsed?.projectPlan && typeof parsed.projectPlan === 'object'
+        ? parsed.projectPlan
+        : parsed || {}
+  ) as Record<string, unknown>;
+
+  const dials =
+    planObj.dials && typeof planObj.dials === 'object'
+      ? (planObj.dials as Record<string, number>)
+      : undefined;
+
+  return {
+    runAt: new Date().toISOString(),
+    targetDir,
+    niche: planObj.niche ? String(planObj.niche) : undefined,
+    dials,
+    designMdPreset: planObj.designMdPreset ? String(planObj.designMdPreset) : undefined,
+    tier3d: planObj.tier3d ? String(planObj.tier3d) : undefined,
+    storyboard: Array.isArray(planObj.storyboard) ? planObj.storyboard.map(String) : undefined,
+    avoid: planObj.avoid ? String(planObj.avoid) : undefined,
+    summary: parsed?.summary ? String(parsed.summary) : trimmed.slice(0, 600),
+    raw: parsed || trimmed,
+  };
+}
+
+export async function initTasteStackInProject(
+  targetDirRaw: string,
+  customCliPath?: string,
+  onLog?: (line: string) => void,
+): Promise<TasteInitResult> {
+  const cli = resolveTasteCli(customCliPath);
+  const targetDir = path.resolve(targetDirRaw);
+  if (!fs.existsSync(targetDir)) {
+    throw new Error(`Target project folder does not exist: ${targetDir}`);
+  }
+
+  const { code, stdout, stderr } = await runTasteCliCommand(
+    [cli, 'init', targetDir, '--scaffold-rules'],
+    targetDir,
+    onLog,
+  );
+
+  if (code !== 0) {
+    throw new Error(stderr.trim() || stdout.trim() || `Init exited with code ${code}`);
+  }
+  return {
+    ok: true,
+    targetDir,
+    output: stdout.trim() || 'Taste-Builder rules scaffolded successfully.',
+  };
 }

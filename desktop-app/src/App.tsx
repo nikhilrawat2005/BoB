@@ -138,6 +138,7 @@ export const App: React.FC = () => {
           <BuilderPlannerPage
             defaultWorkspace={settings.defaultWorkspace}
             userEmail={userEmail}
+            onSendToAgy={handleSendToAgy}
           />
         )}
 

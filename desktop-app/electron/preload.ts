@@ -6,6 +6,9 @@ import type {
   ApiProxyResponse,
   ChatSessionMeta,
   DesktopSettings,
+  FrontendPlanOptions,
+  FrontendPlanResult,
+  TasteInitResult,
   TasteReport,
   TasteRunOptions,
 } from './types';
@@ -41,9 +44,13 @@ export const desktopApi = {
   deleteSession: (id: string): Promise<ChatSessionMeta[]> =>
     ipcRenderer.invoke('sessions:delete', id),
 
-  // Taste-Builder
+  // Taste-Builder & Frontend Builder
   runTasteAudit: (opts: TasteRunOptions): Promise<TasteReport> =>
     ipcRenderer.invoke('taste:run', opts),
+  runFrontendPlan: (opts: FrontendPlanOptions): Promise<FrontendPlanResult> =>
+    ipcRenderer.invoke('taste:plan', opts),
+  initTasteStack: (targetDir: string): Promise<TasteInitResult> =>
+    ipcRenderer.invoke('taste:init', targetDir),
   onTasteLog: (cb: (line: string) => void): (() => void) => {
     const handler = (_event: Electron.IpcRendererEvent, line: string) => cb(line);
     ipcRenderer.on('taste:log', handler);

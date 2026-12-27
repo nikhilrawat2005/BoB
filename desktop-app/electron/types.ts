@@ -98,6 +98,33 @@ export interface TasteReport {
   raw?: unknown;
 }
 
+export type Motion3DTier = 'auto' | 'static' | 'react-bits' | 'vanta' | 'r3f';
+
+export interface FrontendPlanOptions {
+  targetDir: string;
+  brief?: string;
+  motionTier?: Motion3DTier;
+}
+
+export interface FrontendPlanResult {
+  runAt: string;
+  targetDir: string;
+  niche?: string;
+  dials?: Record<string, number>;
+  designMdPreset?: string;
+  tier3d?: string;
+  storyboard?: string[];
+  avoid?: string;
+  summary?: string;
+  raw?: unknown;
+}
+
+export interface TasteInitResult {
+  ok: boolean;
+  targetDir: string;
+  output: string;
+}
+
 export interface ApiProxyRequest {
   path: string;
   method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
