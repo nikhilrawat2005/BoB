@@ -8,7 +8,6 @@ const memory = require('../services/memoryService');
 const fileService = require('../services/fileService');
 const selfEdit = require('../services/selfEditService');
 const discovery = require('../services/hackathonDiscoveryService');
-const websiteTester = require('../services/websiteTesterService');
 const reelGraph = require('../services/reelGraphService');
 const bragService = require('../services/bragService');
 const clipService = require('../services/clipService');
@@ -39,7 +38,7 @@ router.get('/summary', requireAuth, async (req, res) => {
       return res.json(cached.data);
     }
 
-    const [hackathons, profiles, routineList, facts, months, files, edits, discoveryItems, discoveryMeta, websiteTests, reelWeb, bragVideos, ytClips] = await Promise.all([
+    const [hackathons, profiles, routineList, facts, months, files, edits, discoveryItems, discoveryMeta, reelWeb, bragVideos, ytClips] = await Promise.all([
       hacks.listHackathons(req.userId).catch(() => []),
       stalk.listProfiles(req.userId).catch(() => []),
       routines.listRoutines(req.userId).catch(() => []),
@@ -49,7 +48,6 @@ router.get('/summary', requireAuth, async (req, res) => {
       selfEdit.listEdits(req.userId, 10).catch(() => []),
       discovery.listDiscovery(req.userId).catch(() => []),
       discovery.getDiscoveryMeta(req.userId).catch(() => ({})),
-      websiteTester.listWebsiteTests(req.userId, 5).catch(() => []),
       reelGraph.getSummaryForHQ(req.userId).catch(() => ({ nodesCount: 0, edgesCount: 0, reelsCount: 0, processingCount: 0, topNodes: [] })),
       bragService.getBragSummaryForHQ(req.userId).catch(() => ({ count: 0, completed: 0, running: 0, items: [] })),
       clipService.getClipSummaryForHQ(req.userId).catch(() => ({ count: 0, completed: 0, running: 0, youtubeConnected: false, dailyCount: 6, items: [] })),
@@ -107,20 +105,6 @@ router.get('/summary', requireAuth, async (req, res) => {
           platform: d.platform,
           prize: d.prize,
           deadline: d.registrationDeadline,
-        })),
-      },
-      websiteTests: {
-        count: websiteTests.length,
-        completed: websiteTests.filter(t => t.status === 'done').length,
-        running: websiteTests.filter(t => t.status === 'running' || t.status === 'waking_worker').length,
-        items: websiteTests.map(t => ({
-          id: t.testId,
-          url: t.url,
-          status: t.status,
-          startedAt: t.startedAt,
-          findingsCount: Array.isArray(t.findings) ? t.findings.length : 0,
-          criticalCount: Array.isArray(t.findings) ? t.findings.filter(f => f.severity === 'critical' || f.severity === 'high').length : 0,
-          reportPdfUrl: t.reportPdf ? t.reportPdf.url : null
         })),
       },
       reelWeb,
