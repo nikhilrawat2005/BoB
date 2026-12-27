@@ -98,6 +98,7 @@ export const desktopApi = {
   runExposureCheck: (url: string): Promise<ExposureAuditResult> =>
     ipcRenderer.invoke('security:exposureCheck', url),
   getPentagiStatus: (): Promise<PentagiStatus> => ipcRenderer.invoke('pentagi:status'),
+  launchDockerDesktop: (): Promise<PentagiStatus> => ipcRenderer.invoke('pentagi:launchDocker'),
   startPentagi: (): Promise<PentagiStatus> => ipcRenderer.invoke('pentagi:start'),
   stopPentagi: (): Promise<PentagiStatus> => ipcRenderer.invoke('pentagi:stop'),
 

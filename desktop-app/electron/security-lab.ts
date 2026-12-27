@@ -238,9 +238,61 @@ export async function getPentagiStatus(labDir = DEFAULT_PENTAGI_DIR): Promise<Pe
   };
 }
 
+function resolveDockerDesktopExe(): string | null {
+  const candidates = [
+    path.join(process.env.LOCALAPPDATA || '', 'Programs', 'DockerDesktop', 'Docker Desktop.exe'),
+    path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Docker', 'Docker', 'Docker Desktop.exe'),
+  ];
+  return candidates.find((p) => p && fs.existsSync(p)) || null;
+}
+
+export async function launchDockerDesktop(labDir = DEFAULT_PENTAGI_DIR): Promise<PentagiStatus> {
+  const current = await getPentagiStatus(labDir);
+  if (current.dockerRunning) return current;
+
+  const exe = resolveDockerDesktopExe();
+  if (!exe) {
+    return {
+      ...current,
+      error: 'Docker Desktop executable not found. Please open Docker Desktop manually.',
+    };
+  }
+
+  try {
+    const child = spawn(exe, [], { detached: true, stdio: 'ignore', windowsHide: false });
+    child.on('error', () => {});
+    child.unref();
+  } catch (err) {
+    return {
+      ...current,
+      error: err instanceof Error ? err.message : 'Failed to launch Docker Desktop.',
+    };
+  }
+
+  // Wait up to 24s for Docker daemon to become ready
+  for (let i = 0; i < 12; i++) {
+    await new Promise((r) => setTimeout(r, 2000));
+    const st = await getPentagiStatus(labDir);
+    if (st.dockerRunning) return st;
+  }
+
+  const finalSt = await getPentagiStatus(labDir);
+  if (!finalSt.dockerRunning) {
+    return {
+      ...finalSt,
+      error: 'Docker Desktop launched and is still starting up (~15-30s). Click Refresh or Start PentAGI again.',
+    };
+  }
+  return finalSt;
+}
+
 export async function startPentagiLab(labDir = DEFAULT_PENTAGI_DIR): Promise<PentagiStatus> {
-  const pre = await getPentagiStatus(labDir);
-  if (!pre.dockerRunning || !pre.labExists) return pre;
+  let pre = await getPentagiStatus(labDir);
+  if (!pre.labExists) return pre;
+  if (!pre.dockerRunning) {
+    pre = await launchDockerDesktop(labDir);
+    if (!pre.dockerRunning) return pre;
+  }
   if (pre.running) return pre;
 
   const up = await runCmd('docker', ['compose', 'up', '-d'], labDir, 180000);

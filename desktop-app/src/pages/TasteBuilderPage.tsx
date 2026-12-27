@@ -552,16 +552,35 @@ export const TasteBuilderPage: React.FC<TasteBuilderPageProps> = ({
                 ) : (
                   <button
                     type="button"
-                    disabled={pentagiBusy || !pentagi?.dockerRunning || !pentagi?.labExists}
+                    disabled={pentagiBusy || !pentagi?.labExists}
                     onClick={() => void handleStartPentagi()}
                     className="studio-btn-primary disabled:opacity-50"
                   >
                     <Play size={12} />
-                    <span>{pentagiBusy ? 'Starting Docker...' : 'Start PentAGI'}</span>
+                    <span>
+                      {pentagiBusy
+                        ? (pentagi?.dockerRunning ? 'Starting PentAGI...' : 'Opening Docker & PentAGI...')
+                        : (pentagi?.dockerRunning ? 'Start PentAGI' : 'Start Docker & PentAGI')}
+                    </span>
                   </button>
                 )}
               </div>
             </div>
+            {!pentagi?.dockerRunning && (
+              <div
+                className="p-2.5 rounded-lg border text-xs flex items-center gap-2"
+                style={{
+                  backgroundColor: 'var(--status-warn-soft)',
+                  borderColor: 'var(--status-warn)',
+                  color: 'var(--status-warn)',
+                }}
+              >
+                <AlertTriangle size={13} />
+                <span>
+                  Docker Desktop abhi band hai. &ldquo;Start Docker &amp; PentAGI&rdquo; dabane par Bob khud Docker Desktop open karke PentAGI start kar dega.
+                </span>
+              </div>
+            )}
             {pentagi?.error && (
               <div className="text-[11px]" style={{ color: 'var(--status-warn)' }}>
                 {pentagi.error}

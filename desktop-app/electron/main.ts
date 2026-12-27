@@ -25,6 +25,7 @@ import {
 } from './ollama-bridge';
 import {
   getPentagiStatus,
+  launchDockerDesktop,
   runExposureAndDorkCheck,
   startPentagiLab,
   stopPentagiLab,
@@ -285,6 +286,7 @@ function registerIpc() {
   // Security Lab (Exposure/Google Dork + PentAGI Docker)
   ipcMain.handle('security:exposureCheck', (_e, url: string) => runExposureAndDorkCheck(url));
   ipcMain.handle('pentagi:status', () => getPentagiStatus());
+  ipcMain.handle('pentagi:launchDocker', () => launchDockerDesktop());
   ipcMain.handle('pentagi:start', () => startPentagiLab());
   ipcMain.handle('pentagi:stop', () => stopPentagiLab());
 
