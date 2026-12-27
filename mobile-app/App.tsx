@@ -40,9 +40,7 @@ import LivePulseScreen from './src/screens/LivePulseScreen';
 import StalkerScreen from './src/screens/StalkerScreen';
 import FileVaultScreen from './src/screens/FileVaultScreen';
 import KeysScreen from './src/screens/KeysScreen';
-import SeoScreen from './src/screens/SeoScreen';
 import ResearchScreen from './src/screens/ResearchScreen';
-import BuilderScreen from './src/screens/BuilderScreen';
 import ResumeScreen from './src/screens/ResumeScreen';
 import ReelWebScreen from './src/screens/ReelWebScreen';
 
@@ -380,19 +378,9 @@ function AppShell() {
                 options={{ title: '🔑 Keys Limit Health' }}
               />
               <Stack.Screen
-                name="Seo"
-                component={SeoScreen}
-                options={{ title: '🔍 SEO Studio' }}
-              />
-              <Stack.Screen
                 name="Research"
                 component={ResearchScreen}
                 options={{ title: '🔬 Deep Research' }}
-              />
-              <Stack.Screen
-                name="Builder"
-                component={BuilderScreen}
-                options={{ title: '🏗️ Bob the Builder', headerShown: false }}
               />
               <Stack.Screen
                 name="Resume"

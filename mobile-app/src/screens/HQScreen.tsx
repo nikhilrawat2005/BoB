@@ -17,19 +17,11 @@ import { getHQSummary } from '../lib/api';
 import { getCached, setCache } from '../lib/cache';
 import { StarDotsBg } from '../components/StarDotsBg';
 
-export default function HQScreen({ route, navigation }: any) {
+export default function HQScreen({ navigation }: any) {
   const insets = useSafeAreaInsets();
-  const initialPersona = route?.params?.initialPersona || 'bob';
-  const [persona, setPersona] = useState<'bob' | 'builder'>(initialPersona);
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-
-  useEffect(() => {
-    if (route?.params?.initialPersona) {
-      setPersona(route.params.initialPersona);
-    }
-  }, [route?.params?.initialPersona]);
 
   const loadData = useCallback(async (forceRefresh = false) => {
     try {
@@ -104,61 +96,83 @@ export default function HQScreen({ route, navigation }: any) {
           />
         }
       >
-        {/* 1. Persona Dual-Track HQ Switcher */}
-        <View style={styles.personaSwitchRow}>
-          <TouchableOpacity
-            style={[styles.switchTab, persona === 'bob' && styles.switchTabActive]}
-            onPress={() => setPersona('bob')}
-            activeOpacity={0.8}
-          >
-            <Text style={[styles.switchCode, persona === 'bob' && styles.switchCodeActive]}>BOB</Text>
-            <Text style={[styles.switchLabel, persona === 'bob' && styles.switchLabelActive]}>
-              Bob HQ
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.switchTab, persona === 'builder' && styles.switchTabActive]}
-            onPress={() => setPersona('builder')}
-            activeOpacity={0.8}
-          >
-            <Text style={[styles.switchCode, persona === 'builder' && styles.switchCodeActive]}>BLD</Text>
-            <Text style={[styles.switchLabel, persona === 'builder' && styles.switchLabelActive]}>
-              Builder HQ
-            </Text>
-          </TouchableOpacity>
-        </View>
-
-      {/* 2. Tactical Command Banner */}
-      <View style={[styles.banner, persona === 'builder' && styles.bannerBuilder]}>
+      {/* 1. Unified Command Banner */}
+      <View style={styles.banner}>
         <View style={styles.bannerHeaderRow}>
           <Image
             source={require('../../assets/icon.png')}
-            style={[styles.bannerLogo, persona === 'builder' && { borderColor: '#f59e0b' }]}
+            style={styles.bannerLogo}
             resizeMode="cover"
           />
           <View style={{ flex: 1 }}>
-            <View style={[styles.bannerBadge, persona === 'builder' && styles.bannerBadgeBuilder]}>
-              <View style={[styles.bannerPulse, persona === 'builder' && { backgroundColor: '#f59e0b' }]} />
-              <Text style={[styles.bannerBadgeText, persona === 'builder' && { color: '#f59e0b' }]}>
-                {persona === 'builder' ? 'BUILDER CORE • ONLINE' : 'HQ CORE v2.5 • ONLINE'}
-              </Text>
+            <View style={styles.bannerBadge}>
+              <View style={styles.bannerPulse} />
+              <Text style={styles.bannerBadgeText}>BOB COMMAND HQ • ONLINE</Text>
             </View>
-            <Text style={styles.bannerTitle}>
-              {persona === 'builder' ? 'Builder Command HQ' : 'Autonomous Command HQ'}
-            </Text>
+            <Text style={styles.bannerTitle}>Bob Command Center</Text>
             <Text style={styles.bannerSubtitle}>
-              {persona === 'builder'
-                ? 'Builder workspace — dedicated development tools, SEO diagnostics & software architecture.'
-                : 'Centralized mission control — Hackathons, Developer Dossiers, Research Radars & Live Growth Tools.'}
+              Unified mobile companion — Reel Knowledge Web, Hackathons, Developer Radar, Deep Research &amp; Resume Builder.
             </Text>
           </View>
         </View>
       </View>
 
-      {/* 3. Dynamic Cards Grid based on Active Persona */}
-      {persona === 'bob' ? (
-        /* ═════════════════ BOB AUTONOMOUS HQ CARDS ═════════════════ */
-        <View style={styles.grid}>
+      {/* 2. Unified HQ Cards Grid (SEO excluded) */}
+      <View style={styles.grid}>
+        {/* 1. Reel Knowledge Web */}
+        <TouchableOpacity
+          style={[styles.card, styles.cardWhiteFrame]}
+          activeOpacity={0.82}
+          onPress={() => navigation.navigate('ReelWeb')}
+        >
+          <View style={styles.cardHeader}>
+            <View style={styles.cardCodePill}>
+              <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                <Circle cx="12" cy="12" r="3" />
+                <Circle cx="4" cy="6" r="2" />
+                <Circle cx="20" cy="6" r="2" />
+                <Circle cx="4" cy="18" r="2" />
+                <Circle cx="20" cy="18" r="2" />
+                <Line x1="6" y1="7" x2="9.5" y2="10" />
+                <Line x1="18" y1="7" x2="14.5" y2="10" />
+                <Line x1="6" y1="17" x2="9.5" y2="14" />
+                <Line x1="18" y1="17" x2="14.5" y2="14" />
+              </Svg>
+            </View>
+            <View style={styles.cardBadgesRow}>
+              {Number(reelWeb.processingCount) > 0 ? (
+                <View style={[styles.badgePill, styles.processingBadgePill]}>
+                  <View style={styles.processingDot} />
+                  <Text style={[styles.badgeText, { color: '#60a5fa' }]}>
+                    {reelWeb.processingCount} PROCESSING
+                  </Text>
+                </View>
+              ) : (
+                <View style={styles.badgePill}>
+                  <Text style={[styles.badgeText, { color: '#60a5fa' }]}>MIND MAP</Text>
+                </View>
+              )}
+            </View>
+          </View>
+          <Text style={styles.cardTitle}>Reel Knowledge Web</Text>
+          <Text style={styles.cardDescription}>
+            Turn shared Instagram reels, GitHub repos &amp; websites into a clean 2-level Mind Map &amp; Grand Chat.
+          </Text>
+          <View style={styles.reelStatsRow}>
+            <View style={styles.reelStatPill}>
+              <Text style={styles.reelStatText}>{reelWeb.nodesCount ?? 0} nodes</Text>
+            </View>
+            <View style={styles.reelStatPill}>
+              <Text style={styles.reelStatText}>{reelWeb.edgesCount ?? 0} links</Text>
+            </View>
+            <View style={styles.reelStatPill}>
+              <Text style={styles.reelStatText}>{reelWeb.reelsCount ?? 0} active</Text>
+            </View>
+          </View>
+          <View style={styles.cardFooter}>
+            <Text style={[styles.cardActionText, { color: '#60a5fa' }]}>OPEN REEL WEB →</Text>
+          </View>
+        </TouchableOpacity>
           {/* 1. Hackathons Radar (White-Framed Space Box + Sky Blue Font Accent) */}
           <TouchableOpacity
             style={[styles.card, styles.cardWhiteFrame]}
@@ -246,95 +260,13 @@ export default function HQScreen({ route, navigation }: any) {
             </View>
             <Text style={styles.cardTitle}>Resume Builder</Text>
             <Text style={styles.cardDescription}>
-              AI Resume Architect & ATS Scanner — optimize technical resumes, sync GitHub repos & track ATS scores.
+              AI Resume Architect &amp; ATS Scanner — optimize technical resumes, sync GitHub repos &amp; track ATS scores.
             </Text>
             <View style={styles.cardFooter}>
               <Text style={[styles.cardActionText, { color: '#34d399' }]}>OPEN WORKSPACE →</Text>
             </View>
           </TouchableOpacity>
         </View>
-      ) : (
-        /* ═════════════════ BUILDER HQ CARDS ═════════════════ */
-        <View style={styles.grid}>
-          {/* 1. Reel Knowledge Web (White-Framed Space Box + Sky Blue Font Accent) */}
-          <TouchableOpacity
-            style={[styles.card, styles.cardWhiteFrame]}
-            activeOpacity={0.82}
-            onPress={() => navigation.navigate('ReelWeb')}
-          >
-            <View style={styles.cardHeader}>
-              <View style={styles.cardCodePill}>
-                <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                  <Circle cx="12" cy="12" r="3" />
-                  <Circle cx="4" cy="6" r="2" />
-                  <Circle cx="20" cy="6" r="2" />
-                  <Circle cx="4" cy="18" r="2" />
-                  <Circle cx="20" cy="18" r="2" />
-                  <Line x1="6" y1="7" x2="9.5" y2="10" />
-                  <Line x1="18" y1="7" x2="14.5" y2="10" />
-                  <Line x1="6" y1="17" x2="9.5" y2="14" />
-                  <Line x1="18" y1="17" x2="14.5" y2="14" />
-                </Svg>
-              </View>
-              <View style={styles.cardBadgesRow}>
-                {Number(reelWeb.processingCount) > 0 ? (
-                  <View style={[styles.badgePill, styles.processingBadgePill]}>
-                    <View style={styles.processingDot} />
-                    <Text style={[styles.badgeText, { color: '#60a5fa' }]}>
-                      {reelWeb.processingCount} PROCESSING
-                    </Text>
-                  </View>
-                ) : (
-                  <View style={styles.badgePill}>
-                    <Text style={[styles.badgeText, { color: '#60a5fa' }]}>MIND MAP</Text>
-                  </View>
-                )}
-              </View>
-            </View>
-            <Text style={styles.cardTitle}>Reel Knowledge Web</Text>
-            <Text style={styles.cardDescription}>
-              Turn shared Instagram tech reels into an interconnected Obsidian mind map — voice STT, frame OCR, GitHub repo research & Grand Chat.
-            </Text>
-            <View style={styles.reelStatsRow}>
-              <View style={styles.reelStatPill}>
-                <Text style={styles.reelStatText}>{reelWeb.nodesCount ?? 0} nodes</Text>
-              </View>
-              <View style={styles.reelStatPill}>
-                <Text style={styles.reelStatText}>{reelWeb.edgesCount ?? 0} links</Text>
-              </View>
-              <View style={styles.reelStatPill}>
-                <Text style={styles.reelStatText}>{reelWeb.reelsCount ?? 0} reels</Text>
-              </View>
-            </View>
-            <View style={styles.cardFooter}>
-              <Text style={[styles.cardActionText, { color: '#60a5fa' }]}>OPEN REEL WEB →</Text>
-            </View>
-          </TouchableOpacity>
-
-          {/* 2. SEO Studio (White-Framed Space Box + Amber Font Accent) */}
-          <TouchableOpacity
-            style={styles.card}
-            activeOpacity={0.82}
-            onPress={() => navigation.navigate('Seo')}
-          >
-            <View style={styles.cardHeader}>
-              <View style={styles.cardCodePill}>
-                <Text style={[styles.cardCodeText, { color: '#fbbf24' }]}>SEO</Text>
-              </View>
-              <View style={styles.badgePill}>
-                <Text style={[styles.badgeText, { color: '#fbbf24' }]}>DIAGNOSTICS & AI</Text>
-              </View>
-            </View>
-            <Text style={styles.cardTitle}>SEO Studio & Audit</Text>
-            <Text style={styles.cardDescription}>
-              Full website SEO audit, Core Web Vitals, Google SERP Preview, unified Issues diagnostic & AI Action Plan export.
-            </Text>
-            <View style={styles.cardFooter}>
-              <Text style={[styles.cardActionText, { color: '#fbbf24' }]}>LAUNCH SEO STUDIO →</Text>
-            </View>
-          </TouchableOpacity>
-        </View>
-      )}
       </ScrollView>
     </View>
   );

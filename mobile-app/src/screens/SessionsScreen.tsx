@@ -32,7 +32,6 @@ function timeAgo(ts?: number) {
 
 export default function SessionsScreen({ navigation }: any) {
   const insets = useSafeAreaInsets();
-  const [persona, setPersona] = useState<'bob' | 'builder'>('bob');
   const [sessions, setSessions] = useState<Session[]>([]);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
@@ -43,7 +42,7 @@ export default function SessionsScreen({ navigation }: any) {
 
   const load = useCallback(async () => {
     try {
-      const data = await listSessions(persona);
+      const data = await listSessions('bob');
       setSessions(data);
     } catch (e: any) {
       console.error('[SessionsScreen] Load error:', e);
@@ -51,7 +50,7 @@ export default function SessionsScreen({ navigation }: any) {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [persona]);
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
@@ -63,14 +62,11 @@ export default function SessionsScreen({ navigation }: any) {
     if (creating) return;
     setCreating(true);
     try {
-      const session = await createSession(
-        persona === 'builder' ? 'New Architecture Spec' : 'New Intelligence Thread',
-        persona
-      );
+      const session = await createSession('New Intelligence Thread', 'bob');
       navigation.navigate('Chat', {
         sessionId: session.id,
-        title: session.title || (persona === 'builder' ? 'Builder Spec' : 'Chat Thread'),
-        initialPersona: persona,
+        title: session.title || 'Chat Thread',
+        initialPersona: 'bob',
       });
     } catch (e: any) {
       Alert.alert('Error', e.message || 'Could not create new chat');
@@ -90,7 +86,7 @@ export default function SessionsScreen({ navigation }: any) {
           style: 'destructive',
           onPress: async () => {
             try {
-              await deleteSession(session.id, persona);
+              await deleteSession(session.id, 'bob');
               setSessions((prev) => prev.filter((s) => s.id !== session.id));
             } catch (e: any) {
               Alert.alert('Delete failed', e.message || 'Could not delete chat.');
@@ -131,7 +127,7 @@ export default function SessionsScreen({ navigation }: any) {
         <View style={styles.headerLeft}>
           <TouchableOpacity
             style={styles.avatarPill}
-            onPress={() => navigation.navigate('HQ', { initialPersona: persona })}
+            onPress={() => navigation.navigate('HQ')}
             activeOpacity={0.8}
           >
             <Text style={styles.avatarLetter}>
@@ -154,10 +150,10 @@ export default function SessionsScreen({ navigation }: any) {
         <View style={styles.headerActions}>
           <TouchableOpacity
             style={styles.hqBtn}
-            onPress={() => navigation.navigate('HQ', { initialPersona: persona })}
+            onPress={() => navigation.navigate('HQ')}
             activeOpacity={0.8}
           >
-            <Text style={styles.hqBtnText}>{persona === 'builder' ? 'HQ' : 'HQ'}</Text>
+            <Text style={styles.hqBtnText}>HQ</Text>
           </TouchableOpacity>
           <TouchableOpacity
             onPress={() => signOut()}
@@ -169,35 +165,11 @@ export default function SessionsScreen({ navigation }: any) {
         </View>
       </View>
 
-      {/* 2. Persona Dual-Track Switcher */}
-      <View style={styles.personaSwitchRow}>
-        <TouchableOpacity
-          style={[styles.switchTab, persona === 'bob' && styles.switchTabActive]}
-          onPress={() => setPersona('bob')}
-          activeOpacity={0.8}
-        >
-          <Text style={styles.switchIcon}></Text>
-          <Text style={[styles.switchLabel, persona === 'bob' && styles.switchLabelActive]}>
-            Bob Autonomous
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.switchTab, persona === 'builder' && styles.switchTabActive]}
-          onPress={() => setPersona('builder')}
-          activeOpacity={0.8}
-        >
-          <Text style={styles.switchIcon}></Text>
-          <Text style={[styles.switchLabel, persona === 'builder' && styles.switchLabelActive]}>
-            Bob Builder
-          </Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* 3. Search Bar */}
+      {/* 2. Search Bar */}
       <View style={styles.searchContainer}>
         <TextInput
           style={styles.searchInput}
-          placeholder={persona === 'builder' ? 'Filter architecture specs...' : 'Search intelligence threads...'}
+          placeholder="Search intelligence threads..."
           placeholderTextColor="#475569"
           value={search}
           onChangeText={setSearch}
@@ -225,18 +197,11 @@ export default function SessionsScreen({ navigation }: any) {
         ]}
         ListEmptyComponent={
           <View style={styles.emptyWrap}>
-            <Text style={styles.emptyEmoji}>{persona === 'builder' ? '' : ''}</Text>
             <Text style={styles.empty}>
-              {search
-                ? 'No matching threads found'
-                : persona === 'builder'
-                ? 'No active builder projects'
-                : 'No active chat threads'}
+              {search ? 'No matching threads found' : 'No active chat threads'}
             </Text>
             <Text style={styles.emptySub}>
-              {persona === 'builder'
-                ? 'Tap + New Spec to plan software architecture'
-                : 'Tap + New Thread below to interact with Bob'}
+              Tap + New Thread below to interact with Bob
             </Text>
           </View>
         }
@@ -248,14 +213,12 @@ export default function SessionsScreen({ navigation }: any) {
               navigation.navigate('Chat', {
                 sessionId: item.id,
                 title: item.title,
-                initialPersona: persona,
+                initialPersona: 'bob',
               })
             }
           >
             <View style={styles.sessionAvatar}>
-              <Text style={styles.sessionAvatarText}>
-                {persona === 'builder' ? '' : ''}
-              </Text>
+              <Text style={styles.sessionAvatarText}>B</Text>
             </View>
             <View style={styles.sessionInfo}>
               <Text style={styles.sessionTitle} numberOfLines={1}>
@@ -290,9 +253,7 @@ export default function SessionsScreen({ navigation }: any) {
         {creating ? (
           <ActivityIndicator color="#ffffff" size="small" />
         ) : (
-          <Text style={styles.fabText}>
-            {persona === 'builder' ? '＋  New Spec Project' : '＋  New Thread'}
-          </Text>
+          <Text style={styles.fabText}>＋  New Thread</Text>
         )}
       </TouchableOpacity>
     </View>
