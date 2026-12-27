@@ -23,6 +23,12 @@ import {
   startOllamaDaemon,
   syncOllamaConfigToVsCode,
 } from './ollama-bridge';
+import {
+  getPentagiStatus,
+  runExposureAndDorkCheck,
+  startPentagiLab,
+  stopPentagiLab,
+} from './security-lab';
 import type {
   AgyPromptRequest,
   ApiProxyRequest,
@@ -275,6 +281,12 @@ function registerIpc() {
     const s = store.getSettings();
     return syncOllamaConfigToVsCode(payload.model, s.ollamaBaseUrl, payload.workspaceDir);
   });
+
+  // Security Lab (Exposure/Google Dork + PentAGI Docker)
+  ipcMain.handle('security:exposureCheck', (_e, url: string) => runExposureAndDorkCheck(url));
+  ipcMain.handle('pentagi:status', () => getPentagiStatus());
+  ipcMain.handle('pentagi:start', () => startPentagiLab());
+  ipcMain.handle('pentagi:stop', () => stopPentagiLab());
 
   ipcMain.handle('backend:request', (_e, req: ApiProxyRequest) => {
     const s = store.getSettings();

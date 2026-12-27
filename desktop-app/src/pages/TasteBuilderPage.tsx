@@ -3,13 +3,24 @@ import {
   AlertTriangle,
   Bot,
   Camera,
+  ExternalLink,
   FolderOpen,
+  Globe,
   Play,
+  RefreshCw,
+  Search,
+  ShieldAlert,
   ShieldCheck,
+  Square,
   Terminal,
   Wrench,
 } from 'lucide-react';
-import type { TasteFinding, TasteReport } from '../../electron/types';
+import type {
+  ExposureAuditResult,
+  PentagiStatus,
+  TasteFinding,
+  TasteReport,
+} from '../../electron/types';
 
 interface TasteBuilderPageProps {
   defaultWorkspace: string;
@@ -35,6 +46,7 @@ export const TasteBuilderPage: React.FC<TasteBuilderPageProps> = ({
   defaultWorkspace,
   onSendToAgy,
 }) => {
+  const [testerMode, setTesterMode] = useState<'local' | 'url'>('local');
   const [targetDir, setTargetDir] = useState(defaultWorkspace);
   const [url, setUrl] = useState('');
   const [live, setLive] = useState(false);
@@ -47,6 +59,24 @@ export const TasteBuilderPage: React.FC<TasteBuilderPageProps> = ({
   const [severityFilter, setSeverityFilter] = useState<string>('all');
   const [activeSubTab, setActiveSubTab] = useState<'findings' | 'screenshots' | 'logs'>('findings');
   const [screenPreviews, setScreenPreviews] = useState<Record<string, string>>({});
+
+  const [exposureLoading, setExposureLoading] = useState(false);
+  const [exposureResult, setExposureResult] = useState<ExposureAuditResult | null>(null);
+  const [pentagi, setPentagi] = useState<PentagiStatus | null>(null);
+  const [pentagiBusy, setPentagiBusy] = useState(false);
+
+  const refreshPentagi = async () => {
+    try {
+      const st = await window.bobDesktop.getPentagiStatus();
+      setPentagi(st);
+    } catch {
+      // ignore initial status errors
+    }
+  };
+
+  useEffect(() => {
+    void refreshPentagi();
+  }, []);
 
   useEffect(() => {
     setTargetDir(defaultWorkspace);
@@ -129,6 +159,48 @@ export const TasteBuilderPage: React.FC<TasteBuilderPageProps> = ({
     onSendToAgy(prompt, targetDir);
   };
 
+  const handleRunExposure = async () => {
+    const clean = url.trim();
+    if (!clean) {
+      setError('Enter a live URL (e.g. https://example.com) for Exposure & Google Dork audit.');
+      return;
+    }
+    setExposureLoading(true);
+    setError(null);
+    try {
+      const res = await window.bobDesktop.runExposureCheck(clean);
+      setExposureResult(res);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Exposure check failed');
+    } finally {
+      setExposureLoading(false);
+    }
+  };
+
+  const handleStartPentagi = async () => {
+    setPentagiBusy(true);
+    setError(null);
+    try {
+      const st = await window.bobDesktop.startPentagi();
+      setPentagi(st);
+      if (st.error) setError(st.error);
+    } finally {
+      setPentagiBusy(false);
+    }
+  };
+
+  const handleStopPentagi = async () => {
+    setPentagiBusy(true);
+    setError(null);
+    try {
+      const st = await window.bobDesktop.stopPentagi();
+      setPentagi(st);
+      if (st.error) setError(st.error);
+    } finally {
+      setPentagiBusy(false);
+    }
+  };
+
   const allFindings = report?.findings || [];
   const sevCounts = {
     critical: allFindings.filter((f) => f.severity === 'critical').length,
@@ -170,72 +242,141 @@ export const TasteBuilderPage: React.FC<TasteBuilderPageProps> = ({
             </div>
             <div>
               <h1 className="text-lg font-semibold tracking-tight">
-                Taste-Builder Security &amp; UI/UX Lab
+                Website Tester &amp; Deep Security Lab
               </h1>
               <p className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
-                Red-team SAST/AST/DAST/IDOR checks, Anti-Slop TasteSkill, WebGL inspection, and multi-device Playwright QA.
+                Test local laptop projects or external live URLs with Taste-Builder, Exposure/Google Dorking, and on-demand PentAGI Docker.
               </p>
             </div>
+          </div>
+
+          <div
+            className="inline-flex p-0.5 rounded-lg border"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-subtle)',
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => setTesterMode('local')}
+              className="px-3 py-1.5 rounded-md text-xs font-medium flex items-center gap-1.5 cursor-pointer"
+              style={{
+                backgroundColor: testerMode === 'local' ? 'var(--accent-soft)' : 'transparent',
+                color: testerMode === 'local' ? 'var(--accent-dim)' : 'var(--text-secondary)',
+              }}
+            >
+              <FolderOpen size={13} />
+              <span>Local Project</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setTesterMode('url')}
+              className="px-3 py-1.5 rounded-md text-xs font-medium flex items-center gap-1.5 cursor-pointer"
+              style={{
+                backgroundColor: testerMode === 'url' ? 'var(--accent-soft)' : 'transparent',
+                color: testerMode === 'url' ? 'var(--accent-dim)' : 'var(--text-secondary)',
+              }}
+            >
+              <Globe size={13} />
+              <span>External Live URL &amp; Security Lab</span>
+            </button>
           </div>
         </div>
 
         {/* Runner Configuration Card */}
         <div className="surface-card p-5 rounded-xl space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-            <div>
-              <label htmlFor="taste-target-dir" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
-                Target Project Folder
-              </label>
-              <div className="flex gap-2">
+          {testerMode === 'local' ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+              <div>
+                <label htmlFor="taste-target-dir" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
+                  Local Project Folder
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    id="taste-target-dir"
+                    type="text"
+                    value={targetDir}
+                    onChange={(e) => setTargetDir(e.target.value)}
+                    className="flex-1 px-3 py-1.5 rounded-md border text-xs font-mono outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                    style={{
+                      backgroundColor: 'var(--bg-canvas)',
+                      borderColor: 'var(--border-subtle)',
+                      color: 'var(--text-primary)',
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={handlePickDir}
+                    className="studio-btn-secondary"
+                  >
+                    <FolderOpen size={14} />
+                    <span>Browse</span>
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="taste-live-url" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
+                  Optional Local Dev URL (for DAST &amp; Playwright)
+                </label>
                 <input
-                  id="taste-target-dir"
-                  type="text"
-                  value={targetDir}
-                  onChange={(e) => setTargetDir(e.target.value)}
-                  className="flex-1 px-3 py-1.5 rounded-md border text-xs font-mono outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                  id="taste-live-url"
+                  type="url"
+                  value={url}
+                  onChange={(e) => setUrl(e.target.value)}
+                  placeholder="http://localhost:3000"
+                  className="w-full px-3 py-1.5 rounded-md border text-xs font-mono outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                   style={{
                     backgroundColor: 'var(--bg-canvas)',
                     borderColor: 'var(--border-subtle)',
                     color: 'var(--text-primary)',
                   }}
                 />
-                <button
-                  type="button"
-                  onClick={handlePickDir}
-                  className="studio-btn-secondary"
-                >
-                  <FolderOpen size={14} />
-                  <span>Browse</span>
-                </button>
               </div>
             </div>
-
-            <div>
-              <label htmlFor="taste-live-url" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
-                Live URL (optional for DAST &amp; Playwright)
-              </label>
-              <input
-                id="taste-live-url"
-                type="url"
-                value={url}
-                onChange={(e) => setUrl(e.target.value)}
-                placeholder="http://localhost:3000"
-                className="w-full px-3 py-1.5 rounded-md border text-xs font-mono outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
-                style={{
-                  backgroundColor: 'var(--bg-canvas)',
-                  borderColor: 'var(--border-subtle)',
-                  color: 'var(--text-primary)',
-                }}
-              />
+          ) : (
+            <div className="space-y-3">
+              <div>
+                <label htmlFor="taste-live-url" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
+                  Target Live Website / Staging URL
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    id="taste-live-url"
+                    type="url"
+                    value={url}
+                    onChange={(e) => setUrl(e.target.value)}
+                    placeholder="https://your-site.vercel.app"
+                    className="flex-1 min-w-[240px] px-3 py-1.5 rounded-md border text-xs font-mono outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                    style={{
+                      backgroundColor: 'var(--bg-canvas)',
+                      borderColor: 'var(--border-subtle)',
+                      color: 'var(--text-primary)',
+                    }}
+                  />
+                  <button
+                    type="button"
+                    disabled={exposureLoading || !url.trim()}
+                    onClick={() => void handleRunExposure()}
+                    className="studio-btn-primary disabled:opacity-50"
+                  >
+                    <Search size={13} />
+                    <span>{exposureLoading ? 'Scanning...' : 'Exposure & Google Dork Check'}</span>
+                  </button>
+                </div>
+              </div>
             </div>
-          </div>
+          )}
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
             <div className="flex flex-wrap items-center gap-4 text-xs" style={{ color: 'var(--text-secondary)' }}>
-              <label className="flex items-center gap-1.5 cursor-pointer">
-                <input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} />
-                <span>Auto-start Dev Server (--live)</span>
-              </label>
+              {testerMode === 'local' && (
+                <label className="flex items-center gap-1.5 cursor-pointer">
+                  <input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} />
+                  <span>Auto-start Dev Server (--live)</span>
+                </label>
+              )}
               <label className="flex items-center gap-1.5 cursor-pointer">
                 <input
                   type="checkbox"
@@ -244,23 +385,190 @@ export const TasteBuilderPage: React.FC<TasteBuilderPageProps> = ({
                 />
                 <span>Capture Device Screenshots</span>
               </label>
-              <label className="flex items-center gap-1.5 cursor-pointer">
-                <input type="checkbox" checked={fixSafe} onChange={(e) => setFixSafe(e.target.checked)} />
-                <span>Apply Safe Fixes (--fix-safe)</span>
-              </label>
+              {testerMode === 'local' && (
+                <label className="flex items-center gap-1.5 cursor-pointer">
+                  <input type="checkbox" checked={fixSafe} onChange={(e) => setFixSafe(e.target.checked)} />
+                  <span>Apply Safe Fixes (--fix-safe)</span>
+                </label>
+              )}
             </div>
 
             <button
               type="button"
               disabled={running || !targetDir.trim()}
               onClick={handleRun}
-              className="studio-btn-primary disabled:opacity-50"
+              className="studio-btn-secondary disabled:opacity-50"
             >
               <Play size={13} />
               <span>{running ? 'Running Audit...' : 'Run Taste-Builder Audit'}</span>
             </button>
           </div>
         </div>
+
+        {/* External Exposure & Google Dork Results */}
+        {testerMode === 'url' && exposureResult && (
+          <div className="surface-card p-5 rounded-xl space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="text-xs font-semibold flex items-center gap-2" style={{ color: 'var(--text-primary)' }}>
+                <ShieldAlert size={14} style={{ color: 'var(--accent)' }} />
+                <span>Public Exposure Audit ({exposureResult.host})</span>
+              </div>
+              <span className="text-[11px] font-mono" style={{ color: 'var(--text-muted)' }}>
+                {exposureResult.checks.length} checks
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              {exposureResult.checks.map((chk, idx) => (
+                <div
+                  key={idx}
+                  className="p-3 rounded-lg border text-xs space-y-1"
+                  style={{
+                    backgroundColor: 'var(--bg-canvas)',
+                    borderColor:
+                      chk.status === 'critical'
+                        ? 'var(--status-err)'
+                        : chk.status === 'warn'
+                          ? 'var(--status-warn)'
+                          : 'var(--border-subtle)',
+                  }}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+                      {chk.label}
+                    </span>
+                    <span
+                      className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded"
+                      style={{
+                        color:
+                          chk.status === 'critical'
+                            ? 'var(--status-err)'
+                            : chk.status === 'warn'
+                              ? 'var(--status-warn)'
+                              : 'var(--status-ok)',
+                      }}
+                    >
+                      {chk.status}
+                    </span>
+                  </div>
+                  <div className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                    {chk.detail}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="pt-2 border-t space-y-2" style={{ borderColor: 'var(--border-subtle)' }}>
+              <div className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+                Google Dork Leak Queries (1-Click Search)
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                {exposureResult.dorks.map((d, idx) => (
+                  <a
+                    key={idx}
+                    href={d.searchUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="p-2.5 rounded-lg border flex items-center justify-between gap-2 text-xs hover:border-[var(--border-strong)]"
+                    style={{
+                      backgroundColor: 'var(--bg-canvas)',
+                      borderColor: 'var(--border-subtle)',
+                      color: 'var(--text-primary)',
+                    }}
+                  >
+                    <div className="min-w-0">
+                      <div className="font-medium">{d.label}</div>
+                      <div className="text-[10px] font-mono truncate" style={{ color: 'var(--text-muted)' }}>
+                        {d.query}
+                      </div>
+                    </div>
+                    <ExternalLink size={12} className="shrink-0" style={{ color: 'var(--accent)' }} />
+                  </a>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* On-Demand PentAGI Docker Security Lab */}
+        {testerMode === 'url' && (
+          <div className="surface-card p-5 rounded-xl space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+                    PentAGI Autonomous Pen-Test Lab (Docker)
+                  </span>
+                  <span
+                    className="text-[10px] font-mono px-2 py-0.5 rounded-full border"
+                    style={{
+                      backgroundColor: pentagi?.running ? 'rgba(34,197,94,0.12)' : 'rgba(148,163,184,0.12)',
+                      borderColor: pentagi?.running ? 'rgba(34,197,94,0.35)' : 'var(--border-subtle)',
+                      color: pentagi?.running ? '#86efac' : 'var(--text-muted)',
+                    }}
+                  >
+                    {pentagi?.running
+                      ? `RUNNING (${pentagi.containers.length})`
+                      : pentagi?.dockerRunning
+                        ? 'STOPPED (0 RAM USED)'
+                        : 'DOCKER OFFLINE'}
+                  </span>
+                </div>
+                <p className="text-[11px] mt-0.5 font-mono" style={{ color: 'var(--text-muted)' }}>
+                  {pentagi?.labDir || 'pentagi-lab'}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void refreshPentagi()}
+                  className="studio-btn-secondary"
+                  title="Refresh Docker status"
+                >
+                  <RefreshCw size={12} />
+                </button>
+                {pentagi?.running ? (
+                  <>
+                    <a
+                      href={pentagi.uiUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="studio-btn-primary"
+                    >
+                      <ExternalLink size={12} />
+                      <span>Open PentAGI UI</span>
+                    </a>
+                    <button
+                      type="button"
+                      disabled={pentagiBusy}
+                      onClick={() => void handleStopPentagi()}
+                      className="studio-btn-secondary disabled:opacity-50"
+                    >
+                      <Square size={12} />
+                      <span>{pentagiBusy ? 'Stopping...' : 'Stop PentAGI'}</span>
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={pentagiBusy || !pentagi?.dockerRunning || !pentagi?.labExists}
+                    onClick={() => void handleStartPentagi()}
+                    className="studio-btn-primary disabled:opacity-50"
+                  >
+                    <Play size={12} />
+                    <span>{pentagiBusy ? 'Starting Docker...' : 'Start PentAGI'}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+            {pentagi?.error && (
+              <div className="text-[11px]" style={{ color: 'var(--status-warn)' }}>
+                {pentagi.error}
+              </div>
+            )}
+          </div>
+        )}
 
         {error && (
           <div

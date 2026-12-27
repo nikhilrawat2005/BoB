@@ -170,6 +170,37 @@ export interface VsCodeStatus {
   hasContinue: boolean;
 }
 
+export interface ExposureCheckItem {
+  label: string;
+  target: string;
+  status: 'ok' | 'warn' | 'critical';
+  detail: string;
+}
+
+export interface GoogleDorkQuery {
+  label: string;
+  query: string;
+  searchUrl: string;
+}
+
+export interface ExposureAuditResult {
+  url: string;
+  host: string;
+  checkedAt: string;
+  checks: ExposureCheckItem[];
+  dorks: GoogleDorkQuery[];
+}
+
+export interface PentagiStatus {
+  labExists: boolean;
+  labDir: string;
+  dockerRunning: boolean;
+  running: boolean;
+  containers: string[];
+  uiUrl: string;
+  error?: string;
+}
+
 export interface ApiProxyRequest {
   path: string;
   method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';

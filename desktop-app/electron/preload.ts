@@ -6,11 +6,13 @@ import type {
   ApiProxyResponse,
   ChatSessionMeta,
   DesktopSettings,
+  ExposureAuditResult,
   FrontendPlanOptions,
   FrontendPlanResult,
   OllamaChatRequest,
   OllamaStatus,
   OllamaStreamEvent,
+  PentagiStatus,
   TasteInitResult,
   TasteReport,
   TasteRunOptions,
@@ -91,6 +93,13 @@ export const desktopApi = {
     workspaceDir?: string;
   }): Promise<{ ok: boolean; filesWritten: string[]; error?: string }> =>
     ipcRenderer.invoke('vscode:syncOllama', payload),
+
+  // Security Lab (Exposure/Google Dork + PentAGI Docker)
+  runExposureCheck: (url: string): Promise<ExposureAuditResult> =>
+    ipcRenderer.invoke('security:exposureCheck', url),
+  getPentagiStatus: (): Promise<PentagiStatus> => ipcRenderer.invoke('pentagi:status'),
+  startPentagi: (): Promise<PentagiStatus> => ipcRenderer.invoke('pentagi:start'),
+  stopPentagi: (): Promise<PentagiStatus> => ipcRenderer.invoke('pentagi:stop'),
 
   // Screaming Frog desktop launcher (optional local tool)
   openInScreamingFrog: (
