@@ -706,23 +706,22 @@ async function getGraph(userId) {
   }));
 
   const nodeIdSet = new Set(nodes.map((n) => n.id));
-  const sources = sourcesSnap.docs
-    .map((d) => {
-      const data = d.data();
-      return {
-        id: d.id,
-        sourceType: data.sourceType || (String(d.id).startsWith('gh_') ? 'github' : (String(d.id).startsWith('web_') ? 'website' : 'reel')),
-        url: data.url,
-        shortcode: data.shortcode,
-        title: data.title,
-        author: data.author,
-        summary: data.summary,
-        linkedNodeIds: (data.linkedNodeIds || []).filter((nid) => nodeIdSet.has(nid)),
-        externalResources: data.externalResources || [],
-        createdAt: data.createdAt,
-      };
-    })
-    .filter((s) => s.linkedNodeIds.length > 0);
+  const allSourcesMapped = sourcesSnap.docs.map((d) => {
+    const data = d.data();
+    return {
+      id: d.id,
+      sourceType: data.sourceType || (String(d.id).startsWith('gh_') ? 'github' : (String(d.id).startsWith('web_') ? 'website' : 'reel')),
+      url: data.url,
+      shortcode: data.shortcode,
+      title: data.title,
+      author: data.author,
+      summary: data.summary,
+      linkedNodeIds: (data.linkedNodeIds || []).filter((nid) => nodeIdSet.has(nid)),
+      externalResources: data.externalResources || [],
+      createdAt: data.createdAt,
+    };
+  });
+  const sources = allSourcesMapped.filter((s) => s.linkedNodeIds.length > 0);
 
   const activeStatuses = new Set(['booting', 'downloading', 'transcribing', 'reading_frames', 'cleaning_media', 'enriching', 'merging']);
   const jobs = jobsSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -767,9 +766,9 @@ async function getGraph(userId) {
     n.resources = uniqueNodeResources;
   }
 
-  // Include any source-level externalResources not yet attached to a node (also strictly deduped)
+  // Include any source-level externalResources (including archived/used sources so repos & links are never lost)
   const nodeLabelById = new Map(nodes.map((n) => [n.id, n]));
-  for (const s of sources) {
+  for (const s of allSourcesMapped) {
     const firstNode = nodeLabelById.get((s.linkedNodeIds || [])[0]);
     for (const r of (s.externalResources || [])) {
       const k = normalizeResourceKey(r?.url);
