@@ -1262,7 +1262,11 @@ export type ReelWebGraphResponse = {
   stats: {
     nodesCount: number;
     edgesCount: number;
+    linksCount?: number;
+    reposCount?: number;
     reelsCount: number;
+    usedReelsCount?: number;
+    totalReelsProcessed?: number;
     activeJobsCount?: number;
     domainCounts?: Record<string, number>;
   };

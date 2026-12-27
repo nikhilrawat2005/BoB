@@ -9638,7 +9638,12 @@ async function loadReelWebGraph() {
     const reposEl = document.getElementById('rw-stat-repos-count');
     if (linksEl) linksEl.textContent = `${rwGraphData.stats?.linksCount ?? resCat.links.length} links`;
     if (reposEl) reposEl.textContent = `${rwGraphData.stats?.reposCount ?? resCat.repos.length} repos`;
-    document.getElementById('rw-stat-reels').textContent = `${rwGraphData.stats?.reelsCount ?? rwGraphData.sources.length} reels`;
+    const activeReels = rwGraphData.stats?.reelsCount ?? rwGraphData.sources.length;
+    const usedReels = rwGraphData.stats?.usedReelsCount ?? 0;
+    const totalReels = rwGraphData.stats?.totalReelsProcessed ?? (activeReels + usedReels);
+    document.getElementById('rw-stat-reels').textContent = usedReels > 0
+      ? `${activeReels} active · ${usedReels} used · ${totalReels} total`
+      : `${activeReels} reels`;
     if (!document.getElementById('rw-resources-modal')?.classList.contains('hidden')) {
       renderReelResourcesModal();
     }

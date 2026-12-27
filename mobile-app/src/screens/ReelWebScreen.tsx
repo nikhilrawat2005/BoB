@@ -569,6 +569,8 @@ export default function ReelWebScreen({ route }: any) {
   const nodesCount = graph.stats?.nodesCount ?? graph.nodes.length;
   const edgesCount = graph.stats?.edgesCount ?? graph.edges.length;
   const reelsCount = graph.stats?.reelsCount ?? graph.sources.length;
+  const usedReelsCount = graph.stats?.usedReelsCount ?? 0;
+  const totalReelsProcessed = graph.stats?.totalReelsProcessed ?? (reelsCount + usedReelsCount);
 
   if (loading) {
     return (
@@ -630,8 +632,20 @@ export default function ReelWebScreen({ route }: any) {
             </View>
             <View style={styles.counterPill}>
               <Text style={styles.counterVal}>{reelsCount}</Text>
-              <Text style={styles.counterLbl}>reels</Text>
+              <Text style={styles.counterLbl}>active</Text>
             </View>
+            {usedReelsCount > 0 && (
+              <>
+                <View style={styles.counterPill}>
+                  <Text style={styles.counterVal}>{usedReelsCount}</Text>
+                  <Text style={styles.counterLbl}>used</Text>
+                </View>
+                <View style={styles.counterPill}>
+                  <Text style={styles.counterVal}>{totalReelsProcessed}</Text>
+                  <Text style={styles.counterLbl}>total</Text>
+                </View>
+              </>
+            )}
             <View style={[styles.counterPill, styles.zeroMediaPill]}>
               <Text style={styles.zeroMediaText}>0 B media</Text>
             </View>

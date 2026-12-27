@@ -340,10 +340,16 @@ async function enqueueReels(userId, urlsInput, baseUrl, { force = false } = {}) 
   const nodesCol = db.collection('users').doc(userId).collection('reelNodes');
   const callbackUrl = `${baseUrl.replace(/\/$/, '')}/api/reel-web/webhook`;
 
-  const [existingNodesSnap, existingJobsSnap] = await Promise.all([
+  const [existingNodesSnap, existingJobsSnap, archiveSnap] = await Promise.all([
     nodesCol.get(),
     col.get(),
+    sourcesCol.doc('archived_used_resources').get().catch(() => null),
   ]);
+  const usedShortcodes = new Set(
+    (archiveSnap && archiveSnap.exists ? (archiveSnap.data()?.usedShortcodes || []) : [])
+      .map((s) => String(s || '').trim())
+      .filter(Boolean)
+  );
   const liveNodeIds = new Set(existingNodesSnap.docs.map((d) => d.id));
   const activeShortcodes = new Set(
     existingJobsSnap.docs
@@ -365,6 +371,17 @@ async function enqueueReels(userId, urlsInput, baseUrl, { force = false } = {}) 
         shortcode,
         url,
         title: `${shortcode} (already in stock queue)`,
+      });
+      continue;
+    }
+
+    if (!force && usedShortcodes.has(shortcode)) {
+      createdJobs.push({
+        skippedDuplicate: true,
+        reason: 'already_used',
+        shortcode,
+        url,
+        title: `${shortcode} (already processed & used)`,
       });
       continue;
     }

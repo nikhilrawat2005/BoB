@@ -704,11 +704,12 @@ async function mergeReelIntoGraph(userId, rawReel, enrichedData) {
 
 async function getGraph(userId) {
   const cols = userCols(userId);
-  const [nodesSnap, edgesSnap, sourcesSnap, jobsSnap] = await Promise.all([
+  const [nodesSnap, edgesSnap, sourcesSnap, jobsSnap, archiveDocSnap] = await Promise.all([
     cols.nodes.get(),
     cols.edges.get(),
     cols.sources.orderBy('createdAt', 'desc').limit(100).get().catch(() => cols.sources.get()),
     cols.jobs.get(),
+    cols.sources.doc('archived_used_resources').get().catch(() => null),
   ]);
 
   const nodes = nodesSnap.docs.map((d) => ({
@@ -722,21 +723,24 @@ async function getGraph(userId) {
   }));
 
   const nodeIdSet = new Set(nodes.map((n) => n.id));
-  const allSourcesMapped = sourcesSnap.docs.map((d) => {
-    const data = d.data();
-    return {
-      id: d.id,
-      sourceType: data.sourceType || (String(d.id).startsWith('gh_') ? 'github' : (String(d.id).startsWith('web_') ? 'website' : 'reel')),
-      url: data.url,
-      shortcode: data.shortcode,
-      title: data.title,
-      author: data.author,
-      summary: data.summary,
-      linkedNodeIds: (data.linkedNodeIds || []).filter((nid) => nodeIdSet.has(nid)),
-      externalResources: data.externalResources || [],
-      createdAt: data.createdAt,
-    };
-  });
+  const archiveData = archiveDocSnap && archiveDocSnap.exists ? (archiveDocSnap.data() || {}) : {};
+  const allSourcesMapped = sourcesSnap.docs
+    .filter((d) => d.id !== 'archived_used_resources' && d.data()?.sourceType !== 'archive')
+    .map((d) => {
+      const data = d.data();
+      return {
+        id: d.id,
+        sourceType: data.sourceType || (String(d.id).startsWith('gh_') ? 'github' : (String(d.id).startsWith('web_') ? 'website' : 'reel')),
+        url: data.url,
+        shortcode: data.shortcode,
+        title: data.title,
+        author: data.author,
+        summary: data.summary,
+        linkedNodeIds: (data.linkedNodeIds || []).filter((nid) => nodeIdSet.has(nid)),
+        externalResources: data.externalResources || [],
+        createdAt: data.createdAt,
+      };
+    });
   const sources = allSourcesMapped.filter((s) => s.linkedNodeIds.length > 0);
 
   const activeStatuses = new Set(['booting', 'downloading', 'transcribing', 'reading_frames', 'cleaning_media', 'enriching', 'merging']);
@@ -784,7 +788,11 @@ async function getGraph(userId) {
 
   // Include any source-level externalResources (including archived/used sources so repos & links are never lost)
   const nodeLabelById = new Map(nodes.map((n) => [n.id, n]));
-  for (const s of allSourcesMapped) {
+  const catalogSourceDocs = [
+    ...allSourcesMapped,
+    ...(archiveDocSnap && archiveDocSnap.exists ? [{ id: archiveDocSnap.id, title: archiveData.title || 'Used Knowledge Archive', externalResources: archiveData.externalResources || [], linkedNodeIds: [] }] : []),
+  ];
+  for (const s of catalogSourceDocs) {
     const firstNode = nodeLabelById.get((s.linkedNodeIds || [])[0]);
     for (const r of (s.externalResources || [])) {
       const k = normalizeResourceKey(r?.url);
@@ -814,6 +822,14 @@ async function getGraph(userId) {
   const repos = allCatalogItems.filter((r) => isGithubResource(r));
   const links = allCatalogItems.filter((r) => !isGithubResource(r));
 
+  const activeReelsCount = sources.length;
+  const usedReelsCount = Number(
+    archiveData.usedReelsCount != null
+      ? archiveData.usedReelsCount
+      : (Array.isArray(archiveData.usedShortcodes) ? archiveData.usedShortcodes.length : 0)
+  ) || 0;
+  const totalReelsProcessed = activeReelsCount + usedReelsCount;
+
   return {
     nodes,
     edges,
@@ -828,7 +844,9 @@ async function getGraph(userId) {
       edgesCount: edges.length,
       linksCount: links.length,
       reposCount: repos.length,
-      reelsCount: sources.length,
+      reelsCount: activeReelsCount,
+      usedReelsCount,
+      totalReelsProcessed,
       activeJobsCount: jobs.filter((j) => ['queued', 'booting', 'downloading', 'transcribing', 'reading_frames', 'cleaning_media', 'enriching', 'merging'].includes(j.status)).length,
       domainCounts,
     },
