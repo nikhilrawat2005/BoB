@@ -4,8 +4,8 @@
 
 ### Autonomous Personal AI Companion, Engineering Workstation & Shorts Automation Monorepo
 
-**One unified backend. Three purpose-built clients. Eleven GitHub Actions workers.**  
-Personal AI Companion • Dual-Brain Key Routing • 5-Pillar Memory Hub • SHA-256 File Vault • 1-Page ATS Resume Builder • CTO Architect & ZIP Exporter • Reel Knowledge Web (Mind Map) • Autonomous Playwright Website Tester & Taste-Builder • Cap-Free SEO & Keyword Engine • `/brag` Launch Video Studio • Autonomous YouTube Shorts Studio
+**One unified backend. Three purpose-built clients. Ten GitHub Actions workers.**  
+Personal AI Companion • `/dump` & `/task` Autonomous Teamwork Engine (Planner + Researcher + RDAP/Wayback/SEO-GEO Auditor + `.xlsx`/`.pdf` Vault Delivery) • Dual-Brain Key Routing • 5-Pillar Memory Hub • SHA-256 File Vault • 1-Page ATS Resume Builder • CTO Architect & ZIP Exporter • 2-Level Reel Knowledge Web (Reels + Repos + Websites) • Local/URL Website Tester & Cybersecurity PentAGI Docker Lab • 3-Mode Taste-Builder • Local Ollama + VS Code (Roo Code) • Cap-Free SEO & Keyword Engine • `/brag` Launch Video Studio • Autonomous YouTube Shorts Studio
 
 [![Node.js](https://img.shields.io/badge/Node.js-18%2B-339933?logo=node.js&logoColor=white)](web-app/package.json)
 [![Express](https://img.shields.io/badge/Express-4.19-000000?logo=express&logoColor=white)](web-app/src/server.js)
@@ -46,10 +46,10 @@ Personal AI Companion • Dual-Brain Key Routing • 5-Pillar Memory Hub • SHA
 
 1. **One Shared Backend (`web-app/src/`)**: An Express REST API + Dual-Brain AI orchestrator backed by Firebase Auth + Firestore, Supabase Postgres + Storage, and Cloudinary. All authorized accounts (`ALLOWED_EMAILS`) map to a single `SHARED_ADMIN_ID`, keeping chats, memory, files, audits, and pipelines synchronized across Web, Mobile, and Desktop.
 2. **Three Purpose-Built Clients**:
-   - **`web-app/public/`**: Fast cloud dashboard for everyday **Bob Chat**, **Bob HQ**, and **Automate HQ** (YouTube Studio Loop + Reel Knowledge Web + Cookies converter).
-   - **`mobile-app/`**: Expo / React Native pocket companion featuring native Android/iOS **Share-Intent** ingestion for Instagram Reels, on-the-go **Resume ATS Audits**, **SEO checks**, **Builder**, and full **HQ** modules.
-   - **`desktop-app/`**: Local-first Windows **Electron + React + Tailwind** workstation (`Bob Studio`) wired directly to the **`agy` CLI** for repository-aware engineering chat, **Taste-Builder** SAST/AST/DAST + UI audits, **SEO Diagnostics**, and **YouTube / `/brag` Video Studio**.
-3. **Offloaded 16 GB Compute Workers (`.github/workflows/`)**: Heavy tasks—4K `yt-dlp` + FFmpeg Shorts rendering, Hyperframes `/brag` video builds, ephemeral Instagram Reel audio/frame extraction, and headless Chromium Playwright QA—execute on GitHub Actions runners (with optional Render Docker fallback) and report results back via authenticated webhooks.
+   - **`web-app/public/`**: Fast cloud command center for **Bob Chat** (including `/dump` Morning Brain-Dump & `/task` Autonomous Research/Leads with `.xlsx`/`.pdf` File Vault delivery), **Bob HQ**, and **Automate HQ** (YouTube Studio Loop + 2-Level Reel Knowledge Web + Cookies converter).
+   - **`mobile-app/`**: Expo / React Native pocket companion featuring unified **Bob Chat** (with `/dump` & `/task` quick-chips and live queue status), unified **HQ**, native Android/iOS **Share-Intent** ingestion for Instagram Reels, **Reel Cosmic Map**, on-the-go **Resume ATS Audits**, and **Builder**.
+   - **`desktop-app/`**: Local-first Windows **Electron 35 + React 19 + Tailwind** workstation (`Bob Studio`) wired to the **`agy` CLI**, **Ollama + VS Code (Roo Code)**, **3-Mode Frontend Taste-Builder**, **Local/URL Website Tester + Exposure/Google Dork + PentAGI Docker Cybersecurity Lab**, **SEO Diagnostics**, and **YouTube / `/brag` Video Studio**.
+3. **Offloaded 16 GB Compute Workers (`.github/workflows/`)**: Heavy tasks—`/dump` & `/task` multi-source scraping + RDAP/Wayback/SEO-GEO audits (`agent-task.yml`), 4K `yt-dlp` + FFmpeg Shorts rendering, Hyperframes `/brag` video builds, and ephemeral Instagram Reel audio/frame extraction—execute on GitHub Actions runners and report results back via authenticated webhooks.
 
 ---
 
@@ -71,19 +71,21 @@ flowchart TB
     end
 
     subgraph Core["3. Central Express Backend (web-app/src/server.js)"]
-        API["22 Express Route Modules\n(/api/chat, /builder, /clips, /studio, /reel-web,\n/website-tester, /seo, /keywords, /resume, /brag, ...)"]
-        SVC["40+ Domain Services\nLive Data | Crawler | Resume Engine | SEO/Keywords\nStudio Loop | Reel Graph | Document Gen | Self-Edit"]
+        API["22 Express Route Modules\n(/api/chat, /agent-tasks, /builder, /clips, /studio,\n/reel-web, /seo, /keywords, /resume, /brag, ...)"]
+        SVC["45+ Domain Services\nAgent Task Teamwork | RDAP/Wayback/SEO-GEO Audit | Live Data\nCrawler | Resume Engine | SEO/Keywords | Studio Loop | Reel Graph"]
         KEYS["3-Block AI Key & Model Router\nBlock 1: Bob OpenRouter Bag (Queue A/B)\nBlock 2: Builder OpenRouter Bag (Queue A/B)\nBlock 3: Gemini 30-Key Burst Pool + resolveModel()"]
     end
 
-    subgraph LocalTools["Local Desktop Binaries"]
+    subgraph LocalTools["Local Desktop Binaries & Docker"]
         AGY["agy CLI\n(--output-format stream-json)"]
-        TASTE["Taste-Builder CLI\n(taste-beast.mjs)"]
+        TASTE["Taste-Builder CLI + 3-Mode Builder\n(taste-beast.mjs + React Bits/Vanta/R3F)"]
+        OLLAMA["Local Ollama + VS Code (Roo Code)"]
+        PENTAGI["PentAGI Docker Security Lab\n+ Exposure / Google Dork Scanner"]
     end
 
     subgraph Workers["4. Ephemeral 16 GB Compute & Cron Workers (.github/workflows/)"]
-        GH_CRON["Scheduled Cron Workflows\ntick | briefing | task-pump | keyword-rankings\ndaily-clipper | studio-loop | youtube-audit"]
-        GH_DISP["On-Demand 16 GB Dispatch Workers\nyoutube-clipper (runClipJob.js)\nbrag-video (runBragJob.js)\nreel-ingest (runReelIngest.js)\nwebsite-tester (runTesterJob.js)"]
+        GH_CRON["Scheduled Cron Workflows\ntick | task-pump | keyword-rankings\ndaily-clipper | studio-loop | youtube-audit"]
+        GH_DISP["On-Demand 16 GB Dispatch Workers\nagent-task (runAgentTask.js)\nyoutube-clipper (runClipJob.js)\nbrag-video (runBragJob.js) | reel-ingest (runReelIngest.js)"]
         RENDER["Optional Render Fallback\nDockerfile.render (testerWorkerServer.js)\n+ bob-backend-orchestrator"]
     end
 
@@ -98,7 +100,9 @@ flowchart TB
     MOB -->|Bearer Firebase ID Token| MW
     DESK -->|Electron IPC -> backend-client| MW
     DESK <-->|Child Process Stream| AGY
-    DESK <-->|Local Audit Runner| TASTE
+    DESK <-->|Local Audit & Builder| TASTE
+    DESK <-->|Local LLM + Roo Code| OLLAMA
+    DESK <-->|Docker Security Lab| PENTAGI
 
     WEB -.-> FBA
     MOB -.-> FBA
@@ -155,15 +159,17 @@ Each client exposes only the workflows suited to its form factor, while `web-app
 
 | Capability | `web-app` (Web UI) | `mobile-app` (Expo RN) | `desktop-app` (Electron) | Shared Backend (`web-app/src`) | Compute Worker |
 |---|---|---|---|---|---|
-| **AI Chatbot & Sessions** | Bob Chat (multimodal, TTS, `filespec`) | Mobile Chat & Sessions | `agy` CLI local repo chat | `/api/chat`, `/api/sessions` | — |
-| **Bob HQ** *(Keys, Hackathons, Dev Radar, Routines, Memory, Files, Radar)* | Bob HQ (`#bob-hq`) | HQ + dedicated screens | — *(focused on dev/studio)* | `/api/hq`, `/api/memory`, `/api/files`, `/api/hackathons`, `/api/stalking`, `/api/routines`, `/api/live`, `/api/keys` | `tick`, `briefing`, `task-pump` |
+| **AI Chatbot & Sessions** | Bob Chat (multimodal, TTS, `filespec`, `/dump`, `/task`) | Unified Bob Chat & Sessions (`/dump`, `/task` chips + live queue) | `agy` CLI local repo chat | `/api/chat`, `/api/sessions` | — |
+| **Autonomous `/dump` & `/task` Teamwork** | Brain-dump splitter + dedicated per-task sessions + `.xlsx`/`.pdf` | Brain-dump + `/task` quick-chips + File Vault links | — | `/api/agent-tasks` | `agent-task` (`runAgentTask.js`) |
+| **Bob HQ** *(Keys, Hackathons, Dev Radar, Memory, Files, Radar)* | Bob HQ (`#bob-hq`) | Unified HQ + dedicated screens *(SEO card removed)* | — *(focused on dev/studio)* | `/api/hq`, `/api/memory`, `/api/files`, `/api/hackathons`, `/api/stalking`, `/api/live`, `/api/keys` | `tick`, `task-pump` |
 | **YouTube Studio & Shorts Loop** | Automate HQ | — | YouTube Studio tab | `/api/clips`, `/api/studio` | `daily-clipper`, `studio-loop`, `youtube-clipper`, `youtube-audit` |
 | **YT Cookies → Base64 Converter** | Automate HQ (client-side) | — | — | Client-side converter | Used by `yt-dlp` workers |
-| **Reel Knowledge Web** *(IG Reels → Mind Map)* | Automate HQ | Native `expo-share-intent` + Cosmic Map | Excluded by design | `/api/reel-web` | `reel-ingest` |
+| **Reel Knowledge Web** *(IG Reels, Repos & Websites → 2-Level Map)* | Automate HQ (2-level map + used-reel purge counters) | Native `expo-share-intent` + Cosmic Map | Excluded by design | `/api/reel-web` | `reel-ingest` |
 | **Resume Audit & 1-Page ATS Builder** | — *(API-backed)* | Resume Screen + Audit View | — | `/api/resume` | — |
-| **SEO & Keyword Diagnostics** | — *(API-backed)* | SEO Screen | SEO Diagnostics + CSV + AGY fix | `/api/seo`, `/api/keywords` | `keyword-rankings`, `task-pump` |
+| **SEO & Keyword Diagnostics** | — *(API-backed)* | — *(removed from Mobile HQ)* | SEO Diagnostics + CSV + AGY fix | `/api/seo`, `/api/keywords` | `keyword-rankings`, `task-pump` |
 | **Builder & Architecture Planning** | — *(API-backed)* | Builder Screen | Builder & Plan (local + cloud) | `/api/builder` | `task-pump` |
-| **Taste-Builder / Autonomous QA** | — *(API-backed)* | — | Taste-Builder Lab (local CLI + UI) | `/api/website-tester` | `website-tester` / Render |
+| **3-Mode Taste-Builder & Cybersecurity Lab** | — *(moved to Desktop)* | — | Local/URL Website Tester + Exposure/Google Dork + PentAGI Docker Lab + 3-Mode Builder | — | Local CLI + Docker |
+| **Local Ollama + VS Code (`Roo Code`)** | — | — | Ollama Studio tab + VS Code Roo Code bridge | — | Local Ollama |
 | **Launch Video (`/brag`) Studio** | — *(API-backed)* | — | YouTube & `/brag` Studio | `/api/brag` | `brag-video` |
 
 ---
@@ -176,16 +182,15 @@ bob-and-builder/
 ├── README.md                           # Monorepo architecture & full documentation (this file)
 ├── .gitignore                          # Excludes node_modules, .env, service accounts, cookies, local builds
 │
-├── .github/workflows/                  # 11 GitHub Actions cron pumps & 16 GB ephemeral compute runners
+├── .github/workflows/                  # 10 GitHub Actions cron pumps & 16 GB ephemeral compute runners
+│   ├── agent-task.yml                  # workflow_dispatch -> /dump & /task autonomous scraper + RDAP/Wayback/SEO-GEO worker
 │   ├── brag-video.yml                  # workflow_dispatch -> Hyperframes /brag launch video renderer
-│   ├── briefing.yml                    # Daily cron (03:30 UTC) -> morning briefing
 │   ├── daily-clipper.yml               # Daily cron (20:30 UTC) -> trending Shorts batch + audit
 │   ├── keyword-rankings.yml            # Daily cron (05:30 UTC) -> GSC/SerpAPI keyword rank refresh
 │   ├── reel-ingest.yml                 # workflow_dispatch -> ephemeral Instagram Reel extractor
 │   ├── studio-loop.yml                 # Recurring cron -> autonomous YouTube Studio Loop ticks
-│   ├── task-pump.yml                   # Periodic cron -> Builder tasks, routines & SEO re-audits
+│   ├── task-pump.yml                   # Periodic cron -> Builder tasks & SEO re-audits
 │   ├── tick.yml                        # Periodic cron -> Scheduler reminders & proactive checks
-│   ├── website-tester.yml              # workflow_dispatch -> 6-phase Playwright + Axe QA runner
 │   ├── youtube-audit.yml               # Periodic cron -> YouTube Shorts performance analytics audit
 │   └── youtube-clipper.yml             # workflow_dispatch -> 4K yt-dlp + Vision facecam + FFmpeg Shorts worker
 │
@@ -204,6 +209,7 @@ bob-and-builder/
 │   │   ├── utils/hinglishTransliterate.js # Devanagari -> Roman Hinglish transliteration for Shorts karaoke
 │   │   └── worker/                     # Ephemeral compute scripts (excluded from Vercel serverless bundle)
 │   │       ├── package.json            # Worker-only deps (playwright, @axe-core/playwright, sharp, express)
+│   │       ├── runAgentTask.js         # /dump & /task autonomous scraper + RDAP/Wayback/SEO-GEO worker
 │   │       ├── runBragJob.js           # Hyperframes launch video worker
 │   │       ├── runClipJob.js           # 4K yt-dlp + Vision split-screen + FFmpeg ASS karaoke Shorts worker
 │   │       ├── runReelIngest.js        # Zero-retained-media Instagram Reel ingestion worker
@@ -231,7 +237,9 @@ bob-and-builder/
     │   ├── main.ts                     # Window lifecycle, secure IPC, path sandboxing & file dialogs
     │   ├── preload.ts                  # Context-isolated window.bobDesktop bridge
     │   ├── agy-bridge.ts               # Streaming `agy` CLI process manager + taskkill cleanup
-    │   ├── taste-runner.ts             # Local Taste-Builder CLI (`taste-beast.mjs`) runner & report normalizer
+    │   ├── ollama-bridge.ts            # Local Ollama status, model listing & VS Code Roo Code integration
+    │   ├── security-lab.ts             # Exposure/Google Dork scanner + PentAGI Docker Lab & auto-launch
+    │   ├── taste-runner.ts             # Local Taste-Builder CLI (`taste-beast.mjs`) & 3-mode builder runner
     │   ├── backend-client.ts           # Authenticated proxy to Bob cloud REST API
     │   ├── settings-store.ts           # Persistent local desktop settings JSON store
     │   └── types.ts                    # Shared TypeScript IPC & UI contracts
@@ -240,7 +248,7 @@ bob-and-builder/
         ├── App.tsx                     # Root tab shell & Firebase desktop auth state
         ├── components/                 # AppShell (Ctrl/Cmd+K palette), AgyChatPane, AuthModal
         ├── lib/                        # api.ts, firebaseClient.ts
-        ├── pages/                      # HomePage, BuilderPlannerPage, TasteBuilderPage, SeoPage, YouTubeStudioPage, SettingsPage
+        ├── pages/                      # HomePage, BuilderPlannerPage, TasteBuilderPage, OllamaPage, SeoPage, YouTubeStudioPage, SettingsPage
         └── styles/tokens.css           # Desktop theme tokens (dark/light)
 ```
 
@@ -257,16 +265,23 @@ The browser UI renders a deep-space starfield backdrop (`Space Grotesk` + `Plus 
    - **Keys Limit**: Live health, rotation state, and usage telemetry for all 3 key bags (`/api/keys`).
    - **Hackathons**: 3-column workspace with countdown badges, `Participate`/`Track` toggles, URL scraping, announcement paste-parser, and isolated per-hackathon AI chat (`/api/hackathons`).
    - **Developer Radar**: Profile dossiers across GitHub, LinkedIn, X, Instagram, and portfolios with JSON-LD/stack extraction and per-profile Q&A (`/api/stalking`).
-   - **Routines**: Recurring self-prompt automations with configurable `intervalHours` and manual triggers (`/api/routines`).
-   - **Memory**: Full-page bulk editor and search across 5 isolated pillars (`habits`, `main`, `hackathons`, `stalker`, `builder`) + weekly summaries and monthly archives (`/api/memory`).
+   - **Memory**: Modernized 5-pillar editor and search (`habits`, `main`, `hackathons`, `stalker`, `builder`) + weekly summaries and monthly archives (`/api/memory`).
    - **Files**: SHA-256 deduplicated Cloudinary File Vault with text extraction (`.pdf`, `.docx`, `.xlsx`, code) and binary generation (`/api/files`).
-   - **Hackathon Radar**: Automated discovery feed across Devpost, Unstop, and Devfolio + morning briefing pulse (`/api/live`).
+   - **Hackathon Radar**: Automated discovery feed across Devpost, Unstop, and Devfolio (`/api/live`).
 2. **Automate HQ (`Automate HQ`)**
    - **YouTube Automate Studio**: Single-channel status, Studio Loop start/pause/resume/tick controls, collected source videos, generated Shorts previews, schedule slot labels, upload queue, and audience-response audit metrics (`/api/studio`, `/api/clips`).
-   - **Reel Knowledge Web**: Instagram Reel ingestion & interactive Mind Map Q&A (`/api/reel-web`).
+   - **Reel Knowledge Web**: Instagram Reels, GitHub Repos, and Websites ingestion into a 2-level Main Box → Sub-Box Mind Map with used-reel purge counters and Q&A (`/api/reel-web`).
    - **YT Cookies → Base64**: Client-side Netscape `cookies.txt` to UTF-8 Base64 converter for `YT_COOKIES_B64`.
 
 ### B. Backend Service Suites (`web-app/src/services/`)
+
+#### 0. Autonomous `/dump` & `/task` Teamwork Engine (`agentTaskService.js`)
+- **Routes**: `/api/chat` (intent detection) & `/api/agent-tasks` (`pull`, `complete`, `error` webhooks + `GET /api/agent-tasks`) + `.github/workflows/agent-task.yml` (`runAgentTask.js`).
+- **Morning Brain-Dump (`/dump` / `/morning`)**: Decodes one multi-topic message into clean single-topic tasks (`splitBrainDumpIntoTasks`), runs them **strictly turn-by-turn** (`waiting_turn` → `queued` → next task starts automatically on completion), and delivers each task into its **own dedicated chat session** (`memory.createSession`) as 3 step-by-step messages.
+- **3-Stage Teamwork Pipeline**:
+  1. **Planner (`planBeastSearch`)**: Generates strategic sub-questions, comparison criteria, and target URLs.
+  2. **Researcher & Technical Auditor (`scrapeCollectedData` + `auditDomainSignals`)**: Combines web search, page crawling, OSM Nominatim + Overpass local places & contact scraping, GitHub repo search, plus **free RDAP Domain Age + Wayback Machine CDX history + SEO/GEO readiness audits** (SPA empty-body detection, H1, canonical, JSON-LD Schema, `robots.txt`, `sitemap.xml`, `llms.txt`).
+  3. **Solution Creator (`finalizeScrapedTask`)**: Synthesizes path/competitor comparisons, Easy-Win vs Hard-Target rankings, phased roadmaps, and real multi-sheet **`.xlsx` + `.pdf`** deliverables in **File Vault**.
 
 #### 1. Multimodal Chat, Live Data & Document Generation
 - **Intent & Live Context Injection**: Detects weather (`weatherService` via Open-Meteo), news (`newsService` via RSS), and NSE/BSE stock queries (`stocksService` via Yahoo Finance) to inject real-time numbers.
@@ -328,36 +343,40 @@ The browser UI renders a deep-space starfield backdrop (`Space Grotesk` + `Plus 
 
 ## 6. Platform 2: `mobile-app/` — Expo Pocket Companion
 
-Built with **Expo 54 / React Native 0.81** (`bob-mobile`) and connected directly to the shared `web-app` backend (`BACKEND_URL` in `mobile-app/src/lib/constants.ts`) and Firebase Auth.
+Built with **Expo 54 / React Native 0.81** (`bob-mobile`, `eas update` OTA on `preview`) and connected directly to the shared `web-app` backend (`BACKEND_URL` in `mobile-app/src/lib/constants.ts`) and Firebase Auth.
 
+- **Unified Single Bob Chat & `/dump` + `/task` Chips (`ChatScreen.tsx`, `SessionsScreen.tsx`)**: Single unified chat experience with `/dump` and `/task` quick-chips above the input bar, live background queue polling (`listAgentTasks`), and Android edge-to-edge keyboard height handling.
 - **Native Share-Intent Ingestion (`src/lib/shareHandler.ts`)**: Uses `expo-share-intent` and deep links (`bobmobile://`, `https://bob-jade-tau.vercel.app`) so sharing an Instagram Reel from the Instagram app directly opens Bob Mobile and queues it into **Reel Knowledge Web**.
 - **5-Minute In-Memory Cache (`src/lib/cache.ts`)**: Prevents redundant Firestore/API reads across tab switches while supporting pull-to-refresh.
-- **14 Dedicated Screens (`mobile-app/src/screens/`)**:
+- **Unified HQ & Dedicated Screens (`mobile-app/src/screens/`)**:
   - **Core**: `LoginScreen` (Email/Password + Google OAuth), `SessionsScreen`, `ChatScreen`
   - **Reel Mind Map**: `ReelWebScreen` with interactive `ReelCosmicMap`, `ReelNodeReaderModal`, and `ReelGrandChatModal`
-  - **Career & Growth**: `ResumeScreen` (with `ResumeAuditReportView`), `SeoScreen`, `ResearchScreen`, `BuilderScreen`
-  - **HQ Command Center**: `HQScreen` + `HackathonsScreen`, `LivePulseScreen`, `StalkerScreen`, `MemoryScreen`, `FileVaultScreen`, `KeysScreen`
+  - **Career & Builder**: `ResumeScreen` (with `ResumeAuditReportView`), `ResearchScreen`, `BuilderScreen`
+  - **Unified HQ Command Center**: `HQScreen` (SEO card removed; focused on mobile workflows) + `HackathonsScreen`, `LivePulseScreen`, `StalkerScreen`, `MemoryScreen`, `FileVaultScreen`, `KeysScreen`
 
 ---
 
 ## 7. Platform 3: `desktop-app/` — Bob Studio (`agy` CLI Workstation)
 
-Built with **Electron 35 + React 19 + Vite + Tailwind CSS v4** (`Bob Studio`), combining local OS/filesystem execution with the shared cloud backend.
+Built with **Electron 35 + React 19 + Vite + Tailwind CSS v4** (`Bob Studio`), combining local OS/filesystem execution, local LLMs, and cybersecurity/QA labs with the shared cloud backend.
 
-### Electron IPC & Security Boundary (`desktop-app/electron/`)
+### Electron IPC & Local Bridges (`desktop-app/electron/`)
 - `main.ts` & `preload.ts`: `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, canonical path containment checks for local image previews and file opening, and `BLOCKED_OPEN_EXTS` protection against launching executables.
 - `agy-bridge.ts`: Spawns local `agy --output-format stream-json --add-dir <workspace>` child processes with streaming token/tool events and clean Windows `taskkill /T /F` abort handling.
-- `taste-runner.ts`: Executes the local **Taste-Builder** engine (`frontend-taste-stack/bin/taste-beast.mjs`), streams live logs, and normalizes `security`, `frontend`, `buildAssets`, and `browser` findings into a structured `TasteReport`.
+- `ollama-bridge.ts`: Connects to local **Ollama** models (`localhost:11434`) and syncs configuration with **VS Code (`Roo Code`)** for offline/local coding workflows.
+- `security-lab.ts`: Runs **Exposure / Google Dork** checks on target URLs/repos and orchestrates the **PentAGI Docker Security Lab** (`pentagi-lab`, with Docker Desktop status detection and auto-launch).
+- `taste-runner.ts`: Executes the local **Taste-Builder** engine (`frontend-taste-stack/bin/taste-beast.mjs`) and **Local/URL Website Tester**, streaming live logs and normalizing `security`, `frontend`, `buildAssets`, and `browser` findings into a structured `TasteReport`.
 - `backend-client.ts`: Proxies authenticated REST calls from the desktop renderer to `web-app` using the desktop Firebase session.
 
-### 7 Studio Tabs (`desktop-app/src/pages/` & `AppShell.tsx`)
+### Studio Pages (`desktop-app/src/pages/` & `AppShell.tsx`)
 1. **Overview (`HomePage.tsx`)**: Studio telemetry, active workspace selector, `agy` CLI status, and quick launchpad.
 2. **AGY Chat (`AgyChatPane.tsx`)**: Direct streaming `agy` CLI conversation bound to the active local repository folder (`--mode`, `--effort`, `--model`, `--conversation`).
-3. **Builder & Plan (`BuilderPlannerPage.tsx`)**: Architecture specs, local scaffolding, and cloud project sync *(Instagram Reels excluded by design)*.
-4. **Taste-Builder (`TasteBuilderPage.tsx`)**: Runs local SAST/AST/DAST security, responsiveness, and UI/UX taste audits with live Playwright screenshots, severity filters, and 1-click "Send to AGY" remediation.
-5. **SEO Diagnostics (`SeoPage.tsx`)**: Screaming-Frog-grade crawl diagnostics, pixel-width title/meta checks, CSV export, and direct AGY remediation prompts.
-6. **YouTube Studio (`YouTubeStudioPage.tsx`)**: Studio Loop automation controls, pipeline counters, ready/uploaded clip inspector, analytics audit metrics, and `/brag` Launch Video Studio workflows.
-7. **Settings (`SettingsPage.tsx`)**: Default local workspace, `agy` CLI path, Taste-Builder binary path, backend URL, dark/light theme toggle, `Ctrl/Cmd+K` Command Palette, and Firebase `AuthModal`.
+3. **Builder & Plan (`BuilderPlannerPage.tsx`)**: 3-Mode Frontend Builder (Taste Stack with React Bits / Vanta.js / R3F recipes), architecture specs, and cloud project sync *(Instagram Reels excluded by design)*.
+4. **Taste-Builder & Cybersecurity Lab (`TasteBuilderPage.tsx`)**: Local/URL **Website Tester** switch, SAST/AST/DAST security + responsiveness + UI/UX taste audits, **Exposure / Google Dork** scanner, **PentAGI Docker Lab** launcher, live screenshots, severity filters, and 1-click "Send to AGY" remediation.
+5. **Ollama + VS Code (`OllamaPage.tsx`)**: Local Ollama model status, chat/testing, and one-click VS Code (`Roo Code`) integration.
+6. **SEO Diagnostics (`SeoPage.tsx`)**: Screaming-Frog-grade crawl diagnostics, pixel-width title/meta checks, CSV export, and direct AGY remediation prompts.
+7. **YouTube Studio (`YouTubeStudioPage.tsx`)**: Studio Loop automation controls, pipeline counters, ready/uploaded clip inspector, analytics audit metrics, and `/brag` Launch Video Studio workflows.
+8. **Settings (`SettingsPage.tsx`)**: Default local workspace, `agy` CLI path, Taste-Builder binary path, backend URL, dark/light theme toggle, `Ctrl/Cmd+K` Command Palette, and Firebase `AuthModal`.
 
 ---
 
@@ -383,13 +402,13 @@ flowchart LR
 
 ## 9. Background Automation (`.github/workflows/`)
 
-All 11 workflows run on `ubuntu-latest` GitHub Actions runners:
+All 10 workflows run on `ubuntu-latest` GitHub Actions runners:
 
 | Workflow | Trigger / Schedule (UTC) | Target | Purpose |
 |---|---|---|---|
+| `agent-task.yml` | `workflow_dispatch` | `web-app/src/worker/runAgentTask.js` | `/dump` & `/task` multi-source scraper + RDAP/Wayback/SEO-GEO auditor |
 | `tick.yml` | `35 3,9,14,18 * * *` + manual | `POST /api/scheduler/tick` | Processes due reminders & proactive checks |
-| `briefing.yml` | `30 3 * * *` + manual | `POST /api/live/briefing` | Morning weather, news, markets & hackathon briefing |
-| `task-pump.yml` | `32 3,9,14,18 * * *` + manual | `/api/builder/tasks/pump`, `/api/routines/pump`, `/api/seo/pump` | Advances background repo research, routines & scheduled SEO audits |
+| `task-pump.yml` | `32 3,9,14,18 * * *` + manual | `/api/builder/tasks/pump`, `/api/seo/pump` | Advances background repo research & scheduled SEO audits |
 | `keyword-rankings.yml` | `30 5 * * *` + manual | `POST /api/keywords/refresh-all` | Refreshes GSC / SerpAPI keyword rankings |
 | `daily-clipper.yml` | `30 20 * * *` + manual | `POST /api/clips/cron-daily` | Triggers daily multi-niche trending Shorts batch |
 | `studio-loop.yml` | `30 0 * * *`, `15 6,8,10,12,14,16 * * *`, `*/30 * * * *` + manual | `POST /api/studio/cron-tick` | Drives autonomous YouTube Studio Loop state machine |
@@ -397,7 +416,6 @@ All 11 workflows run on `ubuntu-latest` GitHub Actions runners:
 | `youtube-clipper.yml` | `workflow_dispatch` | `web-app/src/worker/runClipJob.js` | 4K `yt-dlp` + Vision facecam + FFmpeg ASS karaoke Shorts render & upload |
 | `brag-video.yml` | `workflow_dispatch` | `web-app/src/worker/runBragJob.js` | Hyperframes + Chromium + FFmpeg `/brag` launch video render |
 | `reel-ingest.yml` | `workflow_dispatch` | `web-app/src/worker/runReelIngest.js` | Ephemeral `yt-dlp` + `ffmpeg` Instagram Reel extraction & cleanup |
-| `website-tester.yml` | `workflow_dispatch` | `web-app/src/worker/runTesterJob.js` | Headless Playwright + `@axe-core/playwright` 6-phase QA audit |
 
 ---
 
@@ -407,7 +425,8 @@ All 11 workflows run on `ubuntu-latest` GitHub Actions runners:
 
 ```text
 users/{SHARED_ADMIN_ID}/
-├── sessions/{sessionId}/messages      # Bob chat history & rolling weekly summaries
+├── sessions/{sessionId}/messages      # Bob chat history, /dump dedicated task sessions & rolling weekly summaries
+├── agentTasks/{taskId}                # /dump & /task queue state, batch order, RDAP/SEO-GEO audits & File Vault links
 ├── facts/{factId}                     # 5 domain-isolated Memory Hub pillars (habits, main, hackathons, stalker, builder)
 ├── memoryMonths/{monthId}             # Consolidated monthly memory archives
 ├── monthlyFiles/{fileId}              # Cloudinary file vault pointers + SHA-256 hashes
@@ -449,7 +468,8 @@ All `/api/*` routes require `Authorization: Bearer <firebase-id-token>` except `
 | `GET /privacy`, `GET /terms` | `server.js` | Public Privacy Policy & Terms of Service pages |
 | `GET /api/health`, `GET /api/config` | `server.js` | Service health check & public Firebase Web SDK config |
 | `POST /api/auth/set-password`, `/mobile-handoff` | `server.js` | Password setup for `ALLOWED_EMAILS` & custom token minting for mobile handoff |
-| `/api/chat`, `/api/sessions` | `chat.js`, `sessions.js` | Multimodal chat, proactive greeting, session CRUD & rolling summaries |
+| `/api/chat`, `/api/sessions` | `chat.js`, `sessions.js` | Multimodal chat, `/dump` & `/task` triggers, proactive greeting, session CRUD & rolling summaries |
+| `/api/agent-tasks` | `agentTasks.js` | Autonomous `/dump` & `/task` status list & GitHub Actions `pull`/`complete`/`error` webhooks |
 | `/api/hq` | `hq.js` | Aggregated Bob HQ & Builder HQ telemetry (`GET /api/hq/summary`) |
 | `/api/memory` | `memory.js` | 5-pillar facts CRUD, bulk page editor, consolidation & monthly archives |
 | `/api/files` | `files.js` | Cloudinary SHA-256 upload, view/download/delete & Office/PDF binary generation |
