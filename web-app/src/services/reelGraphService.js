@@ -392,9 +392,20 @@ async function mergeReelIntoGraph(userId, rawReel, enrichedData) {
   const sourceId = rawReel.sourceId || `reel_${sourceKey}`;
   const sourceType = rawReel.sourceType || (String(sourceId).startsWith('gh_') ? 'github' : (String(sourceId).startsWith('web_') ? 'website' : 'reel'));
 
-  // Load existing nodes
-  const existingSnap = await cols.nodes.get();
+  // Load existing nodes + archived/used topic exclusions
+  const [existingSnap, archiveDocSnap] = await Promise.all([
+    cols.nodes.get(),
+    cols.sources.doc('archived_used_resources').get().catch(() => null),
+  ]);
   const existingNodes = existingSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  const archiveData = archiveDocSnap && archiveDocSnap.exists ? (archiveDocSnap.data() || {}) : {};
+  const excludedNodeIds = new Set(archiveData.excludedNodeIds || []);
+  const excludedSlugs = new Set(archiveData.excludedSlugs || []);
+  const isExcludedTopic = (spec) => {
+    const slug = slugifyTopic(spec?.label);
+    const nid = spec?.existingNodeId || `node_${slug}`;
+    return excludedNodeIds.has(nid) || excludedSlugs.has(slug);
+  };
   const byId = new Map(existingNodes.map((n) => [n.id, n]));
   const bySlug = new Map(existingNodes.map((n) => [n.slug || slugifyTopic(n.label), n]));
 
@@ -427,7 +438,10 @@ async function mergeReelIntoGraph(userId, rawReel, enrichedData) {
     labelToNodeId.set(String(n.slug || '').toLowerCase(), n.id);
   }
 
-  const topicList = (plan.topicNodes || []).slice(0, 4).filter((t) => t && t.label && slugifyTopic(t.label) !== slugifyTopic(plan.parentDomainNode?.label || 'General'));
+  const topicList = (plan.topicNodes || [])
+    .slice(0, 4)
+    .filter((t) => t && t.label && slugifyTopic(t.label) !== slugifyTopic(plan.parentDomainNode?.label || 'General'))
+    .filter((t) => !isExcludedTopic(t));
   const hasChildTopics = topicList.length > 0;
 
   const parentSpec = {
@@ -450,7 +464,9 @@ async function mergeReelIntoGraph(userId, rawReel, enrichedData) {
       ? `**${structured.title}:** ${structured.summary}\n\nSub-topics: ${topicList.map((t) => t.label).join(', ')}.`
       : (structured.detailedGuide || structured.summary || ''))),
   };
-  upsertSpecs.push(parentSpec);
+  if (!isExcludedTopic(parentSpec)) {
+    upsertSpecs.push(parentSpec);
+  }
 
   for (const t of topicList) {
     upsertSpecs.push({
@@ -1230,13 +1246,17 @@ async function resetGraphKeepSources(userId) {
   const ops = [
     ...nodesSnap.docs.map((d) => (b) => b.delete(d.ref)),
     ...edgesSnap.docs.map((d) => (b) => b.delete(d.ref)),
-    ...sourcesSnap.docs.map((d) => (b) => b.update(d.ref, { linkedNodeIds: [] })),
+    ...sourcesSnap.docs
+      .filter((d) => d.id !== 'archived_used_resources' && d.data()?.sourceType !== 'archive')
+      .map((d) => (b) => b.update(d.ref, { linkedNodeIds: [] })),
   ];
   await commitBatchOps(ops, 450);
 
   return {
     reset: true,
-    sourceIds: sourcesSnap.docs.map((d) => d.id),
+    sourceIds: sourcesSnap.docs
+      .filter((d) => d.id !== 'archived_used_resources' && d.data()?.sourceType !== 'archive' && !d.data()?.excludeFromRebuild)
+      .map((d) => d.id),
   };
 }
 
@@ -1249,6 +1269,9 @@ async function reprocessSavedSource(userId, sourceId, enrichFn) {
   const snap = await cols.sources.doc(sourceId).get();
   if (!snap.exists) throw new Error('Saved reel source not found');
   const s = snap.data();
+  if (sourceId === 'archived_used_resources' || s.sourceType === 'archive') {
+    return { sourceId, skippedArchive: true, linkedNodeIds: [] };
+  }
 
   const frameAnalyses = s.frameNotes ? [s.frameNotes] : [];
   const enriched = await enrichFn({
