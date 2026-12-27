@@ -35,6 +35,8 @@ function getBaseDefaultSettings(): DesktopSettings {
     agyMode: 'accept-edits',
     agyEffort: 'medium',
     agyModel: '',
+    ollamaBaseUrl: 'http://127.0.0.1:11434',
+    ollamaModel: 'qwen2.5-coder:7b',
     lastEmail: '',
   };
 }

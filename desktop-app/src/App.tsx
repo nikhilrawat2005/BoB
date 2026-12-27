@@ -7,6 +7,7 @@ import { TasteBuilderPage } from './pages/TasteBuilderPage';
 import { BuilderPlannerPage } from './pages/BuilderPlannerPage';
 import { SeoPage } from './pages/SeoPage';
 import { YouTubeStudioPage } from './pages/YouTubeStudioPage';
+import { OllamaPage } from './pages/OllamaPage';
 import { SettingsPage } from './pages/SettingsPage';
 import {
   resetFirebaseClient,
@@ -164,6 +165,14 @@ export const App: React.FC = () => {
             defaultWorkspace={settings.defaultWorkspace}
             onOpenAuth={() => setAuthModalOpen(true)}
             onSendToAgy={handleSendToAgy}
+          />
+        )}
+
+        {activeTab === 'ollama' && (
+          <OllamaPage
+            defaultWorkspace={settings.defaultWorkspace}
+            defaultModel={settings.ollamaModel}
+            onSaveModelPreference={(m) => void handleSaveSettings({ ollamaModel: m })}
           />
         )}
 

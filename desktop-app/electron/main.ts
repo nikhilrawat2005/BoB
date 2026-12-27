@@ -12,12 +12,24 @@ import {
   runFrontendTastePlan,
   runTasteBuilderAudit,
 } from './taste-runner';
+import {
+  abortAllOllamaChats,
+  abortOllamaChat,
+  getOllamaStatus,
+  getVsCodeStatus,
+  openFolderInVsCode,
+  pullOllamaModel,
+  startOllamaChat,
+  startOllamaDaemon,
+  syncOllamaConfigToVsCode,
+} from './ollama-bridge';
 import type {
   AgyPromptRequest,
   ApiProxyRequest,
   ChatSessionMeta,
   DesktopSettings,
   FrontendPlanOptions,
+  OllamaChatRequest,
   TasteRunOptions,
 } from './types';
 
@@ -228,6 +240,42 @@ function registerIpc() {
     });
   });
 
+  // Ollama & VS Code Offline Bridge
+  ipcMain.handle('ollama:status', () => {
+    const s = store.getSettings();
+    return getOllamaStatus(s.ollamaBaseUrl);
+  });
+
+  ipcMain.handle('ollama:start', () => {
+    const s = store.getSettings();
+    return startOllamaDaemon(s.ollamaBaseUrl);
+  });
+
+  ipcMain.handle('ollama:pull', (_e, model: string) => {
+    const s = store.getSettings();
+    return pullOllamaModel(model, s.ollamaBaseUrl, (msg) => {
+      sendToMainWindow('ollama:pullProgress', msg);
+    });
+  });
+
+  ipcMain.handle('ollama:chat', (_e, req: OllamaChatRequest) => {
+    const s = store.getSettings();
+    return startOllamaChat(req, s.ollamaBaseUrl, (ev) => {
+      sendToMainWindow('ollama:stream', ev);
+    });
+  });
+
+  ipcMain.handle('ollama:abort', (_e, runId: string) => abortOllamaChat(runId));
+
+  ipcMain.handle('vscode:status', () => getVsCodeStatus());
+
+  ipcMain.handle('vscode:open', (_e, targetDir: string) => openFolderInVsCode(targetDir));
+
+  ipcMain.handle('vscode:syncOllama', (_e, payload: { model: string; workspaceDir?: string }) => {
+    const s = store.getSettings();
+    return syncOllamaConfigToVsCode(payload.model, s.ollamaBaseUrl, payload.workspaceDir);
+  });
+
   ipcMain.handle('backend:request', (_e, req: ApiProxyRequest) => {
     const s = store.getSettings();
     return proxyBackendApi(s.backendUrl, req);
@@ -279,6 +327,7 @@ app.whenReady().then(() => {
 app.on('before-quit', () => {
   abortAllAgyRuns();
   abortAllTasteRuns();
+  abortAllOllamaChats();
 });
 
 app.on('window-all-closed', () => {

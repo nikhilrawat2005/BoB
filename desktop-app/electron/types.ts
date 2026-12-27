@@ -9,6 +9,7 @@ export type NavTab =
   | 'taste'
   | 'seo'
   | 'chat'
+  | 'ollama'
   | 'youtube'
   | 'settings';
 
@@ -21,6 +22,8 @@ export interface DesktopSettings {
   agyMode: AgyExecutionMode;
   agyEffort: AgyEffort;
   agyModel: string;
+  ollamaBaseUrl?: string;
+  ollamaModel?: string;
   lastEmail?: string;
 }
 
@@ -123,6 +126,48 @@ export interface TasteInitResult {
   ok: boolean;
   targetDir: string;
   output: string;
+}
+
+export interface OllamaModelInfo {
+  name: string;
+  sizeBytes: number;
+  modifiedAt?: string;
+}
+
+export interface OllamaStatus {
+  installed: boolean;
+  running: boolean;
+  version: string;
+  baseUrl: string;
+  models: OllamaModelInfo[];
+  error?: string;
+}
+
+export interface OllamaChatMessage {
+  role: 'system' | 'user' | 'assistant';
+  content: string;
+}
+
+export interface OllamaChatRequest {
+  model: string;
+  messages: OllamaChatMessage[];
+  workspaceDir?: string;
+  includeContext?: boolean;
+}
+
+export interface OllamaStreamEvent {
+  runId: string;
+  type: 'start' | 'delta' | 'done' | 'error';
+  text?: string;
+  error?: string;
+}
+
+export interface VsCodeStatus {
+  installed: boolean;
+  version: string;
+  extensions: string[];
+  hasRooCode: boolean;
+  hasContinue: boolean;
 }
 
 export interface ApiProxyRequest {

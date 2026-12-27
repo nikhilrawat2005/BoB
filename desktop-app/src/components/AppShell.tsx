@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   Bot,
+  Cpu,
   FolderOpen,
   Hammer,
   Home,
@@ -77,10 +78,18 @@ const NAV_ITEMS: NavItem[] = [
     icon: Youtube,
   },
   {
+    id: 'ollama',
+    label: 'Ollama',
+    description: 'Offline local LLM coding studio & VS Code bridge (127.0.0.1:11434)',
+    shortcut: '7',
+    group: 'Studio Labs',
+    icon: Cpu,
+  },
+  {
     id: 'settings',
     label: 'Settings',
     description: 'AGY CLI path, Taste-Builder binary, and Firebase backend URL',
-    shortcut: '7',
+    shortcut: '8',
     group: 'System',
     icon: Settings,
   },

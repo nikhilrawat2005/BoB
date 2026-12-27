@@ -8,9 +8,13 @@ import type {
   DesktopSettings,
   FrontendPlanOptions,
   FrontendPlanResult,
+  OllamaChatRequest,
+  OllamaStatus,
+  OllamaStreamEvent,
   TasteInitResult,
   TasteReport,
   TasteRunOptions,
+  VsCodeStatus,
 } from './types';
 
 export const desktopApi = {
@@ -60,6 +64,33 @@ export const desktopApi = {
   // Shared web-app / Bob backend API proxy
   apiRequest: <T = unknown>(req: ApiProxyRequest): Promise<ApiProxyResponse<T>> =>
     ipcRenderer.invoke('backend:request', req),
+
+  // Ollama & VS Code Offline Bridge
+  getOllamaStatus: (): Promise<OllamaStatus> => ipcRenderer.invoke('ollama:status'),
+  startOllama: (): Promise<OllamaStatus> => ipcRenderer.invoke('ollama:start'),
+  pullOllamaModel: (model: string): Promise<{ ok: boolean; error?: string }> =>
+    ipcRenderer.invoke('ollama:pull', model),
+  onOllamaPullProgress: (cb: (msg: string) => void): (() => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, msg: string) => cb(msg);
+    ipcRenderer.on('ollama:pullProgress', handler);
+    return () => ipcRenderer.removeListener('ollama:pullProgress', handler);
+  },
+  sendOllamaChat: (req: OllamaChatRequest): Promise<{ runId: string }> =>
+    ipcRenderer.invoke('ollama:chat', req),
+  abortOllamaChat: (runId: string): Promise<boolean> => ipcRenderer.invoke('ollama:abort', runId),
+  onOllamaStream: (cb: (ev: OllamaStreamEvent) => void): (() => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, ev: OllamaStreamEvent) => cb(ev);
+    ipcRenderer.on('ollama:stream', handler);
+    return () => ipcRenderer.removeListener('ollama:stream', handler);
+  },
+  getVsCodeStatus: (): Promise<VsCodeStatus> => ipcRenderer.invoke('vscode:status'),
+  openInVsCode: (targetDir: string): Promise<{ ok: boolean; error?: string }> =>
+    ipcRenderer.invoke('vscode:open', targetDir),
+  syncOllamaToVsCode: (payload: {
+    model: string;
+    workspaceDir?: string;
+  }): Promise<{ ok: boolean; filesWritten: string[]; error?: string }> =>
+    ipcRenderer.invoke('vscode:syncOllama', payload),
 
   // Screaming Frog desktop launcher (optional local tool)
   openInScreamingFrog: (
