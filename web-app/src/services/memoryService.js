@@ -158,7 +158,19 @@ function detectCategory(text, explicitCategory) {
     t.includes('tech stack') ||
     t.includes('learning dsa') ||
     t.includes('data structures and algorithms') ||
-    t.includes('system setup')
+    t.includes('system setup') ||
+    t.includes('ollama') ||
+    t.includes('roo code') ||
+    t.includes('gitingest') ||
+    t.includes('pentagi') ||
+    t.includes('taste-builder') ||
+    t.includes('react bits') ||
+    t.includes('vanta') ||
+    t.includes('three.js') ||
+    t.includes('r3f') ||
+    t.includes('docker') ||
+    t.includes('reel web') ||
+    t.includes('youtube studio')
   ) {
     return 'builder';
   }
@@ -169,9 +181,20 @@ async function addFact(userId, text, category = null, options = {}) {
   const ref = db.collection('users').doc(userId).collection('facts').doc();
   const now = Date.now();
   const cat = detectCategory(text, category);
-  const defaultTitle = cat === 'stalker' ? 'Deep Research' : cat === 'hackathons' ? 'Hackathons' : cat === 'habits' ? 'Habits & Preferences' : 'Main Memory';
+  const defaultTitle =
+    cat === 'stalker'
+      ? 'Deep Research'
+      : cat === 'hackathons'
+        ? 'Hackathons'
+        : cat === 'habits'
+          ? 'Habits & Preferences'
+          : cat === 'builder'
+            ? 'Engineering & Tools'
+            : 'Main Memory';
   const sourceTitle = options.sourceTitle || defaultTitle;
-  const sourceType = options.sourceType || (cat === 'stalker' ? 'stalker' : cat === 'hackathons' ? 'hackathon' : 'chat');
+  const sourceType =
+    options.sourceType ||
+    (cat === 'stalker' ? 'stalker' : cat === 'hackathons' ? 'hackathon' : cat === 'builder' ? 'builder' : 'chat');
   const sessionId = options.sessionId || null;
 
   const trimmedText = String(text).trim();

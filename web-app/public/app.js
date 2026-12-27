@@ -2447,7 +2447,6 @@ document.querySelectorAll('.nav-btn').forEach(btn => {
     if (view === 'hq') loadHQSummary();
     if (view === 'hackathons') loadHackathons();
     if (view === 'stalking') loadStalking();
-    if (view === 'routines') loadRoutines();
     if (view === 'live') loadLive();
   });
 });
@@ -4346,7 +4345,6 @@ function renderHQ(data) {
     hqCard({ id: 'keys', icon: '', title: 'Keys Limit', color: 'amber', badge: 'OpenRouter', meta: 'key health · auto-refresh', items: [], action: 'Open Keys Management' }),
     hqCard({ id: 'hackathons', icon: '', title: 'Hackathons', color: (hacks.active || 0) > 0 ? 'green' : 'amber', badge: `${hacks.count || 0}`, meta: `active ${hacks.active || 0} · tracking ${hacks.tracking || 0} · ${hacks.participating || 0}`, items: (hacks.items || []).slice(0, 3).map(h => ({ text: h.title, sub: `${h.status} · ${fmtDate(h.endDate)}`, dot: h.statusColor })), action: 'Open Hackathon Workspace' }),
     hqCard({ id: 'stalking', icon: '', title: 'Developer Radar', color: (stalks.researching || 0) > 0 ? 'amber' : 'green', badge: `${stalks.count || 0}`, meta: `ready ${stalks.ready || 0} · researching ${stalks.researching || 0}`, items: (stalks.items || []).slice(0, 3).map(s => ({ text: s.name, sub: s.status, dot: s.status === 'ready' ? 'green' : (s.status === 'researching' ? 'amber' : 'grey') })), action: 'Open Developer Radar' }),
-    hqCard({ id: 'routines', icon: '', title: 'Routines', color: (routs.dueSoon || 0) > 0 ? 'green' : 'amber', badge: `${routs.active || 0} active`, meta: `total ${routs.count || 0} · due soon ${routs.dueSoon || 0}`, items: (routs.items || []).slice(0, 3).map(r => ({ text: r.title, sub: `${r.workspace || ''} · every ${r.intervalHours}h`, dot: r.active ? 'green' : 'grey' })), action: 'Open Routines Engine' }),
     hqCard({ id: 'memory', icon: '', title: 'Memory', color: 'green', badge: `${facts.length} facts`, meta: `months ${months.length}`, items: facts.slice(0, 3).map(f => ({ text: f.text, sub: '', dot: 'green' })), action: 'Open Memory Workspace' }),
     hqCard({ id: 'files', icon: '', title: 'Files', color: 'grey', badge: `${files.length}`, meta: 'uploaded files', items: files.slice(0, 3).map(f => ({ text: f.filename || f.id, sub: '', dot: 'grey' })), action: 'Open Files Workspace' }),
     hqCard({ id: 'live', icon: '', title: 'Hackathon Radar', color: disc.enabled === false ? 'amber' : 'green', badge: `${disc.count || 0} discovered`, meta: discMeta, items: (disc.items || []).map(d => ({ text: d.title, sub: `${d.platform} · ${d.prize || 'open'}`, dot: 'green' })), action: 'Open Hackathon Radar' }),
@@ -4378,7 +4376,6 @@ function openHqCard(id) {
   if (id === 'reel-web') { showView('reel-web'); initReelWebWorkspace(); return; }
   if (id === 'yt-automate') { showView('yt-automate'); initYtAutomateWorkspace(); return; }
   if (id === 'cookies-b64') { showView('cookies-b64'); initCookiesB64Workspace(); return; }
-  if (id === 'routines') { showView('routines'); loadRoutines(); return; }
   if (id === 'live') { showView('live'); loadLive(); return; }
   if (id === 'hq' || id === 'resume' || id === 'brag-video' || id === 'seo') { showView('hq', { force: true }); loadHQSummary(); return; }
 }
@@ -6961,115 +6958,6 @@ function openAddStalkModal() {
 
 document.getElementById('add-stalk-btn')?.addEventListener('click', openAddStalkModal);
 document.getElementById('add-stalk-btn-sidebar')?.addEventListener('click', openAddStalkModal);
-
-// ═══════════════════════════════════════════════════════
-// ROUTINES ENGINE
-// ═══════════════════════════════════════════════════════
-
-async function loadRoutines() {
-  const grid = document.getElementById('routines-grid');
-  try {
-    const [routRes, pulseRes] = await Promise.allSettled([
-      apiFetch('/api/routines'),
-      apiFetch('/api/live/pulse')
-    ]);
-
-    const routines = (routRes.status === 'fulfilled' && routRes.value.routines) || [];
-    const pulseData = (pulseRes.status === 'fulfilled' && pulseRes.value) || {};
-    const discMeta = pulseData.meta || {};
-
-    const isPaused = discMeta.enabled === false;
-    let nextScanStr = 'Ready';
-    if (discMeta.nextRunAt) {
-      const diffMs = discMeta.nextRunAt - Date.now();
-      if (diffMs > 0) {
-        const days = Math.floor(diffMs / (3600000 * 24));
-        const hours = Math.floor((diffMs % (3600000 * 24)) / 3600000);
-        nextScanStr = days > 0 ? `in ${days}d ${hours}h` : `in ${hours}h`;
-      }
-    }
-
-    const radarAckCard = `
-      <div class="routine-item" style="border: 1px solid rgba(var(--accent-rgb), 0.35); background: rgba(var(--accent-rgb), 0.06); grid-column: 1 / -1; margin-bottom: 12px;">
-        <div class="routine-head">
-          <span class="routine-title" style="color: var(--accent-dim);">Hackathon Discovery Engine - Autonomous 4-Day Cycle</span>
-          <span class="routine-ws" style="background: var(--accent-soft); color: var(--accent-dim);">AUTONOMOUS CYCLE</span>
-        </div>
-        <div class="routine-prompt" style="color: var(--text2);">
-          Ye schedule Bob backend me autonomously active rehta hai. Har 4 din ke gap me Devpost, Unstop aur Devfolio se naye CSE hackathons automatically scan karke radar me populate karta hai.
-        </div>
-        <div class="routine-meta" style="color: var(--text2); font-weight: 600;">
-          Status: <span style="color: ${isPaused ? 'var(--amber)' : 'var(--green)'};">${isPaused ? 'PAUSED' : 'ACTIVE (Running every 4 days)'}</span> · Next Auto-Scan: <span style="color: var(--amber);">${nextScanStr}</span>
-        </div>
-        <div style="font-size: 11px; color: var(--text3); margin-top: 6px;">
-Tip: Iska "Run Now", "Pause/Resume" aur discovery management seedha <strong>Hackathon Radar</strong> card ke andar se operate hota hai.
-        </div>
-      </div>
-    `;
-
-    if (!routines.length) {
-      grid.innerHTML = radarAckCard + '<div class="empty-msg">No custom user routines yet. Ek routine banao — Bob khud prompt karega aur workspace me output dega.</div>';
-      return;
-    }
-
-    grid.innerHTML = radarAckCard + routines.map(r => `
-      <div class="routine-item ${r.active ? '' : 'routine-off'}">
-        <div class="routine-head">
-          <span class="routine-title">${escHtml(r.title)}</span>
-          <span class="routine-ws">${escHtml(r.workspace || 'custom')}</span>
-        </div>
-        <div class="routine-prompt">${escHtml(r.prompt)}</div>
-        <div class="routine-meta">every ${r.intervalHours}h · next ${r.nextRunAt ? new Date(r.nextRunAt).toLocaleString() : '—'}</div>
-        <div class="routine-actions">
-          <button class="btn-small" data-act="run" data-id="${r.id}">Run Now</button>
-          <button class="btn-small" data-act="toggle" data-id="${r.id}">${r.active ? 'Pause' : 'Activate'}</button>
-          <button class="btn-small" data-act="del" data-id="${r.id}" style="background:rgba(var(--red-rgb),0.15);color:var(--red);">Delete</button>
-        </div>
-      </div>`).join('');
-
-    grid.querySelectorAll('[data-act]').forEach(btn => btn.addEventListener('click', async () => {
-      const { act, id } = btn.dataset;
-      try {
-        if (act === 'run') { btn.textContent = '…'; await apiFetch(`/api/routines/${id}/run`, { method: 'POST' }); }
-        if (act === 'toggle') { const r = routines.find(x => String(x.id) === String(id)); if (!r) return; await apiFetch(`/api/routines/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ active: !r.active }) }); }
-        if (act === 'del') { if (!confirm('Delete routine?')) return; await apiFetch(`/api/routines/${id}`, { method: 'DELETE' }); }
-        await loadRoutines();
-      } catch (err) { alert(err.message); }
-    }));
-  } catch (err) { grid.innerHTML = `<div class="empty-msg">Error: ${escHtml(err.message)}</div>`; }
-}
-
-document.getElementById('add-routine-btn').addEventListener('click', () => {
-  openModal('New Routine', `
-    <div class="modal-form">
-      <label>Title *<input id="rt-title" type="text" placeholder="Hackathon Status Review" /></label>
-      <label>Prompt (Bob khud ye krega) *<textarea id="rt-prompt" rows="4" placeholder="Kya progress hua, kya next step hai…"></textarea></label>
-      <div class="modal-row">
-        <label>Interval (hours)<input id="rt-interval" type="number" value="72" min="1" /></label>
-        <label>Workspace
-          <select id="rt-ws">
-            <option value="hackathon">Hackathons</option>
-            <option value="stalking">Deep Research</option>
-            <option value="market">Market</option>
-            <option value="habit">Habit</option>
-            <option value="bob">Bob</option>
-            <option value="custom">Custom</option>
-          </select>
-        </label>
-      </div>
-      <button id="rt-save" class="btn-primary" style="width:100%;">Create Routine</button>
-    </div>`);
-  document.getElementById('rt-save').addEventListener('click', async () => {
-    const title = document.getElementById('rt-title').value.trim();
-    const prompt = document.getElementById('rt-prompt').value.trim();
-    if (!title || !prompt) { alert('Title and prompt required'); return; }
-    try {
-      await apiFetch('/api/routines', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title, prompt, intervalHours: parseInt(document.getElementById('rt-interval').value) || 72, workspace: document.getElementById('rt-ws').value }) });
-      closeModal();
-      await loadRoutines();
-    } catch (err) { alert(err.message); }
-  });
-});
 
 // ═══════════════════════════════════════════════════════
 // HACKATHON RADAR (Live Pulse Hub)

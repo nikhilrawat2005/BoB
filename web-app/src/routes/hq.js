@@ -3,7 +3,6 @@ const router = express.Router();
 const { requireAuth } = require('../middleware/auth');
 const hacks = require('../services/hackathonService');
 const stalk = require('../services/stalkingService');
-const routines = require('../services/routineService');
 const memory = require('../services/memoryService');
 const fileService = require('../services/fileService');
 const selfEdit = require('../services/selfEditService');
@@ -38,10 +37,9 @@ router.get('/summary', requireAuth, async (req, res) => {
       return res.json(cached.data);
     }
 
-    const [hackathons, profiles, routineList, facts, months, files, edits, discoveryItems, discoveryMeta, reelWeb, bragVideos, ytClips] = await Promise.all([
+    const [hackathons, profiles, facts, months, files, edits, discoveryItems, discoveryMeta, reelWeb, bragVideos, ytClips] = await Promise.all([
       hacks.listHackathons(req.userId).catch(() => []),
       stalk.listProfiles(req.userId).catch(() => []),
-      routines.listRoutines(req.userId).catch(() => []),
       memory.listFacts(req.userId).catch(() => []),
       memory.listMonthMemory(req.userId, 6).catch(() => []),
       fileService.listFiles(req.userId).then(list => list.slice(0, 6)).catch(() => []),
@@ -70,12 +68,6 @@ router.get('/summary', requireAuth, async (req, res) => {
         ready: profiles.filter(p => p.status === 'ready').length,
         researching: profiles.filter(p => p.status === 'researching').length,
         items: profiles.map(p => ({ id: p.id, name: p.name, status: p.status, link: p.link, headline: p.profileData?.headline || null, tech: p.profileData?.tech || [] })),
-      },
-      routines: {
-        count: routineList.length,
-        active: routineList.filter(r => r.active).length,
-        dueSoon: routineList.filter(r => r.active && r.nextRunAt && r.nextRunAt - Date.now() < 24 * 3600 * 1000).length,
-        items: routineList.map(r => ({ id: r.id, title: r.title, workspace: r.workspace, active: r.active, intervalHours: r.intervalHours, nextRunAt: r.nextRunAt, lastRunAt: r.lastRunAt })),
       },
       facts: facts.map(f => ({ id: f.id, text: f.text })),
       months: months.map(m => ({ id: m.id, filename: m.filename || null, createdAt: m.createdAt || null })),

@@ -15,7 +15,7 @@ function uploadBufferToCloudinary(buffer, folder) {
 
 const crypto = require('crypto');
 
-async function uploadFile(userId, file) {
+async function uploadFile(userId, file, metadata = {}) {
   // Compute SHA-256 hash of file buffer for exact deduplication
   const fileHash = crypto.createHash('sha256').update(file.buffer).digest('hex');
 
@@ -49,6 +49,8 @@ async function uploadFile(userId, file) {
     mimeType: file.mimetype || null,
     sizeBytes: file.size,
     fileHash,
+    source: metadata.source || 'upload',
+    category: metadata.category || 'general',
     createdAt: Date.now(),
     extractedText: extraction.supported ? extraction.text : '',
     textExtracted: extraction.supported,
@@ -162,7 +164,7 @@ async function deleteFile(userId, fileId) {
 // resource_type: 'auto'. Cloudinary classifies Office/PDF bytes as 'raw' on its
 // own, and whatever it decides is what we persist below, which is what
 // deleteFile needs to pass back to destroy().
-async function saveGeneratedFile(userId, buffer, filename, mimeType) {
+async function saveGeneratedFile(userId, buffer, filename, mimeType, metadata = {}) {
   const result = await uploadBufferToCloudinary(buffer, `bob/${userId}/generated`);
 
   // Guard against a malformed Cloudinary response producing a record whose url
@@ -181,6 +183,8 @@ async function saveGeneratedFile(userId, buffer, filename, mimeType) {
     mimeType,
     sizeBytes: buffer.length,
     generated: true,
+    source: metadata.source || 'generated',
+    category: metadata.category || 'report',
     createdAt: Date.now(),
   };
 
