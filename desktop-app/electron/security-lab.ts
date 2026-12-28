@@ -13,7 +13,8 @@ const DEFAULT_PENTAGI_DIR = path.join(
   os.homedir(),
   'OneDrive',
   'Desktop',
-  'Nikhil PROJECT',
+  'not open daily',
+  'install',
   'pentagi-lab',
 );
 
