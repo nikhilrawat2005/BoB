@@ -4502,6 +4502,7 @@ function renderHQ(data) {
     hqCard({ id: 'memory', icon: '', title: 'Memory', color: 'green', badge: `${facts.length} facts`, meta: `months ${months.length}`, items: facts.slice(0, 3).map(f => ({ text: f.text, sub: '', dot: 'green' })), action: 'Open Memory Workspace' }),
     hqCard({ id: 'files', icon: '', title: 'Files', color: 'grey', badge: `${files.length}`, meta: 'uploaded files', items: files.slice(0, 3).map(f => ({ text: f.filename || f.id, sub: '', dot: 'grey' })), action: 'Open Files Workspace' }),
     hqCard({ id: 'live', icon: '', title: 'Hackathon Radar', color: disc.enabled === false ? 'amber' : 'green', badge: `${disc.count || 0} discovered`, meta: discMeta, items: (disc.items || []).map(d => ({ text: d.title, sub: `${d.platform} · ${d.prize || 'open'}`, dot: 'green' })), action: 'Open Hackathon Radar' }),
+    hqCard({ id: 'resume', icon: '', title: 'Resume Builder & ATS', color: 'green', badge: '1-Page ATS', meta: '3-source evidence · audit & PDF', items: [{ text: 'Audit Existing Resume (PDF/DOCX)', sub: 'Google X-Y-Z & ATS score', dot: 'green' }, { text: 'Autonomous ATS Builder', sub: 'GitHub + Vault + CP links', dot: 'green' }], action: 'Open Resume Builder' }),
   ];
 
   grid.innerHTML = `<div class="hq-grid-inner">${cards.join('')}</div>`;
@@ -4531,7 +4532,8 @@ function openHqCard(id) {
   if (id === 'yt-automate') { showView('yt-automate'); initYtAutomateWorkspace(); return; }
   if (id === 'cookies-b64') { showView('cookies-b64'); initCookiesB64Workspace(); return; }
   if (id === 'live') { showView('live'); loadLive(); return; }
-  if (id === 'hq' || id === 'resume' || id === 'brag-video' || id === 'seo') { showView('hq', { force: true }); loadHQSummary(); return; }
+  if (id === 'resume') { showView('resume'); if (typeof initResumeWorkspace === 'function') initResumeWorkspace(); return; }
+  if (id === 'hq' || id === 'brag-video' || id === 'seo') { showView('hq', { force: true }); loadHQSummary(); return; }
 }
 
 // ═══════════════════════════════════════════════════════
