@@ -206,11 +206,17 @@ async function generatePdf(spec) {
 
       spec.sections.forEach((sec) => {
         if (sec.heading) {
-          pdf.fontSize(14).text(String(sec.heading), { continued: false });
+          const cleanHeading = String(sec.heading).replace(/^#{1,6}\s*/, '').replace(/\*\*/g, '').trim();
+          pdf.fontSize(14).text(cleanHeading, { continued: false });
           pdf.moveDown(0.3);
         }
         if (sec.body) {
-          pdf.fontSize(11).text(String(sec.body));
+          const cleanBody = String(sec.body)
+            .replace(/^#{1,6}\s+/gm, '')
+            .replace(/\*\*(.*?)\*\*/g, '$1')
+            .replace(/`([^`]+)`/g, '$1')
+            .trim();
+          pdf.fontSize(11).text(cleanBody);
           pdf.moveDown();
         }
       });

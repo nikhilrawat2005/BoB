@@ -472,14 +472,21 @@ async function scrapeCollectedData(prompt, mode, plan = null) {
         description: targetPage.description || '',
         snippet: rawIndustry.slice(0, 400),
       };
-      const stopWords = new Set(['home', 'welcome', 'official', 'website', 'global', 'about', 'services', 'solutions', 'https', 'http', 'www', brandStem]);
+      const stopWords = new Set([
+        'home', 'welcome', 'official', 'website', 'global', 'about', 'services', 'solutions',
+        'https', 'http', 'www', 'private', 'limited', 'ltd', 'inc', 'corp', 'llc', 'company',
+        'group', 'international', 'enterprises', brandStem,
+      ]);
       const industryWords = Array.from(new Set(
         rawIndustry
           .replace(/https?:\/\/\S+/g, ' ')
           .replace(/[^a-zA-Z\s]/g, ' ')
           .split(/\s+/)
-          .filter((w) => w.length > 3 && !stopWords.has(w.toLowerCase()) && !w.toLowerCase().includes(brandStem))
-      )).slice(0, 6);
+          .filter((w) => {
+            const lw = w.toLowerCase();
+            return w.length > 3 && !stopWords.has(lw) && !lw.includes(brandStem) && !brandStem.includes(lw);
+          })
+      )).slice(0, 5);
       if (industryWords.length >= 2) {
         resolvedPlan.webQueries = [
           `${industryWords.join(' ')} competitors companies`,
@@ -542,24 +549,34 @@ async function scrapeCollectedData(prompt, mode, plan = null) {
 
   // Only run RDAP/Wayback/SEO-GEO domain audits when relevant (competitors mode or explicit target URLs),
   // and exclude generic dictionary/search/social/directory sites.
-  const AUDIT_EXCLUDED_HOSTS = new Set([
+  const AUDIT_EXCLUDED_HOSTS = [
     'vocabulary.com', 'cambridge.org', 'dictionary.com', 'merriam-webster.com',
-    'wikipedia.org', 'en.wikipedia.org', 'startpage.com', 'google.com', 'bing.com',
-    'duckduckgo.com', 'youtube.com', 'www.youtube.com', 'reddit.com', 'www.reddit.com',
-    'quora.com', 'linkedin.com', 'www.linkedin.com', 'facebook.com', 'instagram.com',
-    'x.com', 'twitter.com', 'zoominfo.com', 'www.zoominfo.com',
-  ]);
+    'wikipedia.org', 'startpage.com', 'google.com', 'bing.com',
+    'duckduckgo.com', 'youtube.com', 'reddit.com', 'quora.com',
+    'linkedin.com', 'facebook.com', 'instagram.com', 'x.com', 'twitter.com',
+    'zoominfo.com', 'gartner.com', 'g2.com', 'capterra.com', 'trustpilot.com',
+    'glassdoor.com', 'indeed.com', 'crunchbase.com', 'clutch.co', 'goodfirms.co',
+    'companieshouse.gov.uk', 'service.gov.uk', 'openai.com', 'chatgpt.com',
+    'myntra.com', 'amazon.com', 'flipkart.com',
+  ];
+  const isExcludedAuditHost = (host) => AUDIT_EXCLUDED_HOSTS.some((ex) => host === ex || host.endsWith(`.${ex}`));
   const shouldAuditDomains = mode === 'competitors' || targetUrls.length > 0;
+  const seenAuditHosts = new Set();
   const candidateAuditUrls = shouldAuditDomains
     ? Array.from(new Set([
         ...targetUrls,
-        ...searchHits.slice(0, 8).map((h) => h.url),
+        ...searchHits.slice(0, 12).map((h) => h.url),
       ]))
         .filter((u) => {
           try {
             const host = new URL(u).hostname.toLowerCase().replace(/^www\./, '');
+            if (seenAuditHosts.has(host)) return false;
             const isExplicit = targetUrls.some((tu) => tu.includes(host));
-            return isExplicit || (!AUDIT_EXCLUDED_HOSTS.has(host) && !AUDIT_EXCLUDED_HOSTS.has(`www.${host}`));
+            if (!isExplicit && isExcludedAuditHost(host)) {
+              return false;
+            }
+            seenAuditHosts.add(host);
+            return true;
           } catch {
             return false;
           }
