@@ -3,10 +3,20 @@ const { db } = require('../config/firebase');
 const { Readable } = require('stream');
 const documentReader = require('./documentReaderService');
 
-function uploadBufferToCloudinary(buffer, folder) {
+function uploadBufferToCloudinary(buffer, folder, options = {}) {
   return new Promise((resolve, reject) => {
+    const uploadOpts = {
+      folder,
+      resource_type: options.resourceType || 'auto',
+      access_mode: 'public',
+    };
+    if (options.publicId) {
+      uploadOpts.public_id = options.publicId;
+      uploadOpts.unique_filename = false;
+      uploadOpts.overwrite = true;
+    }
     const uploadStream = cloudinary.uploader.upload_stream(
-      { folder, resource_type: 'auto' }, // auto = image/video/raw detected automatically
+      uploadOpts,
       (error, result) => (error ? reject(error) : resolve(result))
     );
     Readable.from(buffer).pipe(uploadStream);
@@ -165,7 +175,11 @@ async function deleteFile(userId, fileId) {
 // own, and whatever it decides is what we persist below, which is what
 // deleteFile needs to pass back to destroy().
 async function saveGeneratedFile(userId, buffer, filename, mimeType, metadata = {}) {
-  const result = await uploadBufferToCloudinary(buffer, `bob/${userId}/generated`);
+  const safeName = String(filename || `file-${Date.now()}`).replace(/[^a-zA-Z0-9._-]/g, '_');
+  const result = await uploadBufferToCloudinary(buffer, `bob/${userId}/generated`, {
+    resourceType: 'raw',
+    publicId: `${Date.now()}_${safeName}`,
+  });
 
   // Guard against a malformed Cloudinary response producing a record whose url
   // is undefined. Firestore would reject the undefined anyway, but with a

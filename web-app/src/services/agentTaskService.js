@@ -452,10 +452,48 @@ async function scrapeCollectedData(prompt, mode, plan = null) {
     collected.places = await searchLocalPlacesOSM(area, prompt);
   }
 
+  // For competitor mode with a target URL, inspect the target site first so we search by its REAL industry
+  const targetUrls = Array.isArray(resolvedPlan.targetUrls) ? resolvedPlan.targetUrls : [];
+  let targetSiteProfile = null;
+  if (mode === 'competitors' && targetUrls.length > 0) {
+    try {
+      const targetUrl = targetUrls[0];
+      const targetHost = new URL(targetUrl).hostname.toLowerCase().replace(/^www\./, '');
+      const brandStem = targetHost.split('.')[0].toLowerCase();
+      const targetPage = await crawler.scrapeURL(targetUrl, 9000);
+      let rawIndustry = `${targetPage.title || ''} ${targetPage.description || ''} ${targetPage.contentSnippet || ''}`;
+      if (rawIndustry.replace(/[^a-zA-Z]/g, '').length < 40) {
+        const siteRes = await webSearch.searchWeb(`site:${targetHost} OR "${targetHost}"`, 4).catch(() => ({ results: [] }));
+        rawIndustry += ' ' + (siteRes.results || []).map((r) => `${r.title || ''} ${r.snippet || ''}`).join(' ');
+      }
+      targetSiteProfile = {
+        url: targetUrl,
+        title: targetPage.title || '',
+        description: targetPage.description || '',
+        snippet: rawIndustry.slice(0, 400),
+      };
+      const stopWords = new Set(['home', 'welcome', 'official', 'website', 'global', 'about', 'services', 'solutions', 'https', 'http', 'www', brandStem]);
+      const industryWords = Array.from(new Set(
+        rawIndustry
+          .replace(/https?:\/\/\S+/g, ' ')
+          .replace(/[^a-zA-Z\s]/g, ' ')
+          .split(/\s+/)
+          .filter((w) => w.length > 3 && !stopWords.has(w.toLowerCase()) && !w.toLowerCase().includes(brandStem))
+      )).slice(0, 6);
+      if (industryWords.length >= 2) {
+        resolvedPlan.webQueries = [
+          `${industryWords.join(' ')} competitors companies`,
+          `top ${industryWords.slice(0, 4).join(' ')} consulting firms`,
+          ...(resolvedPlan.webQueries || []),
+        ].slice(0, 4);
+      }
+    } catch {}
+  }
+
   const searchHits = [];
   const seenUrls = new Set();
-  for (const q of (resolvedPlan.webQueries || []).slice(0, 3)) {
-    const sRes = await webSearch.searchWeb(q, 6).catch(() => ({ results: [] }));
+  for (const q of (resolvedPlan.webQueries || []).slice(0, 4)) {
+    const sRes = await webSearch.searchWeb(q, 8).catch(() => ({ results: [] }));
     for (const r of (sRes.results || [])) {
       if (r.url && !seenUrls.has(r.url)) {
         seenUrls.add(r.url);
@@ -502,11 +540,32 @@ async function scrapeCollectedData(prompt, mode, plan = null) {
     }));
   }
 
-  // Run RDAP Domain Age + Wayback + SEO/GEO signal audits on target URLs & top discovered URLs
-  const candidateAuditUrls = Array.from(new Set([
-    ...(resolvedPlan.targetUrls || []),
-    ...searchHits.slice(0, 6).map((h) => h.url),
-  ])).filter(Boolean).slice(0, 7);
+  // Only run RDAP/Wayback/SEO-GEO domain audits when relevant (competitors mode or explicit target URLs),
+  // and exclude generic dictionary/search/social/directory sites.
+  const AUDIT_EXCLUDED_HOSTS = new Set([
+    'vocabulary.com', 'cambridge.org', 'dictionary.com', 'merriam-webster.com',
+    'wikipedia.org', 'en.wikipedia.org', 'startpage.com', 'google.com', 'bing.com',
+    'duckduckgo.com', 'youtube.com', 'www.youtube.com', 'reddit.com', 'www.reddit.com',
+    'quora.com', 'linkedin.com', 'www.linkedin.com', 'facebook.com', 'instagram.com',
+    'x.com', 'twitter.com', 'zoominfo.com', 'www.zoominfo.com',
+  ]);
+  const shouldAuditDomains = mode === 'competitors' || targetUrls.length > 0;
+  const candidateAuditUrls = shouldAuditDomains
+    ? Array.from(new Set([
+        ...targetUrls,
+        ...searchHits.slice(0, 8).map((h) => h.url),
+      ]))
+        .filter((u) => {
+          try {
+            const host = new URL(u).hostname.toLowerCase().replace(/^www\./, '');
+            const isExplicit = targetUrls.some((tu) => tu.includes(host));
+            return isExplicit || (!AUDIT_EXCLUDED_HOSTS.has(host) && !AUDIT_EXCLUDED_HOSTS.has(`www.${host}`));
+          } catch {
+            return false;
+          }
+        })
+        .slice(0, 7)
+    : [];
 
   if (candidateAuditUrls.length) {
     const auditResults = await Promise.allSettled(
@@ -536,6 +595,11 @@ async function finalizeScrapedTask(userId, taskId, { plan, collected }) {
   const synthPrompt = `You are Bob's 3-Stage Autonomous Strategy Team (Planner + Technical Researcher + Solution Creator).
 Synthesize the REAL scraped data below into a deep, consultant-grade plan (never invent phone numbers, emails, domain ages, or URLs not present in the scraped data!).
 
+CRITICAL QUALITY RULES:
+1. If the user asked for a specific count (e.g. "20 channels", "10 competitors", "15 leads"), you MUST output ALL requested items (full named list, NEVER collapse into 3-5 items or generic placeholders like "Top Channels" or "Self-Help Channels") in BOTH \`step2_comparison\` (Markdown table) AND the \`xlsx\` sheet rows.
+2. For competitor analysis: ONLY include real competitors in the SAME industry as the client site. Reject unrelated brand-name homonyms (e.g. mining equipment vs safety training) and generic directories (ZoomInfo, dictionaries, encyclopedias).
+3. Never cite irrelevant domain audits (like dictionary sites) for non-SEO tasks.
+
 USER REQUEST: ${task.prompt}
 TASK MODE: ${task.mode}
 PLANNER QUESTIONS: ${JSON.stringify(plan?.planningQuestions || [])}
@@ -548,7 +612,7 @@ SCRAPED OSM PLACES (${(collected.places || []).length}):
 ${JSON.stringify(collected.places || []).slice(0, 5500)}
 
 SCRAPED WEB PAGES (${(collected.webPages || []).length}):
-${JSON.stringify(collected.webPages || []).slice(0, 5500)}
+${JSON.stringify(collected.webPages || []).slice(0, 6500)}
 
 GITHUB REPOS (${(collected.repos || []).length}):
 ${JSON.stringify(collected.repos || []).slice(0, 2500)}
@@ -557,12 +621,12 @@ Return STRICT JSON:
 {
   "title": "Descriptive Report Title",
   "step1_plan": "Markdown: Strategic Plan & Answers to the key planning questions (goals, constraints, what matters most)",
-  "step2_comparison": "Markdown: Research Findings, Domain Age/Wayback/SEO-GEO insights, Comparison Table (Options/Paths or Competitors ranked Easy Wins -> Hard Targets)",
+  "step2_comparison": "Markdown: Research Findings & FULL Comparison/Data Table (all requested items, e.g. all 20 channels or all real industry competitors)",
   "step3_roadmap": "Markdown: Solution & Phased Action Roadmap (Week 1 quick wins, Month 1, Quarter 1, exact next actions)",
   "xlsx": {
     "filename": "clean-slug.xlsx",
     "sheets": [
-      { "name": "Comparison", "headers": ["Option/Competitor", "Age/History", "SEO/GEO Status", "Difficulty", "Priority / Strategy"], "rows": [["..."]] },
+      { "name": "Data_Comparison", "headers": ["Name / Option", "Category / URL", "Key Metrics / Age", "Status / Fit", "Action / Strategy"], "rows": [["..."]] },
       { "name": "Roadmap", "headers": ["Phase", "Action Item", "Impact", "Effort"], "rows": [["..."]] }
     ]
   },
@@ -571,7 +635,7 @@ Return STRICT JSON:
     "title": "Report Title",
     "sections": [
       { "heading": "1. Strategic Plan & Scope", "body": "..." },
-      { "heading": "2. Research & Comparison", "body": "..." },
+      { "heading": "2. Research, Full List & Comparison", "body": "..." },
       { "heading": "3. Solution & Execution Roadmap", "body": "..." }
     ]
   }
@@ -653,7 +717,7 @@ Return STRICT JSON:
 
   const fileLinksMd = generatedFiles.length
     ? `\n\n### Deliverables Saved to File Vault\n${generatedFiles
-        .map((f) => `- **${f.format.toUpperCase()}**: [${f.originalName}](${f.url})`)
+        .map((f) => `- **${f.format.toUpperCase()}**: [${f.originalName}](/api/files/${f.id}/download)`)
         .join('\n')}`
     : '';
 

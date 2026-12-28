@@ -518,6 +518,28 @@ function clearMessages() {
   c.innerHTML = '';
 }
 
+// Intercept authenticated /api/files/:id/download or /view links inside chat messages
+const messagesContainerEl = document.getElementById('messages-container');
+if (messagesContainerEl) {
+  messagesContainerEl.addEventListener('click', async (e) => {
+    const link = e.target.closest('a[href*="/api/files/"]');
+    if (!link) return;
+    e.preventDefault();
+    const href = link.getAttribute('href');
+    const filename = (link.textContent || 'download').trim();
+    try {
+      const token = await freshIdToken();
+      const res = await fetch(href, { headers: { Authorization: `Bearer ${token}` } });
+      if (!res.ok) throw new Error(`Download failed (HTTP ${res.status})`);
+      const blob = await res.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      triggerDownload(blobUrl, filename, 4000);
+    } catch (err) {
+      alert('File download failed: ' + err.message);
+    }
+  });
+}
+
 async function loadMessages(sessionId) {
   try {
     const res = await apiFetch(`/api/sessions/${sessionId}/messages`);
