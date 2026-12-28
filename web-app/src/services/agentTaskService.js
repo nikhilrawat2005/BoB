@@ -299,6 +299,7 @@ function extractContactsFromText(text) {
  */
 function inferOsmFilter(query) {
   const q = String(query || '').toLowerCase();
+  if (/dentist|dental|orthodont/.test(q)) return '["amenity"~"dentist|clinic"]';
   if (/cafe|coffee|bakery/.test(q)) return '["amenity"~"cafe|coffee_shop"]';
   if (/restaurant|food|dhaba|bistro|eatery/.test(q)) return '["amenity"~"restaurant|fast_food|cafe"]';
   if (/gym|fitness/.test(q)) return '["leisure"~"fitness_centre|sports_centre"]';
@@ -537,8 +538,28 @@ async function scrapeCollectedData(prompt, mode, plan = null) {
   }
 
   if (resolvedPlan.repoQuery || mode === 'repos') {
-    const sr = await repoService.searchRepos(resolvedPlan.repoQuery || prompt, 6).catch(() => ({ items: [] }));
-    collected.repos = (sr.items || []).map((r) => ({
+    const primaryQ = resolvedPlan.repoQuery || prompt;
+    const sr = await repoService.searchRepos(primaryQ, 15).catch(() => ({ items: [] }));
+    let items = sr.items || [];
+    if (items.length < 6) {
+      const fallbackQ = String(prompt || '')
+        .replace(/[^a-zA-Z0-9\s]/g, ' ')
+        .split(/\s+/)
+        .filter((w) => w.length > 2 && !/^(find|top|open|source|github|repositories|repos|with|stars|and|tech|stack|comparison|for|the)$/i.test(w))
+        .slice(0, 4)
+        .join(' ');
+      if (fallbackQ) {
+        const sr2 = await repoService.searchRepos(fallbackQ, 15).catch(() => ({ items: [] }));
+        const seen = new Set(items.map((r) => r.fullName));
+        for (const r of (sr2.items || [])) {
+          if (!seen.has(r.fullName)) {
+            seen.add(r.fullName);
+            items.push(r);
+          }
+        }
+      }
+    }
+    collected.repos = items.slice(0, 15).map((r) => ({
       fullName: r.fullName,
       url: r.url,
       stars: r.stars,

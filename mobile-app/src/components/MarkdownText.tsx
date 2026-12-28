@@ -1,6 +1,37 @@
 import React from 'react';
-import { Linking, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, Linking, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
+import * as FileSystem from 'expo-file-system/legacy';
+import * as Sharing from 'expo-sharing';
+import { getAuth } from 'firebase/auth';
+import { BACKEND_URL } from '../lib/constants';
+
+async function openOrDownloadLink(url: string, label: string) {
+  if (url.startsWith('/api/files/')) {
+    try {
+      const user = getAuth().currentUser;
+      if (!user) throw new Error('Please sign in to download files.');
+      const token = await user.getIdToken();
+      const safeName = (label || 'download').replace(/[^a-zA-Z0-9._-]/g, '_');
+      const localUri = `${FileSystem.cacheDirectory}${safeName}`;
+      const result = await FileSystem.downloadAsync(`${BACKEND_URL}${url}`, localUri, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (result.status !== 200) {
+        throw new Error(`Download failed (HTTP ${result.status})`);
+      }
+      if (await Sharing.isAvailableAsync()) {
+        await Sharing.shareAsync(result.uri);
+      } else {
+        Alert.alert('Downloaded', `Saved to ${result.uri}`);
+      }
+    } catch (err: any) {
+      Alert.alert('Download Failed', err?.message || 'Could not download file.');
+    }
+    return;
+  }
+  Linking.openURL(url).catch(() => {});
+}
 
 type InlineToken =
   | { kind: 'text'; value: string }
@@ -10,7 +41,7 @@ type InlineToken =
 
 function parseInlineTokens(text: string): InlineToken[] {
   const tokens: InlineToken[] = [];
-  const pattern = /(\[[^\]]+\]\(https?:\/\/[^\s)]+\)|\*\*[^*]+\*\*|`[^`]+`|https?:\/\/[^\s<>()]+)/g;
+  const pattern = /(\[[^\]]+\]\((?:https?:\/\/|\/api\/files\/)[^\s)]+\)|\*\*[^*]+\*\*|`[^`]+`|https?:\/\/[^\s<>()]+)/g;
   let lastIndex = 0;
   let match: RegExpExecArray | null;
 
@@ -64,7 +95,7 @@ function InlineLine({ text, textColor }: { text: string; textColor?: string }) {
             <Text
               key={idx}
               style={styles.link}
-              onPress={() => Linking.openURL(tok.url).catch(() => {})}
+              onPress={() => openOrDownloadLink(tok.url, tok.label)}
             >
               {tok.label}
             </Text>

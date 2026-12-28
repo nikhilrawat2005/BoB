@@ -1290,7 +1290,12 @@ function renderTextContent(text) {
   });
 
   // ── Markdown links [text](url) → clickable <a> — MUST run before plain URL auto-linker
-  html = html.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, (_, linkText, url) => {
+  html = html.replace(/\[([^\]]+)\]\(((?:https?:\/\/|\/api\/files\/)[^)\s]+)\)/g, (_, linkText, url) => {
+    if (url.startsWith('/api/files/')) {
+      const cleanPath = url.replace(/[^a-zA-Z0-9/_-]/g, '');
+      stash.push(`<a href="${cleanPath}" class="md-link md-file-download" style="color:#60a5fa;text-decoration:underline;cursor:pointer;">${linkText}</a>`);
+      return stashToken();
+    }
     // Strip any accidental trailing punctuation from URL
     const cleanUrl = url.replace(/[.,;:!?<>]+$/, '').replace(/<.*$/, '').replace(/\)+$/, (m) => {
       const opens  = (url.match(/\(/g) || []).length;
