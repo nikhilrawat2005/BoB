@@ -196,6 +196,7 @@ async function saveGeneratedFile(userId, buffer, filename, mimeType, metadata = 
     originalName: filename,
     mimeType,
     sizeBytes: buffer.length,
+    ...(buffer.length <= 700 * 1024 ? { inlineBase64: buffer.toString('base64') } : {}),
     generated: true,
     source: metadata.source || 'generated',
     category: metadata.category || 'report',

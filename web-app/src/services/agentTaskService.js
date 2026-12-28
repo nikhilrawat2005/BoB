@@ -720,6 +720,37 @@ Return STRICT JSON:
     };
   }
 
+  const hasRealXlsxData = (spec) =>
+    spec &&
+    Array.isArray(spec.sheets) &&
+    spec.sheets.some((sh) => Array.isArray(sh.rows) && sh.rows.some((r) => (Array.isArray(r) ? r.some((c) => String(c || '').trim() && c !== '...') : r && typeof r === 'object' && Object.keys(r).length > 0)));
+
+  if (!hasRealXlsxData(synthesized.xlsx)) {
+    const fallbackSheets = [];
+    // Parse Markdown table rows from step2_comparison if present
+    const tableLines = String(synthesized.step2_comparison || '')
+      .split('\n')
+      .map((l) => l.trim())
+      .filter((l) => l.includes('|') && !/^\|?[\s:-]+\|/.test(l));
+    if (tableLines.length >= 2) {
+      const splitRow = (line) => line.replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
+      const headers = splitRow(tableLines[0]);
+      const rows = tableLines.slice(1).map(splitRow).filter((r) => r.some(Boolean));
+      if (rows.length > 0) fallbackSheets.push({ name: 'Comparison', headers, rows });
+    }
+    const rawRows = [
+      ...(collected.places || []).map((p) => [p.name, p.address, p.phone || '—', p.email || '—', p.website || '—']),
+      ...(collected.repos || []).map((r) => [r.fullName, r.description, `${r.stars}★`, r.language || '—', r.url]),
+      ...(collected.webPages || []).map((w) => [w.title, w.snippet, (w.phones || []).join(', ') || '—', (w.emails || []).join(', ') || '—', w.url]),
+    ];
+    if (rawRows.length > 0) {
+      fallbackSheets.push({ name: 'Scraped_Data', headers: ['Name / Title', 'Details', 'Metric / Phone', 'Extra / Email', 'URL'], rows: rawRows.slice(0, 60) });
+    }
+    if (fallbackSheets.length > 0) {
+      synthesized.xlsx = { filename: synthesized.xlsx?.filename || `bob-${taskId}.xlsx`, sheets: fallbackSheets };
+    }
+  }
+
   const generatedFiles = [];
   if (synthesized.xlsx && Array.isArray(synthesized.xlsx.sheets) && synthesized.xlsx.sheets.length) {
     try {

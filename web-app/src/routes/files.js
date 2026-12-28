@@ -6,6 +6,7 @@ const { requireAuth } = require('../middleware/auth');
 const fileService = require('../services/fileService');
 const documentGenerator = require('../services/documentGenerator');
 const crawler = require('../services/crawlerService');
+const cloudinary = require('../config/cloudinary');
 
 // Allowed upload extensions (matches the frontend accept list).
 // FIX (#6): 'svg' intentionally removed. SVG files can embed <script> tags /
@@ -201,11 +202,35 @@ async function fetchStoredFileSafely(fileUrl, timeoutMs = 15000) {
   }
 }
 
+async function resolveFileBuffer(file, ext) {
+  if (file.inlineBase64) {
+    return { ok: true, buffer: Buffer.from(file.inlineBase64, 'base64') };
+  }
+  const fetched = await fetchStoredFileSafely(file.url);
+  if (fetched.ok) return fetched;
+
+  // Fallback for Cloudinary PDFs/raw files blocked from direct public URL delivery
+  if (file.publicId) {
+    const resourceTypes = Array.from(new Set([file.resourceType, 'raw', 'image'].filter(Boolean)));
+    for (const rt of resourceTypes) {
+      try {
+        const signedUrl = cloudinary.utils.private_download_url(file.publicId, ext || '', {
+          resource_type: rt,
+          expires_at: Math.floor(Date.now() / 1000) + 300,
+        });
+        const signedRes = await fetchStoredFileSafely(signedUrl);
+        if (signedRes.ok) return signedRes;
+      } catch {}
+    }
+  }
+  return fetched;
+}
+
 // GET /api/files/:id/view  (Streams file with inline disposition so browser renders it natively)
 router.get('/:id/view', requireAuth, async (req, res) => {
   try {
     const file = await fileService.getFile(req.userId, req.params.id);
-    if (!file || !file.url) return res.status(404).send('File not found');
+    if (!file || (!file.url && !file.inlineBase64)) return res.status(404).send('File not found');
 
     const ext = (path.extname(file.originalName || '').slice(1) || '').toLowerCase();
     const forceAttachment = FORCE_ATTACHMENT_EXTS.has(ext);
@@ -214,7 +239,7 @@ router.get('/:id/view', requireAuth, async (req, res) => {
       : (MIME_MAP[ext] || file.mimeType || 'application/octet-stream');
     const disposition = forceAttachment ? 'attachment' : 'inline';
 
-    const fetched = await fetchStoredFileSafely(file.url);
+    const fetched = await resolveFileBuffer(file, ext);
     if (!fetched.ok) {
       console.error(`[files/view] upstream fetch failed for ${req.params.id}: HTTP ${fetched.status}`);
       return res.status(502).send('Stored file is currently unreachable. Please try again.');
@@ -235,7 +260,7 @@ router.get('/:id/view', requireAuth, async (req, res) => {
 router.get('/:id/download', requireAuth, async (req, res) => {
   try {
     const file = await fileService.getFile(req.userId, req.params.id);
-    if (!file || !file.url) return res.status(404).send('File not found');
+    if (!file || (!file.url && !file.inlineBase64)) return res.status(404).send('File not found');
 
     const ext = (path.extname(file.originalName || '').slice(1) || '').toLowerCase();
     const forceAttachment = FORCE_ATTACHMENT_EXTS.has(ext);
@@ -243,7 +268,7 @@ router.get('/:id/download', requireAuth, async (req, res) => {
       ? 'application/octet-stream'
       : (MIME_MAP[ext] || file.mimeType || 'application/octet-stream');
 
-    const fetched = await fetchStoredFileSafely(file.url);
+    const fetched = await resolveFileBuffer(file, ext);
     if (!fetched.ok) {
       console.error(`[files/download] upstream fetch failed for ${req.params.id}: HTTP ${fetched.status}`);
       return res.status(502).send('Stored file is currently unreachable. Please try again.');

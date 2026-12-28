@@ -53,16 +53,34 @@ async function generateXlsx(spec) {
       });
     }
 
-    rows.forEach((r) => ws.addRow(r));
+    const normalizedRows = rows.map((r) => {
+      if (Array.isArray(r)) return r.map((v) => (v == null ? '' : v));
+      if (r && typeof r === 'object') {
+        if (headers.length) {
+          return headers.map((h) => {
+            if (r[h] !== undefined) return r[h];
+            const lowerKey = Object.keys(r).find((k) => k.toLowerCase() === String(h).toLowerCase());
+            return lowerKey ? r[lowerKey] : '';
+          });
+        }
+        return Object.values(r);
+      }
+      return [r == null ? '' : String(r)];
+    });
+
+    normalizedRows.forEach((r) => {
+      const row = ws.addRow(r);
+      row.alignment = { vertical: 'top', horizontal: 'left', wrapText: true };
+    });
 
     // Reasonable auto column width based on content length
     ws.columns.forEach((col, i) => {
       let maxLen = String(headers[i] || '').length;
-      rows.forEach((r) => {
+      normalizedRows.forEach((r) => {
         const val = r[i] == null ? '' : String(r[i]);
         if (val.length > maxLen) maxLen = val.length;
       });
-      col.width = Math.min(Math.max(maxLen + 2, 10), 60);
+      col.width = Math.min(Math.max(maxLen + 2, 12), 55);
     });
 
     if (headers.length && rows.length) {
