@@ -6,7 +6,9 @@ import { clearCache } from './cache';
 export const PENDING_SHARE_URLS_KEY = '@bob_pending_share_urls';
 
 const INSTAGRAM_REEL_REGEX =
-  /https?:\/\/(?:www\.|m\.)?(?:instagram\.com\/(?:reel|reels|p|tv|share(?:\/(?:reel|reels|p|tv))?)\/[A-Za-z0-9_-]+|instagr\.am\/(?:reel|reels|p|tv|share)\/[A-Za-z0-9_-]+)[^\s]*/gi;
+  /https?:\/\/(?:www\.|m\.|l\.)?(?:instagram\.com\/(?:[A-Za-z0-9_.]+\/)?(?:reel|reels|p|tv|share(?:\/(?:reel|reels|p|tv))?)\/[A-Za-z0-9_-]+|instagr\.am\/(?:reel|reels|p|tv|share)\/[A-Za-z0-9_-]+)[^\s]*/gi;
+
+const L_INSTAGRAM_REGEX = /https?:\/\/l\.instagram\.com\/\?[^\s]*/gi;
 
 export function buildShareFingerprint(intent: ShareIntent | null | undefined): string {
   if (!intent) return '';
@@ -20,7 +22,18 @@ export function extractInstagramReelUrls(intent: ShareIntent | null | undefined)
     .join('\n');
   if (!combined.trim()) return [];
 
-  const matches = combined.match(INSTAGRAM_REEL_REGEX) || [];
+  const directMatches = combined.match(INSTAGRAM_REEL_REGEX) || [];
+  const shimMatches = combined.match(L_INSTAGRAM_REGEX) || [];
+  const unwrappedShims: string[] = [];
+  for (const shim of shimMatches) {
+    try {
+      const u = new URL(shim).searchParams.get('u');
+      if (u) unwrappedShims.push(decodeURIComponent(u));
+    } catch {
+      // ignore malformed shim URL
+    }
+  }
+  const matches = [...directMatches, ...unwrappedShims];
   const seen = new Set<string>();
   const cleaned: string[] = [];
 
@@ -29,7 +42,7 @@ export function extractInstagramReelUrls(intent: ShareIntent | null | undefined)
     if (!stripped) continue;
     // Deduplicate by shortcode or share token so webUrl + text duplicates collapse cleanly
     const scMatch = stripped.match(
-      /(?:instagram\.com|instagr\.am)\/(?:share\/(?:reel|reels|p|tv)\/|share\/|reel\/|reels\/|p\/|tv\/)([A-Za-z0-9_-]+)/i
+      /(?:instagram\.com|instagr\.am)\/(?:[A-Za-z0-9_.]+\/)?(?:share\/(?:reel|reels|p|tv)\/|share\/|reel\/|reels\/|p\/|tv\/)([A-Za-z0-9_-]+)/i
     );
     const key = scMatch ? scMatch[1].toLowerCase() : stripped.toLowerCase();
     if (!seen.has(key)) {
@@ -94,6 +107,30 @@ export async function clearPendingShareUrls(): Promise<void> {
   });
 }
 
+export async function removePendingShareUrls(urlsToRemove: string[]): Promise<void> {
+  if (!urlsToRemove.length) return;
+  const removeSet = new Set(urlsToRemove);
+  return enqueueStorageOp(async () => {
+    const raw = await AsyncStorage.getItem(PENDING_SHARE_URLS_KEY).catch(() => null);
+    if (!raw) return;
+    try {
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) {
+        await AsyncStorage.removeItem(PENDING_SHARE_URLS_KEY).catch(() => {});
+        return;
+      }
+      const remaining = parsed.filter((u) => typeof u === 'string' && u.length > 0 && !removeSet.has(u));
+      if (remaining.length === 0) {
+        await AsyncStorage.removeItem(PENDING_SHARE_URLS_KEY).catch(() => {});
+      } else {
+        await AsyncStorage.setItem(PENDING_SHARE_URLS_KEY, JSON.stringify(remaining));
+      }
+    } catch {
+      await AsyncStorage.removeItem(PENDING_SHARE_URLS_KEY).catch(() => {});
+    }
+  });
+}
+
 export type ShareConsumeBanner = {
   tone: 'success' | 'info' | 'error';
   title: string;
@@ -107,7 +144,7 @@ export async function consumePendingShareUrls(): Promise<ShareConsumeBanner | nu
 
   try {
     const res = await ingestReelUrls(urls, false);
-    await clearPendingShareUrls();
+    await removePendingShareUrls(urls);
     clearCache('hq_summary');
 
     const jobs: ReelWebJob[] = Array.isArray(res?.jobs) ? res.jobs : [];

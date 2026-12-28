@@ -1,0 +1,114 @@
+name: Bob Repo Graphify Analyzer
+
+on:
+  workflow_dispatch:
+    inputs:
+      jobId:
+        required: true
+        type: string
+      userId:
+        required: true
+        type: string
+      repoUrl:
+        required: true
+        type: string
+      callbackUrl:
+        required: true
+        type: string
+
+jobs:
+  graphify-repo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Notify backend runner booted
+        if: always()
+        env:
+          CALLBACK_URL: ${{ github.event.inputs.callbackUrl }}
+          WORKER_SECRET: ${{ secrets.REEL_WORKER_SECRET || secrets.TESTER_WORKER_SECRET }}
+          JOB_ID: ${{ github.event.inputs.jobId }}
+          USER_ID: ${{ github.event.inputs.userId }}
+        run: |
+          PAYLOAD=$(jq -n \
+            --arg jobId "$JOB_ID" \
+            --arg userId "$USER_ID" \
+            '{event:"progress",jobId:$jobId,userId:$userId,status:"booting",stepMessage:"Runner booted — cloning repository..."}')
+          curl -sS -X POST "$CALLBACK_URL" \
+            -H "Content-Type: application/json" \
+            -H "x-worker-secret: $WORKER_SECRET" \
+            -d "$PAYLOAD" || true
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Cache pip packages for graphifyy
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-pip-graphifyy
+
+      - name: Install graphifyy
+        run: pip install -q graphifyy
+
+      - name: Clone target repository and run Graphify
+        id: run_graph
+        env:
+          REPO_URL: ${{ github.event.inputs.repoUrl }}
+          CALLBACK_URL: ${{ github.event.inputs.callbackUrl }}
+          WORKER_SECRET: ${{ secrets.REEL_WORKER_SECRET || secrets.TESTER_WORKER_SECRET }}
+          JOB_ID: ${{ github.event.inputs.jobId }}
+          USER_ID: ${{ github.event.inputs.userId }}
+        run: |
+          set +e
+          git clone --depth 1 "$REPO_URL" target_repo
+          CLONE_CODE=$?
+          if [ $CLONE_CODE -ne 0 ]; then
+            ERR_PAYLOAD=$(jq -n \
+              --arg jobId "$JOB_ID" \
+              --arg userId "$USER_ID" \
+              '{event:"error",jobId:$jobId,userId:$userId,status:"error",error:"Failed to clone repository (private or invalid URL)."}')
+            curl -sS -X POST "$CALLBACK_URL" -H "Content-Type: application/json" -H "x-worker-secret: $WORKER_SECRET" -d "$ERR_PAYLOAD" || true
+            exit 1
+          fi
+
+          cd target_repo
+          graphify . > /tmp/graphify.log 2>&1
+          GRAPH_CODE=$?
+
+          REPORT=""
+          if [ -f "graphify-out/GRAPH_REPORT.md" ]; then
+            REPORT=$(head -c 45000 "graphify-out/GRAPH_REPORT.md")
+          elif [ -f "/tmp/graphify.log" ]; then
+            REPORT=$(head -c 10000 "/tmp/graphify.log")
+          fi
+
+          NODES_COUNT=0
+          EDGES_COUNT=0
+          if [ -f "graphify-out/graph.json" ]; then
+            NODES_COUNT=$(jq '(.nodes // []) | length' "graphify-out/graph.json" 2>/dev/null || echo 0)
+            EDGES_COUNT=$(jq '(.edges // .links // []) | length' "graphify-out/graph.json" 2>/dev/null || echo 0)
+          fi
+
+          if [ $GRAPH_CODE -ne 0 ] && [ -z "$REPORT" ]; then
+            ERR_PAYLOAD=$(jq -n \
+              --arg jobId "$JOB_ID" \
+              --arg userId "$USER_ID" \
+              '{event:"error",jobId:$jobId,userId:$userId,status:"error",error:"Graphify failed to build AST graph."}')
+            curl -sS -X POST "$CALLBACK_URL" -H "Content-Type: application/json" -H "x-worker-secret: $WORKER_SECRET" -d "$ERR_PAYLOAD" || true
+            exit 1
+          fi
+
+          DONE_PAYLOAD=$(jq -n \
+            --arg jobId "$JOB_ID" \
+            --arg userId "$USER_ID" \
+            --arg report "$REPORT" \
+            --argjson nodesCount "${NODES_COUNT:-0}" \
+            --argjson edgesCount "${EDGES_COUNT:-0}" \
+            '{event:"done",jobId:$jobId,userId:$userId,status:"done",reportMarkdown:$report,stats:{nodesCount:$nodesCount,edgesCount:$edgesCount}}')
+
+          curl -sS -X POST "$CALLBACK_URL" \
+            -H "Content-Type: application/json" \
+            -H "x-worker-secret: $WORKER_SECRET" \
+            -d "$DONE_PAYLOAD"

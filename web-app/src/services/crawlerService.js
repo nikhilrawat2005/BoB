@@ -2,6 +2,10 @@ const fetch = require('node-fetch');
 const cheerio = require('cheerio');
 const net = require('net');
 const dns = require('dns').promises;
+const { execFile } = require('child_process');
+const { promisify } = require('util');
+
+const execFileAsync = promisify(execFile);
 
 /**
  * Autonomous Web Crawler & Scraper Service
@@ -316,6 +320,41 @@ function inspectArchitecture($, rawHtml) {
   return stack;
 }
 
+async function scrapeWithObscura(targetUrl, timeoutMs = 15000) {
+  const bin = process.env.OBSCURA_BIN || 'obscura';
+  const jsExpr =
+    "JSON.stringify({title:document.title||'',description:(document.querySelector('meta[name=description]')?.content||''),headings:Array.from(document.querySelectorAll('h1,h2,h3')).slice(0,15).map(e=>e.tagName+': '+e.innerText.trim()).filter(Boolean),text:(document.body?.innerText||'').replace(/\\s+/g,' ').trim().slice(0,6000)})";
+
+  try {
+    const { stdout } = await execFileAsync(bin, ['fetch', targetUrl, '--eval', jsExpr], {
+      timeout: timeoutMs,
+      maxBuffer: 2 * 1024 * 1024,
+      windowsHide: true,
+    });
+    const lines = String(stdout || '').trim().split(/\r?\n/).filter(Boolean);
+    const jsonLine = [...lines].reverse().find((l) => l.trim().startsWith('{'));
+    if (!jsonLine) return null;
+    const parsed = JSON.parse(jsonLine);
+    const cleanText = String(parsed.text || '').trim();
+    if (!cleanText && !parsed.title) return null;
+    return {
+      url: targetUrl,
+      title: String(parsed.title || '').trim(),
+      description: String(parsed.description || '').trim(),
+      headings: Array.isArray(parsed.headings) ? parsed.headings : [],
+      jsonLd: [],
+      hiddenData: {},
+      architecture: null,
+      links: [],
+      contentSnippet: cleanText.slice(0, 4500),
+      fullTextLength: cleanText.length,
+      engine: 'obscura',
+    };
+  } catch {
+    return null;
+  }
+}
+
 async function scrapeURL(targetUrl, options = {}) {
   const timeoutMs = typeof options === 'number' ? options : (options.timeoutMs || 8000);
   const wantsArchitecture = typeof options === 'object' && options.inspectArchitecture;
@@ -335,6 +374,8 @@ async function scrapeURL(targetUrl, options = {}) {
     }, timeoutMs);
 
     if (!ok) {
+      const obsFallback = await scrapeWithObscura(targetUrl, Math.max(timeoutMs, 15000));
+      if (obsFallback) return obsFallback;
       throw new Error(`HTTP error ${status}: ${statusText}`);
     }
 
@@ -419,6 +460,16 @@ async function scrapeURL(targetUrl, options = {}) {
       links.push(l);
     }
 
+    const looksLikeJsGate =
+      cleanText.length < 220 ||
+      /enable javascript|you need to enable javascript|just a moment\.\.\./i.test(cleanText.slice(0, 400));
+    if (looksLikeJsGate) {
+      const obsFallback = await scrapeWithObscura(targetUrl, Math.max(timeoutMs, 15000));
+      if (obsFallback && (obsFallback.fullTextLength > cleanText.length || obsFallback.title)) {
+        return obsFallback;
+      }
+    }
+
     return {
       url: targetUrl,
       title,
@@ -432,6 +483,8 @@ async function scrapeURL(targetUrl, options = {}) {
       fullTextLength: cleanText.length,
     };
   } catch (err) {
+    const obsFallback = await scrapeWithObscura(targetUrl, 15000).catch(() => null);
+    if (obsFallback) return obsFallback;
     console.error(`scrapeURL error for ${targetUrl}:`, err.message);
     throw err;
   }
@@ -542,6 +595,7 @@ async function scrapeAll(urls, { maxSnippets = 4000 } = {}) {
 
 module.exports = {
   scrapeURL,
+  scrapeWithObscura,
   deepCrawl,
   scrapeAll,
   extractEventMeta,

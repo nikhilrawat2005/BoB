@@ -4,7 +4,7 @@
 
 ### Distributed Personal AI OS, Multi-Client Engineering Workstation & Autonomous Pipeline Monorepo
 
-**1 Shared Backend • 3 Native/Web Clients (Web, Mobile, Desktop) • 10 Ephemeral 16 GB Cloud Workers**
+**1 Shared Backend • 3 Native/Web Clients (Web, Mobile, Desktop) • 11 Ephemeral 16 GB Cloud Workers**
 
 [![Node.js](https://img.shields.io/badge/Node.js-18%2B-339933?logo=node.js&logoColor=white)](web-app/package.json)
 [![Express](https://img.shields.io/badge/Express-4.19-000000?logo=express&logoColor=white)](web-app/src/server.js)
@@ -23,7 +23,7 @@
 
 | Engineering Pillar | Problem Solved | Implementation |
 |---|---|---|
-| **Serverless-to-Runner Offloading** | Bypassed Vercel's 60s execution cap for scraping, 4K FFmpeg rendering & Playwright QA | Dispatches 16 GB GitHub Actions runners via `workflow_dispatch` with `crypto.timingSafeEqual` SHA-256 callback webhooks |
+| **Serverless-to-Runner Offloading** | Bypassed Vercel's 60s execution cap for scraping, 4K FFmpeg rendering & AST repo graphing | Dispatches 16 GB GitHub Actions runners (`Obscura` ~30 MB browser, `Agent Reach`, `Graphify` AST, Playwright) via `workflow_dispatch` + `crypto.timingSafeEqual` webhooks |
 | **3-Block LLM & Quota Resilience** | Eliminated single-key rate limits & vision/context mismatches across workflows | Dual OpenRouter queues + 30-key Gemini burst pool with capability-aware `resolveModel()` failover |
 | **Cross-Platform Sync (3 Clients)** | Unified state across Web, Android/iOS (`expo-updates` OTA + Share-Intent), and Windows Electron | Single `SHARED_ADMIN_ID` backend, sandboxed Electron IPC (`contextIsolation`, `sandbox: true`), and local `agy` / Ollama / Docker bridges |
 | **Autonomous Teamwork & Security** | Replaced manual multi-prompt research and ad-hoc site checks with repeatable pipelines | `/dump` turn-by-turn brain-dump splitter + RDAP/Wayback/SEO-GEO auditor + `.xlsx`/`.pdf` File Vault delivery + Desktop PentAGI Docker Lab |
@@ -176,7 +176,7 @@ Each client exposes only the workflows suited to its form factor, while `web-app
 | **Reel Knowledge Web** *(IG Reels, Repos & Websites → 2-Level Map)* | Automate HQ (2-level map + used-reel purge counters) | Native `expo-share-intent` + Cosmic Map | Excluded by design | `/api/reel-web` | `reel-ingest` |
 | **Resume Audit & 1-Page ATS Builder** | — *(API-backed)* | Resume Screen + Audit View | — | `/api/resume` | — |
 | **SEO & Keyword Diagnostics** | — *(API-backed)* | — *(removed from Mobile HQ)* | SEO Diagnostics + CSV + AGY fix | `/api/seo`, `/api/keywords` | `keyword-rankings`, `task-pump` |
-| **Builder & Architecture Planning** | — *(API-backed)* | Builder Screen | Builder & Plan (local + cloud) | `/api/builder` | `task-pump` |
+| **Builder & Architecture Planning** | — *(API-backed)* | Builder Screen | Builder & Plan (local `frontend-taste-stack`, LootDrop validation, Test-Ready QA + `agy` bridge) | `/api/builder`, `/api/research/repo-graph` | `task-pump`, `repo-graph` |
 | **3-Mode Taste-Builder & Cybersecurity Lab** | — *(moved to Desktop)* | — | Local/URL Website Tester + Exposure/Google Dork + PentAGI Docker Lab + 3-Mode Builder | — | Local CLI + Docker |
 | **Local Ollama + VS Code (`Roo Code`)** | — | — | Ollama Studio tab + VS Code Roo Code bridge | — | Local Ollama |
 | **Launch Video (`/brag`) Studio** | — *(API-backed)* | — | YouTube & `/brag` Studio | `/api/brag` | `brag-video` |
@@ -191,12 +191,13 @@ bob-and-builder/
 ├── README.md                           # Monorepo architecture & full documentation (this file)
 ├── .gitignore                          # Excludes node_modules, .env, service accounts, cookies, local builds
 │
-├── .github/workflows/                  # 10 GitHub Actions cron pumps & 16 GB ephemeral compute runners
-│   ├── agent-task.yml                  # workflow_dispatch -> /dump & /task autonomous scraper + RDAP/Wayback/SEO-GEO worker
+├── .github/workflows/                  # 11 GitHub Actions cron pumps & 16 GB ephemeral compute runners
+│   ├── agent-task.yml                  # workflow_dispatch -> /dump & /task scraper (Obscura + Agent Reach + RDAP/Wayback/SEO-GEO)
 │   ├── brag-video.yml                  # workflow_dispatch -> Hyperframes /brag launch video renderer
 │   ├── daily-clipper.yml               # Daily cron (20:30 UTC) -> trending Shorts batch + audit
 │   ├── keyword-rankings.yml            # Daily cron (05:30 UTC) -> GSC/SerpAPI keyword rank refresh
 │   ├── reel-ingest.yml                 # workflow_dispatch -> ephemeral Instagram Reel extractor
+│   ├── repo-graph.yml                  # workflow_dispatch -> 16 GB Graphify AST knowledge-graph analyzer
 │   ├── studio-loop.yml                 # Recurring cron -> autonomous YouTube Studio Loop ticks
 │   ├── task-pump.yml                   # Periodic cron -> Builder tasks & SEO re-audits
 │   ├── tick.yml                        # Periodic cron -> Scheduler reminders & proactive checks

@@ -1,10 +1,40 @@
 const express = require('express');
+const crypto = require('crypto');
 const router = express.Router();
 const { requireAuth } = require('../middleware/auth');
 const crawler = require('../services/crawlerService');
 const { callLLM, strongModelName } = require('../services/llmService');
 const memory = require('../services/memoryService');
 const repo = require('../services/repoService');
+const repoGraph = require('../services/repoGraphService');
+
+const ALLOWED_WORKER_SECRETS = [
+  process.env.REEL_WORKER_SECRET,
+  process.env.TESTER_WORKER_SECRET,
+]
+  .map((s) => String(s || '').trim())
+  .filter(Boolean);
+
+function isValidWorkerSecret(incoming) {
+  const token = String(incoming || '').trim();
+  if (!token || !ALLOWED_WORKER_SECRETS.length) return false;
+  const tokenDigest = crypto.createHash('sha256').update(token).digest();
+  let matched = false;
+  for (const secret of ALLOWED_WORKER_SECRETS) {
+    const secretDigest = crypto.createHash('sha256').update(secret).digest();
+    if (crypto.timingSafeEqual(tokenDigest, secretDigest)) matched = true;
+  }
+  return matched;
+}
+
+function getRequestBaseUrl(req) {
+  if (process.env.PUBLIC_BOB_BASE_URL) {
+    return process.env.PUBLIC_BOB_BASE_URL.replace(/\/$/, '');
+  }
+  const proto = req.headers['x-forwarded-proto'] || req.protocol || 'http';
+  const host = req.headers['x-forwarded-host'] || req.get('host');
+  return `${proto}://${host}`;
+}
 
 // POST /api/research/crawl  { url }  - Crawl & analyze any website URL
 router.post('/crawl', requireAuth, async (req, res) => {
@@ -101,6 +131,57 @@ router.post('/github', requireAuth, async (req, res) => {
     res.json({ profile, repos: repoList.repos, repoCount: repoList.count });
   } catch (err) {
     res.status(500).json({ error: 'GitHub profile fetch failed', details: err.message });
+  }
+});
+
+// POST /api/research/repo-graph/webhook  (GitHub Actions Graphify callback)
+router.post('/repo-graph/webhook', async (req, res) => {
+  try {
+    if (!ALLOWED_WORKER_SECRETS.length) {
+      return res.status(503).json({ error: 'Worker webhook secret not configured' });
+    }
+    if (!isValidWorkerSecret(req.headers['x-worker-secret'])) {
+      return res.status(401).json({ error: 'Unauthorized: invalid worker secret' });
+    }
+    const result = await repoGraph.handleRepoGraphWebhook(req.body);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/research/repo-graph  { repoUrl }  - Dispatch 16 GB Graphify runner
+router.post('/repo-graph', requireAuth, async (req, res) => {
+  const repoUrl = req.body?.repoUrl || req.body?.repo || req.body?.url;
+  if (!repoUrl || typeof repoUrl !== 'string') {
+    return res.status(400).json({ error: 'repoUrl is required' });
+  }
+  try {
+    const job = await repoGraph.dispatchRepoGraphJob(req.userId, repoUrl, getRequestBaseUrl(req));
+    res.status(202).json({ job });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// GET /api/research/repo-graph  - List completed/running Graphify repo analyses
+router.get('/repo-graph', requireAuth, async (req, res) => {
+  try {
+    const jobs = await repoGraph.listRepoGraphs(req.userId, 20);
+    res.json({ jobs });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET /api/research/repo-graph/:jobId
+router.get('/repo-graph/:jobId', requireAuth, async (req, res) => {
+  try {
+    const job = await repoGraph.getRepoGraph(req.userId, req.params.jobId);
+    if (!job) return res.status(404).json({ error: 'Repo graph job not found' });
+    res.json({ job });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
   }
 });
 

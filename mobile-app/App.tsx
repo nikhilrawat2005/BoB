@@ -162,7 +162,7 @@ function AppShell() {
   const lastFingerprintRef = useRef('');
   const consumingRef = useRef(false);
 
-  const { hasShareIntent, shareIntent, resetShareIntent } = useShareIntentContext();
+  const { hasShareIntent, shareIntent, resetShareIntent, error: shareIntentError } = useShareIntentContext();
 
   const initialize = useCallback(() => {
     setReady(false);
@@ -241,11 +241,26 @@ function AppShell() {
       });
   }, [hasShareIntent, shareIntent, resetShareIntent]);
 
+  useEffect(() => {
+    if (!shareIntentError) return;
+    setShareBanner({
+      tone: 'error',
+      title: 'Could not read shared Reel',
+      subtitle: String(shareIntentError),
+      urls: [],
+    });
+  }, [shareIntentError]);
+
   const navigateToReelWebSafely = useCallback(
-    (params: Record<string, unknown>) => {
+    (params: Record<string, unknown>, retryCount = 0) => {
       if (!user || !navigationRef.isReady()) return;
       const rootState = navigationRef.getRootState();
-      if (!rootState?.routeNames?.includes('ReelWeb')) return;
+      if (!rootState?.routeNames?.includes('ReelWeb')) {
+        if (retryCount < 5) {
+          setTimeout(() => navigateToReelWebSafely(params, retryCount + 1), 150);
+        }
+        return;
+      }
       navigationRef.navigate('ReelWeb', params);
     },
     [user]
@@ -277,6 +292,10 @@ function AppShell() {
       }
     } finally {
       consumingRef.current = false;
+      const morePending = await getPendingShareUrls().catch(() => []);
+      if (morePending.length > 0) {
+        setPendingSignal((n) => n + 1);
+      }
     }
   }, [ready, user, navReady, navigateToReelWebSafely]);
 
@@ -284,14 +303,14 @@ function AppShell() {
     drainPendingShares();
   }, [drainPendingShares, pendingSignal]);
 
-  // Auto-hide non-error confirmation toasts once consumed
+  // Auto-hide non-error confirmation toasts once consumed (keep visible while awaiting sign-in)
   useEffect(() => {
-    if (!shareBanner || shareBanner.tone === 'error') return;
+    if (!shareBanner || shareBanner.tone === 'error' || !user) return;
     const t = setTimeout(() => {
       setShareBanner((curr) => (curr === shareBanner ? null : curr));
     }, 5000);
     return () => clearTimeout(t);
-  }, [shareBanner]);
+  }, [shareBanner, user]);
 
   if (!ready) {
     return (

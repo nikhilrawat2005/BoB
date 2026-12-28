@@ -436,6 +436,51 @@ Return JSON:
 /**
  * Scrape all sources for a task (no LLM or Cloudinary keys required; runs cleanly in GitHub Actions).
  */
+const { execFile } = require('child_process');
+const { promisify } = require('util');
+
+const execFileAsync = promisify(execFile);
+
+async function fetchWithAgentReach(url, timeoutMs = 18000) {
+  const cleanUrl = String(url || '').trim();
+  if (!cleanUrl) return null;
+  let channel = null;
+  if (/(?:youtube\.com\/watch|youtu\.be\/|youtube\.com\/shorts\/)/i.test(cleanUrl)) {
+    channel = 'youtube';
+  } else if (/(?:\/rss(?:\.xml)?|\/feed(?:\.xml)?|atom\.xml|\.rss)(?:$|\?)/i.test(cleanUrl)) {
+    channel = 'rss';
+  }
+  if (!channel) return null;
+
+  const bin = process.env.AGENT_REACH_BIN || 'agent-reach';
+  try {
+    const args = ['get', channel, cleanUrl, '--limit', '5', '--json'];
+    const { stdout } = await execFileAsync(bin, args, {
+      timeout: timeoutMs,
+      maxBuffer: 2 * 1024 * 1024,
+      windowsHide: true,
+    });
+    const parsed = JSON.parse(String(stdout || '{}'));
+    const items = Array.isArray(parsed.items) ? parsed.items : [];
+    if (!items.length) return null;
+    const combined = items
+      .map((it) => `${it.title || ''}: ${it.text || ''}`.trim())
+      .filter(Boolean)
+      .join('\n')
+      .slice(0, 1200);
+    return {
+      title: items[0].title || `${channel.toUpperCase()}: ${cleanUrl}`,
+      url: cleanUrl,
+      snippet: combined,
+      phones: [],
+      emails: [],
+      engine: 'agent-reach',
+    };
+  } catch {
+    return null;
+  }
+}
+
 async function scrapeCollectedData(prompt, mode, plan = null) {
   const resolvedPlan = plan || {
     title: prompt.slice(0, 50),
@@ -532,6 +577,22 @@ async function scrapeCollectedData(prompt, mode, plan = null) {
       };
     }),
   );
+
+  const promptUrls = String(prompt || '').match(/https?:\/\/[^\s"'<>]+/gi) || [];
+  const agentReachCandidates = Array.from(
+    new Set([
+      ...promptUrls,
+      ...targetUrls,
+      ...searchHits.map((h) => h.url).filter(Boolean),
+    ])
+  ).filter((u) => /(?:youtube\.com\/watch|youtu\.be\/|youtube\.com\/shorts\/|\/rss|\/feed|\.rss|atom\.xml)/i.test(u)).slice(0, 4);
+
+  if (agentReachCandidates.length > 0) {
+    const arResults = await Promise.allSettled(agentReachCandidates.map((u) => fetchWithAgentReach(u)));
+    for (const ar of arResults) {
+      if (ar.status === 'fulfilled' && ar.value) collected.webPages.push(ar.value);
+    }
+  }
 
   for (const cr of crawlResults) {
     if (cr.status === 'fulfilled' && cr.value) collected.webPages.push(cr.value);

@@ -64,6 +64,16 @@ const FLOW_PRESETS = [
     label: 'Anti-Slop Visual Polish',
     prompt: 'Apply frontend-taste-stack rules: remove AI-purple/neon defaults, unify icon family, enforce 1px hairline borders, prefers-reduced-motion, and clean typography hierarchy.',
   },
+  {
+    id: 'lootdrop-validate',
+    label: 'LootDrop Idea Validation',
+    prompt: 'Before building this SaaS/product idea, inspect failed competitors and startup autopsies (loot-drop.io patterns: distribution, retention, pricing, competition moat). List top 5 failure risks and how our MVP architecture avoids them.',
+  },
+  {
+    id: 'test-ready-check',
+    label: 'Make Project Test-Ready (Full QA)',
+    prompt: 'Run typecheck, build, and API/UI smoke checks across the workspace. Fix any failing tests, broken imports, or runtime errors, and report exact verified pass/fail results.',
+  },
 ];
 
 export const BuilderPlannerPage: React.FC<BuilderPlannerPageProps> = ({

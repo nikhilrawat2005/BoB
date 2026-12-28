@@ -26,6 +26,20 @@ jobs:
         with:
           node-version: '20'
 
+      - name: Setup Python 3.12 (for Agent Reach)
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Obscura & Agent Reach (headless browser + YouTube/RSS reader)
+        run: |
+          curl -fsSL https://github.com/h4ckf0r0day/obscura/releases/latest/download/obscura-x86_64-linux.tar.gz -o /tmp/obscura.tar.gz
+          sudo tar xzf /tmp/obscura.tar.gz -C /usr/local/bin
+          rm -f /tmp/obscura.tar.gz
+          pip install -q agent-reach yt-dlp
+          agent-reach install rss || true
+          agent-reach install youtube || true
+
       - name: Install web-app dependencies
         working-directory: web-app
         run: npm ci --omit=dev
