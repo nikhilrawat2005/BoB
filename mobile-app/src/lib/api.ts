@@ -430,20 +430,20 @@ export type SeoSite = {
 
 // Session types that live in their own isolated workspace screens and must
 // never leak into the main chat list. Mirrors the web app's renderSessions().
-const ISOLATED_SESSION_TYPES = ['hackathon', 'stalker'];
+const ISOLATED_SESSION_TYPES = ['hackathon', 'stalker', 'seo'];
 
 // Legacy sessions predate the `type` field, so titles are also checked for the
-// workspace emoji prefixes the web app uses (hackathons, stalker).
-const ISOLATED_TITLE_PREFIXES = ['', '', ''];
+// workspace emoji prefixes the web app uses (hackathons, stalker, seo).
+const ISOLATED_TITLE_PREFIXES = ['🏆', '🕵️', '🔎', '🔍'];
 
 /**
- * True when a session belongs to an isolated workspace (Hackathons, Stalker)
+ * True when a session belongs to an isolated workspace (Hackathons, Stalker, SEO)
  * rather than the main Bob / Builder chat list.
  */
 export function isIsolatedSession(s: Session): boolean {
   if (s.type && ISOLATED_SESSION_TYPES.includes(s.type)) return true;
   const title = (s.title || '').trimStart();
-  return ISOLATED_TITLE_PREFIXES.some((prefix) => title.startsWith(prefix));
+  return ISOLATED_TITLE_PREFIXES.some((prefix) => Boolean(prefix) && title.startsWith(prefix));
 }
 
 /**

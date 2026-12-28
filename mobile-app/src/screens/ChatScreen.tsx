@@ -101,15 +101,29 @@ export default function ChatScreen({ route, navigation }: any) {
   }, [sessionId, persona]);
 
   const [activeQueueText, setActiveQueueText] = useState<string | null>(null);
+  const [sessionTasks, setSessionTasks] = useState<any[]>([]);
   const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const pollQueue = useCallback(async () => {
     try {
       const tasks = await listAgentTasks();
+      const nowMs = Date.now();
+      const relevant = tasks.filter((t) => {
+        const matches = t.sessionId === sessionId || t.deliveredSessionId === sessionId;
+        if (!matches) return false;
+        if (['queued', 'running', 'waiting_turn'].includes(t.status)) return true;
+        const updatedMs = Date.parse(t.updatedAt || t.finishedAt || t.createdAt || '') || 0;
+        return nowMs - updatedMs < 10 * 60 * 1000;
+      });
+      setSessionTasks(relevant.slice(0, 4));
+
       const active = tasks.filter((t) => ['queued', 'running', 'waiting_turn'].includes(t.status));
       if (active.length > 0) {
         const current = active.find((t) => t.status === 'running') || active[0];
         setActiveQueueText(`Queue: ${active.length} active (${current.title || current.mode})`);
+        if (!pollTimerRef.current) {
+          pollTimerRef.current = setInterval(pollQueue, 5000);
+        }
       } else {
         setActiveQueueText(null);
         if (pollTimerRef.current) {
@@ -119,7 +133,7 @@ export default function ChatScreen({ route, navigation }: any) {
         }
       }
     } catch {}
-  }, [load]);
+  }, [load, sessionId]);
 
   useEffect(() => {
     return () => {
@@ -285,6 +299,59 @@ export default function ChatScreen({ route, navigation }: any) {
           },
         ]}
       >
+        {sessionTasks.length > 0 && (
+          <View style={styles.taskProgressBox}>
+            {sessionTasks.map((t, idx) => {
+              const pct =
+                typeof t.progress === 'number'
+                  ? Math.max(0, Math.min(100, t.progress))
+                  : t.status === 'done' || t.status === 'error'
+                  ? 100
+                  : t.status === 'running'
+                  ? 45
+                  : t.status === 'queued'
+                  ? 15
+                  : 5;
+              const statusLabel =
+                t.status === 'done'
+                  ? 'Done'
+                  : t.status === 'error'
+                  ? 'Failed'
+                  : t.status === 'running'
+                  ? 'Running'
+                  : t.status === 'waiting_turn'
+                  ? 'Waiting Turn'
+                  : 'Queued';
+              return (
+                <View key={t.taskId || t.id || idx} style={styles.taskProgressItem}>
+                  <View style={styles.taskProgressHeader}>
+                    <Text style={styles.taskProgressTitle} numberOfLines={1}>
+                      {t.sessionTitle || t.title || 'Autonomous Task'}
+                    </Text>
+                    <Text style={styles.taskProgressPct}>
+                      {statusLabel} · {pct}%
+                    </Text>
+                  </View>
+                  <View style={styles.taskProgressTrack}>
+                    <View
+                      style={[
+                        styles.taskProgressFill,
+                        { width: `${pct}%` },
+                        t.status === 'done' && { backgroundColor: '#10b981' },
+                        t.status === 'error' && { backgroundColor: '#ef4444' },
+                      ]}
+                    />
+                  </View>
+                  {t.stepMessage ? (
+                    <Text style={styles.taskProgressStep} numberOfLines={2}>
+                      {t.stepMessage}
+                    </Text>
+                  ) : null}
+                </View>
+              );
+            })}
+          </View>
+        )}
         {persona === 'bob' && (
           <View style={styles.quickSlashRow}>
             <TouchableOpacity
@@ -584,4 +651,20 @@ const styles = StyleSheet.create({
   modelOptionLabel: { fontSize: 13, fontWeight: '700', color: '#f3f4f6', marginBottom: 2 },
   modelOptionDesc: { fontSize: 11, color: '#71717a' },
   checkmark: { color: '#93b4fa', fontSize: 16, fontWeight: '900' },
+  taskProgressBox: {
+    backgroundColor: '#111827',
+    borderWidth: 1,
+    borderColor: 'rgba(79, 125, 243, 0.35)',
+    borderRadius: 12,
+    padding: 10,
+    marginBottom: 8,
+    gap: 8,
+  },
+  taskProgressItem: { gap: 4 },
+  taskProgressHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  taskProgressTitle: { flex: 1, color: '#f3f4f6', fontSize: 12, fontWeight: '700' },
+  taskProgressPct: { color: '#93c5fd', fontSize: 11, fontWeight: '600' },
+  taskProgressTrack: { height: 5, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.1)', overflow: 'hidden' },
+  taskProgressFill: { height: '100%', borderRadius: 999, backgroundColor: '#4f7df3' },
+  taskProgressStep: { color: '#9ca3af', fontSize: 11, lineHeight: 15 },
 });

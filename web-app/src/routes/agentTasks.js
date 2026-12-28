@@ -55,6 +55,7 @@ router.post('/webhook', async (req, res) => {
     if (event === 'pull') {
       await ref.update({
         status: 'running',
+        progress: 35,
         stepMessage: 'Worker booted — planning multi-tool scraping...',
         updatedAt: new Date().toISOString(),
       });
@@ -73,6 +74,7 @@ router.post('/webhook', async (req, res) => {
     if (event === 'error') {
       await ref.update({
         status: 'error',
+        progress: 100,
         error: String(error || 'Worker failed'),
         stepMessage: `Failed: ${error || 'Worker failed'}`,
         updatedAt: new Date().toISOString(),

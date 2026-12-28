@@ -37,15 +37,18 @@ export default function SessionsScreen({ navigation }: any) {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const user = getAuth().currentUser;
 
   const load = useCallback(async () => {
     try {
+      setLoadError(null);
       const data = await listSessions('bob');
       setSessions(data);
     } catch (e: any) {
       console.error('[SessionsScreen] Load error:', e);
+      setLoadError(e?.message || 'Failed to load chat threads');
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -197,12 +200,21 @@ export default function SessionsScreen({ navigation }: any) {
         ]}
         ListEmptyComponent={
           <View style={styles.emptyWrap}>
-            <Text style={styles.empty}>
-              {search ? 'No matching threads found' : 'No active chat threads'}
-            </Text>
-            <Text style={styles.emptySub}>
-              Tap + New Thread below to interact with Bob
-            </Text>
+            {loadError ? (
+              <>
+                <Text style={styles.empty}>Could not load threads</Text>
+                <Text style={styles.emptySub}>{loadError}</Text>
+              </>
+            ) : (
+              <>
+                <Text style={styles.empty}>
+                  {search ? 'No matching threads found' : 'No active chat threads'}
+                </Text>
+                <Text style={styles.emptySub}>
+                  Tap + New Thread below to interact with Bob
+                </Text>
+              </>
+            )}
           </View>
         }
         renderItem={({ item }) => (

@@ -531,7 +531,7 @@ async function finalizeScrapedTask(userId, taskId, { plan, collected }) {
   if (!snap.exists) throw new Error('Agent task not found');
   const task = snap.data();
 
-  await ref.update({ stepMessage: 'Synthesizing findings & generating Excel + PDF...', updatedAt: new Date().toISOString() });
+  await ref.update({ progress: 75, stepMessage: 'Synthesizing findings & generating Excel + PDF...', updatedAt: new Date().toISOString() });
 
   const synthPrompt = `You are Bob's 3-Stage Autonomous Strategy Team (Planner + Technical Researcher + Solution Creator).
 Synthesize the REAL scraped data below into a deep, consultant-grade plan (never invent phone numbers, emails, domain ages, or URLs not present in the scraped data!).
@@ -662,8 +662,8 @@ Return STRICT JSON:
   const step3Body = `${synthesized.step3_roadmap || ''}${fileLinksMd}`.trim();
   const title = synthesized.title || task.title || plan?.title || 'Autonomous Research Report';
 
-  let targetSessionId = task.sessionId || null;
-  if (task.deliverToNewSession) {
+  let targetSessionId = task.deliveredSessionId || task.sessionId || null;
+  if (task.deliverToNewSession && !task.deliveredSessionId) {
     const createdSession = await memory.createSession(
       userId,
       task.sessionTitle || `📌 ${title.slice(0, 42)}`,
@@ -707,6 +707,7 @@ Return STRICT JSON:
 
   await ref.update({
     status: 'done',
+    progress: 100,
     title,
     deliveredSessionId: targetSessionId,
     stepMessage: 'Completed — step-by-step output + Excel/PDF saved to File Vault and posted to chat.',
@@ -735,18 +736,20 @@ async function executeBeastTask(userId, taskId) {
 
   await ref.update({
     status: 'running',
+    progress: 35,
     stepMessage: 'Planning multi-tool search & scraping...',
     updatedAt: new Date().toISOString(),
   });
 
   try {
     const plan = await planBeastSearch(task.prompt, task.mode);
-    await ref.update({ stepMessage: 'Scraping local places, web contacts & repos...', updatedAt: new Date().toISOString() });
+    await ref.update({ progress: 55, stepMessage: 'Scraping local places, web contacts & repos...', updatedAt: new Date().toISOString() });
     const { collected } = await scrapeCollectedData(task.prompt, task.mode, plan);
     return await finalizeScrapedTask(userId, taskId, { plan, collected });
   } catch (err) {
     await ref.update({
       status: 'error',
+      progress: 100,
       error: err.message,
       stepMessage: `Failed: ${err.message}`,
       updatedAt: new Date().toISOString(),
@@ -797,6 +800,7 @@ async function enqueueBeastTask(userId, { prompt, sessionId, mode, baseUrl }) {
     prompt: String(prompt || '').trim(),
     mode: mode || 'research',
     status: 'queued',
+    progress: 15,
     stepMessage: 'Task noted — dispatching autonomous scraper & report worker...',
     callbackUrl,
     createdAt: now,
@@ -833,6 +837,7 @@ async function dispatchNextWaitingTaskInBatch(userId, batchId) {
   const nextTask = waiting[0];
   await taskCol(userId).doc(nextTask.taskId).update({
     status: 'queued',
+    progress: 20,
     stepMessage: 'Turn started — dispatching autonomous worker...',
     updatedAt: new Date().toISOString(),
   });
@@ -866,12 +871,25 @@ async function enqueueBrainDumpBatch(userId, { tasks, sourceSessionId, baseUrl }
   for (let i = 0; i < tasks.length; i++) {
     const t = tasks[i];
     const taskId = `at_${Date.now()}_${i}_${crypto.randomBytes(2).toString('hex')}`;
+    const sessionTitle = t.sessionTitle || `📌 ${t.title}`;
+    let dedicatedSessionId = null;
+    try {
+      const createdSession = await memory.createSession(userId, sessionTitle, 'chat');
+      dedicatedSessionId = createdSession?.id || null;
+      if (dedicatedSessionId) {
+        await memory.addMessage(userId, dedicatedSessionId, 'user', t.prompt);
+      }
+    } catch (sessErr) {
+      console.warn('[agentTask] Could not pre-create dedicated session:', sessErr.message);
+    }
+
     const record = {
       taskId,
       userId,
       sessionId: sourceSessionId || null,
       deliverToNewSession: true,
-      sessionTitle: t.sessionTitle || `📌 ${t.title}`,
+      deliveredSessionId: dedicatedSessionId,
+      sessionTitle,
       title: t.title,
       category: t.category || 'General',
       batchId,
@@ -880,6 +898,7 @@ async function enqueueBrainDumpBatch(userId, { tasks, sourceSessionId, baseUrl }
       prompt: t.prompt,
       mode: t.mode || 'research',
       status: i === 0 ? 'queued' : 'waiting_turn',
+      progress: i === 0 ? 15 : 5,
       stepMessage: i === 0 ? 'Turn 1 started — dispatching worker...' : `Waiting turn (${i + 1}/${tasks.length})...`,
       callbackUrl,
       createdAt: now,

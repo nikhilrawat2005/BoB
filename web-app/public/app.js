@@ -473,6 +473,7 @@ async function selectSession(session) {
 
   clearMessages();
   await loadMessages(session.id);
+  pollAgentQueueStatus().catch(() => {});
 }
 
 async function fetchProactiveGreeting() {
@@ -1700,26 +1701,105 @@ document.querySelectorAll('.quick-slash-chip[data-slash]').forEach((btn) => {
 });
 
 let agentQueueTimer = null;
+let lastCompletedTaskKey = '';
+
+function getTaskProgressPct(t) {
+  if (typeof t.progress === 'number') return Math.max(0, Math.min(100, t.progress));
+  if (t.status === 'done' || t.status === 'error') return 100;
+  if (t.status === 'running') return 45;
+  if (t.status === 'queued') return 15;
+  if (t.status === 'waiting_turn') return 5;
+  return 0;
+}
+
+function renderChatTaskProgress(tasks) {
+  const box = document.getElementById('chat-task-progress');
+  if (!box) return;
+  const sid = currentSession?.id;
+  if (!sid) {
+    box.classList.add('hidden');
+    box.innerHTML = '';
+    return;
+  }
+
+  const nowMs = Date.now();
+  const relevant = (tasks || []).filter((t) => {
+    const matchesSession = t.sessionId === sid || t.deliveredSessionId === sid;
+    if (!matchesSession) return false;
+    if (['queued', 'running', 'waiting_turn'].includes(t.status)) return true;
+    // Show recently finished tasks (last 10 mins) so user sees completion output
+    const updatedMs = Date.parse(t.updatedAt || t.finishedAt || t.createdAt || '') || 0;
+    return nowMs - updatedMs < 10 * 60 * 1000;
+  });
+
+  if (!relevant.length) {
+    box.classList.add('hidden');
+    box.innerHTML = '';
+    return;
+  }
+
+  box.classList.remove('hidden');
+  box.innerHTML = relevant.slice(0, 5).map((t) => {
+    const pct = getTaskProgressPct(t);
+    const statusLabel =
+      t.status === 'done' ? 'Done' :
+      t.status === 'error' ? 'Failed' :
+      t.status === 'running' ? 'Running' :
+      t.status === 'waiting_turn' ? 'Waiting Turn' : 'Queued';
+    const fillClass = t.status === 'done' ? 'done' : t.status === 'error' ? 'error' : '';
+    const openBtn = t.deliveredSessionId && t.deliveredSessionId !== sid
+      ? `<button type="button" class="ctp-open-btn" data-sid="${escHtml(t.deliveredSessionId)}" data-title="${escHtml(t.sessionTitle || t.title || 'Task Chat')}">Open Chat</button>`
+      : '';
+    return `
+      <div class="ctp-item">
+        <div class="ctp-row">
+          <span class="ctp-title">${escHtml(t.sessionTitle || t.title || 'Autonomous Task')}</span>
+          <span class="ctp-meta">${statusLabel} · ${pct}% ${openBtn}</span>
+        </div>
+        <div class="ctp-bar-track"><div class="ctp-bar-fill ${fillClass}" style="width:${pct}%"></div></div>
+        <div class="ctp-step">${escHtml(t.stepMessage || 'Working...')}</div>
+      </div>
+    `;
+  }).join('');
+
+  box.querySelectorAll('.ctp-open-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      selectSession({ id: btn.dataset.sid, title: btn.dataset.title });
+    });
+  });
+}
+
 async function pollAgentQueueStatus() {
   const pill = document.getElementById('agent-queue-pill');
-  if (!pill) return;
   try {
     const data = await apiFetch('/api/agent-tasks');
     const tasks = data.tasks || [];
+    renderChatTaskProgress(tasks);
+
     const active = tasks.filter((t) => ['queued', 'running', 'waiting_turn'].includes(t.status));
+    const doneKey = tasks.filter((t) => t.status === 'done').map((t) => `${t.taskId}:${t.updatedAt}`).slice(0, 5).join('|');
+    if (doneKey && lastCompletedTaskKey && doneKey !== lastCompletedTaskKey) {
+      await loadSessions();
+      if (currentSession?.id) await loadMessages(currentSession.id);
+    }
+    if (doneKey) lastCompletedTaskKey = doneKey;
+
     if (active.length > 0) {
-      const running = active.find((t) => t.status === 'running') || active[0];
-      pill.textContent = `Queue: ${active.length} active (${running.title || running.mode})`;
-      pill.classList.remove('hidden');
+      if (pill) {
+        const running = active.find((t) => t.status === 'running') || active[0];
+        pill.textContent = `Queue: ${active.length} active (${running.title || running.mode})`;
+        pill.classList.remove('hidden');
+      }
       if (!agentQueueTimer) {
-        agentQueueTimer = setInterval(pollAgentQueueStatus, 10000);
+        agentQueueTimer = setInterval(pollAgentQueueStatus, 5000);
       }
     } else {
-      pill.classList.add('hidden');
+      if (pill) pill.classList.add('hidden');
       if (agentQueueTimer) {
         clearInterval(agentQueueTimer);
         agentQueueTimer = null;
         await loadSessions();
+        if (currentSession?.id) await loadMessages(currentSession.id);
       }
     }
   } catch {}
@@ -2686,7 +2766,11 @@ async function loadFacts() {
     }
 
     const sessRes = await apiFetch('/api/sessions').catch(() => ({ sessions: [] }));
-    cachedSessions = (sessRes.sessions || []).filter(s => !s.title?.startsWith('') && !s.title?.startsWith('') && !s.title?.startsWith('') && !s.title?.startsWith(''));
+    cachedSessions = (sessRes.sessions || []).filter(s => {
+      if (['hackathon', 'stalker', 'seo'].includes(s.type)) return false;
+      const t = (s.title || '').trimStart();
+      return !['🏆', '🕵️', '🔎', '🔍'].some(p => t.startsWith(p));
+    });
 
     let totalPoints = allMemoryFacts.length;
     cachedStalkerProfiles.forEach(p => {
