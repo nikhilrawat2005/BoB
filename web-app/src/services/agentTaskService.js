@@ -628,15 +628,26 @@ async function finalizeScrapedTask(userId, taskId, { plan, collected }) {
   if (!snap.exists) throw new Error('Agent task not found');
   const task = snap.data();
 
-  await ref.update({ progress: 75, stepMessage: 'Synthesizing findings & generating Excel + PDF...', updatedAt: new Date().toISOString() });
+  await ref.update({ progress: 75, stepMessage: 'Pass 1/2: Deep strategy, research & full comparison...', updatedAt: new Date().toISOString() });
 
-  const synthPrompt = `You are Bob's 3-Stage Autonomous Strategy Team (Planner + Technical Researcher + Solution Creator).
-Synthesize the REAL scraped data below into a deep, consultant-grade plan (never invent phone numbers, emails, domain ages, or URLs not present in the scraped data!).
+  const parseJsonLoose = (rawText) => {
+    const cleaned = String(rawText || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
+    const sIdx = cleaned.indexOf('{');
+    const eIdx = cleaned.lastIndexOf('}');
+    if (sIdx !== -1 && eIdx > sIdx) {
+      try { return JSON.parse(cleaned.slice(sIdx, eIdx + 1)); } catch {}
+    }
+    return null;
+  };
+
+  const pass1Prompt = `You are Bob's 3-Stage Autonomous Strategy Team (Planner + Deep Researcher + Solution Architect).
+Take your time and produce an exhaustive, consultant-grade report from the REAL scraped data below (never invent phone numbers, emails, domain ages, or URLs not present in the scraped data!).
 
 CRITICAL QUALITY RULES:
-1. If the user asked for a specific count (e.g. "20 channels", "10 competitors", "15 leads"), you MUST output ALL requested items (full named list, NEVER collapse into 3-5 items or generic placeholders like "Top Channels" or "Self-Help Channels") in BOTH \`step2_comparison\` (Markdown table) AND the \`xlsx\` sheet rows.
-2. For competitor analysis: ONLY include real competitors in the SAME industry as the client site. Reject unrelated brand-name homonyms (e.g. mining equipment vs safety training) and generic directories (ZoomInfo, dictionaries, encyclopedias).
-3. Never cite irrelevant domain audits (like dictionary sites) for non-SEO tasks.
+1. If the user asked for a specific count (e.g. "20 channels", "10 competitors", "10 clinics", "10 repos"), you MUST include ALL requested items in \`step2_comparison\` as a complete Markdown table — NEVER collapse into 3-5 items or generic placeholders.
+2. For competitor analysis: ONLY include real competitors in the SAME industry as the client site. Reject unrelated brand-name homonyms and generic directories.
+3. For planning/itinerary tasks: include full day-by-day breakdowns, itemized budget estimates, permits, risks, and actionable checklists in \`step2_comparison\` and \`step3_roadmap\`.
+4. Never cite irrelevant domain audits (like dictionary sites) for non-SEO tasks.
 
 USER REQUEST: ${task.prompt}
 TASK MODE: ${task.mode}
@@ -644,81 +655,103 @@ PLANNER QUESTIONS: ${JSON.stringify(plan?.planningQuestions || [])}
 COMPARISON CRITERIA: ${JSON.stringify(plan?.comparisonCriteria || [])}
 
 DOMAIN / RDAP / WAYBACK / SEO-GEO AUDITS (${(collected.domainAudits || []).length}):
-${JSON.stringify(collected.domainAudits || []).slice(0, 5500)}
+${JSON.stringify(collected.domainAudits || []).slice(0, 6500)}
 
 SCRAPED OSM PLACES (${(collected.places || []).length}):
-${JSON.stringify(collected.places || []).slice(0, 5500)}
+${JSON.stringify(collected.places || []).slice(0, 7500)}
 
 SCRAPED WEB PAGES (${(collected.webPages || []).length}):
-${JSON.stringify(collected.webPages || []).slice(0, 6500)}
+${JSON.stringify(collected.webPages || []).slice(0, 8500)}
 
 GITHUB REPOS (${(collected.repos || []).length}):
-${JSON.stringify(collected.repos || []).slice(0, 2500)}
+${JSON.stringify(collected.repos || []).slice(0, 4500)}
 
 Return STRICT JSON:
 {
   "title": "Descriptive Report Title",
-  "step1_plan": "Markdown: Strategic Plan & Answers to the key planning questions (goals, constraints, what matters most)",
-  "step2_comparison": "Markdown: Research Findings & FULL Comparison/Data Table (all requested items, e.g. all 20 channels or all real industry competitors)",
-  "step3_roadmap": "Markdown: Solution & Phased Action Roadmap (Week 1 quick wins, Month 1, Quarter 1, exact next actions)",
+  "step1_plan": "Detailed Markdown: Strategic Plan, Scope & thorough Answers to all planning questions",
+  "step2_comparison": "Detailed Markdown: Deep Research Findings, Full Data/Comparison Table(s), Budget/Specs/Metrics",
+  "step3_roadmap": "Detailed Markdown: Step-by-step Execution Roadmap (Week 1 / Day-by-Day, Month 1, Quarter 1, Checklists)"
+}`;
+
+  const pass1Res = await callLLM({
+    role: 'research',
+    messages: [
+      { role: 'system', content: 'Return strict valid JSON only. Be thorough and exhaustive. Never fabricate phone numbers, domain ages, or URLs.' },
+      { role: 'user', content: pass1Prompt },
+    ],
+    temperature: 0.15,
+    max_tokens: 4500,
+  });
+
+  let synthesized = parseJsonLoose(pass1Res.text) || {
+    title: plan?.title || 'Autonomous Research Report',
+    step1_plan: `Task: ${task.prompt}`,
+    step2_comparison: '',
+    step3_roadmap: '',
+  };
+
+  await ref.update({ progress: 88, stepMessage: 'Pass 2/2: Building multi-sheet Excel workbook & detailed PDF...', updatedAt: new Date().toISOString() });
+
+  const pass2Prompt = `You are Bob's Executive Document Architect.
+Convert the complete strategy report AND raw scraped data below into a RICH, multi-sheet Excel workbook (.xlsx) and a comprehensive PDF report (.pdf).
+
+EXCEL QUALITY RULES (DO NOT MAKE THIN 3-ROW SHEETS!):
+- Create **3 to 4 meaningful sheets** tailored to the task:
+  - For Trips/Planning: "Itinerary_Day_by_Day" (every single day with route, distance, stay, highlights), "Budget_Breakdown" (itemized costs), "Permits_&_Checklist" (every permit, gear, medical item), "Route_Comparison".
+  - For Leads: "Verified_Leads" (ALL scraped businesses with Name, Address, Phone, Email, Website, Category), "Outreach_Roadmap".
+  - For GitHub Repos: "Top_Repositories" (ALL repos with Name, URL, Stars, Language, RAG/Voice Stack, Use Case), "Architecture_&_Roadmap".
+  - For SEO/Competitors: "Competitor_Audits" (domain, age, SEO/GEO gaps, priority), "Keyword_&_Content_Plan", "Execution_Roadmap".
+- Populate EVERY sheet with rich, specific rows (10-30 rows where data exists). Never use "..." placeholders.
+
+PDF QUALITY RULES:
+- Include 4 to 6 thorough sections covering Executive Summary, Strategic Analysis, Full Data/Itinerary/Comparison Details, and Execution Checklist/Roadmap.
+
+USER REQUEST: ${task.prompt}
+REPORT TITLE: ${synthesized.title}
+
+STEP 1 (PLAN):
+${String(synthesized.step1_plan || '').slice(0, 4500)}
+
+STEP 2 (RESEARCH & COMPARISON):
+${String(synthesized.step2_comparison || '').slice(0, 6500)}
+
+STEP 3 (ROADMAP):
+${String(synthesized.step3_roadmap || '').slice(0, 4500)}
+
+RAW SCRAPED PLACES/REPOS SUMMARY:
+${JSON.stringify({ places: (collected.places || []).slice(0, 25), repos: (collected.repos || []).slice(0, 15), domainAudits: collected.domainAudits || [] }).slice(0, 5500)}
+
+Return STRICT JSON:
+{
   "xlsx": {
     "filename": "clean-slug.xlsx",
     "sheets": [
-      { "name": "Data_Comparison", "headers": ["Name / Option", "Category / URL", "Key Metrics / Age", "Status / Fit", "Action / Strategy"], "rows": [["..."]] },
-      { "name": "Roadmap", "headers": ["Phase", "Action Item", "Impact", "Effort"], "rows": [["..."]] }
+      { "name": "Sheet1", "headers": ["Col1", "Col2"], "rows": [["val1", "val2"]] }
     ]
   },
   "pdf": {
     "filename": "clean-slug.pdf",
-    "title": "Report Title",
+    "title": "${String(synthesized.title || 'Report').replace(/"/g, '')}",
     "sections": [
-      { "heading": "1. Strategic Plan & Scope", "body": "..." },
-      { "heading": "2. Research, Full List & Comparison", "body": "..." },
-      { "heading": "3. Solution & Execution Roadmap", "body": "..." }
+      { "heading": "1. Executive Summary & Strategic Scope", "body": "..." }
     ]
   }
 }`;
 
-  const llmRes = await callLLM({
+  const pass2Res = await callLLM({
     role: 'research',
     messages: [
-      { role: 'system', content: 'Return strict valid JSON only. Never fabricate phone numbers, domain ages, or URLs.' },
-      { role: 'user', content: synthPrompt },
+      { role: 'system', content: 'Return strict valid JSON only. Produce rich multi-sheet Excel specs and detailed PDF sections.' },
+      { role: 'user', content: pass2Prompt },
     ],
     temperature: 0.15,
-    max_tokens: 4000,
+    max_tokens: 4500,
   });
 
-  const cleaned = String(llmRes.text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
-  const sIdx = cleaned.indexOf('{');
-  const eIdx = cleaned.lastIndexOf('}');
-  let synthesized = null;
-  if (sIdx !== -1 && eIdx > sIdx) {
-    try { synthesized = JSON.parse(cleaned.slice(sIdx, eIdx + 1)); } catch {}
-  }
-
-  if (!synthesized) {
-    const fallbackRows = [
-      ...(collected.places || []).map((p) => [p.name, p.address, p.phone || '—', p.email || '—', p.website || '—']),
-      ...(collected.webPages || []).map((w) => [w.title, w.snippet, (w.phones || []).join(', ') || '—', (w.emails || []).join(', ') || '—', w.url]),
-      ...(collected.repos || []).map((r) => [r.fullName, r.description, `${r.stars}★`, r.language || '—', r.url]),
-    ];
-    synthesized = {
-      title: plan?.title || 'Autonomous Research Report',
-      chatSummary: `Collected **${(collected.places || []).length}** local places, **${(collected.webPages || []).length}** web pages, and **${(collected.repos || []).length}** repositories.`,
-      xlsx: {
-        filename: `bob-${taskId}.xlsx`,
-        sheets: [{ name: 'Results', headers: ['Name', 'Details', 'Contact/Metric', 'Extra', 'URL'], rows: fallbackRows.slice(0, 60) }],
-      },
-      pdf: {
-        filename: `bob-${taskId}.pdf`,
-        title: plan?.title || 'Autonomous Research Report',
-        sections: [
-          { heading: 'Summary', body: `Task: ${task.prompt}\nPlaces: ${(collected.places || []).length}, Pages: ${(collected.webPages || []).length}, Repos: ${(collected.repos || []).length}.` },
-        ],
-      },
-    };
-  }
+  const docsSpec = parseJsonLoose(pass2Res.text);
+  if (docsSpec?.xlsx) synthesized.xlsx = docsSpec.xlsx;
+  if (docsSpec?.pdf) synthesized.pdf = docsSpec.pdf;
 
   const hasRealXlsxData = (spec) =>
     spec &&
