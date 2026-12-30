@@ -1004,10 +1004,10 @@ async function main() {
     }
 
     const isLandscape = srcWidth >= srcHeight;
-    const isPodcastNiche = String(NICHE).toLowerCase().includes('podcast');
+    const isPodcastOrStandupNiche = /podcast|standup|comedy/i.test(String(NICHE || ''));
     let layoutSegments = [{ startSec: 0, endSec: actualClipDur, hasFacecam: false }];
-    // Only probe corner facecam PiP on gaming clips; podcasts always keep the full 16:9 frame uncropped
-    if (isLandscape && !isPodcastNiche && CALLBACK_URL) {
+    // Only probe corner facecam PiP on gaming clips; podcasts and standup comedy keep the full 16:9 frame uncropped
+    if (isLandscape && !isPodcastOrStandupNiche && CALLBACK_URL) {
       try {
         const intervals = detectSceneIntervals(rawMp4, actualClipDur);
         const frames = [];

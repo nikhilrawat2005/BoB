@@ -773,7 +773,7 @@ async function planClipSegmentWithLLM({ userId = '', sourceTitle, channelTitle =
 
   const isGaming = String(niche || '').toLowerCase().includes('gaming');
   const systemPrompt = [
-    'You are an expert viral YouTube Shorts editor & YouTube SEO strategist.',
+    'You are an expert viral YouTube Shorts editor & YouTube SEO strategist specializing in Hindi Podcasts, Indian Gaming Streams, and Indian Standup Comedy / Reacts.',
     'Given a timestamped video transcript AND real live YouTube India search queries, pick ONE continuous, self-contained 32 to 54 second highlight segment from the middle/body of the video (NEVER pick the 0s-45s intro greeting if the video is longer than 3 minutes!).',
     'Pick a moment with high excitement, humor, conflict, or a big reveal/purchase/insight, with a strong opening hook and a satisfying ending.',
     'Also craft:',
@@ -932,7 +932,7 @@ async function planMultipleClipSegmentsWithLLM({ userId = '', sourceTitle, chann
   const isGaming = String(niche || '').toLowerCase().includes('gaming');
 
   const systemPrompt = [
-    'You are an expert viral YouTube Shorts editor & YouTube SEO strategist specializing in Hindi Podcasts and Gaming Streams.',
+    'You are an expert viral YouTube Shorts editor & YouTube SEO strategist specializing in Hindi Podcasts, Indian Gaming Streams, and Indian Standup Comedy / Reacts.',
     `From the transcript, choose up to ${safeMax} NON-OVERLAPPING highlight clips spread across the full video.`,
     'Choose as many strong, self-contained moments as the video genuinely supports (2 to ' + safeMax + ' on podcasts/streams > 10 minutes; 1 on 2-5 minute clips).',
     'Each clip must be 32-55 seconds long, with a punchy opening hook, complete thought/story, and satisfying payoff.',

@@ -15,6 +15,7 @@ const AUTOCOMPLETE_URL = 'https://suggestqueries.google.com/complete/search';
 const CURATED_NICHE_HASHTAGS = {
   podcasts: ['#Shorts', '#YouTubeShorts', '#HindiPodcast', '#PodcastClips', '#PodcastIndia', '#ViralShorts', '#Trending'],
   gaming: ['#Shorts', '#YouTubeShorts', '#GTA6', '#GamingIndia', '#IndianGaming', '#ViralShorts', '#Gameplay'],
+  standup: ['#Shorts', '#YouTubeShorts', '#StandUpComedy', '#IndianStandUp', '#ComedyShorts', '#TanmayBhat', '#ViralShorts'],
 };
 
 const STOP_WORDS = new Set([
@@ -215,12 +216,14 @@ async function buildVideoSeoContext({
   const seeds = extractSearchSeeds({ sourceTitle, channelTitle, niche });
   const isGaming = String(niche || '').toLowerCase().includes('gaming')
     || /\b(gta|minecraft|bgmi|valorant|free fire|gaming)\b/i.test(`${sourceTitle} ${channelTitle}`);
+  const isStandup = /standup|comedy/i.test(String(niche || ''))
+    || /\b(stand[\s-]?up|comedy|tanmay bhat|carryminati|zakir khan|bassi|upmanyu|samay raina)\b/i.test(`${sourceTitle} ${channelTitle}`);
 
   const isGtaVideo = /\bgta\b/i.test(`${sourceTitle} ${channelTitle}`);
-  const primarySeed = seeds[0] || (isGaming ? 'gta 6 gameplay hindi' : 'hindi podcast');
+  const primarySeed = seeds[0] || (isGaming ? 'gta 6 gameplay hindi' : (isStandup ? 'indian standup comedy' : 'hindi podcast'));
   const seedTokens = String(seeds[0] || '').split(/\s+/).filter(Boolean);
   let rawTagToken = seedTokens.find((w) => w.length >= 4) || seedTokens.slice(0, 2).join('');
-  if (rawTagToken.length < 3) rawTagToken = isGaming ? 'gaming' : 'hindipodcast';
+  if (rawTagToken.length < 3) rawTagToken = isGaming ? 'gaming' : (isStandup ? 'standupcomedy' : 'hindipodcast');
   const tagSeed = isGtaVideo ? '#gta6' : `#${rawTagToken.toLowerCase().replace(/[^a-z0-9]/g, '')}`;
 
   let acLists = [];
@@ -313,7 +316,9 @@ async function buildVideoSeoContext({
   }
 
   // 7. Curated fallback tags for the niche
-  const fallbackNicheTags = isGaming ? CURATED_NICHE_HASHTAGS.gaming : CURATED_NICHE_HASHTAGS.podcasts;
+  const fallbackNicheTags = isGaming
+    ? CURATED_NICHE_HASHTAGS.gaming
+    : (isStandup ? CURATED_NICHE_HASHTAGS.standup : CURATED_NICHE_HASHTAGS.podcasts);
   fallbackNicheTags.forEach((t, idx) => bump(t, 42 - idx * 2));
 
   const verifiedHashtags = [...scoredTags.values()]
@@ -335,12 +340,16 @@ async function buildVideoSeoContext({
  */
 function mergeGroundedHashtags(llmTags = [], verifiedPool = [], niche = 'general', limit = 7) {
   const isGaming = String(niche || '').toLowerCase().includes('gaming');
+  const isStandup = /standup|comedy/i.test(String(niche || ''));
+  const nicheDefaults = isGaming
+    ? CURATED_NICHE_HASHTAGS.gaming
+    : (isStandup ? CURATED_NICHE_HASHTAGS.standup : CURATED_NICHE_HASHTAGS.podcasts);
   const allowedMap = new Map();
   for (const t of (verifiedPool || [])) {
     const norm = normalizeHashtag(t);
     if (norm) allowedMap.set(norm.toLowerCase(), norm);
   }
-  for (const t of (isGaming ? CURATED_NICHE_HASHTAGS.gaming : CURATED_NICHE_HASHTAGS.podcasts)) {
+  for (const t of nicheDefaults) {
     const norm = normalizeHashtag(t);
     if (norm && !allowedMap.has(norm.toLowerCase())) allowedMap.set(norm.toLowerCase(), norm);
   }

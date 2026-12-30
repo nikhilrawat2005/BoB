@@ -131,7 +131,7 @@ async function auditRecentUploads(userId) {
         const rawNiche = job.niche || '';
         const niche = DEFAULT_NICHES[rawNiche]
           ? rawNiche
-          : (LEGACY_NICHE_MAP[rawNiche] || (/gaming/i.test(rawNiche) ? 'gaming' : 'podcasts'));
+          : (LEGACY_NICHE_MAP[rawNiche] || (/gaming/i.test(rawNiche) ? 'gaming' : (/standup|comedy|react/i.test(rawNiche) ? 'standup' : 'podcasts')));
         const canFetchComments = st.comments > 0 && Date.now() < auditDeadlineMs - 4000;
         const topComments = canFetchComments ? await fetchTopComments(auth, job.youtubeVideoId) : [];
 
@@ -208,30 +208,34 @@ async function auditRecentUploads(userId) {
   }
 
   const totalMetricActivity = Object.values(nicheAgg).reduce((s, a) => s + a.views + a.likes + a.comments, 0);
-  const bothNichesSampled = (nicheAgg.podcasts?.count || 0) >= 1 && (nicheAgg.gaming?.count || 0) >= 1;
+  const sampledNichesCount = Object.values(nicheAgg).filter((a) => (a?.count || 0) >= 1).length;
 
   let newWeights = {};
-  if (settings.autoOptimizeNiches !== false && auditedCount >= 2 && bothNichesSampled && totalMetricActivity > 0) {
-    // 30% equal exploration + 70% performance exploitation across Gaming & Podcasts
+  if (settings.autoOptimizeNiches !== false && auditedCount >= 2 && sampledNichesCount >= 2 && totalMetricActivity > 0) {
+    // 30% equal exploration + 70% performance exploitation across Podcasts, Gaming & Standup
     const podScore = nicheScores.podcasts?.perfScore || 10;
     const gamScore = nicheScores.gaming?.perfScore || 10;
-    const sum = Math.max(1, podScore + gamScore);
-    const podWeight = Math.max(20, Math.min(80, Math.round(15 + (podScore / sum) * 70)));
-    newWeights = { podcasts: podWeight, gaming: 100 - podWeight };
+    const stdScore = nicheScores.standup?.perfScore || 10;
+    const sum = Math.max(1, podScore + gamScore + stdScore);
+    newWeights = normalizeNicheWeights({
+      podcasts: Math.round(10 + (podScore / sum) * 70),
+      gaming: Math.round(10 + (gamScore / sum) * 70),
+      standup: Math.round(10 + (stdScore / sum) * 70),
+    });
   } else {
     newWeights = normalizeNicheWeights(settings.nicheWeights);
   }
 
   // Generate short human-readable insight via LLM only when there is engagement to analyze
   let aiInsight = totalMetricActivity > 0
-    ? `Podcasts: ${nicheAgg.podcasts?.views || 0} views (${nicheAgg.podcasts?.count || 0} clips) · Gaming: ${nicheAgg.gaming?.views || 0} views (${nicheAgg.gaming?.count || 0} clips).`
-    : 'Collecting initial audience metrics across Podcasts & Gaming.';
+    ? `Podcasts: ${nicheAgg.podcasts?.views || 0} views (${nicheAgg.podcasts?.count || 0} clips) · Gaming: ${nicheAgg.gaming?.views || 0} views (${nicheAgg.gaming?.count || 0} clips) · Standup: ${nicheAgg.standup?.views || 0} views (${nicheAgg.standup?.count || 0} clips).`
+    : 'Collecting initial audience metrics across Podcasts, Gaming & Standup.';
   if (totalMetricActivity > 0) {
     try {
       const resp = await llmService.callLLM({
         role: 'research',
         messages: [
-          { role: 'system', content: 'Summarize YouTube Shorts public response across Podcasts vs Gaming in 2 concise plain-text bullet points (no JSON, no markdown code blocks). Recommend which niche is performing better.' },
+          { role: 'system', content: 'Summarize YouTube Shorts public response across Podcasts, Gaming, and Standup Comedy in 2 concise plain-text bullet points (no JSON, no markdown code blocks). Recommend which niche is performing better.' },
           { role: 'user', content: JSON.stringify(nicheScores) },
         ],
         max_tokens: 250,

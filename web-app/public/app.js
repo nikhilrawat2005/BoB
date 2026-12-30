@@ -10572,14 +10572,16 @@ let ytAutoSettingsCache = {
   scheduleStartHourIst: 9,
   scheduleGapHours: 2,
   nicheWeights: {
-    podcasts: 50,
-    gaming: 50,
+    podcasts: 34,
+    gaming: 33,
+    standup: 33,
   },
 };
 
 const YT_NICHE_LABELS = {
   podcasts: 'Podcasts & Interviews',
   gaming: 'Gaming & Facecam',
+  standup: 'Standup & Comedy',
   podcasts_business: 'Podcasts & Interviews',
   podcasts_tech_ai: 'Podcasts & Interviews',
   podcasts_mindset: 'Podcasts & Interviews',
@@ -10588,7 +10590,7 @@ const YT_NICHE_LABELS = {
   tech_ai: 'Podcasts & Interviews',
   finance_money: 'Podcasts & Interviews',
   motivation_mindset: 'Podcasts & Interviews',
-  trending_culture: 'Gaming & Facecam',
+  trending_culture: 'Standup & Comedy',
 };
 
 function formatCompactCount(num) {
@@ -11286,16 +11288,27 @@ async function loadYtAutoSettings() {
 function normalizeTwoNicheWeights(weights = {}) {
   let pod = Number(weights.podcasts || 0);
   let gam = Number(weights.gaming || 0);
+  let std = Number(weights.standup || 0);
   if (!(pod > 0)) {
     pod = Number(weights.podcasts_business || 0) + Number(weights.podcasts_tech_ai || 0) + Number(weights.podcasts_mindset || 0) + Number(weights.tech_ai || 0) + Number(weights.finance_money || 0) + Number(weights.motivation_mindset || 0);
   }
   if (!(gam > 0)) {
-    gam = Number(weights.gaming_gameplay || 0) + Number(weights.gaming_challenges || 0) + Number(weights.trending_culture || 0);
+    gam = Number(weights.gaming_gameplay || 0) + Number(weights.gaming_challenges || 0);
   }
-  const total = pod + gam;
-  if (total <= 0) return { podcasts: 50, gaming: 50 };
+  if (!(std > 0)) {
+    std = Number(weights.trending_culture || 0);
+  }
+  const total = pod + gam + std;
+  if (total <= 0) return { podcasts: 34, gaming: 33, standup: 33 };
+  if (weights.standup === undefined && std === 0) {
+    const twoSum = Math.max(1, pod + gam);
+    const pPct = Math.round((pod / twoSum) * 67);
+    const gPct = 67 - pPct;
+    return { podcasts: pPct, gaming: gPct, standup: 33 };
+  }
   const pPct = Math.round((pod / total) * 100);
-  return { podcasts: pPct, gaming: 100 - pPct };
+  const gPct = Math.round((gam / total) * 100);
+  return { podcasts: pPct, gaming: gPct, standup: Math.max(0, 100 - pPct - gPct) };
 }
 
 function renderYtNicheBars(weights = {}, nicheScores = null) {
@@ -11307,10 +11320,10 @@ function renderYtNicheBars(weights = {}, nicheScores = null) {
   const entries = Object.entries(normalized);
   if (entries.length === 0) return;
 
-  const maxWeight = Math.max(50, ...entries.map(([, w]) => Number(w || 0)));
+  const maxWeight = Math.max(40, ...entries.map(([, w]) => Number(w || 0)));
   if (lineEl) {
     const top = [...entries].sort((a, b) => Number(b[1]) - Number(a[1]))[0];
-    lineEl.textContent = top ? `Focus: ${YT_NICHE_LABELS[top[0]] || top[0]} (${top[1]}%)` : 'Podcasts & Gaming';
+    lineEl.textContent = top ? `Focus: ${YT_NICHE_LABELS[top[0]] || top[0]} (${top[1]}%)` : 'Podcasts · Gaming · Standup';
   }
 
   container.innerHTML = entries.map(([key, pct]) => {
@@ -11318,7 +11331,9 @@ function renderYtNicheBars(weights = {}, nicheScores = null) {
     const views = Number(nicheScores?.[key]?.views || 0)
       + (key === 'podcasts'
         ? Number(nicheScores?.podcasts_business?.views || 0) + Number(nicheScores?.podcasts_tech_ai?.views || 0) + Number(nicheScores?.podcasts_mindset?.views || 0)
-        : Number(nicheScores?.gaming_gameplay?.views || 0) + Number(nicheScores?.gaming_challenges?.views || 0));
+        : (key === 'gaming'
+          ? Number(nicheScores?.gaming_gameplay?.views || 0) + Number(nicheScores?.gaming_challenges?.views || 0)
+          : 0));
     const widthPct = Math.min(100, Math.round((Number(pct || 0) / maxWeight) * 100));
     const rightTxt = views > 0 ? `${pct}% · ${formatCompactCount(views)}v` : `${pct}%`;
     return `<div class="yt-niche-row">
