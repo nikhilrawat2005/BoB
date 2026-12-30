@@ -75,19 +75,22 @@ const GAMING_KEYWORDS = [
 ];
 
 function matchesCuratedHindiPodcastChannel(video = {}) {
-  const hay = `${video.channelTitle || ''} ${video.title || ''}`.toLowerCase();
+  const ch = String(video.channelTitle || '').trim().toLowerCase();
+  const hay = ch || String(video.title || '').toLowerCase();
   return CURATED_PODCAST_ALIASES.some((alias) => hay.includes(alias));
 }
 
 function matchesCuratedIndianGamingChannel(video = {}) {
-  const hay = `${video.channelTitle || ''} ${video.title || ''}`.toLowerCase();
+  const ch = String(video.channelTitle || '').trim().toLowerCase();
+  const hay = ch || String(video.title || '').toLowerCase();
   return CURATED_GAMING_ALIASES.some((alias) => hay.includes(alias));
 }
 
 function matchesCuratedStandupOrComedyChannel(video = {}) {
-  const hay = `${video.channelTitle || ''} ${video.title || ''}`.toLowerCase();
-  if (CURATED_STANDUP_ALIASES.some((alias) => hay.includes(alias))) return true;
-  return /\b(stand[\s-]?up\s+comedy|indian\s+standup|hindi\s+standup|tanmay\s+bhat|tanmay\s+reacts|carryminati)\b/i.test(hay);
+  const ch = String(video.channelTitle || '').trim().toLowerCase();
+  const title = String(video.title || '').toLowerCase();
+  if (CURATED_STANDUP_ALIASES.some((alias) => (ch || title).includes(alias))) return true;
+  return /\b(stand[\s-]?up\s+comedy|indian\s+standup|hindi\s+standup|tanmay\s+bhat|tanmay\s+reacts|carryminati)\b/i.test(`${ch} ${title}`);
 }
 
 function isGamingVideo(video = {}) {
