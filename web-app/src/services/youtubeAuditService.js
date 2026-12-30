@@ -10,7 +10,14 @@ const httpFetch = typeof globalThis.fetch === 'function' ? globalThis.fetch : re
 const { db } = require('../config/firebase');
 const llmService = require('./llmService');
 const youtubeUpload = require('./youtubeUploadService');
-const { DEFAULT_NICHES, LEGACY_NICHE_MAP, normalizeNicheWeights } = require('./youtubeTrendingService');
+const {
+  DEFAULT_NICHES,
+  DEFAULT_ROTATION_START_IST,
+  LEGACY_NICHE_MAP,
+  ROTATION_ORDER,
+  getNicheRotationSchedule,
+  normalizeNicheWeights,
+} = require('./youtubeTrendingService');
 const { upsertClipJobInSupabase } = require('../config/supabase');
 
 async function fetchVideoStats(auth, videoIds) {
@@ -192,51 +199,103 @@ async function auditRecentUploads(userId) {
     .sort((a, b) => b.score - a.score)
     .slice(0, 12);
 
-  // Recompute weights: keep min 8% exploration per niche, allocate rest proportionally to performance
   const settingsRef = db.collection('users').doc(userId).collection('clipSettings').doc('config');
   const settingsSnap = await settingsRef.get();
   const settings = settingsSnap.exists ? settingsSnap.data() : {};
+  const rotationAnchor = settings.rotationStartedAt || DEFAULT_ROTATION_START_IST;
+  const schedule = getNicheRotationSchedule({ ...settings, rotationStartedAt: rotationAnchor });
+  const anchorMs = new Date(`${schedule.rotationStartedAt}T00:00:00+05:30`).getTime();
+  const prevCycleStartMs = schedule.cycleIndex >= 1
+    ? anchorMs + (schedule.cycleIndex - 1) * 15 * 86400000
+    : anchorMs;
+  const prevCycleEndMs = schedule.cycleIndex >= 1
+    ? anchorMs + schedule.cycleIndex * 15 * 86400000
+    : Date.now();
+
+  const cycleAgg = {};
+  for (const key of Object.keys(DEFAULT_NICHES)) {
+    cycleAgg[key] = { count: 0, views: 0, likes: 0, comments: 0 };
+  }
+  for (const job of auditable) {
+    const uploadedMs = new Date(job.uploadedAt || job.startedAt || 0).getTime();
+    if (!Number.isFinite(uploadedMs) || uploadedMs < prevCycleStartMs || uploadedMs >= prevCycleEndMs) continue;
+    const rawNiche = job.niche || '';
+    const niche = DEFAULT_NICHES[rawNiche]
+      ? rawNiche
+      : (LEGACY_NICHE_MAP[rawNiche] || (/gaming/i.test(rawNiche) ? 'gaming' : (/standup|comedy|react/i.test(rawNiche) ? 'standup' : 'podcasts')));
+    const st = statsMap[job.youtubeVideoId];
+    if (!st) continue;
+    cycleAgg[niche].count += 1;
+    cycleAgg[niche].views += st.views;
+    cycleAgg[niche].likes += st.likes;
+    cycleAgg[niche].comments += st.comments;
+  }
 
   const nicheScores = {};
   for (const [k, agg] of Object.entries(nicheAgg)) {
     const avgViews = agg.count > 0 ? agg.views / agg.count : 0;
     const avgLikes = agg.count > 0 ? agg.likes / agg.count : 0;
     const avgComments = agg.count > 0 ? agg.comments / agg.count : 0;
-    // Uniform baseline prior (10) so 0-engagement recent clips never score worse than 0-clip niches
+    const cAgg = cycleAgg[k] || { count: 0, views: 0 };
+    const cycleAvgViews = cAgg.count > 0 ? cAgg.views / cAgg.count : avgViews;
     const perf = agg.count > 0 ? 10 + avgViews + avgLikes * 10 + avgComments * 20 : 10;
-    nicheScores[k] = { ...agg, perfScore: Number(perf.toFixed(1)) };
+    nicheScores[k] = {
+      ...agg,
+      avgViews: Number(avgViews.toFixed(1)),
+      cycleCount: cAgg.count,
+      cycleViews: cAgg.views,
+      cycleAvgViews: Number(cycleAvgViews.toFixed(1)),
+      perfScore: Number(perf.toFixed(1)),
+    };
   }
 
   const totalMetricActivity = Object.values(nicheAgg).reduce((s, a) => s + a.views + a.likes + a.comments, 0);
-  const sampledNichesCount = Object.values(nicheAgg).filter((a) => (a?.count || 0) >= 1).length;
+  const lastEvaluatedIdx = Number.isFinite(Number(settings.lastCycleEvaluatedIndex))
+    ? Number(settings.lastCycleEvaluatedIndex)
+    : -1;
 
-  let newWeights = {};
-  if (settings.autoOptimizeNiches !== false && auditedCount >= 2 && sampledNichesCount >= 2 && totalMetricActivity > 0) {
-    // 30% equal exploration + 70% performance exploitation across Podcasts, Gaming & Standup
-    const podScore = nicheScores.podcasts?.perfScore || 10;
-    const gamScore = nicheScores.gaming?.perfScore || 10;
-    const stdScore = nicheScores.standup?.perfScore || 10;
-    const sum = Math.max(1, podScore + gamScore + stdScore);
-    newWeights = normalizeNicheWeights({
-      podcasts: Math.round(10 + (podScore / sum) * 70),
-      gaming: Math.round(10 + (gamScore / sum) * 70),
-      standup: Math.round(10 + (stdScore / sum) * 70),
-    });
+  let newWeights = { podcasts: 34, gaming: 33, standup: 33 };
+  let nextWinnerOrder = Array.isArray(settings.cycleWinnerOrder) ? settings.cycleWinnerOrder : null;
+  let nextWinnerNiche = settings.cycleWinnerNiche || null;
+  let nextEvaluatedIdx = lastEvaluatedIdx;
+  let lastCycleEvaluatedAt = settings.lastCycleEvaluatedAt || null;
+
+  if (settings.autoOptimizeNiches !== false && schedule.cycleIndex >= 1) {
+    if (schedule.cycleIndex > lastEvaluatedIdx || !nextWinnerOrder) {
+      // Every 15 days: rank niches strictly by Average Views per Clip (tie-break by engagement score)
+      const ranked = [...ROTATION_ORDER].sort((a, b) => {
+        const avB = nicheScores[b]?.cycleAvgViews ?? nicheScores[b]?.avgViews ?? 0;
+        const avA = nicheScores[a]?.cycleAvgViews ?? nicheScores[a]?.avgViews ?? 0;
+        if (avB !== avA) return avB - avA;
+        return (nicheScores[b]?.perfScore || 0) - (nicheScores[a]?.perfScore || 0);
+      });
+      nextWinnerOrder = ranked;
+      nextWinnerNiche = ranked[0];
+      nextEvaluatedIdx = schedule.cycleIndex;
+      lastCycleEvaluatedAt = new Date().toISOString();
+    }
+    // 15-day winner schedule: Winner = 6d upfront + 3d = 9d (60%), 2nd = 3d (20%), 3rd = 3d (20%)
+    newWeights = {
+      [nextWinnerOrder[0]]: 60,
+      [nextWinnerOrder[1]]: 20,
+      [nextWinnerOrder[2]]: 20,
+    };
   } else {
-    newWeights = normalizeNicheWeights(settings.nicheWeights);
+    // First 15 days (Cycle 0): equal 3-day rotation across all 3 niches
+    newWeights = { podcasts: 34, gaming: 33, standup: 33 };
   }
 
   // Generate short human-readable insight via LLM only when there is engagement to analyze
   let aiInsight = totalMetricActivity > 0
-    ? `Podcasts: ${nicheAgg.podcasts?.views || 0} views (${nicheAgg.podcasts?.count || 0} clips) · Gaming: ${nicheAgg.gaming?.views || 0} views (${nicheAgg.gaming?.count || 0} clips) · Standup: ${nicheAgg.standup?.views || 0} views (${nicheAgg.standup?.count || 0} clips).`
-    : 'Collecting initial audience metrics across Podcasts, Gaming & Standup.';
+    ? `Avg views/clip — Podcasts: ${nicheScores.podcasts?.avgViews || 0} (${nicheAgg.podcasts?.count || 0} clips) · Gaming: ${nicheScores.gaming?.avgViews || 0} (${nicheAgg.gaming?.count || 0} clips) · Standup: ${nicheScores.standup?.avgViews || 0} (${nicheAgg.standup?.count || 0} clips).`
+    : 'Collecting initial audience metrics across Podcasts, Gaming & Standup (3-day rotation).';
   if (totalMetricActivity > 0) {
     try {
       const resp = await llmService.callLLM({
         role: 'research',
         messages: [
-          { role: 'system', content: 'Summarize YouTube Shorts public response across Podcasts, Gaming, and Standup Comedy in 2 concise plain-text bullet points (no JSON, no markdown code blocks). Recommend which niche is performing better.' },
-          { role: 'user', content: JSON.stringify(nicheScores) },
+          { role: 'system', content: 'Summarize YouTube Shorts public response across Podcasts, Gaming, and Standup Comedy using avg views per clip in 2 concise plain-text bullet points (no JSON, no markdown code blocks). Mention the current 15-day leader.' },
+          { role: 'user', content: JSON.stringify({ nicheScores, schedule: { mode: schedule.mode, activeNiche: schedule.activeNiche, daysUntilCycleEval: schedule.daysUntilCycleEval, winnerNiche: nextWinnerNiche } }) },
         ],
         max_tokens: 250,
       });
@@ -258,11 +317,19 @@ async function auditRecentUploads(userId) {
     nicheWeights: newWeights,
     winningHashtags,
     aiInsight,
+    cycleIndex: schedule.cycleIndex,
+    cycleWinnerNiche: nextWinnerNiche,
+    cycleWinnerOrder: nextWinnerOrder,
     auditedAt: new Date().toISOString(),
   };
 
   await settingsRef.set({
+    rotationStartedAt: schedule.rotationStartedAt,
     nicheWeights: newWeights,
+    cycleWinnerOrder: nextWinnerOrder,
+    cycleWinnerNiche: nextWinnerNiche,
+    lastCycleEvaluatedIndex: nextEvaluatedIdx,
+    lastCycleEvaluatedAt,
     lastAuditReport: report,
     updatedAt: new Date().toISOString(),
   }, { merge: true });

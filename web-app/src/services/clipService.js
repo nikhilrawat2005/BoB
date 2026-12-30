@@ -317,10 +317,11 @@ async function createPlannedClipJob(userId, payload = {}, baseUrl = '') {
     requestedMaxClips: Number(payload.requestedMaxClips || payload.clipCount || 1),
     clipStartSec: Number(startSec.toFixed(1)),
     clipEndSec: Number(endSec.toFixed(1)),
-    clipTitle: String(plan.clipTitle || payload.sourceTitle || 'Trending Short').slice(0, 95),
+    clipTitle: youtubeSeo.optimizeShortsTitle(plan.clipTitle || payload.sourceTitle || 'Trending Short', payload.channelTitle || ''),
     hookBanner: String(plan.hookBanner || 'WATCH THIS').slice(0, 60),
     caption: String(plan.caption || '').slice(0, 1600),
     hashtags: hashtags.slice(0, 10),
+    seoTags: Array.isArray(plan.seoTags) ? plan.seoTags.slice(0, 22) : [],
     searchQueries: Array.isArray(plan.searchQueries) ? plan.searchQueries.slice(0, 10) : [],
     seoSources: Array.isArray(plan.seoSources) ? plan.seoSources : [],
     ...(windowSegments && windowSegments.length > 0 ? { windowSegments } : {}),
@@ -392,14 +393,22 @@ async function uploadClipJob(userId, jobId, opts = {}) {
     if (!vidRes.ok) throw new Error(`Failed to fetch rendered clip (${vidRes.status})`);
     const videoBuffer = Buffer.from(await vidRes.arrayBuffer());
 
-    const hashtagsStr = Array.isArray(job.hashtags) ? job.hashtags.join(' ') : '#Shorts';
-    const fullDescription = `${job.caption || ''}\n\n${hashtagsStr}\n\nSource: ${job.sourceUrl || ''}`.trim();
+    const fullDescription = youtubeSeo.buildYoutubeDescription({
+      caption: job.caption || '',
+      hashtags: job.hashtags,
+      channelTitle: job.channelTitle || '',
+      sourceUrl: job.sourceUrl || '',
+    });
+    const uploadTags = Array.isArray(job.seoTags) && job.seoTags.length > 0
+      ? job.seoTags
+      : [...(Array.isArray(job.hashtags) ? job.hashtags : ['Shorts']), ...(Array.isArray(job.searchQueries) ? job.searchQueries : [])];
     const uploadResult = await youtubeUpload.uploadShortToYouTube({
       userId,
       videoBuffer,
-      title: job.clipTitle || job.sourceTitle,
+      title: youtubeSeo.optimizeShortsTitle(job.clipTitle || job.sourceTitle, job.channelTitle || ''),
       description: fullDescription,
-      tags: job.hashtags || ['Shorts'],
+      tags: uploadTags,
+      niche: job.niche || 'general',
       privacyStatus: job.privacyStatus || 'public',
       publishAt: opts.publishAt || null,
     });
@@ -777,10 +786,10 @@ async function planClipSegmentWithLLM({ userId = '', sourceTitle, channelTitle =
     'Given a timestamped video transcript AND real live YouTube India search queries, pick ONE continuous, self-contained 32 to 54 second highlight segment from the middle/body of the video (NEVER pick the 0s-45s intro greeting if the video is longer than 3 minutes!).',
     'Pick a moment with high excitement, humor, conflict, or a big reveal/purchase/insight, with a strong opening hook and a satisfying ending.',
     'Also craft:',
-    '- clipTitle: punchy YouTube Shorts title (<= 85 chars) combining one REAL YouTube Search query from the provided list + an irresistible curiosity hook (no Devanagari)',
-    '- hookBanner: 3 to 5 word top hook badge in ALL CAPS (e.g. "BUYING OUR FIRST MANSION!")',
+    '- clipTitle: punchy, high-CTR YouTube Shorts title (45-70 chars sweet spot, max 85 chars, Roman script NO Devanagari) combining one REAL YouTube Search query + curiosity hook',
+    '- hookBanner: 3 to 5 word top hook badge in ALL CAPS (e.g. "HIS SECRET MILLION DOLLAR RULE")',
     '- caption: engaging 2-sentence Hinglish/English description naturally using 1-2 real search phrases + a short comment-driving question CTA',
-    `- hashtags: pick 6 to 7 hashtags STRICTLY ONLY from the Verified Online Hashtag Pool provided below (NEVER invent random hashtags!${isGaming ? ' Always include #GTA6 and #Shorts.' : ' Always include #Shorts.'})`,
+    `- hashtags: pick 6 to 7 hashtags STRICTLY ONLY from the Verified Online Hashtag Pool provided below (NEVER invent random hashtags! Always include #Shorts and ${seoContext.requiredTagHint}).`,
     'Return ONLY valid JSON: {"startSec": number, "endSec": number, "clipTitle": string, "hookBanner": string, "caption": string, "hashtags": string[]}',
   ].join('\n');
 
@@ -808,10 +817,11 @@ async function planClipSegmentWithLLM({ userId = '', sourceTitle, channelTitle =
   let plan = {
     startSec: 15,
     endSec: 60,
-    clipTitle: String(sourceTitle || 'Must Watch Clip').slice(0, 90),
+    clipTitle: youtubeSeo.optimizeShortsTitle(sourceTitle || 'Must Watch Clip', channelTitle),
     hookBanner: 'KEY TAKEAWAY',
     caption: `${seoContext.searchQueries[0] || sourceTitle || 'Trending insight'}\n\nWhat do you think? Comment below!`,
-    hashtags: youtubeSeo.mergeGroundedHashtags([], seoContext.verifiedHashtags, niche, 7),
+    hashtags: youtubeSeo.mergeGroundedHashtags([], seoContext.verifiedHashtags, niche, 7, seoContext.requiredTagHint),
+    seoTags: seoContext.seoTags,
     searchQueries: seoContext.searchQueries.slice(0, 8),
     seoSources: seoContext.sourcesUsed,
   };
@@ -823,14 +833,15 @@ async function planClipSegmentWithLLM({ userId = '', sourceTitle, channelTitle =
       let endSec = Number(parsed.endSec || startSec + 45);
       if (endSec - startSec < 22) endSec = startSec + 40;
       if (endSec - startSec > 56) endSec = startSec + 52;
-      const hashtags = youtubeSeo.mergeGroundedHashtags(parsed.hashtags, seoContext.verifiedHashtags, niche, 7);
+      const hashtags = youtubeSeo.mergeGroundedHashtags(parsed.hashtags, seoContext.verifiedHashtags, niche, 7, seoContext.requiredTagHint);
       plan = {
         startSec: Number(startSec.toFixed(1)),
         endSec: Number(endSec.toFixed(1)),
-        clipTitle: String(parsed.clipTitle || sourceTitle || 'Trending Insight').slice(0, 90),
+        clipTitle: youtubeSeo.optimizeShortsTitle(parsed.clipTitle || sourceTitle || 'Trending Insight', channelTitle),
         hookBanner: String(parsed.hookBanner || 'WATCH THIS').slice(0, 42),
         caption: String(parsed.caption || `${sourceTitle}\n\nWhat do you think? Comment below!`).slice(0, 1500),
         hashtags,
+        seoTags: seoContext.seoTags,
         searchQueries: seoContext.searchQueries.slice(0, 8),
         seoSources: seoContext.sourcesUsed,
       };
@@ -940,10 +951,10 @@ async function planMultipleClipSegmentsWithLLM({ userId = '', sourceTitle, chann
     'Never choose the 0s-45s intro greeting when the video is longer than 3 minutes.',
     'Clips must not overlap and must be ordered from earliest to latest in the source video.',
     'For each clip craft:',
-    '- clipTitle (<=85 chars): include one REAL YouTube search keyword/phrase from the list below + an irresistible curiosity hook',
+    '- clipTitle (45-70 chars sweet spot, max 85 chars): include one REAL YouTube search keyword/phrase from the list below + an irresistible curiosity hook',
     '- hookBanner (3-5 words, ALL CAPS)',
     '- caption: 2 engaging Hinglish/English sentences weaving real viewer search phrases + a comment-driving question CTA',
-    `- hashtags: pick 6-7 tags STRICTLY ONLY from the Verified Online Hashtag Pool below (NEVER invent random hashtags!${isGaming ? ' Always include #GTA6 and #Shorts.' : ' Always include #Shorts.'})`,
+    `- hashtags: pick 6-7 tags STRICTLY ONLY from the Verified Online Hashtag Pool below (NEVER invent random hashtags! Always include #Shorts and ${seoContext.requiredTagHint}).`,
     'Return ONLY a valid JSON array: [{"startSec":number,"endSec":number,"clipTitle":string,"hookBanner":string,"caption":string,"hashtags":string[]}]',
   ].join('\n');
 
@@ -1002,14 +1013,15 @@ async function planMultipleClipSegmentsWithLLM({ userId = '', sourceTitle, chann
     }
     if (accepted.some((q) => start < q.endSec + 1 && end > q.startSec - 1)) continue;
 
-    const hashtags = youtubeSeo.mergeGroundedHashtags(p.hashtags, seoContext.verifiedHashtags, niche, 7);
+    const hashtags = youtubeSeo.mergeGroundedHashtags(p.hashtags, seoContext.verifiedHashtags, niche, 7, seoContext.requiredTagHint);
     accepted.push({
       startSec: Number(start.toFixed(1)),
       endSec: Number(end.toFixed(1)),
-      clipTitle: (p.clipTitle || `${String(sourceTitle || 'Trending Clip').slice(0, 70)} — Clip ${accepted.length + 1}`).slice(0, 90),
+      clipTitle: youtubeSeo.optimizeShortsTitle(p.clipTitle || `${String(sourceTitle || 'Trending Clip').slice(0, 70)} — Clip ${accepted.length + 1}`, channelTitle),
       hookBanner: (p.hookBanner || 'WATCH THIS').slice(0, 50),
       caption: (p.caption || `${sourceTitle || 'Podcast & gameplay highlight'}\n\nWatch till the end — what do you think?`).slice(0, 1500),
       hashtags,
+      seoTags: seoContext.seoTags,
       searchQueries: seoContext.searchQueries.slice(0, 8),
       seoSources: seoContext.sourcesUsed,
       niche,
@@ -1021,7 +1033,9 @@ async function planMultipleClipSegmentsWithLLM({ userId = '', sourceTitle, chann
   const fallback = buildFallbackClipPlans(normSegments, sourceTitle, niche, safeMax);
   return fallback.map((fb) => ({
     ...fb,
-    hashtags: youtubeSeo.mergeGroundedHashtags(fb.hashtags, seoContext.verifiedHashtags, niche, 7),
+    clipTitle: youtubeSeo.optimizeShortsTitle(fb.clipTitle, channelTitle),
+    hashtags: youtubeSeo.mergeGroundedHashtags(fb.hashtags, seoContext.verifiedHashtags, niche, 7, seoContext.requiredTagHint),
+    seoTags: seoContext.seoTags,
     searchQueries: seoContext.searchQueries.slice(0, 8),
     seoSources: seoContext.sourcesUsed,
   }));
@@ -1418,6 +1432,7 @@ async function handleWorkerWebhook(body = {}, webhookBaseUrl = '') {
       hookBanner: plan.hookBanner,
       caption: plan.caption,
       hashtags: plan.hashtags,
+      seoTags: Array.isArray(plan.seoTags) ? plan.seoTags : (existing.seoTags || []),
       searchQueries: Array.isArray(plan.searchQueries) ? plan.searchQueries : (existing.searchQueries || []),
       seoSources: Array.isArray(plan.seoSources) ? plan.seoSources : (existing.seoSources || []),
       progress: { phase: 2, label: `Segment selected (${plan.startSec}s - ${plan.endSec}s)`, done: 2, total: 5 },
@@ -1476,17 +1491,25 @@ async function handleWorkerWebhook(body = {}, webhookBaseUrl = '') {
     if (!vidRes.ok) throw new Error(`Failed to fetch rendered clip for upload (${vidRes.status})`);
     const videoBuffer = Buffer.from(await vidRes.arrayBuffer());
 
-    const hashtagsStr = Array.isArray(existing.hashtags) ? existing.hashtags.join(' ') : '#Shorts';
-    const fullDescription = `${existing.caption || ''}\n\n${hashtagsStr}\n\nSource: ${existing.sourceUrl || ''}`.trim();
+    const fullDescription = youtubeSeo.buildYoutubeDescription({
+      caption: existing.caption || '',
+      hashtags: existing.hashtags,
+      channelTitle: existing.channelTitle || '',
+      sourceUrl: existing.sourceUrl || '',
+    });
+    const uploadTags = Array.isArray(existing.seoTags) && existing.seoTags.length > 0
+      ? existing.seoTags
+      : [...(Array.isArray(existing.hashtags) ? existing.hashtags : ['Shorts']), ...(Array.isArray(existing.searchQueries) ? existing.searchQueries : [])];
 
     let uploadResult;
     try {
       uploadResult = await youtubeUpload.uploadShortToYouTube({
         userId,
         videoBuffer,
-        title: body.clipTitle || existing.clipTitle || existing.sourceTitle,
+        title: youtubeSeo.optimizeShortsTitle(body.clipTitle || existing.clipTitle || existing.sourceTitle, existing.channelTitle || ''),
         description: fullDescription,
-        tags: existing.hashtags || ['Shorts'],
+        tags: uploadTags,
+        niche: existing.niche || 'general',
         privacyStatus: existing.privacyStatus || 'public',
         publishAt: existing.scheduledPublishAt || null,
       });
@@ -1721,16 +1744,15 @@ async function refreshClipSeo(userId, jobId) {
   });
 
   const niche = job.niche || 'general';
-  const isGaming = String(niche).toLowerCase().includes('gaming');
-  let nextTitle = job.clipTitle || job.sourceTitle || 'Trending Short';
+  let nextTitle = youtubeSeo.optimizeShortsTitle(job.clipTitle || job.sourceTitle || 'Trending Short', job.channelTitle || '');
   let nextCaption = job.caption || `${nextTitle}\n\nWhat do you think? Comment below!`;
-  let nextTags = youtubeSeo.mergeGroundedHashtags(job.hashtags || [], seoContext.verifiedHashtags, niche, 7);
+  let nextTags = youtubeSeo.mergeGroundedHashtags(job.hashtags || [], seoContext.verifiedHashtags, niche, 7, seoContext.requiredTagHint);
 
   try {
     const prompt = [
-      'You are an expert YouTube Shorts SEO copywriter.',
+      'You are an expert YouTube Shorts SEO copywriter for Indian audiences (Podcasts, Gaming, Standup Comedy).',
       'Rewrite the title and caption using the REAL live YouTube search queries below so real viewers find and click it, and pick hashtags STRICTLY ONLY from the Verified Online Hashtag Pool.',
-      `RULES: Keep clipTitle <= 85 chars (Roman script, no Devanagari). Caption must have 2 punchy Hinglish/English sentences + a question CTA to boost comments. Hashtags MUST come only from the pool${isGaming ? ' and include #GTA6 and #Shorts' : ' and include #Shorts'}.`,
+      `RULES: Keep clipTitle 45-70 chars (max 85 chars, Roman script, no Devanagari, no #Shorts in title). Caption must have 2 punchy Hinglish/English sentences + a question CTA to boost comments. Hashtags MUST come only from the pool and always include #Shorts and ${seoContext.requiredTagHint}.`,
       'Return ONLY valid JSON: {"clipTitle":string,"caption":string,"hashtags":string[]}',
     ].join('\n');
     const resp = await withTimeout(
@@ -1741,6 +1763,8 @@ async function refreshClipSeo(userId, jobId) {
           {
             role: 'user',
             content: [
+              `Channel: ${job.channelTitle || 'Unknown'}`,
+              `Niche: ${niche}`,
               `Current Title: ${job.clipTitle || job.sourceTitle}`,
               `Source Video: ${job.sourceTitle}`,
               `Current Caption: ${job.caption || ''}`,
@@ -1760,9 +1784,9 @@ async function refreshClipSeo(userId, jobId) {
     const m = raw.match(/\{[\s\S]*\}/);
     if (m) {
       const parsed = JSON.parse(m[0]);
-      if (parsed.clipTitle) nextTitle = String(parsed.clipTitle).replace(/\s+/g, ' ').trim().slice(0, 90);
+      if (parsed.clipTitle) nextTitle = youtubeSeo.optimizeShortsTitle(parsed.clipTitle, job.channelTitle || '');
       if (parsed.caption) nextCaption = String(parsed.caption).trim().slice(0, 1500);
-      nextTags = youtubeSeo.mergeGroundedHashtags(parsed.hashtags, seoContext.verifiedHashtags, niche, 7);
+      nextTags = youtubeSeo.mergeGroundedHashtags(parsed.hashtags, seoContext.verifiedHashtags, niche, 7, seoContext.requiredTagHint);
     }
   } catch (err) {
     console.warn('[clipService] refreshClipSeo fallback:', err.message);
@@ -1773,6 +1797,7 @@ async function refreshClipSeo(userId, jobId) {
     clipTitle: nextTitle,
     caption: nextCaption,
     hashtags: nextTags,
+    seoTags: seoContext.seoTags,
     searchQueries: seoContext.searchQueries.slice(0, 8),
     seoSources: seoContext.sourcesUsed,
   };
@@ -1794,6 +1819,7 @@ async function refreshAllReadyClipsSeo(userId, { limit = 25 } = {}) {
         jobId: next.jobId,
         clipTitle: next.clipTitle,
         hashtags: next.hashtags,
+        seoTags: next.seoTags,
         searchQueries: next.searchQueries,
       });
     } catch (err) {

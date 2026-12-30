@@ -236,6 +236,98 @@ function normalizeNicheWeights(rawWeights) {
   return { podcasts: podPct, gaming: gamPct, standup: stdPct };
 }
 
+const DEFAULT_ROTATION_START_IST = '2026-12-30';
+const ROTATION_ORDER = ['podcasts', 'gaming', 'standup'];
+
+function getIstDateKey(date = new Date()) {
+  const istMs = new Date(date).getTime() + (5.5 * 3600 * 1000);
+  return new Date(istMs).toISOString().slice(0, 10);
+}
+
+function parseIstDayMs(dateKey) {
+  const m = String(dateKey || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return Date.UTC(2026, 11, 30);
+  return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+}
+
+/**
+ * Computes today's active niche under the 3-day rotation + 15-day evaluation schedule:
+ *  - Cycle 0 (Days 0-14 from rotationStartedAt): equal 3-day rotation across all 3 niches.
+ *  - Cycle 1+ (every 15 days after evaluation): Winner (highest avg views/clip) gets 6 consecutive
+ *    days upfront (Days 0-5) + 3 days at Days 12-14 (60%), while the other two niches get 3 days
+ *    each (Days 6-8 and Days 9-11 = 20% each).
+ */
+function getNicheRotationSchedule(settings = {}, nowDate = new Date()) {
+  const todayIst = getIstDateKey(nowDate);
+  const anchorRaw = settings.rotationStartedAt || DEFAULT_ROTATION_START_IST;
+  const anchorIst = /^\d{4}-\d{2}-\d{2}/.test(String(anchorRaw))
+    ? String(anchorRaw).slice(0, 10)
+    : getIstDateKey(new Date(anchorRaw));
+
+  const daysElapsed = Math.max(0, Math.floor((parseIstDayMs(todayIst) - parseIstDayMs(anchorIst)) / 86400000));
+  const cycleIndex = Math.floor(daysElapsed / 15);
+  const dayInCycle = daysElapsed % 15;
+
+  const validWinnerOrder = Array.isArray(settings.cycleWinnerOrder)
+    && settings.cycleWinnerOrder.length === 3
+    && settings.cycleWinnerOrder.every((k) => DEFAULT_NICHES[k])
+    ? settings.cycleWinnerOrder
+    : null;
+
+  let activeNiche;
+  let mode;
+  let blockLengthDays;
+  let daysIntoBlock;
+  let winnerNiche = validWinnerOrder ? validWinnerOrder[0] : null;
+  let cycleOrder = validWinnerOrder || ROTATION_ORDER;
+
+  if (cycleIndex >= 1 && validWinnerOrder) {
+    mode = 'winner_boosted';
+    const [winner, second, third] = validWinnerOrder;
+    if (dayInCycle < 6) {
+      activeNiche = winner;
+      blockLengthDays = 6;
+      daysIntoBlock = dayInCycle;
+    } else if (dayInCycle < 9) {
+      activeNiche = second;
+      blockLengthDays = 3;
+      daysIntoBlock = dayInCycle - 6;
+    } else if (dayInCycle < 12) {
+      activeNiche = third;
+      blockLengthDays = 3;
+      daysIntoBlock = dayInCycle - 9;
+    } else {
+      activeNiche = winner;
+      blockLengthDays = 3;
+      daysIntoBlock = dayInCycle - 12;
+    }
+  } else {
+    mode = 'equal_3day';
+    winnerNiche = null;
+    cycleOrder = ROTATION_ORDER;
+    const blockIdx = Math.floor(daysElapsed / 3) % ROTATION_ORDER.length;
+    activeNiche = ROTATION_ORDER[blockIdx];
+    blockLengthDays = 3;
+    daysIntoBlock = daysElapsed % 3;
+  }
+
+  return {
+    activeNiche,
+    mode,
+    rotationStartedAt: anchorIst,
+    todayIst,
+    daysElapsed,
+    cycleIndex,
+    dayInCycle,
+    blockLengthDays,
+    daysIntoBlock,
+    daysUntilNextSwitch: blockLengthDays - daysIntoBlock,
+    daysUntilCycleEval: 15 - dayInCycle,
+    winnerNiche,
+    cycleOrder,
+  };
+}
+
 function parseIsoDurationToSec(iso) {
   const m = String(iso || '').match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/);
   if (!m) return 0;
@@ -243,6 +335,7 @@ function parseIsoDurationToSec(iso) {
 }
 
 async function getUserClipSettings(userId) {
+  const defaultSchedule = getNicheRotationSchedule({});
   if (!db || !userId) {
     return {
       dailyCount: 6,
@@ -253,12 +346,17 @@ async function getUserClipSettings(userId) {
       scheduleGapHours: 2,
       useBragOverlay: true,
       autoOptimizeNiches: true,
+      rotationStartedAt: DEFAULT_ROTATION_START_IST,
+      cycleWinnerOrder: null,
+      cycleWinnerNiche: null,
+      lastCycleEvaluatedIndex: -1,
       nicheWeights: normalizeNicheWeights(),
+      nicheSchedule: defaultSchedule,
     };
   }
   const snap = await db.collection('users').doc(userId).collection('clipSettings').doc('config').get();
   const data = snap.exists ? snap.data() : {};
-  return {
+  const merged = {
     dailyCount: Math.min(10, Math.max(1, Number(data.dailyCount || 6))),
     regionCode: String(data.regionCode || 'IN').toUpperCase(),
     privacyStatus: ['public', 'unlisted', 'private'].includes(data.privacyStatus) ? data.privacyStatus : 'public',
@@ -267,10 +365,16 @@ async function getUserClipSettings(userId) {
     scheduleGapHours: Math.min(6, Math.max(1, Number(data.scheduleGapHours ?? 2))),
     useBragOverlay: data.useBragOverlay !== false,
     autoOptimizeNiches: data.autoOptimizeNiches !== false,
+    rotationStartedAt: data.rotationStartedAt || DEFAULT_ROTATION_START_IST,
+    cycleWinnerOrder: Array.isArray(data.cycleWinnerOrder) ? data.cycleWinnerOrder : null,
+    cycleWinnerNiche: data.cycleWinnerNiche || null,
+    lastCycleEvaluatedIndex: Number.isFinite(Number(data.lastCycleEvaluatedIndex)) ? Number(data.lastCycleEvaluatedIndex) : -1,
     nicheWeights: normalizeNicheWeights(data.nicheWeights),
     lastAuditReport: data.lastAuditReport || null,
     startedAt: data.startedAt || new Date().toISOString(),
   };
+  merged.nicheSchedule = getNicheRotationSchedule(merged);
+  return merged;
 }
 
 async function getRecentlyClippedVideoIds(userId) {
@@ -574,17 +678,20 @@ async function findDailyTrendingVideos(userId, opts = {}) {
   const apiKey = (process.env.YOUTUBE_API_KEY || '').trim();
 
   const seenIds = await getRecentlyClippedVideoIds(userId);
-  const slots = pickNicheSlots(count, settings.nicheWeights);
+  const schedule = settings.nicheSchedule || getNicheRotationSchedule(settings);
+  const activeNiche = schedule.activeNiche;
+  const slots = settings.autoOptimizeNiches !== false
+    ? Array.from({ length: count }, () => activeNiche)
+    : pickNicheSlots(count, settings.nicheWeights);
   const allNicheKeys = Object.keys(DEFAULT_NICHES);
-  const uniqueNiches = [...new Set([...slots, ...allNicheKeys])];
+  const uniqueNiches = [...new Set([activeNiche, ...slots, ...allNicheKeys])];
 
   const rawPool = [];
   // Keep YouTube Data API quota low (uploads cost 1,600 units each):
-  // run 1 targeted API search across podcast/gaming (100 units), then cover all
-  // remaining podcast & gameplay niches with zero-quota HTML search + ONE 1-unit
-  // videos.list batch check for caption & duration metadata.
-  const apiSearchNiches = apiKey ? uniqueNiches.slice(0, 1) : [];
-  const htmlSearchNiches = apiKey ? uniqueNiches.slice(1) : uniqueNiches;
+  // run 1 targeted API search for today's active niche (100 units), then cover
+  // active + backup niches with zero-quota HTML search + ONE 1-unit videos.list batch check.
+  const apiSearchNiches = apiKey ? [activeNiche] : [];
+  const htmlSearchNiches = uniqueNiches.filter((k) => !apiSearchNiches.includes(k));
 
   for (const nicheKey of apiSearchNiches) {
     const nicheDef = DEFAULT_NICHES[nicheKey] || DEFAULT_NICHES.podcasts;
@@ -599,7 +706,7 @@ async function findDailyTrendingVideos(userId, opts = {}) {
   const htmlScraped = [];
   for (const nicheKey of [...new Set([...apiSearchNiches, ...htmlSearchNiches])]) {
     const nicheDef = DEFAULT_NICHES[nicheKey] || DEFAULT_NICHES.gaming;
-    const queriesPerNiche = 2;
+    const queriesPerNiche = nicheKey === activeNiche ? 4 : 1;
     const pickedQueries = pickRandomQueries(nicheDef.queries, queriesPerNiche);
     for (const query of pickedQueries) {
       const items = await fetchSearchFallbackNoKey(query);
@@ -648,26 +755,29 @@ async function findDailyTrendingVideos(userId, opts = {}) {
 
   filtered.sort((a, b) => Number(b.matchedCuratedChannel) - Number(a.matchedCuratedChannel));
 
-  // Interleave candidates round-robin by niche so verification & LLM ranking see
-  // both Podcast and Gameplay videos instead of exhausting quota on the first niche.
-  const byNiche = new Map();
+  // Prioritize today's active scheduled niche first so the entire 3-day (or 6-day winner)
+  // block produces clips from that niche, keeping other niches only as fallback if short.
+  const activePool = filtered.filter((v) => v.niche === activeNiche);
+  const backupByNiche = new Map();
   for (const v of filtered) {
+    if (v.niche === activeNiche) continue;
     const k = v.niche || 'podcasts';
-    if (!byNiche.has(k)) byNiche.set(k, []);
-    byNiche.get(k).push(v);
+    if (!backupByNiche.has(k)) backupByNiche.set(k, []);
+    backupByNiche.get(k).push(v);
   }
-  const interleaved = [];
-  const queues = [...byNiche.values()];
+  const backupInterleaved = [];
+  const queues = [...backupByNiche.values()];
   let addedAny = true;
   while (addedAny) {
     addedAny = false;
     for (const q of queues) {
       if (q.length > 0) {
-        interleaved.push(q.shift());
+        backupInterleaved.push(q.shift());
         addedAny = true;
       }
     }
   }
+  const interleaved = [...activePool, ...backupInterleaved];
 
   // Verify transcripts in a small parallel batch so videos with genuinely disabled
   // captions are excluded, while cloud-IP blocks bail out early and keep candidates.
@@ -716,9 +826,14 @@ async function findDailyTrendingVideos(userId, opts = {}) {
     }
   }
 
-  const selected = await rankCandidatesWithLLM(candidates, count);
+  const activeCandidates = candidates.filter((c) => c.niche === activeNiche);
+  const poolForRanking = activeCandidates.length >= count
+    ? activeCandidates
+    : [...activeCandidates, ...candidates.filter((c) => c.niche !== activeNiche)];
+  const selected = await rankCandidatesWithLLM(poolForRanking, count);
   return {
     settings,
+    schedule,
     videos: selected,
     totalCandidates: candidates.length,
   };
@@ -726,10 +841,14 @@ async function findDailyTrendingVideos(userId, opts = {}) {
 
 module.exports = {
   DEFAULT_NICHES,
+  DEFAULT_ROTATION_START_IST,
+  ROTATION_ORDER,
   CURATED_HINDI_PODCAST_CHANNELS,
   CURATED_INDIAN_GAMING_CHANNELS,
   CURATED_STANDUP_COMEDY_CHANNELS,
   LEGACY_NICHE_MAP,
+  getIstDateKey,
+  getNicheRotationSchedule,
   normalizeNicheWeights,
   matchesCuratedHindiPodcastChannel,
   matchesCuratedIndianGamingChannel,

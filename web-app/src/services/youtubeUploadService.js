@@ -180,6 +180,13 @@ async function getConnectionStatus() {
   }
 }
 
+function resolveYoutubeCategoryId(niche = '') {
+  const raw = String(niche || '').toLowerCase();
+  if (raw.includes('gaming')) return '20'; // Gaming
+  if (/standup|comedy|react/i.test(raw)) return '23'; // Comedy
+  return '22'; // People & Blogs (standard for podcasts & talk shows)
+}
+
 /**
  * Uploads an MP4 Short to YouTube using the resumable upload protocol.
  */
@@ -190,6 +197,7 @@ async function uploadShortToYouTube({
   title,
   description,
   tags = [],
+  niche = 'general',
   privacyStatus = 'private',
   publishAt = null,
   bypassLimitCooldown = false,
@@ -206,15 +214,22 @@ async function uploadShortToYouTube({
     .replace(/[\r\n<>]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-  const safeTitle = (rawTitle || 'Trending Clip #Shorts').slice(0, 100);
+  const baseTitle = (rawTitle || 'Trending Clip').replace(/#shorts\b/gi, '').replace(/\s+/g, ' ').trim();
+  const safeTitle = /#shorts\b/i.test(rawTitle)
+    ? rawTitle.slice(0, 100)
+    : `${baseTitle.slice(0, 92)} #Shorts`.trim();
   const safeDesc = String(description || '').replace(/[<>]/g, '').slice(0, 4900);
   const safeTags = [];
+  const seenTags = new Set();
   let tagsCharTotal = 0;
   if (Array.isArray(tags)) {
     for (const rawTag of tags) {
-      const clean = String(rawTag).replace(/^#/, '').replace(/[<>]/g, '').trim();
+      const clean = String(rawTag).replace(/^#/, '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim();
       if (!clean) continue;
-      if (tagsCharTotal + clean.length + 2 > 450 || safeTags.length >= 15) break;
+      const lower = clean.toLowerCase();
+      if (seenTags.has(lower)) continue;
+      if (tagsCharTotal + clean.length + 2 > 450 || safeTags.length >= 22) break;
+      seenTags.add(lower);
       safeTags.push(clean);
       tagsCharTotal += clean.length + 2;
     }
@@ -234,10 +249,12 @@ async function uploadShortToYouTube({
 
   const metadata = {
     snippet: {
-      title: safeTitle.includes('#Shorts') ? safeTitle : `${safeTitle.slice(0, 92)} #Shorts`,
+      title: safeTitle,
       description: safeDesc,
       tags: safeTags,
-      categoryId: '22', // People & Blogs / general entertainment
+      categoryId: resolveYoutubeCategoryId(niche),
+      defaultLanguage: 'hi',
+      defaultAudioLanguage: 'hi',
     },
     status: statusObj,
   };

@@ -11277,7 +11277,7 @@ async function loadYtAutoSettings() {
     if (bragEl) bragEl.checked = s.useBragOverlay !== false;
     if (optEl) optEl.checked = s.autoOptimizeNiches !== false;
 
-    renderYtNicheBars(s.nicheWeights, s.lastAuditReport?.nicheScores);
+    renderYtNicheBars(s.nicheWeights, s.lastAuditReport?.nicheScores, s.nicheSchedule);
     if (s.lastAuditReport?.aiInsight) {
       const insEl = document.getElementById('yt-auto-audit-insight');
       if (insEl) insEl.textContent = s.lastAuditReport.aiInsight;
@@ -11311,23 +11311,30 @@ function normalizeTwoNicheWeights(weights = {}) {
   return { podcasts: pPct, gaming: gPct, standup: Math.max(0, 100 - pPct - gPct) };
 }
 
-function renderYtNicheBars(weights = {}, nicheScores = null) {
+function renderYtNicheBars(weights = {}, nicheScores = null, nicheSchedule = null) {
   const container = document.getElementById('yt-niche-bars');
   const lineEl = document.getElementById('yt-auto-weights-line');
   if (!container) return;
 
+  const sched = nicheSchedule || ytAutoSettingsCache.nicheSchedule;
   const normalized = normalizeTwoNicheWeights(weights || ytAutoSettingsCache.nicheWeights || {});
   const entries = Object.entries(normalized);
   if (entries.length === 0) return;
 
   const maxWeight = Math.max(40, ...entries.map(([, w]) => Number(w || 0)));
   if (lineEl) {
-    const top = [...entries].sort((a, b) => Number(b[1]) - Number(a[1]))[0];
-    lineEl.textContent = top ? `Focus: ${YT_NICHE_LABELS[top[0]] || top[0]} (${top[1]}%)` : 'Podcasts · Gaming · Standup';
+    if (sched?.activeNiche) {
+      const activeLabel = YT_NICHE_LABELS[sched.activeNiche] || sched.activeNiche;
+      lineEl.textContent = `Active (${sched.blockLengthDays}d): ${activeLabel} · Eval in ${sched.daysUntilCycleEval}d`;
+    } else {
+      const top = [...entries].sort((a, b) => Number(b[1]) - Number(a[1]))[0];
+      lineEl.textContent = top ? `Focus: ${YT_NICHE_LABELS[top[0]] || top[0]} (${top[1]}%)` : 'Podcasts · Gaming · Standup';
+    }
   }
 
   container.innerHTML = entries.map(([key, pct]) => {
     const label = YT_NICHE_LABELS[key] || key;
+    const avgViews = Number(nicheScores?.[key]?.avgViews || 0);
     const views = Number(nicheScores?.[key]?.views || 0)
       + (key === 'podcasts'
         ? Number(nicheScores?.podcasts_business?.views || 0) + Number(nicheScores?.podcasts_tech_ai?.views || 0) + Number(nicheScores?.podcasts_mindset?.views || 0)
@@ -11335,7 +11342,8 @@ function renderYtNicheBars(weights = {}, nicheScores = null) {
           ? Number(nicheScores?.gaming_gameplay?.views || 0) + Number(nicheScores?.gaming_challenges?.views || 0)
           : 0));
     const widthPct = Math.min(100, Math.round((Number(pct || 0) / maxWeight) * 100));
-    const rightTxt = views > 0 ? `${pct}% · ${formatCompactCount(views)}v` : `${pct}%`;
+    const avgSuffix = avgViews > 0 ? ` · ${formatCompactCount(Math.round(avgViews))} avg` : (views > 0 ? ` · ${formatCompactCount(views)}v` : '');
+    const rightTxt = `${pct}%${avgSuffix}`;
     return `<div class="yt-niche-row">
       <span class="yt-niche-name">${escHtml(label)}</span>
       <div class="yt-niche-track"><div class="yt-niche-fill" style="width:${widthPct}%"></div></div>

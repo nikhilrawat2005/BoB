@@ -986,9 +986,21 @@ async function uploadNext(userId, baseUrl, opts = {}) {
       return { skipped: true, reason: 'Daily upload limit reached.', uploadsToday, limit: settings.dailyUploadLimit };
     }
 
+    const clipSettings = await youtubeTrendingService.getUserClipSettings(userId).catch(() => null);
+    const activeNiche = clipSettings?.autoOptimizeNiches !== false
+      ? clipSettings?.nicheSchedule?.activeNiche
+      : null;
+
     const ready = jobs
       .filter((j) => j.status === 'rendered' && j.clipVideoUrl && !j.youtubeVideoId)
-      .sort((a, b) => toMs(a.createdAt || a.startedAt) - toMs(b.createdAt || b.startedAt));
+      .sort((a, b) => {
+        if (activeNiche) {
+          const aMatch = a.niche === activeNiche ? 1 : 0;
+          const bMatch = b.niche === activeNiche ? 1 : 0;
+          if (aMatch !== bMatch) return bMatch - aMatch;
+        }
+        return toMs(a.createdAt || a.startedAt) - toMs(b.createdAt || b.startedAt);
+      });
     if (ready.length === 0) {
       return { skipped: true, reason: 'No rendered clips are ready to upload.', uploadsToday };
     }
