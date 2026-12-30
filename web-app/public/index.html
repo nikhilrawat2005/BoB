@@ -22,7 +22,7 @@
 </head>
 <body>
 
-  <!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• LOGIN SCREEN â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
+  <!-- ═══════════════════════════════ LOGIN SCREEN ═══════════════════════════════ -->
   <div id="login-screen" class="screen active">
     <div class="login-bg"></div>
     <div class="login-card">
@@ -39,7 +39,7 @@
         </div>
         <div class="field-group">
           <label for="login-password">Password</label>
-          <input id="login-password" type="password" placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢" autocomplete="current-password" required />
+          <input id="login-password" type="password" placeholder="••••••••" autocomplete="current-password" required />
         </div>
         <div id="login-error" class="error-msg hidden"></div>
         <button id="login-btn" type="submit" class="btn-primary">
@@ -62,12 +62,12 @@
         <a href="#" id="goto-register">Create one</a>
       </p>
       <p class="login-footer" style="margin-top:8px; font-size:12px; opacity:0.8;">
-        <a href="/privacy">Privacy Policy</a> Â· <a href="/terms">Terms of Service</a>
+        <a href="/privacy">Privacy Policy</a> · <a href="/terms">Terms of Service</a>
       </p>
     </div>
   </div>
 
-  <!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• REGISTER SCREEN â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
+  <!-- ═══════════════════════════════ REGISTER SCREEN ════════════════════════════ -->
   <div id="register-screen" class="screen">
     <div class="login-bg"></div>
     <div class="login-card">
@@ -100,7 +100,7 @@
     </div>
   </div>
 
-  <!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• MAIN APP â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
+  <!-- ═══════════════════════════════ MAIN APP ═══════════════════════════════════ -->
   <div id="app-screen" class="screen">
 
     <!-- Sidebar -->
@@ -115,7 +115,7 @@
         </button>
       </div>
 
-      <!-- HQ Nav (Home HQ only â€” sab modules Home HQ ke cards se khulenge) -->
+      <!-- HQ Nav (Home HQ only — sab modules Home HQ ke cards se khulenge) -->
       <nav class="sidebar-nav" id="sidebar-nav">
         <button class="nav-btn" data-view="hq" title="Bob HQ dashboard">
           <span class="nav-ico"><svg class="nav-svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg></span>Home HQ
@@ -171,18 +171,18 @@
             <span id="tts-label" style="font-size:12px; font-weight:500;">Voice ON</span>
           </button>
           <!-- This is a HINT, not a hard override. The server's resolveModel()
-               will auto-shift off your pick if it cannot do the job â€” e.g.
+               will auto-shift off your pick if it cannot do the job — e.g.
                DeepSeek is text-only, so attaching an image switches to a
                vision model automatically. Slugs listed here must exist in
                MODEL_CAPS in src/services/llmService.js. -->
           <select id="model-selector" class="model-select" title="Preferred model - Bob auto-switches if it can't handle your input (images, huge docs)">
             <option value="">Auto (Smart)</option>
-            <option value="google/gemini-2.5-flash-lite">Gemini 2.5 Flash Lite Â· cheap</option>
-            <option value="google/gemini-3.1-flash-lite">Gemini 3.1 Flash Lite Â· balanced</option>
-            <option value="google/gemini-3.8-flash">Gemini 3.8 Flash Â· fast</option>
-            <option value="deepseek/deepseek-v4.1-flash">DeepSeek v4.1 Flash Â· ultra-cheap</option>
-            <option value="anthropic/claude-sonnet-5.5">Claude Sonnet 5.5 Â· premium</option>
-            <option value="openai/gpt-4o">GPT-4o Â· premium</option>
+            <option value="google/gemini-2.5-flash-lite">Gemini 2.5 Flash Lite · cheap</option>
+            <option value="google/gemini-3.1-flash-lite">Gemini 3.1 Flash Lite · balanced</option>
+            <option value="google/gemini-3.8-flash">Gemini 3.8 Flash · fast</option>
+            <option value="deepseek/deepseek-v4.1-flash">DeepSeek v4.1 Flash · ultra-cheap</option>
+            <option value="anthropic/claude-sonnet-5.5">Claude Sonnet 5.5 · premium</option>
+            <option value="openai/gpt-4o">GPT-4o · premium</option>
           </select>
         </div>
       </div>
@@ -206,7 +206,7 @@
         <div class="input-area" id="input-area">
           <div id="chat-task-progress" class="chat-task-progress hidden"></div>
           <div class="quick-slash-bar" id="quick-slash-bar">
-            <button type="button" class="quick-slash-chip" data-slash="/dump " title="Morning Brain-Dump: multiple tasks â†’ turn-by-turn â†’ separate chats + Excel/PDF">
+            <button type="button" class="quick-slash-chip" data-slash="/dump " title="Morning Brain-Dump: multiple tasks → turn-by-turn → separate chats + Excel/PDF">
               <span>/dump</span> <small>Morning Multi-Task</small>
             </button>
             <button type="button" class="quick-slash-chip" data-slash="/task " title="Single Autonomous Task: deep research, leads, SEO/GEO, Excel + PDF">
@@ -231,7 +231,7 @@
         </div>
       </main>
 
-      <!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• HQ WORKSPACES â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
+      <!-- ═══════════════════════════════ HQ WORKSPACES ═══════════════════════════════ -->
       <div class="views" id="views">
 
         <!-- Home HQ dashboard -->
@@ -241,11 +241,11 @@
               <h2 class="view-title">Bob HQ</h2>
               <p class="view-sub">Interconnected headquarters: saare modules ek nazar me, har ek ka apna alag mind.</p>
             </div>
-            <button class="view-close icon-btn" title="Close (back to chat)">âœ•</button>
+            <button class="view-close icon-btn" title="Close (back to chat)">✕</button>
           </div>
           <div class="view-body">
             <div class="hq-grid" id="hq-grid">
-              <div class="empty-msg">Loading HQâ€¦</div>
+              <div class="empty-msg">Loading HQ…</div>
             </div>
           </div>
         </section>
@@ -254,7 +254,7 @@
           <div class="view-header">
             <div>
               <h2 class="view-title">📄 Resume Audit & Institutional Builder</h2>
-              <p class="view-sub">Institutional ATS standard (Single-column · 1-page budget · Google X-Y-Z formula · Instant diagnostics)</p>
+              <p class="view-sub">Institutional ATS standard (Single-column � 1-page budget � Google X-Y-Z formula � Instant diagnostics)</p>
             </div>
             <div class="view-header-actions">
               <input type="file" id="resume-audit-file-input" style="display:none;" accept=".pdf,.docx" />
@@ -286,7 +286,7 @@
               </div>
               <div id="resume-loading-state" class="resume-loading-state hidden">
                 <div class="spinner"></div>
-                <span id="resume-loading-text">Extracting document structure & evaluating institutional compliance…</span>
+                <span id="resume-loading-text">Extracting document structure & evaluating institutional compliance�</span>
               </div>
             </div>
 
@@ -345,7 +345,7 @@
                     <div class="builder-vault-header">
                       <div>
                         <label class="builder-field-label" style="margin-bottom:2px;">📁 Persistent Documents Vault (Firestore)</label>
-                        <p class="curation-box-sub" style="margin-bottom:0;">Upload certificates & marksheets turn-by-turn. Stored permanently — remove or add anytime.</p>
+                        <p class="curation-box-sub" style="margin-bottom:0;">Upload certificates & marksheets turn-by-turn. Stored permanently � remove or add anytime.</p>
                       </div>
                       <div class="vault-upload-actions">
                         <input type="file" id="builder-docs-input" style="display:none;" multiple accept=".pdf,.png,.jpg,.jpeg" />
@@ -375,7 +375,7 @@
                     </div>
                     <div class="builder-priority-col">
                       <label for="builder-job-goal-input" class="builder-field-label">🎯 Job Goal / Target JD / Hiring Itinerary (Optional)</label>
-                      <textarea id="builder-job-goal-input" class="builder-textarea" rows="3" placeholder="Example: Backend Engineer Intern — Focus: Node.js, Express, REST APIs, Redis/PostgreSQL caching, LLM orchestration, high availability &amp; system design."></textarea>
+                      <textarea id="builder-job-goal-input" class="builder-textarea" rows="3" placeholder="Example: Backend Engineer Intern � Focus: Node.js, Express, REST APIs, Redis/PostgreSQL caching, LLM orchestration, high availability &amp; system design."></textarea>
                     </div>
                   </div>
                 </div>
@@ -387,7 +387,7 @@
                   <span class="success-badge-icon">✅</span>
                   <div>
                     <h4 id="builder-result-title">1-Page ATS Resume Generated & Verified</h4>
-                    <p id="builder-result-sub">Audit score: 100/100 · Zero formatting violations · Embedded clickable PDF links</p>
+                    <p id="builder-result-sub">Audit score: 100/100 � Zero formatting violations � Embedded clickable PDF links</p>
                   </div>
                 </div>
                 <div class="success-banner-actions">
@@ -399,7 +399,7 @@
               <!-- Loading spinner for build -->
               <div id="builder-loading-state" class="resume-loading-state hidden">
                 <div class="spinner"></div>
-                <span id="builder-loading-text">Ingesting GitHub repositories, parsing marksheets & compiling strict 1-page PDF…</span>
+                <span id="builder-loading-text">Ingesting GitHub repositories, parsing marksheets & compiling strict 1-page PDF�</span>
               </div>
             </div>
 
@@ -488,8 +488,8 @@
             <div class="view-header-actions">
               <button id="open-radar-btn" class="btn-small btn-indigo-pill" title="Explore & Discover new hackathons across Devpost, Unstop & Devfolio">Hackathon Radar</button>
               <button id="paste-hack-btn" class="btn-small btn-secondary" title="Paste complete hackathon details/announcement to auto-parse">Paste Info</button>
-              <button id="add-hack-btn" class="btn-small btn-accent">ï¼‹ Add Hackathon</button>
-              <button class="view-close icon-btn" title="Close (back to chat)">âœ•</button>
+              <button id="add-hack-btn" class="btn-small btn-accent">＋ Add Hackathon</button>
+              <button class="view-close icon-btn" title="Close (back to chat)">✕</button>
             </div>
           </div>
           <!-- Mobile Workspace Tabs Switcher (Shown on <= 1024px) -->
@@ -502,7 +502,7 @@
             <aside class="ws-col ws-list-col">
               <div class="ws-col-title">
                 <span>Hackathons</span>
-                <button id="add-hack-btn-sidebar" class="ws-col-add-btn" title="Add Hackathon">ï¼‹</button>
+                <button id="add-hack-btn-sidebar" class="ws-col-add-btn" title="Add Hackathon">＋</button>
               </div>
               <div id="hack-list" class="ws-list">
                 <div class="empty-msg">No hackathons yet. Add one to start tracking.</div>
@@ -522,7 +522,7 @@
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
                 </label>
                 <input type="file" id="hack-file-upload-input" style="display:none" accept="image/*,audio/*,video/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.csv,.tsv,.txt,.md,.json,.xml,.yaml,.yml,.toml,.py,.js,.ts,.jsx,.tsx,.cpp,.c,.java,.cs,.go,.rs,.php,.swift,.kt,.sql,.sh,.bash,.css,.html,.htm,.vue,.rb,.r,.m,.pl,.lua" />
-                <textarea id="hack-chat-input" rows="1" placeholder="Hackathon describe karo ya left me se select karoâ€¦"></textarea>
+                <textarea id="hack-chat-input" rows="1" placeholder="Hackathon describe karo ya left me se select karo…"></textarea>
                 <button id="hack-send-btn" class="btn-small">Send</button>
               </div>
             </main>
@@ -548,8 +548,8 @@
               </div>
             </div>
             <div class="view-header-actions">
-              <button id="add-stalk-btn" class="btn-small btn-accent">ï¼‹ Add Profile</button>
-              <button class="view-close icon-btn" title="Close (back to chat)">âœ•</button>
+              <button id="add-stalk-btn" class="btn-small btn-accent">＋ Add Profile</button>
+              <button class="view-close icon-btn" title="Close (back to chat)">✕</button>
             </div>
           </div>
           <!-- Mobile Workspace Tabs Switcher (Shown on <= 1024px) -->
@@ -562,7 +562,7 @@
             <aside class="ws-col ws-list-col">
               <div class="ws-col-title">
                 <span>Profiles</span>
-                <button id="add-stalk-btn-sidebar" class="ws-col-add-btn" title="Add Person">ï¼‹</button>
+                <button id="add-stalk-btn-sidebar" class="ws-col-add-btn" title="Add Person">＋</button>
               </div>
               <div id="stalk-list" class="ws-list">
                 <div class="empty-msg">No profiles yet. Add one to start deep-dive.</div>
@@ -581,7 +581,7 @@
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
                 </label>
                 <input type="file" id="stalk-file-upload-input" style="display:none" accept="image/*,audio/*,video/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.csv,.tsv,.txt,.md,.json,.xml,.yaml,.yml,.toml,.py,.js,.ts,.jsx,.tsx,.cpp,.c,.java,.cs,.go,.rs,.php,.swift,.kt,.sql,.sh,.bash,.css,.html,.htm,.vue,.rb,.r,.m,.pl,.lua" />
-                <textarea id="stalk-chat-input" rows="1" placeholder="Developer name, GitHub / LinkedIn URL ko paste karo ya left me se select karoâ€¦"></textarea>
+                <textarea id="stalk-chat-input" rows="1" placeholder="Developer name, GitHub / LinkedIn URL ko paste karo ya left me se select karo…"></textarea>
                 <button id="stalk-send-btn" class="btn-small">Send</button>
               </div>
             </main>
@@ -605,12 +605,12 @@
               <button id="live-to-ws-btn" class="btn-small btn-secondary" title="View tracked / participating hackathons">My Workspace</button>
               <button id="live-toggle-btn" class="btn-small" style="background: rgba(245, 158, 11, 0.15); color: #f59e0b; border: 1px solid #f59e0b;">Pause</button>
               <button id="live-scan-btn" class="btn-small btn-primary">Scan Now</button>
-              <button class="view-close icon-btn" title="Close (back to chat)">âœ•</button>
+              <button class="view-close icon-btn" title="Close (back to chat)">✕</button>
             </div>
           </div>
           <div class="view-body">
             <div id="live-body" style="padding: 16px 0;">
-              <div class="empty-msg">Loading Hackathon Radarâ€¦</div>
+              <div class="empty-msg">Loading Hackathon Radar…</div>
             </div>
           </div>
         </section>
@@ -620,17 +620,17 @@
           <div class="view-header">
             <div>
               <h2 class="view-title">Keys Bag & Multi-Queue System</h2>
-              <p class="view-sub">2-Block Dynamic Architecture (Unified OpenRouter Bag Â· Gemini Burst Bag) with Queue A â‡„ Queue B daily rotation.</p>
+              <p class="view-sub">2-Block Dynamic Architecture (Unified OpenRouter Bag · Gemini Burst Bag) with Queue A ⇄ Queue B daily rotation.</p>
             </div>
             <div class="view-header-actions">
               <button id="keys-reset-queues-btn" class="btn-small btn-accent" title="Reset all keys back to Queue A immediately">Reset Queues</button>
               <button id="keys-refresh-btn" class="btn-small" title="Refresh now">Refresh</button>
-              <button class="view-close icon-btn" title="Close (back to chat)">âœ•</button>
+              <button class="view-close icon-btn" title="Close (back to chat)">✕</button>
             </div>
           </div>
           <div class="view-body">
             <div id="keys-grid" class="keys-grid">
-              <div class="empty-msg">Loading keysâ€¦</div>
+              <div class="empty-msg">Loading keys…</div>
             </div>
           </div>
         </section>
@@ -645,7 +645,7 @@
             <div class="view-header-actions">
               <button id="memory-consolidate-btn" class="btn-small btn-accent" title="Combine all past memories & chunks into editable points">Combine & Import</button>
               <button id="memory-all-doc-btn" class="btn-small" style="background:var(--surface2); border:1px solid var(--border2);" title="Open entire memory database as editable document page">All Memory Document</button>
-              <button class="view-close icon-btn" title="Close (back to chat)">âœ•</button>
+              <button class="view-close icon-btn" title="Close (back to chat)">✕</button>
             </div>
           </div>
 
@@ -671,7 +671,7 @@
               <div class="category-nav-bar">
                 <button id="memory-back-to-cards-btn" class="memory-back-btn">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
-                  <span>â† Back to Memory Cards</span>
+                  <span>← Back to Memory Cards</span>
                 </button>
                 <div class="category-title-badge">
                   <span id="cat-view-icon" style="font-family:var(--font-mono);font-size:12px;color:var(--accent2);font-weight:700;">CAT</span>
@@ -696,7 +696,7 @@
 
               <div class="add-fact-row" style="margin-top: 12px;">
                 <input id="fact-input" type="text" placeholder="Add a new point to this card..." />
-                <button id="add-fact-btn" class="btn-small">ï¼‹ Add Point</button>
+                <button id="add-fact-btn" class="btn-small">＋ Add Point</button>
               </div>
 
               <div class="category-search-row">
@@ -713,7 +713,7 @@
                 <div class="doc-editor-left">
                   <button id="doc-back-btn" class="memory-back-btn">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
-                    <span>â† Back to Card View</span>
+                    <span>← Back to Card View</span>
                   </button>
                   <div class="doc-title-info">
                     <h3 id="doc-editor-title" style="margin:0; font-size:16px;">Page Editor</h3>
@@ -751,7 +751,7 @@
               <input type="file" id="file-vault-upload-input" style="display:none;" />
               <button id="file-vault-upload-btn" class="btn-small btn-accent" title="Upload a new file">Upload File</button>
               <button id="file-vault-refresh-btn" class="btn-small" style="background:var(--surface2); border:1px solid var(--border2);" title="Refresh files list">Refresh</button>
-              <button class="view-close icon-btn" title="Close (back to chat)">âœ•</button>
+              <button class="view-close icon-btn" title="Close (back to chat)">✕</button>
             </div>
           </div>
 
@@ -789,7 +789,7 @@
               </div>
               <div id="dropzone-upload-progress" class="dropzone-progress hidden">
                 <div class="spinner"></div>
-                <span id="dropzone-progress-text">Uploading and analyzing fileâ€¦</span>
+                <span id="dropzone-progress-text">Uploading and analyzing file…</span>
               </div>
             </div>
 
@@ -804,7 +804,7 @@
 
             <!-- Files Grid / List -->
             <div id="files-grid-list" class="files-grid-list">
-              <div class="empty-msg">Loading filesâ€¦</div>
+              <div class="empty-msg">Loading files…</div>
             </div>
           </div>
         </section>
@@ -824,19 +824,19 @@
           <div class="view-header yt-studio-header">
             <div>
               <h2 class="view-title">YouTube Automate Studio</h2>
-              <p class="view-sub" id="yt-studio-schedule-sub">Collect 10 videos daily Â· render in cloud Â· staggered public Shorts in IST</p>
+              <p class="view-sub" id="yt-studio-schedule-sub">Collect 10 videos daily · render in cloud · staggered public Shorts in IST</p>
             </div>
             <div class="yt-studio-header-actions">
               <div id="yt-auto-channel-pill" class="yt-channel-pill disconnected">
                 <span class="yt-channel-dot" id="yt-auto-conn-dot"></span>
                 <img id="yt-auto-channel-avatar" class="yt-channel-avatar hidden" alt="" />
-                <span id="yt-auto-conn-status">Checking channelâ€¦</span>
+                <span id="yt-auto-conn-status">Checking channel…</span>
               </div>
               <button type="button" id="yt-auto-toggle-settings-btn" class="btn-small" title="Schedule & automation settings">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
                 Schedule &amp; Settings
               </button>
-              <button class="view-close icon-btn" title="Close (back to HQ)">âœ•</button>
+              <button class="view-close icon-btn" title="Close (back to HQ)">✕</button>
             </div>
           </div>
 
@@ -855,6 +855,20 @@
                     <span id="studio-live-clock">--:--:-- IST</span>
                   </div>
                   <span class="studio-status-badge" id="studio-loop-badge">OFF</span>
+                </div>
+              </div>
+
+              <div id="studio-cookies-banner" class="studio-cookies-banner hidden" role="alert">
+                <div class="studio-cookies-banner-copy">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                  <div>
+                    <strong>Cookies Khatam Ho Gayi (YouTube Cookies Expired)</strong>
+                    <p id="studio-cookies-banner-msg">Clip making paused hai, lekin stored ready clips upload hote rahenge. Nayi YT_COOKIES_B64 update karke Resume karein.</p>
+                  </div>
+                </div>
+                <div class="studio-cookies-banner-actions">
+                  <button type="button" id="studio-open-cookies-tool-btn" class="btn-small">Update Cookies</button>
+                  <button type="button" id="studio-banner-resume-btn" class="btn-small btn-accent">Cookies Refreshed &amp; Resume</button>
                 </div>
               </div>
 
@@ -885,7 +899,7 @@
                   <span class="studio-action-copy">
                     <strong>Upload One Clip</strong>
                     <small>Publish one Short, then close</small>
-                    <em id="studio-upload-state">0 ready Â· 0 / 6 uploaded</em>
+                    <em id="studio-upload-state">0 ready · 0 / 6 uploaded</em>
                   </span>
                 </button>
               </div>
@@ -894,14 +908,14 @@
                 <span class="studio-loop-icon">&#8734;</span>
                 <span class="studio-loop-copy">
                   <strong>Start Daily Loop</strong>
-                  <small>Collect â†’ render â†’ 6 public uploads from 08:00 IST, every 30 minutes</small>
-                  <em id="studio-loop-state">Loop is off Â· 6 uploads/day</em>
+                  <small>Collect → render → 6 public uploads from 08:00 IST, every 30 minutes</small>
+                  <em id="studio-loop-state">Loop is off · 6 uploads/day</em>
                 </span>
                 <span class="studio-loop-cta">Start</span>
               </button>
 
               <div class="studio-loop-meta">
-                <div class="studio-meta-item"><span>Next action</span><strong id="studio-next-action">â€”</strong></div>
+                <div class="studio-meta-item"><span>Next action</span><strong id="studio-next-action">—</strong></div>
                 <div class="studio-meta-item"><span>Uploads today</span><strong id="studio-upload-count">0 / 6</strong></div>
                 <div class="studio-meta-item"><span>Ready to upload</span><strong id="studio-ready-count">0</strong></div>
                 <div class="studio-meta-item"><span>Videos collected</span><strong id="studio-video-count">0 / 10</strong></div>
@@ -929,7 +943,7 @@
               <div class="studio-panel">
                 <div class="studio-panel-head">
                   <h3>Upload Timeline</h3>
-                  <span class="studio-panel-note" id="studio-slots-note">IST Â· 30 min gap</span>
+                  <span class="studio-panel-note" id="studio-slots-note">IST · 30 min gap</span>
                 </div>
                 <div id="studio-upload-slots" class="studio-upload-slots"></div>
               </div>
@@ -946,13 +960,13 @@
                   </div>
                 </div>
                 <div id="studio-videos-list" class="studio-videos-list">
-                  <div class="studio-empty">No videos collected yet. Use â€œCollect 10 Linksâ€ or start the daily loop.</div>
+                  <div class="studio-empty">No videos collected yet. Use “Collect 10 Links” or start the daily loop.</div>
                 </div>
               </div>
 
               <div class="studio-panel">
                 <div class="studio-panel-head">
-                  <h3>Active &amp; Todayâ€™s Clips</h3>
+                  <h3>Active &amp; Today’s Clips</h3>
                   <span class="studio-panel-note" id="studio-clips-note">0 clips</span>
                 </div>
                 <div id="studio-clips-grid" class="studio-clips-grid">
@@ -969,7 +983,7 @@
                   <svg class="yt-kpi-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
                 </div>
                 <div class="yt-kpi-value" id="yt-kpi-shorts">0</div>
-                <div class="yt-kpi-sub" id="yt-kpi-shorts-sub">0 ready Â· 0 uploaded</div>
+                <div class="yt-kpi-sub" id="yt-kpi-shorts-sub">0 ready · 0 uploaded</div>
               </div>
               <div class="yt-kpi-card">
                 <div class="yt-kpi-top">
@@ -977,7 +991,7 @@
                   <svg class="yt-kpi-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
                 </div>
                 <div class="yt-kpi-value" id="yt-kpi-views">0</div>
-                <div class="yt-kpi-sub" id="yt-kpi-views-sub">0 likes Â· 0 comments</div>
+                <div class="yt-kpi-sub" id="yt-kpi-views-sub">0 likes · 0 comments</div>
               </div>
               <div class="yt-kpi-card">
                 <div class="yt-kpi-top">
@@ -992,7 +1006,7 @@
                   <span class="yt-kpi-label">Avg Audit Score</span>
                   <svg class="yt-kpi-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
                 </div>
-                <div class="yt-kpi-value" id="yt-kpi-score">â€”</div>
+                <div class="yt-kpi-value" id="yt-kpi-score">—</div>
                 <div class="yt-kpi-sub" id="yt-kpi-top-niche">Exploring 3 niches</div>
               </div>
             </div>
@@ -1076,7 +1090,7 @@
               <div class="yt-panel-card">
                 <div class="yt-panel-head">
                   <h3>Niche Performance &amp; Response</h3>
-                  <span class="yt-panel-badge" id="yt-auto-weights-line">Podcasts 34% · Gaming 33% · Standup 33%</span>
+                  <span class="yt-panel-badge" id="yt-auto-weights-line">Podcasts 34% � Gaming 33% � Standup 33%</span>
                 </div>
                 <div id="yt-niche-bars" class="yt-niche-bars"></div>
                 <p id="yt-auto-audit-insight" class="yt-audit-insight">Refresh analytics after Shorts collect views to score audience engagement and boost winning niches.</p>
@@ -1149,10 +1163,10 @@
         <section class="view view-workspace" id="view-cookies-b64">
           <div class="view-header">
             <div>
-              <h2 class="view-title">YT Cookies â†’ Base64</h2>
+              <h2 class="view-title">YT Cookies → Base64</h2>
               <p class="view-sub">Drop your Netscape <code>cookies.txt</code> file to generate <code>YT_COOKIES_B64</code> for GitHub Secrets in one click.</p>
             </div>
-            <button class="view-close icon-btn" title="Close (back to HQ)">âœ•</button>
+            <button class="view-close icon-btn" title="Close (back to HQ)">✕</button>
           </div>
           <div class="view-body">
             <div class="cookies-b64-shell">
@@ -1190,7 +1204,7 @@
 
               <div class="cookies-b64-actions">
                 <button type="button" id="cookies-b64-copy-btn" class="btn-small btn-accent" disabled>Copy YT_COOKIES_B64</button>
-                <a href="https://github.com/nikhilrawat2005/BoB/settings/secrets/actions" target="_blank" rel="noopener noreferrer" class="btn-small">Open GitHub Secrets â†—</a>
+                <a href="https://github.com/nikhilrawat2005/BoB/settings/secrets/actions" target="_blank" rel="noopener noreferrer" class="btn-small">Open GitHub Secrets ↗</a>
                 <button type="button" id="cookies-b64-resume-btn" class="btn-small">Mark Refreshed &amp; Resume Loop</button>
                 <span id="cookies-b64-toast" class="doc-toast hidden"></span>
               </div>
@@ -1207,7 +1221,7 @@
               </div>
               <div>
                 <h2 class="view-title">Reel Knowledge Web</h2>
-                <p class="view-sub">Obsidian-style Tech Reels, GitHub Repos &amp; Websites Mind Map Â· Audio STT + Frame OCR + Auto Repo/Web Research Â· Zero retained media</p>
+                <p class="view-sub">Obsidian-style Tech Reels, GitHub Repos &amp; Websites Mind Map · Audio STT + Frame OCR + Auto Repo/Web Research · Zero retained media</p>
               </div>
             </div>
             <div class="view-header-actions rw-header-stats">
@@ -1235,7 +1249,7 @@
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
                 <span>Sync</span>
               </button>
-              <button type="button" class="view-close icon-btn" title="Close (back to chat)" aria-label="Close Reel Knowledge Web">âœ•</button>
+              <button type="button" class="view-close icon-btn" title="Close (back to chat)" aria-label="Close Reel Knowledge Web">✕</button>
             </div>
           </div>
 
@@ -1280,7 +1294,7 @@
 
                 <!-- Level-2 Drill-Down Breadcrumb (shown when inside a Main Box) -->
                 <div id="rw-hub-breadcrumb" class="rw-hub-breadcrumb hidden">
-                  <button type="button" id="rw-hub-back-btn" class="rw-ctrl-btn rw-hub-back-btn">â† All Main Boxes</button>
+                  <button type="button" id="rw-hub-back-btn" class="rw-ctrl-btn rw-hub-back-btn">← All Main Boxes</button>
                   <span id="rw-hub-crumb-title" class="rw-hub-crumb-title">Topic</span>
                   <button type="button" id="rw-hub-inspect-btn" class="rw-ctrl-btn">Read Main Box</button>
                 </div>
@@ -1304,7 +1318,7 @@
                 <!-- Floating Bottom Controls -->
                 <div class="rw-graph-controls">
                   <button type="button" id="rw-zoom-in" class="rw-ctrl-btn" title="Zoom In">+</button>
-                  <button type="button" id="rw-zoom-out" class="rw-ctrl-btn" title="Zoom Out">âˆ’</button>
+                  <button type="button" id="rw-zoom-out" class="rw-ctrl-btn" title="Zoom Out">−</button>
                   <button type="button" id="rw-zoom-fit" class="rw-ctrl-btn" title="Fit Graph to Screen">Fit</button>
                   <button type="button" id="rw-reheat" class="rw-ctrl-btn" title="Re-layout Physics">Pulse</button>
                 </div>
@@ -1316,7 +1330,7 @@
                   <div class="rw-inspector-title-wrap">
                     <span id="rw-insp-domain-badge" class="rw-insp-badge">frontend</span>
                     <h3 id="rw-insp-title">Select a Node</h3>
-                    <span id="rw-insp-meta" class="rw-insp-meta">0 reels Â· 0 resources</span>
+                    <span id="rw-insp-meta" class="rw-insp-meta">0 reels · 0 resources</span>
                   </div>
                   <div class="rw-inspector-head-actions">
                     <button type="button" id="rw-insp-expand" class="rw-ctrl-btn rw-btn-expand" title="Toggle full-width reading view" aria-label="Toggle full-width reading view" aria-pressed="false">
@@ -1325,7 +1339,7 @@
                     <button type="button" id="rw-insp-delete" class="rw-ctrl-btn rw-btn-danger" title="Delete Node">
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
                     </button>
-                    <button type="button" id="rw-insp-close" class="rw-ctrl-btn" title="Close Inspector">âœ•</button>
+                    <button type="button" id="rw-insp-close" class="rw-ctrl-btn" title="Close Inspector">✕</button>
                   </div>
                 </div>
 
@@ -1359,7 +1373,7 @@
               </div>
               <div class="rw-inspector-head-actions">
                 <button type="button" id="rw-grand-clear" class="rw-ctrl-btn" title="Clear conversation">Clear</button>
-                <button type="button" id="rw-grand-close" class="rw-ctrl-btn" title="Back to Space Mind Map">Back to Map âœ•</button>
+                <button type="button" id="rw-grand-close" class="rw-ctrl-btn" title="Back to Space Mind Map">Back to Map ✕</button>
               </div>
             </div>
 
@@ -1397,7 +1411,7 @@
                     <p id="rw-res-modal-sub">Unique links and repositories across your Mind Map (no duplicates shared across nodes)</p>
                   </div>
                 </div>
-                <button type="button" id="rw-res-modal-close" class="rw-ctrl-btn" title="Close" aria-label="Close resource list">âœ•</button>
+                <button type="button" id="rw-res-modal-close" class="rw-ctrl-btn" title="Close" aria-label="Close resource list">✕</button>
               </div>
               <div class="rw-res-modal-bar">
                 <div class="rw-res-tabs" id="rw-res-tabs">
@@ -1425,7 +1439,7 @@
       <div class="app-modal-card">
         <div class="app-modal-header">
           <span id="app-modal-title">Modal</span>
-          <button id="app-modal-close" class="panel-close">âœ•</button>
+          <button id="app-modal-close" class="panel-close">✕</button>
         </div>
         <div id="app-modal-body" class="app-modal-body"></div>
       </div>
@@ -1436,7 +1450,7 @@
       MUST stay outside #views: .views sets `pointer-events: none` and only
       re-enables it on `.view.active`. pointer-events is inherited, so while
       this modal lived inside #views every control in it was unclickable.
-      The Download / Open buttons are deliberately <button> (not <a href>) â€”
+      The Download / Open buttons are deliberately <button> (not <a href>) —
       app.js routes them through openStoredFile() so they hit our
       authenticated proxy with a freshly minted token instead of the raw
       public Cloudinary URL.
@@ -1449,10 +1463,10 @@
             <span id="modal-file-icon" style="font-family:var(--font-mono);font-size:12px;color:var(--accent2);font-weight:700;">FILE</span>
             <div>
               <h3 id="modal-file-name" class="modal-file-name">Document Title</h3>
-              <span id="modal-file-meta" class="modal-file-meta">PDF Â· 1.2 MB</span>
+              <span id="modal-file-meta" class="modal-file-meta">PDF · 1.2 MB</span>
             </div>
           </div>
-          <button type="button" class="icon-btn" id="modal-preview-close" title="Close preview" aria-label="Close preview">âœ•</button>
+          <button type="button" class="icon-btn" id="modal-preview-close" title="Close preview" aria-label="Close preview">✕</button>
         </div>
         <div class="file-preview-body" id="modal-preview-body">
           <!-- Content injected here (Text preview / Image preview / Download frame) -->
@@ -1480,13 +1494,13 @@
               <span class="modal-file-meta">Pick an already uploaded file for Bob to self-read (No re-upload needed)</span>
             </div>
           </div>
-          <button class="icon-btn" id="storage-file-picker-close">âœ•</button>
+          <button class="icon-btn" id="storage-file-picker-close">✕</button>
         </div>
         <div class="storage-picker-search-bar">
           <input type="text" id="storage-picker-search" placeholder="Search storage files by name or content..." autocomplete="off" />
         </div>
         <div class="storage-picker-body" id="storage-picker-list">
-          <div class="empty-msg">Loading storage filesâ€¦</div>
+          <div class="empty-msg">Loading storage files…</div>
         </div>
         <div class="file-preview-footer" style="justify-content: flex-end;">
           <button type="button" id="storage-picker-cancel-btn" class="btn-small" style="background:var(--surface2); border:1px solid var(--border2);">Cancel</button>
@@ -1497,7 +1511,7 @@
 
   </div><!-- /app-screen -->
 
-  <!-- Firebase SDK (compat version â€” works with simple script tags) -->
+  <!-- Firebase SDK (compat version — works with simple script tags) -->
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 

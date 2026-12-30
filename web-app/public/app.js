@@ -10624,6 +10624,11 @@ function initYtAutomateWorkspace() {
     document.getElementById('studio-loop-btn')?.addEventListener('click', triggerStudioLoop);
     document.getElementById('studio-pause-btn')?.addEventListener('click', triggerStudioPause);
     document.getElementById('studio-cookies-refreshed-btn')?.addEventListener('click', triggerStudioCookiesRefreshed);
+    document.getElementById('studio-banner-resume-btn')?.addEventListener('click', triggerStudioCookiesRefreshed);
+    document.getElementById('studio-open-cookies-tool-btn')?.addEventListener('click', () => {
+      showView('cookies-b64');
+      initCookiesB64Workspace();
+    });
     document.getElementById('studio-refresh-btn')?.addEventListener('click', () => loadStudioOverview());
     document.getElementById('studio-clear-error-videos-btn')?.addEventListener('click', clearStudioErrorVideos);
     document.getElementById('yt-clear-errors-btn')?.addEventListener('click', clearYtErrorClips);
@@ -10913,6 +10918,16 @@ function renderStudioOverview(data) {
   if (pauseBtn) pauseBtn.classList.toggle('hidden', !running);
   const cookiesBtn = document.getElementById('studio-cookies-refreshed-btn');
   if (cookiesBtn) cookiesBtn.classList.toggle('hidden', !loop.cookiesExpired);
+  const cookiesBanner = document.getElementById('studio-cookies-banner');
+  if (cookiesBanner) {
+    cookiesBanner.classList.toggle('hidden', !loop.cookiesExpired);
+    const bannerMsg = document.getElementById('studio-cookies-banner-msg');
+    if (bannerMsg && loop.cookiesExpired) {
+      bannerMsg.textContent = ready > 0
+        ? `Clip making paused hai, lekin ${ready} stored ready clips upload hote rahenge. Nayi YT_COOKIES_B64 update karke Resume karein.`
+        : 'Clip making paused hai (koi ready clip queue me nahi bacha). Nayi YT_COOKIES_B64 update karke Resume karein.';
+    }
+  }
 
   const subEl = document.getElementById('yt-studio-schedule-sub');
   if (subEl) {

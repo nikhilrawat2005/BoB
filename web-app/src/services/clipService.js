@@ -1598,16 +1598,16 @@ async function handleWorkerWebhook(body = {}, webhookBaseUrl = '') {
       finishedAt: new Date().toISOString(),
       progress: { phase: 0, label: `Failed: ${errMsg}`, done: 0, total: 5 },
     });
-    if (db && userId && /not a bot|sign in to confirm|Refresh YT_COOKIES_B64|YT_COOKIES_B64|cookies are no longer valid|cookies.*expired/i.test(errMsg)) {
+    if (db && userId && /not a bot|sign in to confirm|Refresh YT_COOKIES_B64|YT_COOKIES_B64|cookies are no longer valid|cookies.*(expired|rotated)|login required|use --cookies/i.test(errMsg)) {
       await db.collection('studioLoops').doc(userId).set({
         cookiesExpired: true,
         cookiesExpiredAt: new Date().toISOString(),
-        status: 'waiting',
-        step: 'waiting',
-        stepLabel: 'YouTube cookies expired — refresh YT_COOKIES_B64 in Bob HQ & GitHub Secrets',
+        status: 'uploading',
+        step: 'uploading',
+        stepLabel: 'YouTube cookies expired — clip making paused · upload loop continuing',
         lastError: errMsg,
-        nextActionAt: Date.now() + 6 * 3600 * 1000,
-        nextActionLabel: 'Clip making paused until YT_COOKIES_B64 refreshed',
+        nextActionAt: Date.now() + 15 * 1000,
+        nextActionLabel: 'Clip making paused · checking upload queue',
         updatedAt: new Date().toISOString(),
       }, { merge: true }).catch(() => {});
     }

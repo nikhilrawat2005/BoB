@@ -7922,6 +7922,53 @@ body.collab-on .collab-state { color: #fff; background: var(--green); }
   padding: 5px 9px;
 }
 
+.studio-cookies-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.42);
+  color: #fde68a;
+}
+
+.studio-cookies-banner-copy {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  flex: 1 1 280px;
+}
+
+.studio-cookies-banner-copy svg {
+  flex-shrink: 0;
+  color: #f59e0b;
+  margin-top: 2px;
+}
+
+.studio-cookies-banner-copy strong {
+  display: block;
+  font-size: 13px;
+  color: #fef3c7;
+  margin-bottom: 2px;
+}
+
+.studio-cookies-banner-copy p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #fde68a;
+}
+
+.studio-cookies-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .studio-two-col {
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);

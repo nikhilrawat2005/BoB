@@ -48,9 +48,14 @@ const DEFAULT_LOOP_STATE = Object.freeze({
   lockUntil: null,
   cookiesExpired: false,
   cookiesExpiredAt: null,
+  cookiesRefreshedAt: null,
   uploadBlockedUntil: null,
   uploadBlockedReason: null,
 });
+
+function isCookieExpiryError(msg = '') {
+  return /not a bot|sign in to confirm|Refresh YT_COOKIES_B64|YT_COOKIES_B64|cookies are no longer valid|cookies.*(expired|rotated)|login required|use --cookies/i.test(String(msg || ''));
+}
 
 function isUploadBlocked(state, nowMs = Date.now()) {
   return Number(state?.uploadBlockedUntil || 0) > nowMs;
@@ -372,6 +377,14 @@ async function listBatchVideos(userId, state) {
 }
 
 function startNextReplenishBatch(state, reasonLabel, delayMs = 5000) {
+  if (state.cookiesExpired) {
+    state.status = 'waiting';
+    state.step = 'waiting';
+    state.stepLabel = 'YouTube cookies expired — clip making paused · refresh YT_COOKIES_B64';
+    state.nextActionAt = Date.now() + 15 * MINUTE_MS;
+    state.nextActionLabel = 'Clip making paused until cookies refreshed';
+    return;
+  }
   const nextSeq = Number(state.batchSeq || 1) + 1;
   state.batchSeq = nextSeq;
   state.batchId = `${state.runId}_b${nextSeq}`;
@@ -749,17 +762,26 @@ async function generateClips(userId, baseUrl, opts = {}) {
     return !(freshJobsByVideo.get(v.videoId) || []).length;
   }).length;
 
+  const hitCookieError = errors.find((e) => isCookieExpiryError(e?.error));
   state = {
     ...state,
     generatedCount: todayJobs.length,
     failedCount: afterVideos.filter((v) => v.status === 'skipped' || v.status === 'error').length,
     collectedCount: afterVideos.length,
     lastGenerateAt: new Date().toISOString(),
-    nextActionAt: remaining > 0 ? Date.now() + 2 * MINUTE_MS : null,
-    nextActionLabel: remaining > 0 ? 'Generating next video' : 'Starting upload schedule',
+    cookiesExpired: Boolean(state.cookiesExpired || hitCookieError),
+    cookiesExpiredAt: hitCookieError ? new Date().toISOString() : (state.cookiesExpiredAt || null),
+    nextActionAt: hitCookieError ? Date.now() + 15 * 1000 : (remaining > 0 ? Date.now() + 2 * MINUTE_MS : null),
+    nextActionLabel: hitCookieError
+      ? 'Clip making paused · checking upload queue'
+      : (remaining > 0 ? 'Generating next video' : 'Starting upload schedule'),
     lastError: errors.length > 0 ? errors[errors.length - 1].error : null,
   };
-  if (remaining === 0 && state.enabled && state.status === 'generating') {
+  if (hitCookieError && state.enabled) {
+    state.status = 'uploading';
+    state.step = 'uploading';
+    state.stepLabel = 'YouTube cookies expired — clip making paused · upload loop continuing';
+  } else if (remaining === 0 && state.enabled && state.status === 'generating') {
     state.status = 'uploading';
     state.step = 'uploading';
     state.stepLabel = 'Clips ready — upload schedule active';
@@ -1170,6 +1192,25 @@ async function runLoopTick(userId, baseUrl, opts = {}) {
       .sort((a, b) => toMs(a.createdAt || a.startedAt) - toMs(b.createdAt || b.startedAt));
     let action = 'wait';
     let detail = null;
+
+    // Auto-detect cookie expiry from recent failed clipJobs or studioVideos (since last cookies refresh)
+    if (!state.cookiesExpired) {
+      const refreshedCutoffMs = Math.max(toMs(state.cookiesRefreshedAt), nowMs - 12 * 3600 * 1000);
+      const recentCookieJob = jobs.find((j) => {
+        if (j.status !== 'error' || !isCookieExpiryError(j.error)) return false;
+        const errMs = toMs(j.finishedAt || j.updatedAt || j.startedAt);
+        return errMs >= refreshedCutoffMs;
+      });
+      const recentCookieVid = !recentCookieJob && videos.find((v) => {
+        if (v.status !== 'error' || !isCookieExpiryError(v.error)) return false;
+        return toMs(v.updatedAt) >= refreshedCutoffMs;
+      });
+      if (recentCookieJob || recentCookieVid) {
+        state.cookiesExpired = true;
+        state.cookiesExpiredAt = new Date().toISOString();
+        state.lastError = (recentCookieJob?.error || recentCookieVid?.error || 'YouTube cookies expired').slice(0, 300);
+      }
+    }
 
     const prevStatusSnapshot = state.status;
     const prevStepLabelSnapshot = state.stepLabel;
@@ -1775,6 +1816,7 @@ async function startLoop(userId, baseUrl, opts = {}) {
     enabled: true,
     cookiesExpired: keepCookiesExpired,
     cookiesExpiredAt: keepCookiesExpired ? (rawState.cookiesExpiredAt || new Date().toISOString()) : null,
+    cookiesRefreshedAt: cookiesRefreshed ? new Date().toISOString() : (rawState.cookiesRefreshedAt || null),
     status,
     step: status,
     stepLabel: keepCookiesExpired
